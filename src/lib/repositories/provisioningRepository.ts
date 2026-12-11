@@ -1,4 +1,4 @@
-import { supabase } from '../../core/config/supabase';
+import { apiClient } from '../../core/config/apiClient';
 
 export type ProvisioningOperation = 'root_tenant' | 'child_organisation' | 'status' | 'reset_credential';
 
@@ -43,7 +43,7 @@ export interface ProvisioningResponse {
 
 export const provisioningRepository = {
   async provision(payload: ProvisioningRequest): Promise<ProvisioningResponse> {
-    const { data, error } = await supabase.functions.invoke('provision-admin', {
+    const { data, error } = await apiClient.functions.invoke('provision-admin', {
       body: payload,
     });
     if (error) {

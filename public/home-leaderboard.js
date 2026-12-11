@@ -1,8 +1,8 @@
 // Live public standings from /api/public-version & /api/public-snapshot without changing the home scene.
-import { m as getLenis, v as smoothScrollTo } from '/assets/RouteLink-conso26v2.js';
+import { m as getLenis, v as smoothScrollTo } from '/assets/RouteLink-fest26v2.js';
 
 if (typeof window !== 'undefined') {
-  window.__consoSmoothScrollTo = (target, offset = 0) => {
+  window.__festeventSmoothScrollTo = (target, offset = 0) => {
     document.documentElement.classList.remove('is-locked');
     const lenis = typeof getLenis === 'function' ? getLenis() : null;
     if (lenis && typeof lenis.scrollTo === 'function') {
@@ -61,7 +61,7 @@ const SNAP_VERSION_COOLDOWN_MS = 30_000;
 
 async function fetchStandings(force = false) {
   const { tenant, festivalId } = getScope();
-  const snapStorageKey = `conso_pub_snap_v2:${tenant}:${festivalId || 'active'}`;
+  const snapStorageKey = `festevent_pub_snap_v2:${tenant}:${festivalId || 'active'}`;
   const stored = readStoredSnapshot(snapStorageKey);
   if (!cachedSnapshot && stored?.data && stored.data.tenant_id === tenant) {
     cachedSnapshot = stored.data;
@@ -219,7 +219,7 @@ async function install(section) {
         if (customTenant) url.searchParams.set('tenant_id', customTenant);
         if (festivalId) url.searchParams.set('festival_id', festivalId);
         const nextUrl = url.pathname + url.search;
-        if (window.__consoTransition) window.__consoTransition.go(nextUrl, labelText);
+        if (window.__festeventTransition) window.__festeventTransition.go(nextUrl, labelText);
         else location.assign(nextUrl);
       });
       navList.append(btn);
@@ -408,7 +408,7 @@ async function install(section) {
     if (pending || !section.isConnected) return;
     pending = true;
     const { tenant, festivalId } = getScope();
-    const initialStored = readStoredSnapshot(`conso_pub_snap_v2:${tenant}:${festivalId || 'active'}`);
+    const initialStored = readStoredSnapshot(`festevent_pub_snap_v2:${tenant}:${festivalId || 'active'}`);
     if (!snapshot && initialStored?.data && initialStored.data.tenant_id === tenant) {
       cachedSnapshot = initialStored.data;
       snapshot = initialStored.data;

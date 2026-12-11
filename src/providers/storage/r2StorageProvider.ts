@@ -1,8 +1,8 @@
-import { supabase } from '../../core/config/supabase';
+import { apiClient } from '../../core/config/apiClient';
 import { FileMetadata, KeyedVerifiedStorageProvider, StorageOperation, StorageProvider, StorageUploadInput, VerifiedStorageObject, Visibility } from './storageProvider';
 import { recoverR2ObjectAfterCreateOnlyConflict, uploadWithProgress } from './r2UploadRequest';
 
-const R2_BUCKET_NAME = process.env.EXPO_PUBLIC_R2_BUCKET || 'sahi-assets';
+const R2_BUCKET_NAME = process.env.EXPO_PUBLIC_R2_BUCKET || 'festevent-assets';
 const R2_PUBLIC_DOMAIN = process.env.EXPO_PUBLIC_R2_PUB_DOMAIN || '';
 
 type R2PresignResponse = {
@@ -26,7 +26,7 @@ export class R2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
     contentType: string,
     operation: StorageOperation,
   ): Promise<R2PresignResponse> {
-    const { data, error } = await supabase.functions.invoke('r2-presign', {
+    const { data, error } = await apiClient.functions.invoke('r2-presign', {
       body: { objectKey, contentType, operation },
     });
 
@@ -150,7 +150,7 @@ export class R2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
   }
 
   async saveMetadata(metadata: FileMetadata): Promise<FileMetadata> {
-    const { data, error } = await supabase
+    const { data, error } = await apiClient
       .from('file_metadata')
       .insert([metadata])
       .select()

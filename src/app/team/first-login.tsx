@@ -5,14 +5,14 @@ import { ScrollView, TextInput, TouchableOpacity, useWindowDimensions, View } fr
 import { useRouter } from 'expo-router';
 import { Eye, EyeOff, LockKeyhole, Moon, ShieldCheck, Sun, UserRound, CheckCircle2 } from 'lucide-react-native';
 import { useAuthStore } from '@/core/store/authStore';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { Button } from '@/components/team/TeamButton';
 import { Label } from '@/components/team/TeamLabel';
 import { Card } from '@/components/team/TeamCard';
 import { teamLeaderPortalService } from '@/services/teamLeaderPortalService';
 import { authService } from '@/services/authService';
 import { useTeamTheme, useTeamUi } from '@/core/contexts/TeamLeaderThemeContext';
-import { ConsoliumLogo } from '@/components/ui/ConsoliumLogo';
+import { FesteventLogo } from '@/components/ui/FesteventLogo';
 import { applyPortalPwaMetadata } from '@/core/utils/portalPwaMetadata';
 import { isSixDigitPassword, readNumericPasswordInput } from '@/core/utils/teamLeaderCredentials';
 
@@ -56,7 +56,7 @@ export default function TeamLeaderFirstLogin() {
     try {
       let targetUserId = user?.id;
       if (!targetUserId) {
-        const { data: sessionData } = await supabase.auth.getSession();
+        const { data: sessionData } = await apiClient.auth.getSession();
         targetUserId = sessionData?.session?.user?.id;
       }
 
@@ -125,7 +125,7 @@ export default function TeamLeaderFirstLogin() {
               justifyContent: 'center',
               marginBottom: 12,
             }}>
-              <ConsoliumLogo size={56} borderRadius={28} />
+              <FesteventLogo size={56} borderRadius={28} />
             </View>
             <Text style={{
               fontSize: 20,

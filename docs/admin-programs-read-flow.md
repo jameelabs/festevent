@@ -42,7 +42,7 @@ Program create/edit/deactivate and assignment/status/roster changes invalidate t
 
 ## Database and release notes
 
-Migration `20261031024455_admin_program_reads.sql` adds a private helper schema and two read functions. It does not add or modify table rows, columns, constraints, or indexes. The front end depends on these RPCs, so apply the migration to the intended database before deploying the matching front end. The migration has only been exercised against the local PGlite fixture; no live Supabase project has been changed or verified.
+Migration `20261031024455_admin_program_reads.sql` adds a private helper schema and two read functions. It does not add or modify table rows, columns, constraints, or indexes. The front end depends on these RPCs, so apply the migration to the intended database before deploying the matching front end. The migration has only been exercised against the local PGlite fixture; no live Festevent API project has been changed or verified.
 
 ## Known validation boundary
 

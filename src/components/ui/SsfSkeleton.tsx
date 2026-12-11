@@ -1,4 +1,4 @@
-import { AyaticLoadingScreen } from '@/components/loading-ui/AyaticLoadingScreen';
+import { FesteventLoadingScreen } from '@/components/loading-ui/FesteventLoadingScreen';
 
 type TableSkeletonProps = {
   rows?: number;
@@ -8,17 +8,17 @@ type TableSkeletonProps = {
 
 // Keep the existing exports so page loading states share the same full-screen loader.
 export function SsfSkeleton() {
-  return <AyaticLoadingScreen />;
+  return <FesteventLoadingScreen />;
 }
 
 export function SsfTableSkeleton(_props: TableSkeletonProps) {
-  return <AyaticLoadingScreen />;
+  return <FesteventLoadingScreen />;
 }
 
 export function SsfProfileSkeleton() {
-  return <AyaticLoadingScreen />;
+  return <FesteventLoadingScreen />;
 }
 
 export function SsfDashboardSkeleton() {
-  return <AyaticLoadingScreen />;
+  return <FesteventLoadingScreen />;
 }

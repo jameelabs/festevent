@@ -1,5 +1,5 @@
 (() => {
-  const STORAGE_KEY = 'conso_curtain';
+  const STORAGE_KEY = 'festevent_curtain';
   const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const UNITS = [
     {
@@ -39,7 +39,7 @@
 
   const style = document.createElement('style');
   style.textContent = `
-    .conso-curtain {
+    .festevent-curtain {
       position: fixed;
       inset: 0;
       z-index: 99999;
@@ -50,24 +50,24 @@
       visibility: hidden;
       background: transparent;
     }
-    .conso-curtain.is-active,
-    html.is-curtain-covered .conso-curtain {
+    .festevent-curtain.is-active,
+    html.is-curtain-covered .festevent-curtain {
       visibility: visible;
       pointer-events: auto;
     }
-    .conso-curtain__band {
+    .festevent-curtain__band {
       position: relative;
       width: 200vw;
       will-change: transform;
       transform: translate3d(-200vw, 0, 0);
     }
-    .conso-curtain__band::before {
+    .festevent-curtain__band::before {
       content: "";
       position: absolute;
       inset: 0 12vh 0 0;
       background: linear-gradient(90deg, transparent 0, var(--c) 22%, var(--c) 100%);
     }
-    .conso-curtain__head {
+    .festevent-curtain__head {
       position: absolute;
       top: 50%;
       right: 0;
@@ -82,12 +82,12 @@
       place-items: center;
       box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
     }
-    .conso-curtain__head svg {
+    .festevent-curtain__head svg {
       width: 84%;
       height: 84%;
       display: block;
     }
-    html.is-curtain-covered .conso-curtain__band {
+    html.is-curtain-covered .festevent-curtain__band {
       transform: translate3d(-70vw, 0, 0);
     }
   `;
@@ -100,14 +100,14 @@
   function ensureDOM(parent) {
     if (rootEl && rootEl.isConnected) return rootEl;
     rootEl = document.createElement('div');
-    rootEl.className = 'conso-curtain';
+    rootEl.className = 'festevent-curtain';
     rootEl.setAttribute('aria-hidden', 'true');
     rootEl.innerHTML = UNITS.map((u, idx) => `
-      <div class="conso-curtain__band" style="--c:${u.c};--i:${idx}">
-        <span class="conso-curtain__head">${u.svg}</span>
+      <div class="festevent-curtain__band" style="--c:${u.c};--i:${idx}">
+        <span class="festevent-curtain__head">${u.svg}</span>
       </div>
     `).join('');
-    bands = [...rootEl.querySelectorAll('.conso-curtain__band')];
+    bands = [...rootEl.querySelectorAll('.festevent-curtain__band')];
     (parent || document.body || document.documentElement).append(rootEl);
     return rootEl;
   }
@@ -148,7 +148,7 @@
         return;
       }
 
-      const heroWait = location.pathname.includes('explore') && !document.querySelector('.ayatic-3d-scene')
+      const heroWait = location.pathname.includes('explore') && !document.querySelector('.festevent-3d-scene')
         ? new Promise((resolve) => {
             let settled = false;
             let obs = null;
@@ -159,7 +159,7 @@
               resolve();
             };
             obs = new MutationObserver(() => {
-              if (document.querySelector('.ayatic-3d-scene')) finish();
+              if (document.querySelector('.festevent-3d-scene')) finish();
             });
             obs.observe(document.documentElement, { childList: true, subtree: true });
             setTimeout(finish, 350);
@@ -273,15 +273,15 @@
     }
   });
 
-  window.__consoTransition = { go };
+  window.__festeventTransition = { go };
 
   const POPUP_EXPIRES_AT_MS = Date.parse('2026-11-30T02:55:00Z');
-  const POPUP_PATH_RE = /^\/(consoulium|fest|explore|home|results|scores|standings|live|schedule|schedules|events|media|gallery|photos|posters|news|brochure|festival-(results|standings|schedule|media|news|brochure))(\.html)?$/;
+  const POPUP_PATH_RE = /^\/(festevent|fest|explore|home|results|scores|standings|live|schedule|schedules|events|media|gallery|photos|posters|news|brochure|festival-(results|standings|schedule|media|news|brochure))(\.html)?$/;
   if (Date.now() < POPUP_EXPIRES_AT_MS && POPUP_PATH_RE.test(location.pathname)) {
     const injectPopup = () => {
-      if (document.getElementById('conso-findme-popup-loader')) return;
+      if (document.getElementById('festevent-findme-popup-loader')) return;
       const s = document.createElement('script');
-      s.id = 'conso-findme-popup-loader';
+      s.id = 'festevent-findme-popup-loader';
       s.src = '/festival-findme-popup.js?v=20261130a';
       s.defer = true;
       document.head.appendChild(s);

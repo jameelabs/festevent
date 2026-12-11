@@ -110,8 +110,8 @@ export function buildJudgeEvaluationSheetPrintDocument(input: JudgeEvaluationShe
     <header class="sheet-header">
       <div>
         <div class="brand">
-          <img src="${escapeHtml(input.logoUrl)}" alt="Consolium logo" />
-          <div class="brand-name">CONSOULIUM</div>
+          <img src="${escapeHtml(input.logoUrl)}" alt="Festevent logo" />
+          <div class="brand-name">FESTEVENT</div>
         </div>
         <h1 class="sheet-title">Official Evaluation Sheet</h1>
         ${input.judgeName ? `<p class="judge-name">Judge: ${escapeHtml(input.judgeName)}</p>` : ''}

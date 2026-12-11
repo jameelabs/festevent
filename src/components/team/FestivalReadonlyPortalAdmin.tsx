@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Alert, Clipboard, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { Copy, RefreshCw, ShieldCheck } from 'lucide-react-native';
 import * as Linking from 'expo-linking';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { ui } from '@/constants/designSystem';
 
 export function FestivalReadonlyPortalAdmin({ tenantId, festivalId }: { tenantId: string | null; festivalId?: string }) {
@@ -17,7 +17,7 @@ export function FestivalReadonlyPortalAdmin({ tenantId, festivalId }: { tenantId
     const request = ++generation.current;
     setLoading(true); setMessage('');
     try {
-      const { data, error } = await supabase.rpc('admin_festival_readonly_portal', { p_tenant_id: tenantId, p_festival_id: festivalId, p_rotate: rotate });
+      const { data, error } = await apiClient.rpc('admin_festival_readonly_portal', { p_tenant_id: tenantId, p_festival_id: festivalId, p_rotate: rotate });
       if (error) throw error;
       if (!data?.link_id || !data?.pin) throw new Error('Invalid portal credentials.');
       if (generation.current === request) setCredential(data);

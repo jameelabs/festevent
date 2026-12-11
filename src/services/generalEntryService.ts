@@ -1,4 +1,4 @@
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 import { groupEntryChest } from '../core/utils/groupParticipation';
 
 export type GeneralTeamEntry = {
@@ -71,7 +71,7 @@ export function formatGeneralEntryError(error: unknown, operation: 'create' | 'l
 
 export const generalEntryService = {
   async remove(registrationId: string, expectedMemberIds: string[]) {
-    const { data, error } = await supabase.rpc('safe_delete_group_entry_if_unchanged', {
+    const { data, error } = await apiClient.rpc('safe_delete_group_entry_if_unchanged', {
       p_registration_id: registrationId,
       p_expected_member_ids: expectedMemberIds,
     });
@@ -80,7 +80,7 @@ export const generalEntryService = {
   },
   async list(festivalId: string, scope?: { itemId?: string; entryId?: string }, signal?: AbortSignal): Promise<GeneralTeamEntry[]> {
     const buildQuery = () => {
-      let query = supabase
+      let query = apiClient
         .from('registrations')
         .select('id, entry_chest_number, group_leader_participant_id, leader:participants!registrations_group_leader_participant_id_fkey(id, name, chest_number), organisation_id, organisation:organisations(name), item:items(id, item_code, item_name_en, category_codes, gender, group_min_members, group_max_members), members:group_members(participant_id, member_order, participant:participants(name, chest_number))')
         .eq('festival_id', festivalId)
@@ -113,7 +113,7 @@ export const generalEntryService = {
   },
 
   async create(festivalId: string, itemId: string, participantIds: string[]) {
-    const { data, error } = await supabase.rpc('create_general_team_entry', {
+    const { data, error } = await apiClient.rpc('create_general_team_entry', {
       p_festival_id: festivalId,
       p_item_id: itemId,
       p_participant_ids: participantIds,
@@ -123,7 +123,7 @@ export const generalEntryService = {
   },
 
   async updateRoster(registrationId: string, participantIds: string[], expectedParticipantIds: string[], leaderId: string, expectedLeaderId: string | null) {
-    const { data, error } = await supabase.rpc('update_group_team_roster', {
+    const { data, error } = await apiClient.rpc('update_group_team_roster', {
       p_registration_id: registrationId,
       p_participant_ids: participantIds,
       p_expected_participant_ids: expectedParticipantIds,

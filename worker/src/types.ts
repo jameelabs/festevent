@@ -1,0 +1,32 @@
+export interface Env {
+  DB: D1Database;
+  ASSETS_BUCKET?: R2Bucket;
+  JWT_SECRET: string;
+  APP_NAME?: string;
+  CORS_ORIGINS?: string;
+  STORAGE_BUCKET_NAME?: string;
+  R2_PUBLIC_DOMAIN?: string;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string | null;
+  username: string | null;
+  role: string;
+  tenant_id: string | null;
+  is_superadmin: boolean;
+  full_name: string | null;
+  organisation_id: string | null;
+  user_metadata: Record<string, unknown>;
+  app_metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface Variables {
+  user: AuthUser | null;
+}
+
+export type AppContext = {
+  Bindings: Env;
+  Variables: Variables;
+};

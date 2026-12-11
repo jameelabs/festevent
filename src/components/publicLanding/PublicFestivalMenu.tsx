@@ -42,9 +42,9 @@ const GLYPH_SVGS = [
 ];
 
 const PUBLIC_REFERRER_LABELS: Record<string, string> = {
-  '/consoulium': 'Consoulium',
-  '/consoulium.html': 'Consoulium',
-  '/fest': 'Consoulium',
+  '/festevent': 'Festevent',
+  '/festevent.html': 'Festevent',
+  '/fest': 'Festevent',
   '/explore': 'Home',
   '/explore.html': 'Home',
   '/home': 'Home',
@@ -79,7 +79,7 @@ const SCOPED_MENU_CSS = `
   font-stretch: 75% 151%;
   font-display: swap;
 }
-.conso-pm-btn {
+.fest-pm-btn {
   position: fixed;
   right: 16px;
   bottom: calc(18px + env(safe-area-inset-bottom, 0px));
@@ -98,35 +98,35 @@ const SCOPED_MENU_CSS = `
   z-index: 965;
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.25s, border-color 0.25s;
 }
-.conso-pm-btn:hover {
+.fest-pm-btn:hover {
   background: #182047;
   border-color: rgba(255, 255, 255, 0.36);
   transform: translateY(-1px);
 }
-.conso-pm-btn.is-open {
+.fest-pm-btn.is-open {
   background: rgba(255, 255, 255, 0.16);
   border-color: rgba(255, 255, 255, 0.42);
   transform: rotate(90deg) scale(1.04);
 }
-.conso-pm-dots {
+.fest-pm-dots {
   display: grid;
   grid-template-columns: repeat(3, 6px);
   grid-template-rows: repeat(2, 6px);
   gap: 3px;
 }
-.conso-pm-dots i {
+.fest-pm-dots i {
   display: block;
   width: 6px;
   height: 6px;
   border-radius: 50%;
 }
-.conso-pm-dots i:nth-child(1) { background: #6D28D9; }
-.conso-pm-dots i:nth-child(2) { background: #E11D48; }
-.conso-pm-dots i:nth-child(3) { background: #2563EB; }
-.conso-pm-dots i:nth-child(4) { background: #10B981; }
-.conso-pm-dots i:nth-child(5) { background: #F59E0B; }
+.fest-pm-dots i:nth-child(1) { background: #6D28D9; }
+.fest-pm-dots i:nth-child(2) { background: #E11D48; }
+.fest-pm-dots i:nth-child(3) { background: #2563EB; }
+.fest-pm-dots i:nth-child(4) { background: #10B981; }
+.fest-pm-dots i:nth-child(5) { background: #F59E0B; }
 
-.conso-pm-drawer {
+.fest-pm-drawer {
   position: fixed;
   inset: 0;
   z-index: 950;
@@ -135,14 +135,14 @@ const SCOPED_MENU_CSS = `
   color: #e8eaed;
   font-family: "GoogleSansFlex", "Google Sans", system-ui, -apple-system, sans-serif;
 }
-.conso-pm-drawer.is-open,
-.conso-pm-drawer.is-animating {
+.fest-pm-drawer.is-open,
+.fest-pm-drawer.is-animating {
   visibility: visible;
   pointer-events: auto;
 }
-.conso-pm-drawer * { box-sizing: border-box; }
-.conso-pm-drawer a { color: inherit; text-decoration: none; }
-.conso-pm-bands {
+.fest-pm-drawer * { box-sizing: border-box; }
+.fest-pm-drawer a { color: inherit; text-decoration: none; }
+.fest-pm-bands {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -151,13 +151,13 @@ const SCOPED_MENU_CSS = `
   grid-template-rows: repeat(5, 1fr);
   overflow: hidden;
 }
-.conso-pm-band {
+.fest-pm-band {
   display: block;
   background: var(--c);
   transform: translate3d(-101%, 0, 0);
   will-change: transform;
 }
-.conso-pm-sheet {
+.fest-pm-sheet {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -175,7 +175,7 @@ const SCOPED_MENU_CSS = `
   display: flex;
   flex-direction: column;
 }
-.conso-pm-inner {
+.fest-pm-inner {
   width: 100%;
   max-width: 1180px;
   flex: 1;
@@ -186,21 +186,21 @@ const SCOPED_MENU_CSS = `
   align-items: center;
   gap: clamp(28px, 6vw, 96px);
 }
-.conso-pm-pages { min-width: 0; }
-.conso-pm-top {
+.fest-pm-pages { min-width: 0; }
+.fest-pm-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 18px;
 }
-.conso-pm-eyebrow {
+.fest-pm-eyebrow {
   font-size: 0.76rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
   color: #9aa8c7;
   font-weight: 700;
 }
-.conso-pm-close {
+.fest-pm-close {
   border: 1px solid rgba(255, 255, 255, 0.2);
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
@@ -210,45 +210,45 @@ const SCOPED_MENU_CSS = `
   font-weight: 600;
   cursor: pointer;
 }
-.conso-pm-list {
+.fest-pm-list {
   list-style: none;
   margin: 0;
   padding: 0;
 }
-.conso-pm-item { border-top: 1px solid rgba(255, 255, 255, 0.1); }
-.conso-pm-item:last-child { border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
-.conso-pm-link {
+.fest-pm-item { border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.fest-pm-item:last-child { border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.fest-pm-link {
   display: grid;
   grid-template-columns: 34px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 12px 4px;
 }
-.conso-pm-no {
+.fest-pm-no {
   font-size: 0.8rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--c, #2563EB);
 }
-.conso-pm-label {
+.fest-pm-label {
   font-size: clamp(1.45rem, 6vw, 2.2rem);
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.08;
 }
-.conso-pm-mask {
+.fest-pm-mask {
   display: block;
   overflow: hidden;
   padding: 0.06em 1.2em 0.1em 0;
 }
-.conso-pm-text {
+.fest-pm-text {
   position: relative;
   display: inline-block;
   white-space: nowrap;
   transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform, opacity;
 }
-.conso-pm-trail {
+.fest-pm-trail {
   position: absolute;
   left: -0.1em;
   right: -0.1em;
@@ -262,7 +262,7 @@ const SCOPED_MENU_CSS = `
   transform: scaleX(0);
   transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.conso-pm-head {
+.fest-pm-head {
   position: absolute;
   top: 50%;
   right: -0.95em;
@@ -276,17 +276,17 @@ const SCOPED_MENU_CSS = `
   transform: translateX(-1.2em) rotate(-240deg) scale(0.6);
   transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s;
 }
-.conso-pm-head svg { width: 100%; height: 100%; display: block; }
-.conso-pm-link:hover .conso-pm-text,
-.conso-pm-link:focus-visible .conso-pm-text { transform: translateX(0.14em); }
-.conso-pm-link:hover .conso-pm-trail,
-.conso-pm-link:focus-visible .conso-pm-trail,
-.conso-pm-item.is-here .conso-pm-trail { transform: scaleX(1); }
-.conso-pm-item.is-here .conso-pm-trail { opacity: 0.45; }
-.conso-pm-link:hover .conso-pm-head,
-.conso-pm-link:focus-visible .conso-pm-head,
-.conso-pm-item.is-here .conso-pm-head { opacity: 1; transform: none; }
-.conso-pm-here {
+.fest-pm-head svg { width: 100%; height: 100%; display: block; }
+.fest-pm-link:hover .fest-pm-text,
+.fest-pm-link:focus-visible .fest-pm-text { transform: translateX(0.14em); }
+.fest-pm-link:hover .fest-pm-trail,
+.fest-pm-link:focus-visible .fest-pm-trail,
+.fest-pm-item.is-here .fest-pm-trail { transform: scaleX(1); }
+.fest-pm-item.is-here .fest-pm-trail { opacity: 0.45; }
+.fest-pm-link:hover .fest-pm-head,
+.fest-pm-link:focus-visible .fest-pm-head,
+.fest-pm-item.is-here .fest-pm-head { opacity: 1; transform: none; }
+.fest-pm-here {
   font-size: 0.72rem;
   font-weight: 600;
   padding: 4px 10px;
@@ -294,16 +294,16 @@ const SCOPED_MENU_CSS = `
   background: rgba(255, 255, 255, 0.14);
   border: 1px solid rgba(255, 255, 255, 0.22);
 }
-.conso-pm-aside {
+.fest-pm-aside {
   display: grid;
   gap: clamp(22px, 4vh, 36px);
   align-items: start;
   justify-items: start;
 }
-.conso-pm-group,
-.conso-pm-event { display: grid; gap: 12px; }
-.conso-pm-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.conso-pm-chip {
+.fest-pm-group,
+.fest-pm-event { display: grid; gap: 12px; }
+.fest-pm-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.fest-pm-chip {
   display: inline-flex;
   align-items: center;
   padding: 9px 15px;
@@ -315,12 +315,12 @@ const SCOPED_MENU_CSS = `
   font-weight: 500;
   transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
 }
-.conso-pm-chip:hover {
+.fest-pm-chip:hover {
   background: rgba(255, 255, 255, 0.16);
   border-color: rgba(255, 255, 255, 0.34);
   transform: translateY(-1px);
 }
-.conso-pm-date {
+.fest-pm-date {
   margin: 0;
   font-size: clamp(1.35rem, 2.4vw, 1.85rem);
   font-weight: 700;
@@ -328,13 +328,13 @@ const SCOPED_MENU_CSS = `
   line-height: 1.08;
   color: #fff;
 }
-.conso-pm-venue {
+.fest-pm-venue {
   margin: 0;
   font-size: 0.98rem;
   font-weight: 500;
   color: #ffd27a;
 }
-.conso-pm-portal {
+.fest-pm-portal {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -347,18 +347,18 @@ const SCOPED_MENU_CSS = `
   font-weight: 700;
   transition: transform 160ms ease, box-shadow 160ms ease;
 }
-.conso-pm-portal:hover {
+.fest-pm-portal:hover {
   transform: translateY(-1px);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
 }
-.conso-pm-brand-banner {
+.fest-pm-brand-banner {
   display: none;
 }
 @media (min-width: 900px) {
-  .conso-pm-inner {
+  .fest-pm-inner {
     row-gap: clamp(14px, 2.2vh, 26px);
   }
-  .conso-pm-brand-banner {
+  .fest-pm-brand-banner {
     display: flex;
     grid-column: 1 / -1;
     align-items: center;
@@ -366,7 +366,7 @@ const SCOPED_MENU_CSS = `
     margin-bottom: clamp(2px, 0.6vh, 8px);
     pointer-events: none;
   }
-  .conso-pm-brand-banner img {
+  .fest-pm-brand-banner img {
     height: clamp(56px, 8.2vh, 86px);
     width: auto;
     object-fit: contain;
@@ -375,11 +375,11 @@ const SCOPED_MENU_CSS = `
   }
 }
 @media (max-width: 899px) {
-  .conso-pm-sheet {
+  .fest-pm-sheet {
     padding: calc(16px + env(safe-area-inset-top, 0px)) 20px calc(18px + env(safe-area-inset-bottom, 0px));
   }
-  .conso-pm-top { margin-bottom: 10px; }
-  .conso-pm-inner {
+  .fest-pm-top { margin-bottom: 10px; }
+  .fest-pm-inner {
     flex: 1;
     min-height: 0;
     display: flex;
@@ -387,21 +387,21 @@ const SCOPED_MENU_CSS = `
     align-items: stretch;
     gap: 0;
   }
-  .conso-pm-pages {
+  .fest-pm-pages {
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
   }
-  .conso-pm-list {
+  .fest-pm-list {
     flex: 1;
     min-height: 0;
     display: grid;
     grid-template-rows: repeat(8, minmax(0, 1fr));
   }
-  .conso-pm-link { height: 100%; padding: 0 4px; }
-  .conso-pm-label { font-size: clamp(1.7rem, min(7.2vw, 4.4vh), 3.1rem); }
-  .conso-pm-aside { display: none; }
+  .fest-pm-link { height: 100%; padding: 0 4px; }
+  .fest-pm-label { font-size: clamp(1.7rem, min(7.2vw, 4.4vh), 3.1rem); }
+  .fest-pm-aside { display: none; }
 }
 `;
 
@@ -430,9 +430,9 @@ export function navigateToPublicRoute(
 ) {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return;
   const target = withTenantPath(path, opts?.tenantId, opts?.festivalId);
-  const transition = (window as any).__consoTransition;
+  const transition = (window as any).__festeventTransition;
   if (transition && typeof transition.go === 'function') {
-    transition.go(target, label || 'Consolium');
+    transition.go(target, label || 'Festevent');
   } else {
     window.location.assign(target);
   }
@@ -456,7 +456,7 @@ export function navigateBackFromCandidateSearch(opts: {
         const refLabel = PUBLIC_REFERRER_LABELS[cleanPath];
         if (refLabel) {
           const target = refUrl.pathname + refUrl.search + refUrl.hash;
-          const transition = (window as any).__consoTransition;
+          const transition = (window as any).__festeventTransition;
           if (transition && typeof transition.go === 'function') {
             transition.go(target, refLabel);
           } else {
@@ -494,7 +494,7 @@ export function navigateBackFromCandidateProfile(
           const refLabel = PUBLIC_REFERRER_LABELS[cleanPath];
           if (refLabel) {
             const target = refUrl.pathname + refUrl.search + refUrl.hash;
-            const transition = (window as any).__consoTransition;
+            const transition = (window as any).__festeventTransition;
             if (transition && typeof transition.go === 'function') {
               transition.go(target, refLabel);
             } else {
@@ -530,7 +530,7 @@ function isIndividualNavEnabledInCache(tenantId?: string | null, festivalId?: st
       tenantId && tenantId !== LEGACY_PUBLIC_TENANT_ALIAS
         ? tenantId
         : DEFAULT_PUBLIC_TENANT_ID;
-    const key = `conso_pub_snap_v2:${effectiveTenant}:${festivalId || 'active'}`;
+    const key = `festevent_pub_snap_v2:${effectiveTenant}:${festivalId || 'active'}`;
     const raw = window.localStorage.getItem(key) ?? window.sessionStorage.getItem(key);
     if (!raw) return false;
     const parsed = JSON.parse(raw)?.data;
@@ -563,28 +563,28 @@ export function PublicFestivalMenu({
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
 
-    if (!document.getElementById('conso-pm-css')) {
+    if (!document.getElementById('fest-pm-css')) {
       const style = document.createElement('style');
-      style.id = 'conso-pm-css';
+      style.id = 'fest-pm-css';
       style.textContent = SCOPED_MENU_CSS;
       document.head.appendChild(style);
     }
 
     const host = document.createElement('div');
-    host.id = 'conso-pm-host';
+    host.id = 'fest-pm-host';
 
     const openBtn = document.createElement('button');
-    openBtn.className = 'conso-pm-btn';
+    openBtn.className = 'fest-pm-btn';
     openBtn.type = 'button';
     openBtn.id = 'sub-menu-open';
     openBtn.setAttribute('aria-expanded', 'false');
-    openBtn.setAttribute('aria-controls', 'conso-pm-drawer');
+    openBtn.setAttribute('aria-controls', 'fest-pm-drawer');
     openBtn.setAttribute('aria-label', 'Open menu');
-    openBtn.innerHTML = '<span class="conso-pm-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
+    openBtn.innerHTML = '<span class="fest-pm-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';
 
     const drawer = document.createElement('div');
-    drawer.className = 'conso-pm-drawer';
-    drawer.id = 'conso-pm-drawer';
+    drawer.className = 'fest-pm-drawer';
+    drawer.id = 'fest-pm-drawer';
     drawer.setAttribute('role', 'dialog');
     drawer.setAttribute('aria-modal', 'true');
     drawer.setAttribute('aria-hidden', 'true');
@@ -594,21 +594,21 @@ export function PublicFestivalMenu({
     const visibleNavItems = NAV_ITEMS.filter((item) => !item.dynamicIndividual || showIndividualNav);
     const visibleQuickChips = QUICK_CHIPS.filter(([, , isDyn]) => !isDyn || showIndividualNav);
 
-    const bandsHtml = `<div class="conso-pm-bands" aria-hidden="true">${BAND_COLORS.map((c) => `<i class="conso-pm-band" style="--c:${c}"></i>`).join('')}</div>`;
+    const bandsHtml = `<div class="fest-pm-bands" aria-hidden="true">${BAND_COLORS.map((c) => `<i class="fest-pm-band" style="--c:${c}"></i>`).join('')}</div>`;
     const drawerItemsHtml = visibleNavItems.map((item, idx) => {
       const isHere = item.id === currentId;
-      const here = isHere ? '<span class="conso-pm-here" data-pm-fade>Here</span>' : '';
+      const here = isHere ? '<span class="fest-pm-here" data-pm-fade>Here</span>' : '';
       const glyphSvg = GLYPH_SVGS[idx % GLYPH_SVGS.length];
       return `
-        <li class="conso-pm-item${isHere ? ' is-here' : ''}" style="--c:${item.c}">
-          <a class="conso-pm-link" href="${withTenantPath(item.to, tenantId, festivalId)}" data-pm-id="${item.id}" data-pm-to="${item.to}" data-nav-label="${item.label}">
-            <span class="conso-pm-no" data-pm-fade>${String(idx + 1).padStart(2, '0')}</span>
-            <span class="conso-pm-label">
-              <span class="conso-pm-mask">
-                <span class="conso-pm-text">
+        <li class="fest-pm-item${isHere ? ' is-here' : ''}" style="--c:${item.c}">
+          <a class="fest-pm-link" href="${withTenantPath(item.to, tenantId, festivalId)}" data-pm-id="${item.id}" data-pm-to="${item.to}" data-nav-label="${item.label}">
+            <span class="fest-pm-no" data-pm-fade>${String(idx + 1).padStart(2, '0')}</span>
+            <span class="fest-pm-label">
+              <span class="fest-pm-mask">
+                <span class="fest-pm-text">
                   ${item.label}
-                  <span class="conso-pm-trail" aria-hidden="true"></span>
-                  <span class="conso-pm-head" aria-hidden="true">${glyphSvg}</span>
+                  <span class="fest-pm-trail" aria-hidden="true"></span>
+                  <span class="fest-pm-head" aria-hidden="true">${glyphSvg}</span>
                 </span>
               </span>
             </span>
@@ -620,34 +620,34 @@ export function PublicFestivalMenu({
 
     const chipsHtml = visibleQuickChips.map(([label, path]) => {
       const itemId = path === '/candidate-search' ? 'find-me' : '';
-      return `<a class="conso-pm-chip" href="${withTenantPath(path, tenantId, festivalId)}" data-pm-id="${itemId}" data-pm-to="${path}" data-nav-label="${label}">${label}</a>`;
+      return `<a class="fest-pm-chip" href="${withTenantPath(path, tenantId, festivalId)}" data-pm-id="${itemId}" data-pm-to="${path}" data-nav-label="${label}">${label}</a>`;
     }).join('');
 
     drawer.innerHTML = `
       ${bandsHtml}
-      <div class="conso-pm-sheet">
-        <div class="conso-pm-inner">
-          <div class="conso-pm-brand-banner" data-pm-fade aria-hidden="true">
-            <img src="/brand/ayatic-codex-white.png" alt="Ayatic Codex" decoding="async" />
+      <div class="fest-pm-sheet">
+        <div class="fest-pm-inner">
+          <div class="fest-pm-brand-banner" data-pm-fade aria-hidden="true">
+            <img src="/brand/festevent-icon.svg" alt="Festevent" decoding="async" />
           </div>
-          <div class="conso-pm-pages">
-            <div class="conso-pm-top" data-pm-fade>
-              <span class="conso-pm-eyebrow">Consoulium 2k26 · Ayatic Codex</span>
-              <button class="conso-pm-close" type="button" id="sub-menu-close">Close</button>
+          <div class="fest-pm-pages">
+            <div class="fest-pm-top" data-pm-fade>
+              <span class="fest-pm-eyebrow">Festevent · Live Festival Portal</span>
+              <button class="fest-pm-close" type="button" id="sub-menu-close">Close</button>
             </div>
-            <ul class="conso-pm-list">${drawerItemsHtml}</ul>
+            <ul class="fest-pm-list">${drawerItemsHtml}</ul>
           </div>
-          <aside class="conso-pm-aside" data-pm-fade>
-            <div class="conso-pm-group">
-              <span class="conso-pm-eyebrow">Quick Sections</span>
-              <div class="conso-pm-chips">${chipsHtml}</div>
+          <aside class="fest-pm-aside" data-pm-fade>
+            <div class="fest-pm-group">
+              <span class="fest-pm-eyebrow">Quick Sections</span>
+              <div class="fest-pm-chips">${chipsHtml}</div>
             </div>
-            <div class="conso-pm-event">
-              <span class="conso-pm-eyebrow">Consoulium 2k26 · Ayatic Codex</span>
-              <strong class="conso-pm-date">26 – 29 Nov 2026</strong>
-              <span class="conso-pm-venue">Bukhari Campus, Kondotty</span>
+            <div class="fest-pm-event">
+              <span class="fest-pm-eyebrow">Festevent 2026</span>
+              <strong class="fest-pm-date">Live Results & Schedule</strong>
+              <span class="fest-pm-venue">Public Portal</span>
             </div>
-            <a class="conso-pm-portal" href="${withTenantPath('/candidate-search', tenantId, festivalId)}" id="sub-drawer-portal" data-pm-id="find-me" data-pm-to="/candidate-search" data-nav-label="Find Me">
+            <a class="fest-pm-portal" href="${withTenantPath('/candidate-search', tenantId, festivalId)}" id="sub-drawer-portal" data-pm-id="find-me" data-pm-to="/candidate-search" data-nav-label="Find Me">
               <span>Find Me</span>
               <span aria-hidden="true">→</span>
             </a>
@@ -660,9 +660,9 @@ export function PublicFestivalMenu({
     document.body.appendChild(host);
 
     const closeBtn = drawer.querySelector('#sub-menu-close') as HTMLButtonElement | null;
-    const sheet = drawer.querySelector('.conso-pm-sheet') as HTMLDivElement;
-    const bands = Array.from(drawer.querySelectorAll('.conso-pm-band')) as HTMLElement[];
-    const texts = Array.from(drawer.querySelectorAll('.conso-pm-text')) as HTMLElement[];
+    const sheet = drawer.querySelector('.fest-pm-sheet') as HTMLDivElement;
+    const bands = Array.from(drawer.querySelectorAll('.fest-pm-band')) as HTMLElement[];
+    const texts = Array.from(drawer.querySelectorAll('.fest-pm-text')) as HTMLElement[];
     const fades = Array.from(drawer.querySelectorAll('[data-pm-fade]')) as HTMLElement[];
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     let seq = 0;
@@ -774,7 +774,7 @@ export function PublicFestivalMenu({
         e.preventDefault();
         const pmId = link.getAttribute('data-pm-id') || '';
         const pmTo = link.getAttribute('data-pm-to') || '/';
-        const label = link.getAttribute('data-nav-label') || 'Consolium';
+        const label = link.getAttribute('data-nav-label') || 'Festevent';
         if (pmId && pmId === currentId) {
           setDrawer(false);
           onResetScrollRef.current?.();

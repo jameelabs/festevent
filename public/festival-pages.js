@@ -476,7 +476,7 @@
       && data?.features?.sections?.results === true
       && data?.settings?.is_public_visible === true
       && (data?.settings?.show_individual_rankings === true || data?.settings?.show_category_top_scorers === true);
-    window.__consoSetIndividualNavVisible?.(enabled);
+    window.__festeventSetIndividualNavVisible?.(enabled);
   }
 
   function isVisible(data) {
@@ -1285,7 +1285,7 @@
 
       const img = document.createElement('img');
       img.src = item.thumb || item.image;
-      img.alt = item.alt || `Consoulium 2k26 photo ${idx + 1}`;
+      img.alt = item.alt || `Festevent 2k26 photo ${idx + 1}`;
       if (item.thumbWidth) img.width = item.thumbWidth;
       if (item.thumbHeight) img.height = item.thumbHeight;
       img.decoding = 'async';
@@ -1359,7 +1359,7 @@
           const primaryImg = document.createElement('img');
           primaryImg.className = 'news-featured__photo-main';
           primaryImg.src = featured.thumb;
-          primaryImg.alt = featured.title || 'Consoulium inaugural';
+          primaryImg.alt = featured.title || 'Festevent inaugural';
           primaryImg.decoding = 'async';
           mediaCol.append(primaryImg);
         }
@@ -1367,7 +1367,7 @@
           const inset = el('div', 'news-featured__photo-inset');
           const secImg = document.createElement('img');
           secImg.src = featured.thumbSecondary;
-          secImg.alt = 'Consoulium stage highlight';
+          secImg.alt = 'Festevent stage highlight';
           secImg.decoding = 'async';
           inset.append(secImg);
           mediaCol.append(inset);
@@ -1409,7 +1409,7 @@
         const heroWrap = el('div', 'news-card__media');
         const img = document.createElement('img');
         img.src = item.thumb;
-        img.alt = item.title || 'Consoulium story';
+        img.alt = item.title || 'Festevent story';
         img.loading = 'lazy';
         img.decoding = 'async';
         heroWrap.append(img, el('span', 'news-card__edition', item.edition || 'Imprint'));
@@ -1646,7 +1646,7 @@
 
         const img = document.createElement('img');
         img.src = item.thumb_url || item.image_url || item.cached_thumb_url || item.cached_image_url;
-        img.alt = item.title || `Consoulium media photo ${idx + 1}`;
+        img.alt = item.title || `Festevent media photo ${idx + 1}`;
         img.decoding = 'async';
         if (idx < 6) {
           img.loading = 'eager';
@@ -1722,7 +1722,7 @@
       const cover = el('div', 'brochure-cover');
       const top = el('div');
       top.append(
-        el('span', 'glass-tag glass-tag--accent', b.edition || 'Consoulium 2k26 · Ayatic Codex'),
+        el('span', 'glass-tag glass-tag--accent', b.edition || 'Festevent 2k26 · Festevent Codex'),
         el('h2', 'brochure-cover__title', b.title || 'Official Prospectus & Guide'),
       );
       const sub = el('p', 'glass-panel__sub', `${b.dates || '26–29 Nov 2026'} · ${b.venue || 'Bukhari Campus, Kondotty'}`);
@@ -1743,7 +1743,7 @@
       const quick = el('div', 'glass-panel');
       quick.append(
         el('span', 'glass-tag', 'At a Glance'),
-        el('h2', '', 'Ayatic Codex Edition'),
+        el('h2', '', 'Festevent Codex Edition'),
         el('p', 'glass-panel__sub', 'Explore the theme philosophy, five intellectual houses, scoring protocol, and four-day stage structure at Bukhari Campus.'),
       );
       hero.append(cover, quick);
@@ -1816,9 +1816,9 @@
     else if (page === 'brochure') renderBrochure();
   }
 
-  const SNAP_STORAGE_KEY = `conso_pub_snap_v2:${tenant}:${festivalId || 'active'}`;
-  const MEDIA_STORAGE_KEY = `conso_pub_media_v3:${tenant}:${festivalId || 'active'}:media`;
-  const RESULT_POSTERS_STORAGE_KEY = `conso_pub_media_v3:${tenant}:${festivalId || 'active'}:result`;
+  const SNAP_STORAGE_KEY = `festevent_pub_snap_v2:${tenant}:${festivalId || 'active'}`;
+  const MEDIA_STORAGE_KEY = `festevent_pub_media_v3:${tenant}:${festivalId || 'active'}:media`;
+  const RESULT_POSTERS_STORAGE_KEY = `festevent_pub_media_v3:${tenant}:${festivalId || 'active'}:result`;
 
   function readBrowserCache(key) {
     try {

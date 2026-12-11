@@ -11,12 +11,12 @@ import { ArrowLeft, CheckCircle, AlertCircle, Database, FileText, Upload } from 
 import { useAuthStore } from '../../../core/store/authStore';
 import { databaseProvider as db } from '../../../providers/database';
 import { jsonImportService, ImportValidationResult } from '../../../services/jsonImportService';
-import { supabase } from '../../../core/config/supabase';
+import { apiClient } from '../../../core/config/apiClient';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useFestival } from '../../../core/hooks/useFestival';
 
-// Dynamic event mapping from Supabase (GENERAL, CAT-A, CAT-B)
+// Dynamic event mapping from Festevent D1 (GENERAL, CAT-A, CAT-B)
 let EVENT_MAPPING: Record<string, string> = {};
 
 export interface UpParticipant {
@@ -162,7 +162,7 @@ export default function ImportUpperPrimaryDataset() {
   const checkDbConflicts = async (data: UpParticipant[]) => {
     try {
       // Fetch all participants for fast memory-based resolution
-      const { data: allParticipants, error: pErr } = await supabase
+      const { data: allParticipants, error: pErr } = await apiClient
         .from('participants')
         .select('id, chest_number, name')
         .eq('festival_id', festivalId);

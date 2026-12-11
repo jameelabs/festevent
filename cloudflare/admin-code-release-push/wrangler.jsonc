@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "consolium-admin-code-release-push",
+  "name": "festevent-admin-code-release-push",
   "main": "src/index.mjs",
   "compatibility_date": "2026-11-20",
   "compatibility_flags": ["nodejs_compat"],

@@ -18,7 +18,7 @@ function clearBrowserPublicSnapshots() {
       const keys: string[] = [];
       for (let i = 0; i < storage.length; i++) {
         const key = storage.key(i);
-        if (key && key.startsWith('conso_pub_snap_v2:')) keys.push(key);
+        if (key && key.startsWith('festevent_pub_snap_v2:')) keys.push(key);
       }
       keys.forEach((key) => storage.removeItem(key));
     } catch {

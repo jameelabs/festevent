@@ -1,4 +1,4 @@
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 import { fetchPublicSchedules } from '../core/hooks/useSchedule';
 
 export interface PublicFestivalStats {
@@ -70,14 +70,14 @@ function formatTime(timeStr: string | null): string {
  */
 export async function buildPublicFestivalContext(festivalId: string): Promise<string> {
   try {
-    const { data: festival, error: festivalError } = await supabase
+    const { data: festival, error: festivalError } = await apiClient
       .from('festival_calendar')
       .select('tenant_id')
       .eq('id', festivalId)
       .maybeSingle();
     if (festivalError || !festival?.tenant_id) throw festivalError || new Error('Festival not found');
     // 1. Fetch live status counts
-    const { data: statsData, error: statsError } = await supabase
+    const { data: statsData, error: statsError } = await apiClient
       .from('vw_public_live_status')
       .select('*')
       .eq('festival_id', festivalId)
@@ -91,7 +91,7 @@ export async function buildPublicFestivalContext(festivalId: string): Promise<st
     };
 
     // 2. Fetch top 5 organisations on the leaderboard
-    const { data: leadersData } = await supabase
+    const { data: leadersData } = await apiClient
       .from('vw_public_leaderboard')
       .select('organisation_name, total_points, first_place_count, second_place_count')
       .eq('festival_id', festivalId)
@@ -101,7 +101,7 @@ export async function buildPublicFestivalContext(festivalId: string): Promise<st
     const leaders: PublicLeaderboardRow[] = leadersData || [];
 
     // 3. Fetch latest 5 published results
-    const { data: resultsData } = await supabase
+    const { data: resultsData } = await apiClient
       .from('vw_public_results')
       .select('item_name, item_name_ml, participant_name, organisation_name, rank, grade, points_awarded')
       .eq('festival_id', festivalId)
@@ -122,7 +122,7 @@ export async function buildPublicFestivalContext(festivalId: string): Promise<st
       }));
 
     // 5. Fetch public participant summaries (name, chest number, items, public visible results)
-    const { data: participantsData } = await supabase
+    const { data: participantsData } = await apiClient
       .from('vw_public_participants')
       .select('*')
       .eq('festival_id', festivalId);

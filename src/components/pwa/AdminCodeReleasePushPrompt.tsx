@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { useAuthStore } from '@/core/store/authStore';
 import { ui } from '@/constants/designSystem';
 
-const SESSION_KEY = 'consolium_admin_release_push_prompted';
+const SESSION_KEY = 'festevent_admin_release_push_prompted';
 const VAPID_PUBLIC_KEY = process.env.EXPO_PUBLIC_ADMIN_WEB_PUSH_VAPID_PUBLIC_KEY || '';
 
 type PromptMode = 'enable' | 'ios-install' | 'blocked';
@@ -70,7 +70,7 @@ export function AdminCodeReleasePushPrompt() {
           const registration = await navigator.serviceWorker.getRegistration('/admin-push/');
           const subscription = await registration?.pushManager.getSubscription();
           if (subscription) {
-            const { data } = await supabase.from('admin_web_push_subscriptions').select('id')
+            const { data } = await apiClient.from('admin_web_push_subscriptions').select('id')
               .eq('user_id', user.id).eq('endpoint', subscription.endpoint).maybeSingle();
             if (data) return;
           }
@@ -116,7 +116,7 @@ export function AdminCodeReleasePushPrompt() {
           userVisibleOnly: true,
           applicationServerKey: decodeVapidKey(VAPID_PUBLIC_KEY),
         });
-      const result = await supabase.from('admin_web_push_subscriptions').upsert({
+      const result = await apiClient.from('admin_web_push_subscriptions').upsert({
         user_id: user.id,
         tenant_id: tenant_id || null,
         endpoint: subscription.endpoint,
@@ -134,7 +134,7 @@ export function AdminCodeReleasePushPrompt() {
 
   if (Platform.OS !== 'web' || !visible) return null;
 
-  const title = mode === 'ios-install' ? 'Install Consolium first' : mode === 'blocked' ? 'Allow notifications in browser settings' : 'Get app update alerts';
+  const title = mode === 'ios-install' ? 'Install Festevent first' : mode === 'blocked' ? 'Allow notifications in browser settings' : 'Get app update alerts';
   const description = mode === 'ios-install'
     ? 'On iPhone or iPad, add this portal to your Home Screen and open the installed app before enabling release notifications.'
     : mode === 'blocked'

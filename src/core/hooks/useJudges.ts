@@ -3,7 +3,7 @@ import { Alert, Platform } from 'react-native';
 import { useAuthStore } from '../store/authStore';
 import { judgeService } from '../../services/judgeService';
 import { useFestival } from './useFestival';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import type { CompetitionPublication } from '../../types/scoring';
 
 export const useJudges = () => {
@@ -162,7 +162,7 @@ export const useJudges = () => {
       queryClient.invalidateQueries({ predicate: query => Array.isArray(query.queryKey)
         && ['leaderboard-preview', 'admin-leaderboard', 'team-standings', 'team-leader-standings', 'unitProfile', 'publicSchedule'].includes(String(query.queryKey[0])) });
       if (Platform.OS === 'web' && input?.scheduleId) {
-        supabase.auth.getSession().then(({ data }) => {
+        apiClient.auth.getSession().then(({ data }) => {
           const token = data.session?.access_token;
           if (!token) return;
           fetch('/api/candidate-push', {
@@ -202,7 +202,7 @@ export const useJudges = () => {
       // Admin manual mark override
     const adminUpsertMark = useMutation({
       mutationFn: async ({ scheduleId, judgeId, registrationId, criteriaScores, totalMark, maxMark, criteriaSnapshot, status }: { scheduleId: string, judgeId: string, registrationId: string, criteriaScores: any, totalMark: number, maxMark: number, criteriaSnapshot: any, status: 'final' }) => {
-        const { data, error } = await supabase.rpc('admin_upsert_mark', {
+        const { data, error } = await apiClient.rpc('admin_upsert_mark', {
           p_schedule_id: scheduleId,
           p_judge_id: judgeId,
           p_registration_id: registrationId,

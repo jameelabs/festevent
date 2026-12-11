@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useExportQueueStore } from '@/services/exportQueueService';
 import OffscreenRenderer from '@/components/leaderboard/PosterStudio/Canvas/OffscreenRenderer';
 import { uploadService } from '@/services/storage/uploadService';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { useFestival } from '@/core/hooks/useFestival';
 
 // Ratios relative to the default 1080x1080 canvas
@@ -53,7 +53,7 @@ export default function BackgroundExportEngine() {
     if (!currentJob || !isProcessingLocal) return;
 
     const intervalId = setInterval(() => {
-      supabase
+      apiClient
         .from('export_jobs')
         .update({ updated_at: new Date().toISOString() })
         .eq('id', currentJob.id)

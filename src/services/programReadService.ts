@@ -1,4 +1,4 @@
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 
 export type ProgramItem = { id: string; item_code: string; item_name_en?: string; item_name_ml?: string; category_codes?: string[] | string | null; participation_type?: string; item_type?: string | null; max_participants_per_team?: number | null; gender?: string | null; is_active?: boolean; group_min_members?: number | null; group_max_members?: number | null };
 export type ProgramCard = { item: ProgramItem; category: string; kind: 'participant' | 'general_team'; is_complete: boolean; assigned_count: number; over_limit_teams: number };
@@ -16,7 +16,7 @@ export const programCacheOptions = { staleTime: 120_000, refetchInterval: false 
 export const programDetailCacheOptions = { ...programCacheOptions, refetchOnMount: true };
 export const programReadService = {
   async viewerProgramsPage(input: { linkId: string; pin: string; section: string; search: string; type: string; stage: string; status: string; category: string; page: number }): Promise<ProgramPage> {
-    const { data, error } = await supabase.rpc('festival_readonly_programs_page', {
+    const { data, error } = await apiClient.rpc('festival_readonly_programs_page', {
       p_link_id: input.linkId, p_pin: input.pin, p_section: input.section, p_search: input.search,
       p_type: input.type, p_stage: input.stage, p_status: input.status, p_category: input.category, p_page: input.page,
     });
@@ -25,7 +25,7 @@ export const programReadService = {
     return data.page as ProgramPage;
   },
   async viewerProgramDetail(linkId: string, pin: string, itemId: string, category: string): Promise<any[]> {
-    const { data, error } = await supabase.rpc('festival_readonly_program_detail', {
+    const { data, error } = await apiClient.rpc('festival_readonly_program_detail', {
       p_link_id: linkId, p_pin: pin, p_item_id: itemId, p_category: category,
     });
     if (error) throw error;
@@ -33,7 +33,7 @@ export const programReadService = {
     return data.rows as any[];
   },
   async page(input: { tenantId: string; festivalId: string; section: string; search: string; type: string; stage: string; status: string; category: string; page: number }, signal?: AbortSignal): Promise<ProgramPage> {
-    let request = supabase.rpc('admin_program_cards_page', {
+    let request = apiClient.rpc('admin_program_cards_page', {
       p_tenant_id: input.tenantId, p_festival_id: input.festivalId, p_section: input.section,
       p_search: input.search, p_type: input.type, p_stage: input.stage, p_status: input.status,
       p_category: input.category, p_page: input.page,
@@ -44,14 +44,14 @@ export const programReadService = {
     return data as ProgramPage;
   },
   async detail(tenantId: string, festivalId: string, itemId: string, category: string, includeEligible: boolean, signal?: AbortSignal): Promise<{ participants: any[]; registrations: any[]; organisation_ids: string[] }> {
-    let request = supabase.rpc('admin_program_detail', { p_tenant_id: tenantId, p_festival_id: festivalId, p_item_id: itemId, p_category: category, p_include_eligible: includeEligible });
+    let request = apiClient.rpc('admin_program_detail', { p_tenant_id: tenantId, p_festival_id: festivalId, p_item_id: itemId, p_category: category, p_include_eligible: includeEligible });
     if (signal) request = request.abortSignal(signal);
     const { data, error } = await request;
     if (error) throw error;
     return data as { participants: any[]; registrations: any[]; organisation_ids: string[] };
   },
   async comparisonOptions(tenantId: string, festivalId: string): Promise<ProgramComparisonOption[]> {
-    const { data, error } = await supabase.rpc('admin_program_comparison_options', {
+    const { data, error } = await apiClient.rpc('admin_program_comparison_options', {
       p_tenant_id: tenantId,
       p_festival_id: festivalId,
     });
@@ -59,7 +59,7 @@ export const programReadService = {
     return (data ?? []) as ProgramComparisonOption[];
   },
   async compareParticipants(tenantId: string, festivalId: string, programs: Pick<ProgramComparisonOption, 'item_id' | 'category'>[]): Promise<ProgramParticipantComparison[]> {
-    const { data, error } = await supabase.rpc('admin_program_participant_comparison', {
+    const { data, error } = await apiClient.rpc('admin_program_participant_comparison', {
       p_tenant_id: tenantId,
       p_festival_id: festivalId,
       p_programs: programs,
@@ -68,7 +68,7 @@ export const programReadService = {
     return (data ?? []) as ProgramParticipantComparison[];
   },
   async viewerComparisonOptions(linkId: string, pin: string): Promise<ProgramComparisonOption[]> {
-    const { data, error } = await supabase.rpc('festival_readonly_program_comparison', {
+    const { data, error } = await apiClient.rpc('festival_readonly_program_comparison', {
       p_link_id: linkId, p_pin: pin, p_mode: 'options', p_programs: [],
     });
     if (error) throw error;
@@ -76,7 +76,7 @@ export const programReadService = {
     return data.rows as ProgramComparisonOption[];
   },
   async viewerCompareParticipants(linkId: string, pin: string, programs: Pick<ProgramComparisonOption, 'item_id' | 'category'>[]): Promise<ProgramParticipantComparison[]> {
-    const { data, error } = await supabase.rpc('festival_readonly_program_comparison', {
+    const { data, error } = await apiClient.rpc('festival_readonly_program_comparison', {
       p_link_id: linkId, p_pin: pin, p_mode: 'compare', p_programs: programs,
     });
     if (error) throw error;

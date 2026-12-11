@@ -101,7 +101,7 @@ export function getPublicRankBadgeStyle(rank: number | null) {
 }
 
 /**
- * Light modern Consolium 2k26 atmospheric backdrop with subtle blueprint grid and 5-color ambient blooms.
+ * Light modern Festevent atmospheric backdrop with subtle blueprint grid and 5-color ambient blooms.
  */
 const BG_COLORS = ['#FFFFFF', '#FAFBFD', '#F4F7FC', '#FFFFFF'] as const;
 const BG_LOCATIONS = [0, 0.38, 0.72, 1] as const;

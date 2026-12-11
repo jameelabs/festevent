@@ -1,4 +1,4 @@
-// Run against a web export configured for https://festival-view-fixture.supabase.co.
+// Run against a web export configured for https://festival-view-fixture.apiClient.co.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -21,7 +21,7 @@ const item = '60000000-0000-4000-8000-000000000001';
     for (const [width, height] of [[320,700], [768,1024], [1024,768], [1440,900]]) {
       const page = await browser.newPage({ viewport: { width, height } });
       let calls = [];
-      await page.route('https://festival-view-fixture.supabase.co/**', async route => {
+      await page.route('https://festival-view-fixture.apiClient.co/**', async route => {
         const req = route.request();
         const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
         if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });

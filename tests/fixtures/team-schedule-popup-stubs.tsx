@@ -14,7 +14,7 @@ export function useAuthStore(selector?: (state: any) => any) { const state = { u
 export function useFocusEffect(callback: () => void | (() => void)) { React.useEffect(callback, [callback]); }
 export function TeamLeaderAppShell({ children }: { children: React.ReactNode }) { return <View style={{ padding: 16 }}>{children}</View>; }
 export function useRouter() { return { push: () => { window.popupFixture.navigationCount += 1; } }; }
-export const supabase = {};
+export const apiClient = {};
 export const documentDirectory = '';
 export const writeAsStringAsync = async () => { throw new Error('Native file writes are outside this browser fixture.'); };
 export const isAvailableAsync = async () => false;

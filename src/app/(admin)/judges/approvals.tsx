@@ -24,7 +24,7 @@ import {
   XCircle,
 } from 'lucide-react-native';
 import { SsfTableSkeleton } from '../../../components/ui/SsfSkeleton';
-import { supabase } from '../../../core/config/supabase';
+import { apiClient } from '../../../core/config/apiClient';
 import { useAuthStore } from '../../../core/store/authStore';
 import { judgeTokenService } from '../../../services/judgeTokenService';
 
@@ -128,7 +128,7 @@ export default function JudgeApprovalsPage() {
     if (showRefresh) setIsRefreshing(true);
     setErrorMessage(null);
 
-    const { data: tokenRows, error } = await supabase
+    const { data: tokenRows, error } = await apiClient
       .from('judge_tokens')
       .select('id, token, judge_id, schedule_id, status, is_used, is_revoked, expires_at, created_at')
       .eq('tenant_id', tenant_id)
@@ -144,10 +144,10 @@ export default function JudgeApprovalsPage() {
 
       const [{ data: judgeRows, error: judgeError }, { data: scheduleRows, error: scheduleError }] = await Promise.all([
         judgeIds.length
-          ? supabase.from('judges').select('id, name').in('id', judgeIds)
+          ? apiClient.from('judges').select('id, name').in('id', judgeIds)
           : Promise.resolve({ data: [], error: null }),
         scheduleIds.length
-          ? supabase.from('schedules').select('id, item_id, venue_id').in('id', scheduleIds)
+          ? apiClient.from('schedules').select('id, item_id, venue_id').in('id', scheduleIds)
           : Promise.resolve({ data: [], error: null }),
       ]);
 
@@ -158,10 +158,10 @@ export default function JudgeApprovalsPage() {
         const venueIds = [...new Set((scheduleRows ?? []).map((row: any) => row.venue_id).filter(Boolean))];
         const [{ data: itemRows, error: itemError }, { data: venueRows, error: venueError }] = await Promise.all([
           itemIds.length
-            ? supabase.from('items').select('id, item_name_en, item_name_ml, item_code').in('id', itemIds)
+            ? apiClient.from('items').select('id, item_name_en, item_name_ml, item_code').in('id', itemIds)
             : Promise.resolve({ data: [], error: null }),
           venueIds.length
-            ? supabase.from('venues').select('id, name').in('id', venueIds)
+            ? apiClient.from('venues').select('id, name').in('id', venueIds)
             : Promise.resolve({ data: [], error: null }),
         ]);
 
@@ -196,7 +196,7 @@ export default function JudgeApprovalsPage() {
     fetchApprovals();
 
     if (!tenant_id) return;
-    const channel = supabase
+    const channel = apiClient
       .channel(`judge_approvals_${tenant_id}_${Math.random().toString(36).substring(7)}`)
       .on(
         'postgres_changes',
@@ -211,7 +211,7 @@ export default function JudgeApprovalsPage() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      apiClient.removeChannel(channel);
     };
   }, [tenant_id, fetchApprovals]);
 

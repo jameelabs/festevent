@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Platform, ScrollView, Switch, Text, TextInput
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ChevronDown, ChevronUp, RefreshCw, Save, Shield, SlidersHorizontal } from 'lucide-react-native';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { useTenantFeatures, DEFAULT_TENANT_FEATURE_SETTINGS, type TenantFeatureSettings, type TenantModuleKey, type TeamPortalSection, type PublicPageSection } from '@/core/hooks/useTenantFeatures';
 import { useChestNumberOrder } from '@/core/hooks/useChestNumberOrder';
 import { Button } from '@/components/ui/shadcn/button';
@@ -96,7 +96,7 @@ export default function SuperTenantSettings() {
     queryKey: ['superadmin', 'tenant-control', tenantId],
     enabled: !!tenantId,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('super_get_tenant_control_data', { p_tenant_id: tenantId });
+      const { data, error } = await apiClient.rpc('super_get_tenant_control_data', { p_tenant_id: tenantId });
       if (error) throw new Error(error.message);
       return data as TenantControlData;
     },
@@ -105,7 +105,7 @@ export default function SuperTenantSettings() {
     queryKey: ['superadmin', 'tenant-audit', tenantId],
     enabled: !!tenantId,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('super_list_tenant_audit_logs', { p_tenant_id: tenantId, p_limit: 80 });
+      const { data, error } = await apiClient.rpc('super_list_tenant_audit_logs', { p_tenant_id: tenantId, p_limit: 80 });
       if (error) throw new Error(error.message);
       return (data ?? []) as AuditRow[];
     },
@@ -160,7 +160,7 @@ export default function SuperTenantSettings() {
     if (!tenantId || busy || !tenantName.trim()) return;
     setBusy(true); setNotice('');
     try {
-      const { data, error } = await supabase.rpc('super_update_tenant_name', {
+      const { data, error } = await apiClient.rpc('super_update_tenant_name', {
         p_tenant_id: tenantId, p_name: tenantName.trim(), p_expected_name: originalTenantName,
       });
       if (error) throw new Error(error.message);
@@ -174,7 +174,7 @@ export default function SuperTenantSettings() {
     if (!tenantId || busy || !organisationName.trim()) return;
     setBusy(true); setNotice('');
     try {
-      const { data, error } = await supabase.rpc('super_update_organisation_name', {
+      const { data, error } = await apiClient.rpc('super_update_organisation_name', {
         p_tenant_id: tenantId, p_name: organisationName.trim(), p_expected_name: originalOrganisationName,
       });
       if (error) throw new Error(error.message);
@@ -192,7 +192,7 @@ export default function SuperTenantSettings() {
         team_leader_portal: draft.sections.team_leader_portal,
         public_page: draft.sections.public_page,
       };
-      const { data, error } = await supabase.rpc('super_update_tenant_modules', {
+      const { data, error } = await apiClient.rpc('super_update_tenant_modules', {
         p_tenant_id: tenantId, p_modules: draft.modules, p_sections, p_expected_revision: savedRevision,
       });
       if (error) throw new Error(error.message);
@@ -209,7 +209,7 @@ export default function SuperTenantSettings() {
     if (!tenantId || !selectedFestival || busy || !festivalName.trim()) return;
     setBusy(true); setNotice('');
     try {
-      const { data, error } = await supabase.rpc('super_update_festival_name', {
+      const { data, error } = await apiClient.rpc('super_update_festival_name', {
         p_tenant_id: tenantId, p_festival_id: selectedFestival.id, p_name: festivalName.trim(), p_expected_name: originalFestivalName || null,
       });
       if (error) throw new Error(error.message);
@@ -377,7 +377,7 @@ function ChestControlPanel({ tenantId, festivals, selectedFestival, onNotice, on
       setChestBusy(true);
       void (async () => {
         try {
-          const { error } = await supabase.rpc('super_update_chest_settings', {
+          const { error } = await apiClient.rpc('super_update_chest_settings', {
             p_tenant_id: tenantId, p_festival_id: selectedFestival.id,
             p_expected_template: selectedFestival.chest_number_template,
             p_expected_range: selectedFestival.chest_number_category_range,

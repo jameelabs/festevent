@@ -89,7 +89,7 @@ test('service preserves saved draw publish and FIFO queue advance RPC calls', as
   const mod = { exports: {} };
   const calls = [];
   let error = null;
-  new Function('module', 'exports', 'require', compile(source))(mod, mod.exports, () => ({ supabase: {
+  new Function('module', 'exports', 'require', compile(source))(mod, mod.exports, () => ({ apiClient: {
     rpc: async (name, args) => { calls.push({ name, args }); return { data: { version: 46 }, error }; },
   } }));
   const service = mod.exports.scheduleTopicDrawService;

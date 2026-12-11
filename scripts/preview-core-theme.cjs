@@ -2,7 +2,7 @@
 // No auth bypass or fixture endpoint is added to the production application.
 const path=require('path'),fs=require('fs'),http=require('http'),cp=require('child_process');
 const root=path.resolve(__dirname,'..');
-const output=path.join(require('os').tmpdir(),'conso-core-appearance-preview');
+const output=path.join(require('os').tmpdir(),'festevent-core-appearance-preview');
 fs.mkdirSync(output,{recursive:true});
 const fixture='./scripts/fixtures/core-appearance-stubs.tsx';
 const aliases=['expo-router','expo-status-bar','@react-navigation/native','@/core/hooks/useFestival','@/core/store/authStore','@/core/store/judgeApprovalStore','@/components/ui/JudgeApprovalToast','@/core/hooks/useCodeLetterUpdates','@/services/stageManagementService','@/services/authService','@/core/config/dev_config'];

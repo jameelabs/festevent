@@ -1,4 +1,4 @@
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 export type ScheduleWorkflowSummary = { schedule_id: string; active_count: number; verified_count: number; coded_count: number; rejected_count: number; assigned_judges: number; submitted_judges: number; marks_completed: boolean; has_manual_result: boolean; has_published_result: boolean; };
 export type ScheduleOverviewFilters = {
  search?: string;
@@ -53,17 +53,17 @@ const normalizeScheduleRows = (rows: any[]) => rows.map((row) => ({
 
 export const scheduleOverviewService = {
  async workflow(tenantId: string, festivalId: string, signal?: AbortSignal): Promise<ScheduleWorkflowSummary[]> {
-  let request = supabase.rpc('admin_schedule_workflow_overview', {p_tenant_id:tenantId,p_festival_id:festivalId});
+  let request = apiClient.rpc('admin_schedule_workflow_overview', {p_tenant_id:tenantId,p_festival_id:festivalId});
   if (signal) request=request.abortSignal(signal);
   const {data,error}=await request; if(error) throw error;
   return (data ?? []).map((row: ScheduleWorkflowSummary) => ({...row,active_count:Number(row.active_count),verified_count:Number(row.verified_count),coded_count:Number(row.coded_count),rejected_count:Number(row.rejected_count),assigned_judges:Number(row.assigned_judges),submitted_judges:Number(row.submitted_judges)}));
  },
  async schedules(tenantId: string, festivalId: string) {
-  const {data,error}=await supabase.from('schedules').select('id,tenant_id,festival_id,item_id,venue_id,status,start_time,end_time,is_shuffle_locked,is_public_visible,venues(id,name),items(id,item_code,item_name_en,item_name_ml,category_codes)').eq('tenant_id',tenantId).eq('festival_id',festivalId).order('start_time');
+  const {data,error}=await apiClient.from('schedules').select('id,tenant_id,festival_id,item_id,venue_id,status,start_time,end_time,is_shuffle_locked,is_public_visible,venues(id,name),items(id,item_code,item_name_en,item_name_ml,category_codes)').eq('tenant_id',tenantId).eq('festival_id',festivalId).order('start_time');
   if(error) throw error; return data ?? [];
  },
  async page(input: ScheduleOverviewPageRequest, signal?: AbortSignal): Promise<ScheduleOverviewPage> {
-  let request = supabase.rpc('admin_schedule_overview_page', toRpcParams(input));
+  let request = apiClient.rpc('admin_schedule_overview_page', toRpcParams(input));
   if (signal) request = request.abortSignal(signal);
   const { data, error } = await request;
   if (error) throw error;
@@ -108,7 +108,7 @@ export const scheduleOverviewService = {
   return rows;
  },
  async availableDates(tenantId: string, festivalId: string, timezone: string, signal?: AbortSignal): Promise<string[]> {
-  let request = supabase.rpc('admin_schedule_available_dates', {
+  let request = apiClient.rpc('admin_schedule_available_dates', {
    p_tenant_id: tenantId,
    p_festival_id: festivalId,
    p_timezone: timezone,
@@ -119,7 +119,7 @@ export const scheduleOverviewService = {
   return (data ?? []) as string[];
  },
  async venueConflictCount(tenantId: string, festivalId: string, venueId: string, startTime: string, endTime: string, excludeScheduleId: string): Promise<number> {
-  const { count, error } = await supabase.from('schedules').select('id', { count: 'exact', head: true })
+  const { count, error } = await apiClient.from('schedules').select('id', { count: 'exact', head: true })
    .eq('tenant_id', tenantId).eq('festival_id', festivalId).eq('venue_id', venueId)
    .lt('start_time', endTime).gt('end_time', startTime).neq('id', excludeScheduleId);
   if (error) throw error;

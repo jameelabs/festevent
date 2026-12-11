@@ -1,4 +1,4 @@
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 
 export type ChestTeam = { id: string; name: string; slot_number: number | null; total: number; numeric: number };
 export type ChestCategory = { code: string; name: string; total: number };
@@ -16,7 +16,7 @@ const snapshot = (state: ChestOrderState) => ({
 });
 
 async function call(name: string, args: Record<string, unknown>): Promise<ChestOrderState> {
-  const { data, error } = await supabase.rpc(name, args);
+  const { data, error } = await apiClient.rpc(name, args);
   if (error) throw new Error(error.message);
   if (!data || !Array.isArray(data.teams)) throw new Error('Unable to load chest-number settings.');
   // Old database versions still support the existing team-order flow. The new

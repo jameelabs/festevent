@@ -1,4 +1,4 @@
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 
 export type UnitParticipantRow = {
   id: string;
@@ -47,7 +47,7 @@ const throwIfError = (error: { message: string } | null, dataError?: string) => 
 
 export const unitProfileService = {
   async getUnitProfile(unitId: string): Promise<UnitProfileData | null> {
-    const { data, error } = await supabase.rpc('get_public_unit_profile', {
+    const { data, error } = await apiClient.rpc('get_public_unit_profile', {
       p_unit_id: unitId,
     });
 

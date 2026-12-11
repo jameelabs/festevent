@@ -2,7 +2,7 @@ import { scheduleOverviewService, type ScheduleOverviewFilters, type ScheduleOve
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { scheduleService } from '../../services/scheduleService';
 import { useAuthStore } from '../store/authStore';
-import { supabase } from '../config/supabase';
+import { apiClient } from '../config/apiClient';
 import { useFestival } from './useFestival';
 import { scheduleLifecycleService } from '../../services/scheduleLifecycleService';
 import { Platform } from 'react-native';
@@ -153,7 +153,7 @@ export const useSchedule = (options?: {
 export const fetchPublicSchedules = async (festivalId: string, tenantId?: string) => {
   if (!tenantId) throw new Error('Tenant ID is required to load public schedules');
 
-  const { data, error } = await supabase.rpc('get_public_schedules_scoped', {
+  const { data, error } = await apiClient.rpc('get_public_schedules_scoped', {
     p_tenant_id: tenantId,
     p_festival_id: festivalId,
   });
@@ -163,8 +163,8 @@ export const fetchPublicSchedules = async (festivalId: string, tenantId?: string
     // existing public schedule flow only while the new RPC is unavailable.
     if (error.code !== 'PGRST202' && error.code !== '42883') throw new Error(error.message);
     const [schedulesRes, verificationRes] = await Promise.all([
-      supabase.from('vw_public_schedule').select('*').eq('festival_id', festivalId).order('start_time'),
-      supabase.rpc('get_public_verification_status', { p_tenant_id: tenantId }),
+      apiClient.from('vw_public_schedule').select('*').eq('festival_id', festivalId).order('start_time'),
+      apiClient.rpc('get_public_verification_status', { p_tenant_id: tenantId }),
     ]);
     if (schedulesRes.error) throw new Error(schedulesRes.error.message);
     const verificationMap = new Map((verificationRes.data || []).map((row: any) => [row.schedule_id, row]));

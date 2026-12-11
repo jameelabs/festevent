@@ -1,7 +1,7 @@
 import { coreColor } from '@/constants/coreTheme';
 import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, Alert, ActivityIndicator } from 'react-native';
-import { supabase } from '../../../core/config/supabase';
+import { apiClient } from '../../../core/config/apiClient';
 import { Key, Plus, Pause, Play, Trash2 } from 'lucide-react-native';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/shadcn/card';
 import { Button } from '../../../components/ui/shadcn/button';
@@ -31,7 +31,7 @@ export default function ApiKeysSettingsScreen() {
 
   const fetchApiKeys = async () => {
     setLoading(true);
-    const { data, error } = await supabase
+    const { data, error } = await apiClient
       .from('system_api_keys')
       .select('*')
       .order('created_at', { ascending: false });
@@ -51,7 +51,7 @@ export default function ApiKeysSettingsScreen() {
     }
 
     setIsAdding(true);
-    const { error } = await supabase
+    const { error } = await apiClient
       .from('system_api_keys')
       .insert([{ provider: selectedProvider, key_value: newKey.trim(), is_active: true }]);
 
@@ -66,7 +66,7 @@ export default function ApiKeysSettingsScreen() {
   };
 
   const toggleStatus = async (id: string, currentStatus: boolean) => {
-    const { error } = await supabase
+    const { error } = await apiClient
       .from('system_api_keys')
       .update({ is_active: !currentStatus })
       .eq('id', id);
@@ -88,7 +88,7 @@ export default function ApiKeysSettingsScreen() {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
-            const { error } = await supabase.from('system_api_keys').delete().eq('id', id);
+            const { error } = await apiClient.from('system_api_keys').delete().eq('id', id);
             if (error) {
               Alert.alert('Error', error.message);
             } else {

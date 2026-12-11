@@ -11,7 +11,7 @@ import { SsfSheet } from '../../../components/ui/SsfSheet';
 import { useFestival } from '../../../core/hooks/useFestival';
 import { useFestivalCategories } from '../../../core/hooks/useFestivalCategories';
 import { useAuthStore } from '../../../core/store/authStore';
-import { supabase } from '../../../core/config/supabase';
+import { apiClient } from '../../../core/config/apiClient';
 import { createRequestId } from '../../../core/utils/requestId';
 import {
   configurationNumber as numberValue, displayConfigurationNumber as numberText,
@@ -61,7 +61,7 @@ export default function PointsSettings() {
   useEffect(() => {
     if (!festival?.id) return;
     let active = true;
-    supabase.from('points_config_versions').select('id,config_version,change_reason,created_at')
+    apiClient.from('points_config_versions').select('id,config_version,change_reason,created_at')
       .eq('festival_id', festival.id).order('config_version', { ascending: false }).limit(5)
       .then(({ data }) => { if (active) setVersions(data ?? []); });
     return () => { active = false; };

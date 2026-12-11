@@ -6,8 +6,8 @@ export type CoreMode = 'light' | 'dark' | 'system';
 export type CorePalette = keyof typeof tokens.palettes;
 export type CoreColor = keyof typeof tokens.legacy | keyof typeof legacyButtonColors;
 export type CoreAppearance = { mode: CoreMode; palette: CorePalette };
-export const CORE_APPEARANCE_KEY = 'core-appearance-v1';
-export const DEFAULT_CORE_APPEARANCE: CoreAppearance = { mode: 'light', palette: 'teal' };
+export const CORE_APPEARANCE_KEY = 'festevent-appearance-v1';
+export const DEFAULT_CORE_APPEARANCE: CoreAppearance = { mode: 'light', palette: 'monday' };
 export const CORE_PALETTES = tokens.palettes;
 
 export function parseCoreAppearance(raw: string | null): CoreAppearance {
@@ -52,5 +52,5 @@ export function coreVariables(colors: ReturnType<typeof resolveCoreColors>) {
     result[coreVariableName(role)] = hex;
     result[`${coreVariableName(role)}-rgb`] = hex.match(/[\da-f]{2}/gi)!.map((part) => parseInt(part, 16)).join(' ');
   }
-  return { ...result, ...buttonVariables(resolveButtonColors(colors, colors.primary === '#0F766E' && colors.onPrimary === '#FFFFFF')) };
+  return { ...result, ...buttonVariables(resolveButtonColors(colors)) };
 }

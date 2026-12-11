@@ -1,9 +1,9 @@
-import { supabase } from '../../core/config/supabase';
+import { apiClient } from '../../core/config/apiClient';
 import type { FestivalCategory, FestivalCategoryInput } from '../../types/festivalCategory';
 
 export const festivalCategoryRepository = {
   async list(festivalId: string, activeOnly = false) {
-    let query = supabase
+    let query = apiClient
       .from('festival_categories')
       .select('*')
       .eq('festival_id', festivalId)
@@ -14,7 +14,7 @@ export const festivalCategoryRepository = {
   },
 
   create(tenantId: string, festivalId: string, input: FestivalCategoryInput) {
-    return supabase
+    return apiClient
       .from('festival_categories')
       .insert({ tenant_id: tenantId, festival_id: festivalId, ...input })
       .select('*')
@@ -22,11 +22,11 @@ export const festivalCategoryRepository = {
   },
 
   update(id: string, input: Partial<FestivalCategoryInput>) {
-    return supabase.from('festival_categories').update(input).eq('id', id).select('*').single<FestivalCategory>();
+    return apiClient.from('festival_categories').update(input).eq('id', id).select('*').single<FestivalCategory>();
   },
 
   setActive(id: string, isActive: boolean) {
-    return supabase
+    return apiClient
       .from('festival_categories')
       .update({ is_active: isActive, archived_at: isActive ? null : new Date().toISOString() })
       .eq('id', id)
@@ -35,6 +35,6 @@ export const festivalCategoryRepository = {
   },
 
   remove(id: string) {
-    return supabase.rpc('delete_festival_category_safely', { p_category_id: id });
+    return apiClient.rpc('delete_festival_category_safely', { p_category_id: id });
   },
 };

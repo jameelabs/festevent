@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, ActivityIndicator, Alert, Platform } from 'react-native';
 import { Megaphone, Bell, Clock, AlertTriangle, Send, History } from 'lucide-react-native';
 import { Redirect, useRouter } from 'expo-router';
-import { supabase } from '../../../core/config/supabase';
+import { apiClient } from '../../../core/config/apiClient';
 import { FEATURE_FLAGS } from '../../../core/config/features';
 import { useAuthStore } from '../../../core/store/authStore';
 import { PageHeader } from '../../../components/ui/PageHeader';
@@ -40,13 +40,13 @@ export default function CommunicationCenter() {
       today.setHours(0, 0, 0, 0);
 
       // Sent today
-      const { count: sentCount } = await supabase
+      const { count: sentCount } = await apiClient
         .from('notifications')
         .select('*', { count: 'exact', head: true })
         .gte('created_at', today.toISOString());
 
       // Failed deliveries today
-      const { count: failedCount } = await supabase
+      const { count: failedCount } = await apiClient
         .from('notification_logs')
         .select('*', { count: 'exact', head: true })
         .eq('status', 'failed')
@@ -54,7 +54,7 @@ export default function CommunicationCenter() {
 
       // Upcoming automated reminders (approximate next 2 hours)
       const twoHours = new Date(Date.now() + 2 * 3600000);
-      const { count: upcomingCount } = await supabase
+      const { count: upcomingCount } = await apiClient
         .from('schedules')
         .select('*', { count: 'exact', head: true })
         .eq('status', 'published')
@@ -120,7 +120,7 @@ export default function CommunicationCenter() {
   const sendNotification = async (title: string, message: string, priority: string, type: string) => {
     setIsSending(true);
     try {
-      let { data, error } = await supabase.functions.invoke('send-notification', {
+      let { data, error } = await apiClient.functions.invoke('send-notification', {
         body: { title, message, priority, type }
       });
 
@@ -129,11 +129,11 @@ export default function CommunicationCenter() {
       // Automatically handle stale sessions if the function throws an auth error
       if (error && (error.message.includes('non-2xx') || error.message.includes('JWT') || error.message.includes('Unauthorized'))) {
         console.log("Session might be stale, attempting to refresh...");
-        const { error: refreshError } = await supabase.auth.refreshSession();
+        const { error: refreshError } = await apiClient.auth.refreshSession();
         
         if (!refreshError) {
           // Retry the function call once after refreshing session
-          const retry = await supabase.functions.invoke('send-notification', {
+          const retry = await apiClient.functions.invoke('send-notification', {
             body: { title, message, priority, type }
           });
           data = retry.data;

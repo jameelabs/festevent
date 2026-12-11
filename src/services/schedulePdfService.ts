@@ -204,7 +204,7 @@ export async function downloadChanceSheetPdf(input: ChanceSheetPdfInput) {
     doc.setTextColor(15, 23, 42);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(20);
-    doc.text('CONSOULIUM', left, 16);
+    doc.text('FESTEVENT', left, 16);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     const festivalLabel = [input.festivalName, input.festivalYear].filter(Boolean).join(' · ') || 'Festival';
@@ -213,7 +213,7 @@ export async function downloadChanceSheetPdf(input: ChanceSheetPdfInput) {
     doc.setTextColor(15, 23, 42);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9);
-    doc.text('Ayatic Codex', right, 13, { align: 'right' });
+    doc.text('Festevent Suite', right, 13, { align: 'right' });
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.5);
     doc.setTextColor(100, 116, 139);

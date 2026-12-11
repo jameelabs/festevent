@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator, Pla
 import { useLocalSearchParams } from 'expo-router';
 import { SahithyolsavLandingPage } from '../../../components/publicLanding/SahithyolsavLandingPage.web';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '../../../core/config/supabase';
+import { apiClient } from '../../../core/config/apiClient';
 import { storageService } from '../../../services/storage/storageService';
 import { Download, Play, X, Maximize2 } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -35,7 +35,7 @@ export default function PublicMediaCenter() {
     queryKey: ['public-tenant-festival', tenantId],
     queryFn: async () => {
       if (Platform.OS === 'web' || !tenantId) return null;
-      const { data, error } = await supabase
+      const { data, error } = await apiClient
         .from('festival_calendar')
         .select('id, custom_name')
         .eq('tenant_id', tenantId)
@@ -75,7 +75,7 @@ export default function PublicMediaCenter() {
       }
 
       if (!festivalInfo?.id) return [];
-      const { data, error } = await supabase
+      const { data, error } = await apiClient
         .from('generated_assets')
         .select(`
           *,

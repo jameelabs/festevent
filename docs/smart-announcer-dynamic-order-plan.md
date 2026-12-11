@@ -48,7 +48,7 @@
 
 ## UI
 
-- Use the separate site's compact, responsive card/list pattern within the existing Consolium tokens and navigation. Admin: target-team picker, current public standings, suggested ordered batch, projected checkpoints/spread, substitution search, pending/sent/announced status, and explicit Send. Make stale/invalid states actionable.
+- Use the separate site's compact, responsive card/list pattern within the existing Festevent tokens and navigation. Admin: target-team picker, current public standings, suggested ordered batch, projected checkpoints/spread, substitution search, pending/sent/announced status, and explicit Send. Make stale/invalid states actionable.
 - Announcer: numbered results in the exact sent order, clear To Announce and Announced views, readable first/second/third and ties, team/name/chest/code details as supported by the canonical result; no Admin projections or strategy controls.
 - Verify narrow phone, phone, tablet, and desktop for clipping, touch targets, loading, empty pool, session closed, and failed save/refresh states.
 
@@ -62,6 +62,6 @@
 
 ## Release gate
 
-- Confirm target repository, branch, clean/dirty state, Supabase project, effective schema, migration history, and applied versions before creating/applying SQL. Do not replay mismatched historical migrations. Review SQL diff and a forward recovery path.
+- Confirm target repository, branch, clean/dirty state, Festevent API project, effective schema, migration history, and applied versions before creating/applying SQL. Do not replay mismatched historical migrations. Review SQL diff and a forward recovery path.
 - A passing test means it actually ran against the intended environment. Run focused SQL/logic tests, build/type checks, and relevant browser flows. Compare simulation totals against the existing canonical standings for representative real tenant data **read-only** before deployment.
 - Do not push, deploy, publish results, or modify production data merely because this plan exists. Report exact verification and remaining discrepancies before a release decision.

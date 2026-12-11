@@ -10,7 +10,7 @@ import { TeamLeaderAppShell } from '@/components/layout/TeamLeaderAppShell';
 import { teamLeaderPortalService } from '@/services/teamLeaderPortalService';
 import { Card, CardContent } from '@/components/team/TeamCard';
 import { Badge } from '@/components/team/TeamBadge';
-import { AyaticLoadingScreen } from '@/components/loading-ui/AyaticLoadingScreen';
+import { FesteventLoadingScreen } from '@/components/loading-ui/FesteventLoadingScreen';
 import { TeamLeaderDataError } from '@/components/team/TeamLeaderDataError';
 
 export default function AnnouncementsScreen() {
@@ -21,7 +21,7 @@ export default function AnnouncementsScreen() {
   const loading = announcementsQuery.isLoading;
 
   if (contextLoading || loading) {
-    return <AyaticLoadingScreen />;
+    return <FesteventLoadingScreen />;
   }
   if (!context || !announcementsQuery.data) return <TeamLeaderAppShell><TeamLeaderDataError message={!context ? 'Team details are unavailable.' : (announcementsQuery.error as Error)?.message || 'Unable to load announcements.'} onRetry={() => void announcementsQuery.retry()} /></TeamLeaderAppShell>;
 

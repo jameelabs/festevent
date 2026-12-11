@@ -6,17 +6,17 @@ function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 }
 
-async function supabaseRequest(env, path, init = {}) {
-  const response = await fetch(`${env.SUPABASE_URL.replace(/\/$/, '')}/rest/v1/${path}`, {
+async function apiRequest(env, path, init = {}) {
+  const base = (env.FESTEVENT_API_URL || '').replace(/\/$/, '');
+  const response = await fetch(`${base}/api/${path}`, {
     ...init,
     headers: {
-      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      Authorization: `Bearer ${env.FESTEVENT_API_KEY}`,
       'Content-Type': 'application/json',
       ...init.headers,
     },
   });
-  if (!response.ok) throw new Error(`Supabase returned ${response.status}`);
+  if (!response.ok) throw new Error(`Festevent API returned ${response.status}`);
   return response;
 }
 
@@ -33,23 +33,31 @@ export async function loadSubscriptions(env) {
   const all = [];
   const pageSize = 1000;
   for (let offset = 0; ; offset += pageSize) {
-    const query = new URLSearchParams({ select: 'id,user_id,tenant_id,subscription', order: 'id.asc', limit: String(pageSize), offset: String(offset) });
-    const response = await supabaseRequest(env, `admin_web_push_subscriptions?${query}`);
-    const page = await response.json();
+    const query = new URLSearchParams({
+      select: 'id,user_id,tenant_id,endpoint,p256dh,auth',
+      order: JSON.stringify([{ column: 'id', ascending: true }]),
+      limit: String(pageSize),
+      offset: String(offset),
+    });
+    const response = await apiRequest(env, `db/admin_web_push_subscriptions?${query}`);
+    const payload = await response.json();
+    const page = Array.isArray(payload) ? payload : (payload?.data ?? []);
     all.push(...page);
     if (page.length < pageSize) break;
   }
   const profilesById = new Map();
-  const userIds = [...new Set(all.map((row) => row.user_id))];
+  const userIds = [...new Set(all.map((row) => row.user_id).filter(Boolean))];
   for (let index = 0; index < userIds.length; index += 100) {
     const ids = userIds.slice(index, index + 100);
     const query = new URLSearchParams({
       select: 'id,tenant_id,role,is_superadmin,notification_enabled',
-      id: `in.(${ids.join(',')})`,
+      filters: JSON.stringify([{ column: 'id', op: 'in', value: ids }]),
       limit: '100',
     });
-    const response = await supabaseRequest(env, `profiles?${query}`);
-    for (const profile of await response.json()) profilesById.set(profile.id, profile);
+    const response = await apiRequest(env, `db/profiles?${query}`);
+    const payload = await response.json();
+    const rows = Array.isArray(payload) ? payload : (payload?.data ?? []);
+    for (const profile of rows) profilesById.set(profile.id, profile);
   }
 
   return all.filter((row) => {
@@ -61,8 +69,10 @@ export async function loadSubscriptions(env) {
 }
 
 async function removeExpiredSubscription(env, id) {
-  const query = new URLSearchParams({ id: `eq.${id}` });
-  await supabaseRequest(env, `admin_web_push_subscriptions?${query}`, { method: 'DELETE' });
+  await apiRequest(env, 'db/admin_web_push_subscriptions', {
+    method: 'DELETE',
+    body: JSON.stringify({ filters: [{ column: 'id', op: 'eq', value: id }] }),
+  });
 }
 
 async function handleDeploymentAlert(request, env) {
@@ -79,7 +89,7 @@ async function handleDeploymentAlert(request, env) {
   const deploymentUrl = urlCandidate && /^https:\/\//i.test(urlCandidate) ? urlCandidate.slice(0, 500) : null;
   const eventKey = await makeEventKey(alert);
 
-  const claimResponse = await supabaseRequest(env, 'rpc/claim_admin_code_release_event', {
+  const claimResponse = await apiRequest(env, 'rpc/claim_admin_code_release_event', {
     method: 'POST',
     body: JSON.stringify({
       p_event_key: eventKey,
@@ -88,7 +98,8 @@ async function handleDeploymentAlert(request, env) {
       p_deployment_url: deploymentUrl,
     }),
   });
-  const claimed = await claimResponse.json();
+  const claimBody = await claimResponse.json();
+  const claimed = typeof claimBody === 'boolean' ? claimBody : Boolean(claimBody?.data);
   if (claimed !== true) return json({ accepted: true, duplicateOrInProgress: true });
 
   let allSucceeded = true;
@@ -97,17 +108,18 @@ async function handleDeploymentAlert(request, env) {
     const subscriptions = await loadSubscriptions(env);
     setVapidDetails(env.VAPID_SUBJECT, env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY);
     const payload = JSON.stringify({
-      title: 'Consolium app updated',
-      body: 'A new production version is ready. Open Consolium and refresh to use it.',
-      tag: `consolium-code-release-${eventKey.slice(-48)}`,
+      title: 'Festevent app updated',
+      body: 'A new production version is ready. Open Festevent and refresh to use it.',
+      tag: `festevent-code-release-${eventKey.slice(-48)}`,
       url: '/',
     });
 
     for (let index = 0; index < subscriptions.length; index += 10) {
       const batch = subscriptions.slice(index, index + 10);
-      const results = await Promise.all(batch.map(async (row) => {
+      await Promise.all(batch.map(async (row) => {
         try {
-          await sendNotification(row.subscription, payload, { TTL: 86400, urgency: 'normal' });
+          const sub = row.subscription || { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } };
+          await sendNotification(sub, payload, { TTL: 86400, urgency: 'normal' });
           sent += 1;
         } catch (error) {
           const status = Number(error?.statusCode || 0);
@@ -118,16 +130,15 @@ async function handleDeploymentAlert(request, env) {
           allSucceeded = false;
         }
       }));
-      void results;
     }
 
-    await supabaseRequest(env, 'rpc/finish_admin_code_release_event', {
+    await apiRequest(env, 'rpc/finish_admin_code_release_event', {
       method: 'POST',
       body: JSON.stringify({ p_event_key: eventKey, p_sent: allSucceeded }),
     });
     return json({ accepted: true, sent, retryNeeded: !allSucceeded }, allSucceeded ? 202 : 503);
   } catch (error) {
-    await supabaseRequest(env, 'rpc/finish_admin_code_release_event', {
+    await apiRequest(env, 'rpc/finish_admin_code_release_event', {
       method: 'POST',
       body: JSON.stringify({ p_event_key: eventKey, p_sent: false }),
     }).catch(() => {});
@@ -141,7 +152,7 @@ export default {
     if (request.method !== 'POST' || new URL(request.url).pathname !== '/cloudflare-pages-release') {
       return json({ error: 'Not found' }, 404);
     }
-    const required = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CF_WEBHOOK_SECRET', 'CF_ACCOUNT_ID', 'CF_POLICY_ID', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'];
+    const required = ['FESTEVENT_API_URL', 'FESTEVENT_API_KEY', 'CF_WEBHOOK_SECRET', 'CF_ACCOUNT_ID', 'CF_POLICY_ID', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'];
     if (required.some((key) => !env[key])) return json({ error: 'Worker is not configured' }, 503);
     return handleDeploymentAlert(request, env);
   },

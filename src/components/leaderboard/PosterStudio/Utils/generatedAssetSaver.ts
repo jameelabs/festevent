@@ -1,4 +1,4 @@
-import { supabase } from '../../../../core/config/supabase';
+import { apiClient } from '../../../../core/config/apiClient';
 import { uploadService } from '../../../../services/storage/uploadService';
 
 export function dataUrlToBlob(dataUrl: string): Blob {
@@ -38,7 +38,7 @@ export async function saveGeneratedPosterAsset({
 
   // Supersede previous active assets for the same item/result when schema supports is_current
   if (eventId) {
-    await supabase
+    await apiClient
       .from('generated_assets')
       .update({ is_current: false })
       .eq('festival_id', festivalId)
@@ -46,7 +46,7 @@ export async function saveGeneratedPosterAsset({
       .eq('is_current', true)
       .then(() => {}, () => {});
   } else if (resultId) {
-    await supabase
+    await apiClient
       .from('generated_assets')
       .update({ is_current: false })
       .eq('festival_id', festivalId)
@@ -73,7 +73,7 @@ export async function saveGeneratedPosterAsset({
     { ...baseRow, resolution: 'standard', visibility_status: visibilityStatus, is_current: true },
   ];
 
-  let { error: dbError } = await supabase.from('generated_assets').insert(fullRows);
+  let { error: dbError } = await apiClient.from('generated_assets').insert(fullRows);
 
   // Fallback for environments where the additive columns have not been migrated yet
   if (dbError && (dbError.code === '42703' || dbError.message?.includes('column'))) {
@@ -81,7 +81,7 @@ export async function saveGeneratedPosterAsset({
       { ...baseRow, resolution: 'hd' },
       { ...baseRow, resolution: 'standard' },
     ];
-    ({ error: dbError } = await supabase.from('generated_assets').insert(legacyRows));
+    ({ error: dbError } = await apiClient.from('generated_assets').insert(legacyRows));
   }
 
   if (dbError) {

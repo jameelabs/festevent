@@ -1,6 +1,6 @@
 import React, { ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
-import { AyaticLoadingScreen } from '@/components/loading-ui/AyaticLoadingScreen';
+import { FesteventLoadingScreen } from '@/components/loading-ui/FesteventLoadingScreen';
 import { PortalManagementHeader } from '@/components/layout/PortalManagementHeader';
 
 type PortalManagementPageProps = {
@@ -39,7 +39,7 @@ export function PortalManagementPage({
 export function PortalManagementPageLoading({ section = false }: { section?: boolean }) {
   return (
     <View style={section ? { minHeight: 320, marginBottom: 14 } : { flex: 1 }}>
-      <AyaticLoadingScreen />
+      <FesteventLoadingScreen />
     </View>
   );
 }

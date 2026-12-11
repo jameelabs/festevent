@@ -44,7 +44,7 @@ export const useParticipants = (participantId?: string, options?: { loadList?: b
     queryKey: ['participants', tenantId, userId],
     queryFn: () => participantService.listParticipants<any>(),
     // The user session identifies an authenticated request; row visibility
-    // remains enforced by Supabase RLS and tenantId stays in the cache key.
+    // remains enforced by Festevent API access control and tenantId stays in the cache key.
     // Superadmin profiles may legitimately have no tenant_id.
     enabled: !!userId && options?.loadList !== false,
   });

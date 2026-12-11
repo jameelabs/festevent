@@ -38,8 +38,8 @@ const GC_RETENTION_MS = 10 * 60_000;
 function readCachedBrowserSnapshot(tenantId?: string | null): PublicSnapshot | undefined {
   if (Platform.OS !== 'web' || typeof window === 'undefined' || !tenantId) return undefined;
   try {
-    const raw = window.localStorage.getItem(`conso_pub_snap_v2:${tenantId}:active`)
-      ?? window.sessionStorage.getItem(`conso_pub_snap_v2:${tenantId}:active`);
+    const raw = window.localStorage.getItem(`festevent_pub_snap_v2:${tenantId}:active`)
+      ?? window.sessionStorage.getItem(`festevent_pub_snap_v2:${tenantId}:active`);
     if (!raw) return undefined;
     const parsed = JSON.parse(raw) as { data?: PublicSnapshot };
     const snap = parsed?.data;
@@ -54,7 +54,7 @@ function writeCachedBrowserSnapshot(tenantId: string, snapshot: PublicSnapshot) 
   if (Platform.OS !== 'web' || typeof window === 'undefined') return;
   try {
     if (snapshot.revision && snapshot.features?.public_page === true) {
-      window.localStorage.setItem(`conso_pub_snap_v2:${tenantId}:active`, JSON.stringify({ data: snapshot }));
+      window.localStorage.setItem(`festevent_pub_snap_v2:${tenantId}:active`, JSON.stringify({ data: snapshot }));
     }
   } catch {
     // ignore storage errors

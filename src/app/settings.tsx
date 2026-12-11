@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, Switch, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Bell, ArrowLeft } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 import { useAuthStore } from '../core/store/authStore';
 import { PageHeader } from '../components/ui/PageHeader';
 
@@ -26,7 +26,7 @@ function SettingsScreen() {
 
   const fetchPreferences = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await apiClient
         .from('profiles')
         .select('notification_enabled')
         .eq('id', user?.id)
@@ -51,7 +51,7 @@ function SettingsScreen() {
 
     setSaving(true);
     try {
-      await supabase
+      await apiClient
         .from('profiles')
         .update({ notification_enabled: value })
         .eq('id', user.id);

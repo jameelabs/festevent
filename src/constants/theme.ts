@@ -5,24 +5,24 @@
 
 import { Platform } from 'react-native';
 
-const tintColorLight = '#0a7ea4';
-const tintColorDark = '#fff';
+const tintColorLight = '#0073EA';
+const tintColorDark = '#579BFC';
 
 export const Colors = {
  light: {
- text: '#11181C',
- background: '#fff',
+ text: '#181B34',
+ background: '#F6F7FB',
  tint: tintColorLight,
- icon: '#687076',
- tabIconDefault: '#687076',
+ icon: '#676879',
+ tabIconDefault: '#676879',
  tabIconSelected: tintColorLight,
  },
  dark: {
- text: '#ECEDEE',
- background: '#151718',
+ text: '#F5F6F8',
+ background: '#181B34',
  tint: tintColorDark,
- icon: '#9BA1A6',
- tabIconDefault: '#9BA1A6',
+ icon: '#C3C6D4',
+ tabIconDefault: '#9699A6',
  tabIconSelected: tintColorDark,
  },
 };
@@ -45,9 +45,9 @@ export const Fonts = Platform.select({
  mono: 'monospace',
  },
  web: {
- sans: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+ sans: "'Figtree', 'Poppins', 'Outfit', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
  serif: "Georgia, 'Times New Roman', serif",
- rounded: "'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif",
+ rounded: "'Figtree', 'SF Pro Rounded', sans-serif",
  mono: "SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
  },
 });

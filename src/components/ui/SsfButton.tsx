@@ -5,6 +5,7 @@ import { ui } from '@/constants/designSystem';
 interface SsfButtonProps extends TouchableOpacityProps {
  label: string;
  variant?: 'primary' | 'outline' | 'ghost';
+ tone?: 'default' | 'primary' | 'success' | 'warning' | 'danger';
  size?: 'sm' | 'md' | 'lg';
  isLoading?: boolean;
  icon?: React.ReactNode;
@@ -23,18 +24,18 @@ export const SsfButton: React.FC<SsfButtonProps> = ({
  accessibilityState,
  ...props
 }) => {
- const baseClasses = 'items-center justify-center rounded-xl flex-row active:opacity-80';
+ const baseClasses = 'items-center justify-center rounded-lg flex-row active:opacity-85';
  
  const variantClasses = {
  primary: 'bg-button-primary',
- outline: 'border border-button-border bg-button-soft',
+ outline: 'border border-ui-border bg-ui-surface',
  ghost: 'bg-transparent',
  };
 
  const sizeClasses = {
- sm: 'h-9 px-4',
- md: 'h-11 px-5',
- lg: 'h-13 px-7',
+ sm: 'h-9 px-3.5',
+ md: 'h-10 px-4',
+ lg: 'h-12 px-6',
  };
 
  const textVariantClasses = {

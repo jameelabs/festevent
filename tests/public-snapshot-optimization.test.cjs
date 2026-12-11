@@ -10,8 +10,8 @@ const TENANT_ID = '45a0c1a0-bda0-4806-8477-f3fd3d6dfbbe';
 const FESTIVAL_ID = '11111111-1111-4111-8111-111111111111';
 const ITEM_ID = '22222222-2222-4222-8222-222222222222';
 const ENV = {
-  EXPO_PUBLIC_SUPABASE_URL: 'https://example.supabase.co',
-  EXPO_PUBLIC_SUPABASE_ANON_KEY: 'test-anon-key',
+  EXPO_PUBLIC_API_URL: 'https://api.festevent.example',
+  EXPO_PUBLIC_API_KEY: 'test-anon-key',
 };
 
 function makeResultRow(index) {

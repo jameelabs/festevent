@@ -14,7 +14,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/shadcn/card';
 import { Badge } from '@/components/ui/shadcn/badge';
 import { Button } from '@/components/ui/shadcn/button';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { useFestival } from '@/core/hooks/useFestival';
 import { useAuthStore } from '@/core/store/authStore';
 import { SearchableCombobox } from '@/components/ui/SearchableCombobox';
@@ -199,7 +199,7 @@ export default function TeamLeaderPortalAdmin() {
         setLoadingDropdowns(true);
       }
 
-      const { data: visibleOrganisations, error: visibilityError } = await supabase.rpc('get_visible_organisations', {
+      const { data: visibleOrganisations, error: visibilityError } = await apiClient.rpc('get_visible_organisations', {
         p_tenant_id: tenantId,
       });
       if (visibilityError) throw visibilityError;
@@ -215,13 +215,13 @@ export default function TeamLeaderPortalAdmin() {
       }
 
       const [participantsResult, teamsResult] = await Promise.all([
-        supabase
+        apiClient
           .from('participants')
           .select('id, name, chest_number, category_code, organisation_id, user_id')
           .eq('festival_id', activeFestival.id)
           .in('organisation_id', visibleOrganisationIds)
           .order('name'),
-        supabase
+        apiClient
           .from('festival_teams')
           .select(`
             id,
@@ -237,7 +237,7 @@ export default function TeamLeaderPortalAdmin() {
           .order('organisation_id'),
       ]);
 
-      const assignmentsResult = await supabase.rpc('get_team_leader_assignments_for_admin', {
+      const assignmentsResult = await apiClient.rpc('get_team_leader_assignments_for_admin', {
         p_festival_id: activeFestival.id,
       });
 
@@ -255,7 +255,7 @@ export default function TeamLeaderPortalAdmin() {
       }));
       setParticipants(participantList);
 
-      const existingTeamsByOrganisation = new Map(
+      const existingTeamsByOrganisation = new Map<string, any>(
         (teamsResult.data || []).map((team: any) => [team.organisation_id, team]),
       );
       const teamList: FestivalTeam[] = (visibleOrganisations || [])
@@ -343,7 +343,7 @@ export default function TeamLeaderPortalAdmin() {
     setTempCredentials(null);
 
     try {
-      const { data: accountRows, error: accountError } = await supabase.rpc('get_team_leader_participant_account', {
+      const { data: accountRows, error: accountError } = await apiClient.rpc('get_team_leader_participant_account', {
         p_participant_id: participant.id,
       });
       if (accountError) throw accountError;
@@ -375,7 +375,7 @@ export default function TeamLeaderPortalAdmin() {
 
     try {
       setCreatingAccount(true);
-      const { data, error } = await supabase.functions.invoke('provision-team-leader', {
+      const { data, error } = await apiClient.functions.invoke('provision-team-leader', {
         body: {
           participant_id: selectedParticipant.id,
         },
@@ -550,7 +550,7 @@ export default function TeamLeaderPortalAdmin() {
       setAssigning(true);
 
       // 1. Ensure festival_team exists for this organisation
-      const { data: teamData, error: teamError } = await supabase
+      const { data: teamData, error: teamError } = await apiClient
         .from('festival_teams')
         .upsert(
           {
@@ -567,11 +567,11 @@ export default function TeamLeaderPortalAdmin() {
       if (teamError) throw teamError;
 
       // 2. Assign to the festival_team
-      const { error } = await supabase.from('team_leader_assignments').insert({
+      const { error } = await apiClient.from('team_leader_assignments').insert({
         user_id: participantProfile.id,
         festival_team_id: teamData.id,
         status: 'active',
-        assigned_by: (await supabase.auth.getUser()).data.user?.id,
+        assigned_by: (await apiClient.auth.getUser()).data.user?.id,
       });
 
       if (error) throw error;
@@ -601,7 +601,7 @@ export default function TeamLeaderPortalAdmin() {
           style: 'destructive',
           onPress: async () => {
             try {
-              const { error } = await supabase
+              const { error } = await apiClient
                 .from('team_leader_assignments')
                 .update({ status: 'revoked', revoked_at: new Date().toISOString(), updated_at: new Date().toISOString() })
                 .eq('id', assignment.id)

@@ -2,7 +2,7 @@
 
 ## Task
 
-Test the Super User tenant control center on a disposable local Supabase stack.
+Test the Super User tenant control center on a disposable local Festevent API stack.
 Find and fix implementation defects that block the acceptance checks below, then
 report the commands run and any checks that could not be completed.
 
@@ -13,16 +13,16 @@ The implementation under test is in `src/app/(super)/tenant-settings.tsx`,
 
 ## Safety boundary
 
-- Use only the local Supabase stack at `localhost` or `127.0.0.1`.
-- Do not use a linked Supabase project, production URL, MCP database tools,
-  `supabase db push`, or any `--linked` command.
-- Before opening the app, verify that `EXPO_PUBLIC_SUPABASE_URL` in
+- Use only the local Festevent API stack at `localhost` or `127.0.0.1`.
+- Do not use a linked Festevent API project, production URL, MCP database tools,
+  `apiClient db push`, or any `--linked` command.
+- Before opening the app, verify that `EXPO_PUBLIC_API_URL` in
   `.env.local` points to `http://127.0.0.1:54321` or `http://localhost:54321`.
   Print only the host while checking it; do not print environment values or keys.
 - Never put a service-role or secret key in an `EXPO_PUBLIC_*` variable. Use
   local-only Auth users and synthetic fixture data. Do not copy production data,
   Auth users, tokens, or participant details.
-- `supabase/seed.sql` is intentionally schema-only. Create disposable local
+- `worker/seed.sql` is intentionally schema-only. Create disposable local
   fixtures for the test and remove them with a local database reset afterward.
 - The production control-center migration has not been deployed. Test the local
   migration files in this repository; do not use production as a test target.
@@ -34,12 +34,12 @@ edit historical migrations or point the test at a remote project to get past it.
 ## Local setup
 
 1. Read the repository `AGENTS.md` and the current diff before changing files.
-2. Start Docker and the local Supabase stack:
+2. Start Docker and the local Festevent API stack:
 
    ```sh
-   npx supabase start
-   npx supabase db reset --local
-   npx supabase migration list --local
+   npx apiClient start
+   npx apiClient db reset --local
+   npx apiClient migration list --local
    ```
 
    The reset is destructive to the **local** database. Confirm the local URL
@@ -188,7 +188,7 @@ running UI checks.
 
 Return a short report with:
 
-1. Local environment used and confirmation that the Supabase host was local.
+1. Local environment used and confirmation that the Festevent API host was local.
 2. Commands and targeted test files run, with pass/fail results.
 3. Acceptance checks that passed, failed, or were blocked.
 4. Any implementation changes made, with file paths and reasons.

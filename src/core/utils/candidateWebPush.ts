@@ -7,11 +7,11 @@ export interface PinnedCandidate {
   festival_id?: string | null;
 }
 
-const PINNED_KEY = 'conso_pinned_candidate_v1';
-const LOGGED_OUT_KEY = 'conso_candidate_logged_out_v1';
-const APP_SESSION_KEY = 'conso_candidate_app_mode_v1';
-const INSTALLED_APP_KEY = 'conso_candidate_app_installed_v1';
-const PUSH_SUB_KEY = 'conso_candidate_push_sub_v1';
+const PINNED_KEY = 'festevent_pinned_candidate_v1';
+const LOGGED_OUT_KEY = 'festevent_candidate_logged_out_v1';
+const APP_SESSION_KEY = 'festevent_candidate_app_mode_v1';
+const INSTALLED_APP_KEY = 'festevent_candidate_app_installed_v1';
+const PUSH_SUB_KEY = 'festevent_candidate_push_sub_v1';
 
 function readLocalPushRecord(): { slug: string; endpoint: string } | null {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return null;

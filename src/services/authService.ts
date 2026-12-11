@@ -1,5 +1,5 @@
 import { authProvider } from '../providers/auth';
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 
 export type LoginResult = {
   user: any;
@@ -28,7 +28,7 @@ const friendlyError = (msg: string): string => {
 
 const getRequiredProfile = async (userId: string, preferRpc = false) => {
   if (preferRpc) {
-    const { data: rpcRows, error: rpcError } = await supabase.rpc('get_my_login_profile');
+    const { data: rpcRows, error: rpcError } = await apiClient.rpc('get_my_login_profile');
     const rpcProfile = rpcRows?.[0];
     if (!rpcError && rpcProfile) return rpcProfile;
 
@@ -42,7 +42,7 @@ const getRequiredProfile = async (userId: string, preferRpc = false) => {
   const directProfile = await authProvider.getProfile(userId);
   if (!directProfile.error && directProfile.data) return directProfile.data;
 
-  const { data: rpcRows, error: rpcError } = await supabase.rpc('get_my_login_profile');
+  const { data: rpcRows, error: rpcError } = await apiClient.rpc('get_my_login_profile');
   const rpcProfile = rpcRows?.[0];
   if (rpcError || !rpcProfile) throw new Error('Profile not found. Please contact an administrator.');
   return rpcProfile;
@@ -51,7 +51,7 @@ const getRequiredProfile = async (userId: string, preferRpc = false) => {
 const resolveUserLogin = async (identifier: string, password: string, loginType?: 'team_leader') => {
   const submittedIdentifier = identifier.trim();
 
-  // Email login: resolve directly against Supabase Auth.
+  // Email login: resolve directly against Festevent Auth.
   if (!loginType && submittedIdentifier.includes('@')) {
     const { data, error } = await authProvider.signInWithPassword(submittedIdentifier.toLowerCase(), password);
     if (error) throw new Error(error.message);
@@ -68,7 +68,7 @@ const resolveUserLogin = async (identifier: string, password: string, loginType?
   if (error) throw new Error(error.message);
   if (!data) throw new Error('Login failed. Please try again.');
 
-  const { data: installedSession, error: sessionError } = await supabase.auth.setSession(data.session);
+  const { data: installedSession, error: sessionError } = await apiClient.auth.setSession(data.session);
   if (sessionError || !installedSession.user) {
     throw new Error('Login failed. Please try again.');
   }
@@ -98,7 +98,7 @@ const assertTenantEnabled = async (
 ) => {
   if (!tenantId) return;
   if (isSuperadmin) return;
-  const { data, error } = await supabase.rpc('get_my_access_status');
+  const { data, error } = await apiClient.rpc('get_my_access_status');
   if (error && options.preserveTeamLeaderSession) {
     throw new Error('Your session is saved, but account access could not be verified. Try again when online.');
   }

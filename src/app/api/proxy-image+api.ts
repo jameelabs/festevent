@@ -8,7 +8,7 @@ function isAllowedImageHost(hostname: string): boolean {
   if (
     host.endsWith('.r2.cloudflarestorage.com') ||
     host.endsWith('.r2.dev') ||
-    host.endsWith('.supabase.co')
+    host.endsWith('.apiClient.co')
   ) {
     return true;
   }

@@ -10,7 +10,7 @@ import { usePublicPublishedResults, usePublicLeaderboard } from '../../core/hook
 import { usePublicSchedule } from '../../core/hooks/useSchedule';
 import { Swirling } from '../loading-ui/swirling';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '../../core/config/supabase';
+import { apiClient } from '../../core/config/apiClient';
 import { getCategoryLabel } from '../../constants/categories';
 import { formatScheduleTime } from '../../core/utils/scheduleTime';
 import { useTenantFeatures } from '../../core/hooks/useTenantFeatures';
@@ -29,10 +29,10 @@ const InitialLoader = ({ isReady }: { isReady: boolean }) => {
   if (!shouldRender) return null;
 
   return (
-    <div className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-alviora-bg transition-opacity duration-500 ease-in-out ${isReady ? 'opacity-0' : 'opacity-100'}`}>
+    <div className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0B1120] transition-opacity duration-500 ease-in-out ${isReady ? 'opacity-0' : 'opacity-100'}`}>
       <div className="flex flex-col items-center gap-8 fade-in-up visible">
-        <span className="text-5xl uppercase tracking-widest text-alviora-primary keep-font drop-shadow-lg" style={{fontFamily:"Barabara, sans-serif",fontWeight:"normal",letterSpacing:"0.05em",color:"#ffffff"}}>
-          CONSOLIUM
+        <span className="text-5xl uppercase tracking-widest text-monday-blue keep-font drop-shadow-lg" style={{fontFamily:"Barabara, sans-serif",fontWeight:"normal",letterSpacing:"0.05em",color:"#ffffff"}}>
+          FESTEVENT
         </span>
         <Swirling className="w-16 h-16 text-white" />
         <p className="font-['Handjet'] text-sm tracking-widest text-white/70 uppercase animate-pulse">Initializing Experience...</p>
@@ -167,7 +167,7 @@ const PremiumScheduleCarousel = ({ schedules, onSelectSchedule }: any) => {
     return (
       <div className="w-full text-center py-16 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center justify-center backdrop-blur-sm max-w-[1400px] mx-auto">
         <span className="material-symbols-outlined text-4xl text-white/20 mb-4" style={{fontSize:"48px"}}>event_busy</span>
-        <p className="text-alviora-body font-title-md">No events scheduled at the moment.</p>
+        <p className="text-slate-300 font-title-md">No events scheduled at the moment.</p>
       </div>
     );
   }
@@ -177,7 +177,7 @@ const PremiumScheduleCarousel = ({ schedules, onSelectSchedule }: any) => {
       {/* Desktop Arrows */}
       <button 
         onClick={() => scrollBy(-400)}
-        className={`absolute left-2 md:left-4 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center transition-all hover:bg-alviora-primary hover:border-alviora-primary hover:scale-110 shadow-xl ${canScrollLeft ? "opacity-100 visible" : "opacity-0 invisible"}`}
+        className={`absolute left-2 md:left-4 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center transition-all hover:bg-monday-blue hover:border-monday-blue hover:scale-110 shadow-xl ${canScrollLeft ? "opacity-100 visible" : "opacity-0 invisible"}`}
         aria-label="Previous events"
       >
         <span className="material-symbols-outlined" style={{fontSize: "24px"}}>chevron_left</span>
@@ -185,7 +185,7 @@ const PremiumScheduleCarousel = ({ schedules, onSelectSchedule }: any) => {
 
       <button 
         onClick={() => scrollBy(400)}
-        className={`absolute right-2 md:right-4 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center transition-all hover:bg-alviora-primary hover:border-alviora-primary hover:scale-110 shadow-xl ${canScrollRight ? "opacity-100 visible" : "opacity-0 invisible"}`}
+        className={`absolute right-2 md:right-4 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center transition-all hover:bg-monday-blue hover:border-monday-blue hover:scale-110 shadow-xl ${canScrollRight ? "opacity-100 visible" : "opacity-0 invisible"}`}
         aria-label="Next events"
       >
         <span className="material-symbols-outlined" style={{fontSize: "24px"}}>chevron_right</span>
@@ -227,7 +227,7 @@ const PremiumScheduleCarousel = ({ schedules, onSelectSchedule }: any) => {
           const isPending = schedule.has_results === true || schedule.has_marks === true || ["mark submitted", "checking pending", "checking completed"].includes(statusRaw);
           
           let statusText = schedule.status || "SCHEDULED";
-          let statusStyle = "bg-alviora-primary/20 text-[#60a5fa] border-[#60a5fa]/30"; 
+          let statusStyle = "bg-monday-blue/20 text-[#60a5fa] border-[#60a5fa]/30"; 
           
           if (isPublished) { statusText = "PUBLISHED"; statusStyle = "bg-green-500/20 text-green-400 border-green-500/30"; }
           else if (isPending) { statusText = "VERIFICATION PENDING"; statusStyle = "bg-[#c69a53]/20 text-[#c69a53] border-[#c69a53]/30"; }
@@ -240,7 +240,7 @@ const PremiumScheduleCarousel = ({ schedules, onSelectSchedule }: any) => {
               onClick={() => onSelectSchedule(schedule)}
               className={`schedule-card-element relative shrink-0 snap-center cursor-pointer group/card
                 w-[85vw] sm:w-[320px] md:w-[360px] h-[400px] rounded-[2rem] overflow-hidden shadow-2xl transition-shadow
-                ${isTimeActive ? "ring-2 ring-alviora-primary/50 shadow-[0_0_40px_rgba(59,130,246,0.3)]" : "hover:ring-1 hover:ring-white/20"}
+                ${isTimeActive ? "ring-2 ring-monday-blue/50 shadow-[0_0_40px_rgba(59,130,246,0.3)]" : "hover:ring-1 hover:ring-white/20"}
               `}
               style={{ transformOrigin: "center center", willChange: "transform, opacity" }}
             >
@@ -255,10 +255,10 @@ const PremiumScheduleCarousel = ({ schedules, onSelectSchedule }: any) => {
                 <div className="flex justify-between items-start">
                   <div className="bg-black/60 backdrop-blur-md rounded-2xl p-3 border border-white/10 flex flex-col items-center justify-center min-w-[70px] shadow-lg">
                     <span className="font-headline-lg font-bold text-white leading-none text-2xl">{dateStr}</span>
-                    <span className="text-[10px] uppercase tracking-widest text-alviora-accent mt-1 font-bold">{monthStr}</span>
+                    <span className="text-[10px] uppercase tracking-widest text-monday-sky mt-1 font-bold">{monthStr}</span>
                   </div>
                   {isTimeActive && (
-                    <div className="bg-alviora-primary/30 backdrop-blur-md w-10 h-10 rounded-full border border-alviora-primary/50 flex items-center justify-center text-alviora-primary shadow-[0_0_15px_rgba(59,130,246,0.5)]">
+                    <div className="bg-monday-blue/30 backdrop-blur-md w-10 h-10 rounded-full border border-monday-blue/50 flex items-center justify-center text-monday-blue shadow-[0_0_15px_rgba(59,130,246,0.5)]">
                       <span className="material-symbols-outlined text-lg" style={{fontSize: "20px"}}>star</span>
                     </div>
                   )}
@@ -269,21 +269,21 @@ const PremiumScheduleCarousel = ({ schedules, onSelectSchedule }: any) => {
                     <span className={`inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider mb-3 border backdrop-blur-md shadow-sm ${statusStyle}`}>
                       {statusText}
                     </span>
-                    <h3 className="font-title-lg text-2xl text-white font-bold leading-tight group-hover/card:text-alviora-primary transition-colors line-clamp-2 drop-shadow-md">
+                    <h3 className="font-title-lg text-2xl text-white font-bold leading-tight group-hover/card:text-monday-blue transition-colors line-clamp-2 drop-shadow-md">
                       {schedule.items?.item_name_en || schedule.items?.name || "Event Item"}
                     </h3>
-                    <p className="text-alviora-accent-dim text-xs font-semibold uppercase tracking-wider mt-2 opacity-90">
+                    <p className="text-monday-sky text-xs font-semibold uppercase tracking-wider mt-2 opacity-90">
                       {schedule.categories?.name || "General Category"}
                     </p>
                   </div>
 
                   <div className="flex flex-col gap-2 pt-4 border-t border-white/10">
                     <div className="flex items-center gap-2 text-white/90 text-sm">
-                      <span className="material-symbols-outlined text-alviora-primary" style={{fontSize: "16px"}}>location_on</span>
+                      <span className="material-symbols-outlined text-monday-blue" style={{fontSize: "16px"}}>location_on</span>
                       <span className="truncate drop-shadow-sm">{schedule.venues?.name || `Stage ${(idx % 10) + 1}`}</span>
                     </div>
                     <div className="flex items-center gap-2 text-white/90 text-sm font-mono">
-                      <span className="material-symbols-outlined text-alviora-primary" style={{fontSize: "16px"}}>schedule</span>
+                      <span className="material-symbols-outlined text-monday-blue" style={{fontSize: "16px"}}>schedule</span>
                       <span className="drop-shadow-sm">{timeStr}</span>
                     </div>
                   </div>
@@ -322,7 +322,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
     queryKey: ['public-generated-posters-item-results', festivalId],
     queryFn: async () => {
       if (!festivalId) return [];
-      const { data, error } = await supabase
+      const { data, error } = await apiClient
         .from('generated_assets')
         .select('*, result:results(public_visible)')
         .eq('festival_id', festivalId)
@@ -509,7 +509,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
 
   // Ticker Logic
   const tickerItems = useMemo(() => {
-    if (!publishedResultsQuery.data || publishedResultsQuery.data.length === 0) return ["Welcome to Consolium"];
+    if (!publishedResultsQuery.data || publishedResultsQuery.data.length === 0) return ["Welcome to Festevent"];
     return publishedResultsQuery.data.slice(0, 10).map((r: any) => {
       const topWinner = r.participants?.find((p: any) => p.position === 1);
       return `RESULT PUBLISHED: ${r.item_name} ${r.participant_category_code ? `(${r.participant_category_code})` : ''} - 1st Place: ${topWinner?.name || 'Announced'}`;
@@ -608,7 +608,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
   }
 
   return (
-    <div style={{ flex: 1, width: "100%", height: "100vh", overflowY: "auto", overflowX: "hidden" }} className="bg-[#050505] text-alviora-body font-body-md antialiased relative">
+    <div style={{ flex: 1, width: "100%", height: "100vh", overflowY: "auto", overflowX: "hidden" }} className="bg-[#050505] text-slate-300 font-body-md antialiased relative">
       {/* Fixed Ambient Background Glows */}
       <div className="fixed top-[-10%] left-[-10%] w-[60vw] h-[60vw] bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[#1C5FA8]/20 via-black/5 to-transparent rounded-full blur-[100px] pointer-events-none z-0"></div>
       <div className="fixed bottom-[-10%] right-[-10%] w-[60vw] h-[60vw] bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[#1C5FA8]/20 via-black/5 to-transparent rounded-full blur-[100px] pointer-events-none z-0"></div>
@@ -656,9 +656,9 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
       </Head>
 
       {/* TopAppBar (Ticker) */}
-      <div className="bg-white/5 backdrop-blur-md text-alviora-accent font-label-sm text-label-sm uppercase tracking-widest docked full-width top-0 z-[60] h-10 flex items-center px-margin-desktop overflow-hidden whitespace-nowrap border-b border-white/10">
+      <div className="bg-white/5 backdrop-blur-md text-monday-sky font-label-sm text-label-sm uppercase tracking-widest docked full-width top-0 z-[60] h-10 flex items-center px-margin-desktop overflow-hidden whitespace-nowrap border-b border-white/10">
         <div className="flex items-center md:gap-3 w-full max-w-container-max mx-auto px-2 md:px-0">
-            <span className="hidden md:block material-symbols-outlined text-alviora-accent shrink-0 z-10" style={{fontVariationSettings:"'FILL' 1", fontSize: "18px"}}>sensors</span>
+            <span className="hidden md:block material-symbols-outlined text-monday-sky shrink-0 z-10" style={{fontVariationSettings:"'FILL' 1", fontSize: "18px"}}>sensors</span>
             <div className="marquee-container flex-1 overflow-hidden relative" style={{ display: 'flex', alignItems: 'center' }}>
               <span className="marquee-content whitespace-nowrap">{tickerString}</span>
             </div>
@@ -668,9 +668,9 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
       {/* TopNavBar */}
       <nav className="bg-white/5 backdrop-blur-3xl border-b border-white/10 docked full-width top-0 sticky z-50 transition-all duration-300 shadow-[0_4px_30px_rgba(0,0,0,0.1)]">
         <div className="flex justify-between items-center px-gutter py-4 max-w-container-max mx-auto">
-          <Link className="font-headline-lg text-headline-lg font-bold text-alviora-primary tracking-tighter" href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}>
-            <img src="/brand/consolium-icon-192.png" alt="Consolium" className="mr-3 h-10 w-10 rounded-lg bg-white object-contain" />
-            <span className="text-2xl uppercase keep-font" style={{fontFamily:"Barabara, sans-serif",fontWeight:"normal",letterSpacing:"0.05em",color:"#ffffff"}}>CONSOLIUM</span>
+          <Link className="font-headline-lg text-headline-lg font-bold text-monday-blue tracking-tighter" href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}>
+            <img src="/brand/festevent-icon.svg" alt="Festevent" className="mr-3 h-10 w-10 rounded-lg bg-white object-contain" />
+            <span className="text-2xl uppercase keep-font" style={{fontFamily:"Barabara, sans-serif",fontWeight:"normal",letterSpacing:"0.05em",color:"#ffffff"}}>FESTEVENT</span>
           </Link>
           <div className="hidden md:flex gap-8 handjet-wrapper">
             <Link className={`transition-colors duration-200 font-bold text-lg uppercase tracking-widest ${page === 'landing' ? 'text-[#c69a53]' : 'text-white hover:text-gray-200'}`} href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}>Home</Link>
@@ -776,7 +776,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
             <div className="absolute top-8 right-8 md:top-12 md:right-12 z-30">
               <div className="relative w-20 h-20 md:w-28 md:h-28 rounded-full bg-black/10 backdrop-blur-sm border border-white/5 shadow-xl hover:scale-105 transition-transform duration-300 overflow-hidden">
                 <img 
-                  src="/brand/consolium-icon-512.png"
+                  src="/brand/festevent-icon.svg"
                   alt="Logo" 
                   className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[95%] h-[95%] object-contain mix-blend-screen"
                 />
@@ -791,7 +791,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
               </div>
               
               <h1 className="font-display-xl-mobile md:font-display-xl text-display-xl-mobile md:text-display-xl glass-text mb-6 leading-tight font-bold">
-                <span style={{fontFamily: "Barabara, sans-serif"}} className="uppercase tracking-wide">CONSOLIUM</span><br />
+                <span style={{fontFamily: "Barabara, sans-serif"}} className="uppercase tracking-wide">FESTEVENT</span><br />
                 Between <span className="text-[#009499] animate-subtle-motion drop-shadow-lg" style={{fontFamily:"Outfit_400Regular"}}>Pixels</span><br />
                 and <span className="text-[#009499] animate-subtle-motion drop-shadow-lg" style={{fontFamily:"Outfit_400Regular"}}>People</span>
               </h1>
@@ -801,7 +801,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
               </p>
               
               <div className="flex flex-col sm:flex-row gap-4 justify-start items-center w-full sm:w-auto">
-                <a href="#leaderboard" className="hover-lift w-full sm:w-auto bg-alviora-primary text-white px-8 py-4 rounded-full font-title-md text-title-md hover:bg-[#154a85] transition-all flex items-center justify-center gap-2 shadow-md">
+                <a href="#leaderboard" className="hover-lift w-full sm:w-auto bg-monday-blue text-white px-8 py-4 rounded-full font-title-md text-title-md hover:bg-[#154a85] transition-all flex items-center justify-center gap-2 shadow-md">
                   <span className="material-symbols-outlined">emoji_events</span>
                   View Leaderboard
                 </a>
@@ -827,7 +827,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
             
             <div className="relative z-20 w-full p-6 flex flex-col items-center text-center mt-12">
               <div className="relative w-20 h-20 rounded-full bg-black/20 backdrop-blur-md border border-white/10 shadow-xl mb-6">
-                <img src="/brand/consolium-icon-512.png" alt="Consolium logo" className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90%] h-[90%] object-contain" />
+                <img src="/brand/festevent-icon.svg" alt="Festevent logo" className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90%] h-[90%] object-contain" />
               </div>
 
               <div className="inline-flex items-center gap-2 bg-[#ffeedb]/10 text-[#f5d0a9] px-4 py-2 rounded-full mb-6 font-label-sm text-[10px] uppercase tracking-widest border border-[#f5d0a9]/20 shadow-sm backdrop-blur-sm">
@@ -836,7 +836,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
               </div>
               
               <h1 className="text-[2.75rem] glass-text mb-4 leading-[1.1] font-bold">
-                <span style={{fontFamily: "Barabara, sans-serif"}} className="uppercase tracking-wide text-[2rem]">CONSOLIUM</span><br />
+                <span style={{fontFamily: "Barabara, sans-serif"}} className="uppercase tracking-wide text-[2rem]">FESTEVENT</span><br />
                 Between <span className="text-[#009499] animate-subtle-motion drop-shadow-lg" style={{fontFamily:"Outfit_400Regular"}}>Pixels</span><br />
                 and <span className="text-[#009499] animate-subtle-motion drop-shadow-lg" style={{fontFamily:"Outfit_400Regular"}}>People</span>
               </h1>
@@ -846,7 +846,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
               </p>
               
               <div className="flex flex-col gap-3 w-full px-2">
-                <a href="#leaderboard" className="w-full bg-alviora-primary text-white py-4 rounded-2xl font-bold text-sm hover:bg-[#154a85] transition-all flex items-center justify-center gap-2 shadow-md">
+                <a href="#leaderboard" className="w-full bg-monday-blue text-white py-4 rounded-2xl font-bold text-sm hover:bg-[#154a85] transition-all flex items-center justify-center gap-2 shadow-md">
                   <span className="material-symbols-outlined text-lg">emoji_events</span>
                   View Leaderboard
                 </a>
@@ -905,7 +905,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
             <div className="max-w-[1400px] mx-auto px-gutter flex justify-between items-end mb-8">
               <div>
                 <h2 className="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg glass-text mb-2 font-bold">{page === 'schedule' ? 'Festival Schedule' : 'Event Schedule'}</h2>
-                <p className="font-body-lg text-body-lg text-alviora-body">All scheduled programs across stages.</p>
+                <p className="font-body-lg text-body-lg text-slate-300">All scheduled programs across stages.</p>
               </div>
             </div>
             
@@ -917,7 +917,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
                     onClick={() => setActiveFilter(tab.id)}
                     className={`px-4 py-2 rounded-full font-title-sm text-title-sm transition-all ${
                       activeFilter === tab.id 
-                        ? 'bg-alviora-primary text-white shadow-md' 
+                        ? 'bg-monday-blue text-white shadow-md' 
                         : 'bg-white/5 border border-white/10 text-white/70 hover:bg-white/10 hover:text-white'
                     }`}
                   >
@@ -941,7 +941,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
         {selectedSchedule && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setSelectedSchedule(null)}></div>
-            <div className="relative bg-alviora-bg border border-white/10 rounded-3xl max-w-lg w-full p-8 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="relative bg-[#0B1120] border border-white/10 rounded-3xl max-w-lg w-full p-8 shadow-2xl animate-in zoom-in-95 duration-200">
               <button 
                 onClick={() => setSelectedSchedule(null)}
                 className="absolute top-4 right-4 text-white/50 hover:text-white bg-white/5 hover:bg-white/10 rounded-full w-8 h-8 flex items-center justify-center transition-colors"
@@ -959,7 +959,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
                         ? 'bg-green-500/20 text-green-400'
                         : (selectedSchedule.has_results === true || selectedSchedule.has_marks === true || ['mark submitted', 'checking pending', 'checking completed'].includes((selectedSchedule.status || '').toLowerCase()))
                           ? 'bg-[#c69a53]/20 text-[#c69a53]'
-                          : 'bg-alviora-primary/20 text-alviora-primary'
+                          : 'bg-monday-blue/20 text-monday-blue'
                 }`}>
                   {
                     (selectedSchedule.is_published === true || (selectedSchedule.status || '').toLowerCase() === 'published') ? 'PUBLISHED' :
@@ -969,7 +969,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
                 </span>
                 <h2 className="text-3xl font-bold text-white mb-2 leading-tight">{selectedSchedule.items?.item_name_en || selectedSchedule.items?.name || 'Event Item'}</h2>
                 {selectedSchedule.items?.category_name && (
-                  <p className="text-alviora-primary text-sm font-bold uppercase tracking-wider">Category: {selectedSchedule.items?.category_name}</p>
+                  <p className="text-monday-blue text-sm font-bold uppercase tracking-wider">Category: {selectedSchedule.items?.category_name}</p>
                 )}
               </div>
               
@@ -1025,7 +1025,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
               })()}
 
               <div className="space-y-5 mb-8 bg-black/20 p-5 rounded-2xl border border-white/5">
-                <div className="flex items-start gap-4 text-alviora-body">
+                <div className="flex items-start gap-4 text-slate-300">
                   <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center shrink-0">
                     <span className="material-symbols-outlined text-white">location_on</span>
                   </div>
@@ -1038,7 +1038,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
                 
                 <div className="h-[1px] w-full bg-white/5"></div>
                 
-                <div className="flex items-start gap-4 text-alviora-body">
+                <div className="flex items-start gap-4 text-slate-300">
                   <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center shrink-0">
                     <span className="material-symbols-outlined text-white">event</span>
                   </div>
@@ -1055,7 +1055,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
                 {selectedSchedule.judges && (
                   <>
                     <div className="h-[1px] w-full bg-white/5"></div>
-                    <div className="flex items-start gap-4 text-alviora-body">
+                    <div className="flex items-start gap-4 text-slate-300">
                       <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center shrink-0">
                         <span className="material-symbols-outlined text-white">gavel</span>
                       </div>
@@ -1196,7 +1196,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
                             <button 
                               key={idx}
                               onClick={() => setActivePosterIdx(idx)}
-                              className={`w-2 h-2 rounded-full transition-all duration-300 ${idx === activePosterIdx ? 'bg-alviora-primary w-4' : 'bg-white/40 hover:bg-white/60'}`}
+                              className={`w-2 h-2 rounded-full transition-all duration-300 ${idx === activePosterIdx ? 'bg-monday-blue w-4' : 'bg-white/40 hover:bg-white/60'}`}
                             />
                           ))}
                         </div>
@@ -1257,7 +1257,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
                             <button 
                               key={idx}
                               onClick={() => setActivePosterIdx(idx)}
-                              className={`w-2 h-2 rounded-full transition-all duration-300 ${idx === activePosterIdx ? 'bg-alviora-primary w-4' : 'bg-white/40 hover:bg-white/60'}`}
+                              className={`w-2 h-2 rounded-full transition-all duration-300 ${idx === activePosterIdx ? 'bg-monday-blue w-4' : 'bg-white/40 hover:bg-white/60'}`}
                             />
                           ))}
                         </div>
@@ -1292,11 +1292,11 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
 
         {/* Item Results Section */}
         {page === 'items' && showPublicResults && (
-        <section id="item-results" className="bg-transparent backdrop-blur-sm py-section-gap px-gutter border-alviora-border fade-in-up visible">
+        <section id="item-results" className="bg-transparent backdrop-blur-sm py-section-gap px-gutter border-white/10 fade-in-up visible">
           <div className="max-w-container-max mx-auto">
               <div className="text-center mb-10">
-                <h2 className="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg text-alviora-heading mb-4">Published Results</h2>
-                <p className="font-body-lg text-body-lg text-alviora-body">Latest competition results.</p>
+                <h2 className="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg text-white mb-4">Published Results</h2>
+                <p className="font-body-lg text-body-lg text-slate-300">Latest competition results.</p>
               </div>
 
               {/* Search & Filter Controls */}
@@ -1308,7 +1308,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
                     placeholder="Search by item name..." 
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full bg-white/5 border border-white/10 rounded-full py-3 pl-11 pr-4 text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-alviora-primary/50 transition-all"
+                    className="w-full bg-white/5 border border-white/10 rounded-full py-3 pl-11 pr-4 text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-monday-blue/50 transition-all"
                   />
                 </div>
                 
@@ -1316,7 +1316,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
                   <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto pb-2 md:pb-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                     <button
                       onClick={() => setSelectedCategory(null)}
-                      className={`whitespace-nowrap px-4 py-2 rounded-full border transition-all text-sm font-bold tracking-wider ${!selectedCategory ? 'bg-alviora-primary text-black border-alviora-primary' : 'bg-transparent text-white/70 border-white/20 hover:border-white/40 hover:text-white'}`}
+                      className={`whitespace-nowrap px-4 py-2 rounded-full border transition-all text-sm font-bold tracking-wider ${!selectedCategory ? 'bg-monday-blue text-black border-monday-blue' : 'bg-transparent text-white/70 border-white/20 hover:border-white/40 hover:text-white'}`}
                     >
                       ALL
                     </button>
@@ -1324,7 +1324,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
                       <button
                         key={cat}
                         onClick={() => setSelectedCategory(cat)}
-                        className={`whitespace-nowrap px-4 py-2 rounded-full border transition-all text-sm font-bold tracking-wider uppercase ${selectedCategory === cat ? 'bg-alviora-primary text-black border-alviora-primary' : 'bg-transparent text-white/70 border-white/20 hover:border-white/40 hover:text-white'}`}
+                        className={`whitespace-nowrap px-4 py-2 rounded-full border transition-all text-sm font-bold tracking-wider uppercase ${selectedCategory === cat ? 'bg-monday-blue text-black border-monday-blue' : 'bg-transparent text-white/70 border-white/20 hover:border-white/40 hover:text-white'}`}
                       >
                         {cat}
                       </button>
@@ -1347,7 +1347,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
                     <div className="flex justify-between items-start mb-4 border-b border-white/10 pb-4">
                       <div>
                         <h3 className="text-xl font-bold text-white mb-1">{result.item_name}</h3>
-                        {result.category && <span className="text-alviora-primary text-sm font-bold uppercase tracking-wider">{result.category}</span>}
+                        {result.category && <span className="text-monday-blue text-sm font-bold uppercase tracking-wider">{result.category}</span>}
                       </div>
                     </div>
                     <div className="space-y-3">
@@ -1372,7 +1372,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
                   )}
                 </div>
               )}) : (
-                <div className="p-12 text-center text-alviora-body bg-white/5 rounded-xl border border-white/10">
+                <div className="p-12 text-center text-slate-300 bg-white/5 rounded-xl border border-white/10">
                   No results published yet.
                 </div>
               )}
@@ -1384,19 +1384,19 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
         {/* Festival Gallery (Bento Grid) */}
         {false && page === 'landing' && (
         <section className="px-gutter py-section-gap max-w-container-max mx-auto fade-in-up visible handjet-wrapper">
-          <h2 className="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg text-alviora-heading mb-12 text-center">Festival Highlights</h2>
+          <h2 className="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg text-white mb-12 text-center">Festival Highlights</h2>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 auto-rows-[250px]">
             {/* Item 1 - 2x2 Large */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 md:col-span-2 md:row-span-2 rounded-xl overflow-hidden relative group border border-alviora-border shadow-md border-outline-variant/50">
+            <div className="hover:-translate-y-1 transition-transform duration-300 md:col-span-2 md:row-span-2 rounded-xl overflow-hidden relative group border border-white/10 shadow-md border-outline-variant/50">
               <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
               <img className="w-full h-full object-cover" data-alt="Exhibition" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC2hur9R9QCUF4RNNsDw8aIzfgK4nePkRKy3qxS69_zd6bCOnAL_VknVF6gKs_KEDrYfAjXaZPPO9dJCJR7Jf_MPCZj1WslcxEdpVz1kr5Ac3hCBvPrGqZDdGHzIrk3rVmqM-Rst6KMz9tDGceA7V2uQR2pz0XYCNm_wHiB6J7FCPgUVgkewF3dtKWZA7E82vb8serSapoyY0POVvlx6vImJOZBaGrootSvELASRr58K4bpphM8a6Q"/>
               <div className="absolute bottom-6 left-6 z-20">
-                <span className="bg-alviora-primary px-3 py-1 rounded text-xs font-label-sm text-label-sm uppercase tracking-wider text-white mb-2 inline-block shadow-sm">Exhibition</span>
+                <span className="bg-monday-blue px-3 py-1 rounded text-xs font-label-sm text-label-sm uppercase tracking-wider text-white mb-2 inline-block shadow-sm">Exhibition</span>
                 <h3 className="font-title-md text-title-md text-white text-2xl font-bold shadow-sm">Digital Revelation</h3>
               </div>
             </div>
             {/* Item 2 - 1x1 Small */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 rounded-xl overflow-hidden relative group border border-alviora-border shadow-md border-outline-variant/50">
+            <div className="hover:-translate-y-1 transition-transform duration-300 rounded-xl overflow-hidden relative group border border-white/10 shadow-md border-outline-variant/50">
               <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
               <img className="w-full h-full object-cover" data-alt="Calligraphy" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBk9KhsHmCPhzPZXq5wU4DKsYPV_558HpIqcjKqnFzIQpHrVP0OSPPL57tBkjo1iQ9AWQIcc0Qoytr0vj8OSTooDqZlJO2dke4xY1bZLKgUtmb-UU6cQCU_eH9kvCsa1mPEWNsHeZbGIFSPLrfqBOQqKCI8ag2OEoJEa1x6I4gQ7eWviRUl5BUPHGtMjB_ZUM3BIYkqNoHMXU0SFOWo8L7oMfKTqIE0Dr_0YqUsHnm2Nhn_pj9c7Ng"/>
               <div className="absolute bottom-4 left-4 z-20">
@@ -1404,7 +1404,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
               </div>
             </div>
             {/* Item 3 - 1x1 Small */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 rounded-xl overflow-hidden relative group border border-alviora-border shadow-sm">
+            <div className="hover:-translate-y-1 transition-transform duration-300 rounded-xl overflow-hidden relative group border border-white/10 shadow-sm">
               <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
               <img className="w-full h-full object-cover" data-alt="Poetry" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBlWdOx1GT_6qOiL3HZl5bMMZ5aHYVxUKF1eGXRLuiqbEoaDmWM7iIQYMs0PPePIwGfHJP0_kSdXD6c6MeuF405pzxPvgLy0iztBBrKhubgUyCAwFfzna8gx3ED5LWoQeaKCZWnCwSbRvGNjrL6lc0YDiZRUouj4Vh_wdAWsB1N5-Ggxwnwhfnwyhlr-0DsO_jKKw4yEGRifFh71JEefw1L26cHrwHojOzN1vFfZLz1-tut3vcNTF4"/>
               <div className="absolute bottom-4 left-4 z-20">
@@ -1412,7 +1412,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
               </div>
             </div>
             {/* Item 4 - 2x1 Wide */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 md:col-span-2 md:row-span-1 rounded-xl overflow-hidden relative group border border-alviora-border shadow-sm">
+            <div className="hover:-translate-y-1 transition-transform duration-300 md:col-span-2 md:row-span-1 rounded-xl overflow-hidden relative group border border-white/10 shadow-sm">
               <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
               <img className="w-full h-full object-cover" data-alt="Digital Art" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBk9KhsHmCPhzPZXq5wU4DKsYPV_558HpIqcjKqnFzIQpHrVP0OSPPL57tBkjo1iQ9AWQIcc0Qoytr0vj8OSTooDqZlJO2dke4xY1bZLKgUtmb-UU6cQCU_eH9kvCsa1mPEWNsHeZbGIFSPLrfqBOQqKCI8ag2OEoJEa1x6I4gQ7eWviRUl5BUPHGtMjB_ZUM3BIYkqNoHMXU0SFOWo8L7oMfKTqIE0Dr_0YqUsHnm2Nhn_pj9c7Ng"/>
               <div className="absolute bottom-4 left-4 z-20">
@@ -1420,7 +1420,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
               </div>
             </div>
             {/* Item 5 - 2x1 Wide */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 md:col-span-2 md:row-span-1 rounded-xl overflow-hidden relative group border border-alviora-border shadow-sm">
+            <div className="hover:-translate-y-1 transition-transform duration-300 md:col-span-2 md:row-span-1 rounded-xl overflow-hidden relative group border border-white/10 shadow-sm">
               <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
               <img className="w-full h-full object-cover" data-alt="Music" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBlWdOx1GT_6qOiL3HZl5bMMZ5aHYVxUKF1eGXRLuiqbEoaDmWM7iIQYMs0PPePIwGfHJP0_kSdXD6c6MeuF405pzxPvgLy0iztBBrKhubgUyCAwFfzna8gx3ED5LWoQeaKCZWnCwSbRvGNjrL6lc0YDiZRUouj4Vh_wdAWsB1N5-Ggxwnwhfnwyhlr-0DsO_jKKw4yEGRifFh71JEefw1L26cHrwHojOzN1vFfZLz1-tut3vcNTF4"/>
               <div className="absolute bottom-4 left-4 z-20">
@@ -1428,7 +1428,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
               </div>
             </div>
             {/* Item 6 - 1x1 Small */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 rounded-xl overflow-hidden relative group border border-alviora-border shadow-sm">
+            <div className="hover:-translate-y-1 transition-transform duration-300 rounded-xl overflow-hidden relative group border border-white/10 shadow-sm">
               <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
               <img className="w-full h-full object-cover" data-alt="Theatre" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC2hur9R9QCUF4RNNsDw8aIzfgK4nePkRKy3qxS69_zd6bCOnAL_VknVF6gKs_KEDrYfAjXaZPPO9dJCJR7Jf_MPCZj1WslcxEdpVz1kr5Ac3hCBvPrGqZDdGHzIrk3rVmqM-Rst6KMz9tDGceA7V2uQR2pz0XYCNm_wHiB6J7FCPgUVgkewF3dtKWZA7E82vb8serSapoyY0POVvlx6vImJOZBaGrootSvELASRr58K4bpphM8a6Q"/>
               <div className="absolute bottom-4 left-4 z-20">
@@ -1436,7 +1436,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
               </div>
             </div>
             {/* Item 7 - 1x1 Small */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 rounded-xl overflow-hidden relative group border border-alviora-border shadow-sm">
+            <div className="hover:-translate-y-1 transition-transform duration-300 rounded-xl overflow-hidden relative group border border-white/10 shadow-sm">
               <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
               <img className="w-full h-full object-cover" data-alt="Storytelling" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBk9KhsHmCPhzPZXq5wU4DKsYPV_558HpIqcjKqnFzIQpHrVP0OSPPL57tBkjo1iQ9AWQIcc0Qoytr0vj8OSTooDqZlJO2dke4xY1bZLKgUtmb-UU6cQCU_eH9kvCsa1mPEWNsHeZbGIFSPLrfqBOQqKCI8ag2OEoJEa1x6I4gQ7eWviRUl5BUPHGtMjB_ZUM3BIYkqNoHMXU0SFOWo8L7oMfKTqIE0Dr_0YqUsHnm2Nhn_pj9c7Ng"/>
               <div className="absolute bottom-4 left-4 z-20">
@@ -1469,7 +1469,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
         <div className="flex flex-col md:flex-row justify-between items-center px-gutter py-8 max-w-container-max mx-auto gap-6">
           <div className="flex flex-col items-center md:items-start">
             <a className="font-bold tracking-tighter inline-block" href="#">
-              <span className="text-2xl uppercase keep-font" style={{fontFamily:"Barabara, sans-serif",fontWeight:"normal",letterSpacing:"0.05em",color:"#c69a53"}}>CONSOLIUM</span>
+              <span className="text-2xl uppercase keep-font" style={{fontFamily:"Barabara, sans-serif",fontWeight:"normal",letterSpacing:"0.05em",color:"#c69a53"}}>FESTEVENT</span>
             </a>
             <p className="font-['Handjet'] text-sm text-white/50 mt-2">Art Rooted in Revelation. A celebration of the sacred and the beautiful.</p>
           </div>
@@ -1489,7 +1489,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
         
         <div className="border-t border-white/5 py-4 px-gutter bg-transparent">
           <div className="max-w-container-max mx-auto flex flex-col md:flex-row justify-between items-center gap-2">
-            <div className="font-['Handjet'] text-xs text-white/40">© {new Date().getFullYear()} Consolium. All rights reserved.</div>
+            <div className="font-['Handjet'] text-xs text-white/40">© {new Date().getFullYear()} Festevent. All rights reserved.</div>
             <div className="flex gap-4 font-['Handjet'] text-xs text-white/40">
               <a href="#" className="hover:text-white transition-colors">Privacy Policy</a>
               <a href="#" className="hover:text-white transition-colors">Terms of Service</a>

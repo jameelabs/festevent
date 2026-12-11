@@ -3,7 +3,7 @@ import { Platform, Pressable, View, useWindowDimensions } from 'react-native';
 import { Download, X } from 'lucide-react-native';
 import { useTeamUi } from '@/core/contexts/TeamLeaderThemeContext';
 import { TeamText } from './TeamText';
-import { ConsoliumLogo } from '@/components/ui/ConsoliumLogo';
+import { FesteventLogo } from '@/components/ui/FesteventLogo';
 import { useTeamLeaderContext } from '@/core/contexts/TeamLeaderContext';
 
 type InstallPromptEvent = Event & {
@@ -79,7 +79,7 @@ export function TeamInstallPrompt() {
       <View style={{ ...(Platform.OS === 'web' ? { backdropFilter: 'blur(5px)', WebkitBackdropFilter: 'blur(5px)' } as any : {}), width: '100%', maxWidth: 520, minHeight: 94, alignSelf: 'center', padding: 12, gap: 8, borderWidth: 1, borderColor: ui.colors.border, borderRadius: 16, backgroundColor: ui.colors.surfaceGlass, shadowColor: ui.shadow.shadowColor, shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 3 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
           <View style={{ width: 30, height: 30, borderRadius: 10, backgroundColor: ui.colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
-            <ConsoliumLogo size={30} borderRadius={9} />
+            <FesteventLogo size={30} borderRadius={9} />
           </View>
           <TeamText numberOfLines={1} style={{ flex: 1, minWidth: 0, color: ui.colors.text, fontSize: 12, fontWeight: '700' }}>Install {context?.team_name || 'Team Portal'}</TeamText>
           {installEvent ? (

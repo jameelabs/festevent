@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, Text, TouchableOpacity, View } from 'react-native';
 import { Download, Share } from 'lucide-react-native';
-import { ConsoliumLogo } from './ConsoliumLogo';
+import { FesteventLogo } from './FesteventLogo';
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -60,7 +60,7 @@ export function PwaInstallCard({ appName }: { appName: string }) {
       borderRadius: 14,
       backgroundColor: '#FFFFFF',
     }}>
-      <ConsoliumLogo size={42} />
+      <FesteventLogo size={42} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={{ color: '#12313B', fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
           Add {appName} to Home Screen

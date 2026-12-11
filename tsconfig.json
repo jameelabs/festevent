@@ -14,5 +14,14 @@
     "nativewind-env.d.ts",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "worker",
+    "functions",
+    "cloudflare",
+    "tests",
+    "scripts"
   ]
 }

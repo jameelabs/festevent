@@ -1,4 +1,4 @@
-.custom-ayatic-v2,
+.custom-festevent-v2,
 .custom-scene-v11,
 .custom-stage-v41,
 .custom-stage-green-v2 {
@@ -58,7 +58,7 @@ body::-webkit-scrollbar,
   background: var(--sky-2);
 }
 
-/* Lightweight 3D Ayatic Codex hero wordmark container */
+/* Lightweight 3D Festevent Codex hero wordmark container */
 .hero {
   padding-top: calc(var(--nav-h) + var(--nav-top) + clamp(8px, 2vh, 20px));
   padding-bottom: clamp(16px, 2vh, 24px);
@@ -119,25 +119,25 @@ body::-webkit-scrollbar,
     margin-left: 6px;
   }
 
-  .ayatic-3d-scene {
+  .festevent-3d-scene {
     shape-rendering: auto;
     will-change: auto;
     transform: none;
   }
 
-  .ayatic-3d-scene .wordmark-3d use[href$="-ay"] {
+  .festevent-3d-scene .wordmark-3d use[href$="-ay"] {
     fill: #ffffff !important;
   }
 
-  .ayatic-3d-scene .wordmark-3d use[href$="-co"] {
+  .festevent-3d-scene .wordmark-3d use[href$="-co"] {
     fill: #2563EB !important;
     stroke: rgba(37, 99, 235, 0.25);
     stroke-width: 0.4px;
   }
 
-  .ayatic-3d-scene .wordmark-extrude,
-  .ayatic-3d-scene .wordmark-shadow,
-  .ayatic-3d-scene .wordmark-highlight {
+  .festevent-3d-scene .wordmark-extrude,
+  .festevent-3d-scene .wordmark-shadow,
+  .festevent-3d-scene .wordmark-highlight {
     display: none !important;
   }
 
@@ -279,7 +279,7 @@ body::-webkit-scrollbar,
   }
 }
 
-/* Compact, lightweight footer with Consoulium logo slot & social SVG links */
+/* Compact, lightweight footer with Festevent logo slot & social SVG links */
 .footer.footer--compact {
   padding: clamp(28px, 4.5vw, 52px) var(--gutter) clamp(24px, 3.5vw, 40px);
   gap: clamp(18px, 2.8vw, 28px);
@@ -695,7 +695,7 @@ body::-webkit-scrollbar,
     width: 118vw;
   }
 
-  /* Span the final Ayatic Codex + CONSOULIUM scene cleanly across both the empty
+  /* Span the final Festevent Codex + FESTEVENT scene cleanly across both the empty
      third chapter and the fourth chapter on mobile portrait without clipping. */
   .journey .chapter--scale .custom-scene-v11 {
     left: -100%;
@@ -821,7 +821,7 @@ img.nav__logo-img {
   .menu.is-open .menu__brand-banner img {
     opacity: 0.96;
     transform: translateY(0);
-    animation: ayaticMenuFloat 6s ease-in-out 0.7s infinite;
+    animation: festeventMenuFloat 6s ease-in-out 0.7s infinite;
   }
 
   .menu__label {
@@ -829,7 +829,7 @@ img.nav__logo-img {
   }
 }
 
-@keyframes ayaticMenuFloat {
+@keyframes festeventMenuFloat {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-4px); }
 }

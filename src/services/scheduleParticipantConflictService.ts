@@ -1,4 +1,4 @@
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 
 export type ScheduleConflictCandidate = {
   key: string;
@@ -29,7 +29,7 @@ export type ScheduleParticipantConflict = {
 export const scheduleParticipantConflictService = {
   async preview(festivalId: string, candidates: ScheduleConflictCandidate[]): Promise<ScheduleParticipantConflict[]> {
     if (!candidates.length) return [];
-    const { data, error } = await supabase.rpc('preview_schedule_participant_conflicts', {
+    const { data, error } = await apiClient.rpc('preview_schedule_participant_conflicts', {
       p_festival_id: festivalId,
       p_candidates: candidates,
     });

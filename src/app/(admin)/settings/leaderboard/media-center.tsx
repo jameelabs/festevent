@@ -6,7 +6,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIn
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, RefreshCw, Share2, Archive, Upload, Trash2, Plus, PenLine, Eye, EyeOff, FolderUp, X } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { useFestival } from '@/core/hooks/useFestival';
 import { useExportQueueStore } from '@/services/exportQueueService';
 import { storageService } from '@/services/storage/storageService';
@@ -255,7 +255,7 @@ export default function MediaCenterPage() {
     queryKey: ['media-center-result-choices', activeFestival?.id, tenant_id],
     queryFn: async () => {
       if (!activeFestival?.id || !tenant_id) return [];
-      const { data, error } = await supabase
+      const { data, error } = await apiClient
         .from('results')
         .select('id, item_id, public_result_no, item:items(item_name_en, item_name_ml, item_code)')
         .eq('festival_id', activeFestival.id)
@@ -457,7 +457,7 @@ export default function MediaCenterPage() {
         (p) => setUploadProgress(p),
       );
       const renderHash = generateUniqueRenderHash('manual_result');
-      const { error } = await supabase.from('generated_assets').insert({
+      const { error } = await apiClient.from('generated_assets').insert({
         tenant_id,
         festival_id: activeFestival.id,
         asset_type: 'poster',
@@ -489,7 +489,7 @@ export default function MediaCenterPage() {
     const nextStatus = isCurrentlyHidden ? 'published' : 'hidden';
     setTogglingVisibilityHash(asset.render_hash);
     try {
-      let query = supabase
+      let query = apiClient
         .from('generated_assets')
         .update({ visibility_status: nextStatus, updated_at: new Date().toISOString() })
         .eq('festival_id', activeFestival.id)
@@ -515,7 +515,7 @@ export default function MediaCenterPage() {
     const confirmed = confirm(`Delete poster "${asset.event_name}"?`);
     if (!confirmed) return;
     try {
-      const baseQuery = supabase
+      const baseQuery = apiClient
         .from('generated_assets')
         .delete()
         .eq('festival_id', activeFestival.id)
@@ -555,7 +555,7 @@ export default function MediaCenterPage() {
     setIsCleaningBroken(true);
     try {
       for (const asset of brokenList) {
-        const baseQuery = supabase
+        const baseQuery = apiClient
           .from('generated_assets')
           .delete()
           .eq('festival_id', activeFestival.id)
@@ -702,7 +702,7 @@ export default function MediaCenterPage() {
     queryKey: ['generated-assets', activeFestival?.id, tenant_id, user?.id],
     queryFn: async () => {
       if (!activeFestival?.id) return { assets: [], knownStoragePaths: [] as string[] };
-      const { data, error } = await supabase
+      const { data, error } = await apiClient
         .from('generated_assets')
         .select(`
           *,
@@ -996,7 +996,7 @@ export default function MediaCenterPage() {
         .replace(/{event_name}/g, asset.event_name || '')
         .replace(/{result_no}/g, asset.result_no || '')
         .replace(/{result_no_text}/g, asset.result_no ? `🔹 *റിസൾട്ട് നമ്പർ:* ${asset.result_no}` : '')
-        .replace(/{festival_name}/g, activeFestival?.custom_name || 'Consolium');
+        .replace(/{festival_name}/g, activeFestival?.custom_name || 'Festevent');
 
       if (Platform.OS === 'web') {
         try {

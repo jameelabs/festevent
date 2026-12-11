@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { ui } from '@/constants/designSystem';
 
 type Item = { item_id: string; item_name: string; announced_at: string | null; category_codes: string[]; result_details: { rank: number | null; grade: string | null; participant_name: string; team_name: string; points_awarded: number | null }[] };
@@ -33,7 +33,7 @@ function Portal({ token }: { token: string }) {
     inFlight.current = true;
     if (itemId) setBusy(true);
     try {
-      const { data, error: failure } = await supabase.rpc('smart_announcer_device_queue', { p_token: token, p_device_token: device, p_item_id: itemId ?? null });
+      const { data, error: failure } = await apiClient.rpc('smart_announcer_device_queue', { p_token: token, p_device_token: device, p_item_id: itemId ?? null });
       if (!alive.current) return;
       if (failure) { setError('Unable to connect. Please retry.'); return; }
       if (data?.status !== 'ok') { setItems([]); setError('This session is closed or temporarily unavailable. Contact your admin.'); return; }
@@ -53,7 +53,7 @@ function Portal({ token }: { token: string }) {
     if (busy || pin.length !== 4) return;
     setBusy(true); setError(null);
     try {
-      const { data, error: failure } = await supabase.rpc('smart_announcer_device_login', { p_token: token, p_pin: pin });
+      const { data, error: failure } = await apiClient.rpc('smart_announcer_device_login', { p_token: token, p_pin: pin });
       if (!alive.current) return;
       if (failure || data?.status !== 'ok') { setError(data?.status === 'locked' ? 'Too many attempts. Retry after 15 minutes.' : 'Unable to open session. Check the PIN with your admin.'); return; }
       try { await AsyncStorage.setItem(storageKey, data.device_token); } catch { setError('Browser storage is unavailable. Access will last while this page is open.'); }

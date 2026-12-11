@@ -1,10 +1,11 @@
 import { scheduleTopicDrawService, type PublicStageTopicDisplay } from '@/services/scheduleTopicDrawService';
-import { AyaticLoadingScreen } from '@/components/loading-ui/AyaticLoadingScreen';
+import { FesteventLoadingScreen } from '@/components/loading-ui/FesteventLoadingScreen';
+import { FesteventLogo } from '@/components/ui/FesteventLogo';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
-import { Image, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
 function isRtl(value: string) {
   return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/.test(value);
@@ -33,9 +34,9 @@ export default function StageTopicDisplay() {
   const presentation = state?.on_screen;
   const compact = width < 620;
 
-  const background = '#F4F9F8';
-  const ink = '#102A35';
-  const teal = '#0F766E';
+  const background = '#F6F7FB';
+  const ink = '#181B34';
+  const teal = '#0073EA';
   const idle = state?.paused || !presentation;
   const topicSize = Math.max(26, Math.min(
     compact ? 42 : 72, width * 0.058, height * 0.09,
@@ -55,24 +56,23 @@ export default function StageTopicDisplay() {
       }}>
         {idle ? (
           <View style={{ flexGrow: 1, width: '100%', justifyContent: 'center', alignItems: 'center', gap: 20 }}>
-            <AyaticLoadingScreen inline size={compact ? 100 : 160} />
+            <FesteventLoadingScreen inline size={compact ? 80 : 120} />
             <Text className="font-poppins-bold" style={{
               fontSize: compact ? 30 : 48, letterSpacing: compact ? 4 : 7, color: ink, textAlign: 'center',
-            }}>CONSOLIUM</Text>
+            }}>FESTEVENT</Text>
             <View style={{ width: 48, height: 3, borderRadius: 2, backgroundColor: teal }} />
             {!state?.paused && statusMessage ? <Text accessibilityLiveRegion="polite"
-              className="font-poppins" style={{ fontSize: 14, color: '#526B73', textAlign: 'center' }}>
+              className="font-poppins" style={{ fontSize: 14, color: '#676879', textAlign: 'center' }}>
               {statusMessage}
             </Text> : null}
           </View>
         ) : (
           <View style={{ width: '100%', maxWidth: 1600, minHeight: Math.max(0, height - (compact ? 48 : 64)), gap: compact ? 24 : 32 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16,
-              borderBottomWidth: 1, borderBottomColor: '#D7E5E2', paddingBottom: compact ? 16 : 22 }}>
+              borderBottomWidth: 1, borderBottomColor: '#E6E9EF', paddingBottom: compact ? 16 : 22 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 10 }}>
-                <Image source={require('@/assets/images/consolium-crest.png')}
-                  accessibilityLabel="Consolium logo" resizeMode="contain" style={{ width: 36, height: 36 }} />
-                <Text className="font-poppins-bold" style={{ fontSize: compact ? 13 : 18, letterSpacing: 2, color: ink }}>CONSOLIUM</Text>
+                <FesteventLogo size={36} borderRadius={9} />
+                <Text className="font-poppins-bold" style={{ fontSize: compact ? 13 : 18, letterSpacing: 2, color: ink }}>FESTEVENT</Text>
               </View>
               {presentation.code_letter && presentation.code_letter !== '—' ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: compact ? 12 : 20,

@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <script>if (location.pathname === "/campus.html") history.replaceState(null, "", "/campus" + location.search + location.hash);</script>
-    <title>Campus Hub &middot; Consoulium 2k26</title>
-    <meta name="description" content="Explore Campus competition results, unit & category standings, and candidate profiles for Consoulium 2k26." />
+    <title>Campus Hub &middot; Festevent 2k26</title>
+    <meta name="description" content="Explore Campus competition results, unit & category standings, and candidate profiles for Festevent 2k26." />
     <meta name="theme-color" content="#081509" />
     <link rel="icon" href="/brand/favicon.ico" />
     <script src="/festival-curtain.js?v=20261130b"></script>
@@ -423,7 +423,7 @@
           <div class="campus-top-actions">
             <a class="campus-nav-pill" href="/explore" data-nav-label="Explore">
               <span aria-hidden="true">&larr;</span>
-              <span>Back to Consoulium</span>
+              <span>Back to Festevent</span>
             </a>
           </div>
           <span class="campus-live-badge">
@@ -434,7 +434,7 @@
 
         <section class="campus-hero" aria-labelledby="campus-hub-title">
           <div class="campus-hero__bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-          <span class="campus-hero__eyebrow">Consoulium 2k26 &middot; Campus Hub</span>
+          <span class="campus-hero__eyebrow">Festevent 2k26 &middot; Campus Hub</span>
           <h1 id="campus-hub-title">Campus Hub</h1>
           <p class="campus-hero__lede">
             Follow published competition results, live team &amp; category standings, and individual candidate profiles across Campus events.
@@ -521,15 +521,15 @@
     <script>
       (() => {
         const CAMPUS_TENANT = '73ee92f3-d795-43eb-997e-380e52856424';
-        const CACHE_KEY = 'conso_pub_snap_v2:' + CAMPUS_TENANT + ':active';
+        const CACHE_KEY = 'festevent_pub_snap_v2:' + CAMPUS_TENANT + ':active';
         const sync = (data) => {
           const enabled = data?.features?.public_page === true
             && data?.features?.public_leaderboard === true
             && data?.features?.sections?.results === true
             && data?.settings?.is_public_visible === true
             && (data?.settings?.show_individual_rankings === true || data?.settings?.show_category_top_scorers === true);
-          if (typeof window.__consoSetIndividualNavVisible === 'function') {
-            window.__consoSetIndividualNavVisible(enabled);
+          if (typeof window.__festeventSetIndividualNavVisible === 'function') {
+            window.__festeventSetIndividualNavVisible(enabled);
           } else {
             document.querySelectorAll('[data-individual-nav]').forEach((node) => {
               node.hidden = !enabled;

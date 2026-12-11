@@ -12,12 +12,12 @@ const compiled = ts.transpileModule(source, {
 
 function loadService(invokeResult) {
   const exports = {};
-  const supabase = { functions: { invoke: async () => invokeResult } };
+  const apiClient = { functions: { invoke: async () => invokeResult } };
   vm.runInNewContext(compiled, {
     exports,
     require: id => {
-      assert.equal(id, '@/core/config/supabase');
-      return { supabase };
+      assert.equal(id, '@/core/config/apiClient');
+      return { apiClient };
     },
     Error,
   });

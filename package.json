@@ -1,9 +1,10 @@
 {
-  "name": "sahi-web",
+  "name": "festevent",
   "main": "expo-router/entry",
   "version": "1.0.0",
   "scripts": {
     "start": "expo start",
+    "build": "npm run build:web",
     "build:web": "expo export --platform web",
     "postbuild:web": "node scripts/write-app-build-info.cjs",
     "audit:appearance": "node scripts/audit-core-theme.cjs",
@@ -29,7 +30,6 @@
     "@react-navigation/bottom-tabs": "^7.4.0",
     "@react-navigation/elements": "^2.6.3",
     "@react-navigation/native": "^7.4.1",
-    "@supabase/supabase-js": "^2.101.1",
     "@tanstack/react-query": "^5.96.2",
     "@types/webfontloader": "^1.6.38",
     "class-variance-authority": "^0.7.1",

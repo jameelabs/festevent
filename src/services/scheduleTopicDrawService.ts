@@ -1,4 +1,4 @@
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 
 export type ScheduleTopic = {
   id: string;
@@ -87,7 +87,7 @@ function throwOnError(error: { message: string } | null) {
 
 export const scheduleTopicDrawService = {
   async getPortalState(venueId: string, scheduleId: string): Promise<ScheduleTopicDrawState> {
-    const { data, error } = await supabase.rpc('stage_portal_topic_draw_state', {
+    const { data, error } = await apiClient.rpc('stage_portal_topic_draw_state', {
       p_venue_id: venueId, p_schedule_id: scheduleId,
     });
     throwOnError(error);
@@ -95,14 +95,14 @@ export const scheduleTopicDrawService = {
   },
 
   async setPortalActive(venueId: string, scheduleId: string, topicId: string, active: boolean) {
-    const { error } = await supabase.rpc('stage_portal_set_topic_active', {
+    const { error } = await apiClient.rpc('stage_portal_set_topic_active', {
       p_venue_id: venueId, p_schedule_id: scheduleId, p_topic_id: topicId, p_active: active,
     });
     throwOnError(error);
   },
 
   async drawPortalTopic(venueId: string, scheduleId: string, registrationId: string, confirmRedraw: boolean, confirmJudgingStarted: boolean) {
-    const { data, error } = await supabase.rpc('stage_portal_draw_topic', {
+    const { data, error } = await apiClient.rpc('stage_portal_draw_topic', {
       p_venue_id: venueId, p_schedule_id: scheduleId, p_registration_id: registrationId,
       p_confirm_redraw: confirmRedraw, p_confirm_judging_started: confirmJudgingStarted,
     });
@@ -111,13 +111,13 @@ export const scheduleTopicDrawService = {
   },
 
   async getPortalDisplayState(venueId: string): Promise<StageTopicDisplayState> {
-    const { data, error } = await supabase.rpc('stage_portal_topic_display_state', { p_venue_id: venueId });
+    const { data, error } = await apiClient.rpc('stage_portal_topic_display_state', { p_venue_id: venueId });
     throwOnError(error);
     return data as StageTopicDisplayState;
   },
 
   async showSavedPortalDraw(venueId: string, expectedVersion: number, selected: StageTopicDrawPreview): Promise<StageTopicDisplayState> {
-    const { data, error } = await supabase.rpc('stage_portal_topic_show_draw', {
+    const { data, error } = await apiClient.rpc('stage_portal_topic_show_draw', {
       p_venue_id: venueId, p_expected_version: expectedVersion,
       p_schedule_id: selected.schedule_id, p_registration_id: selected.registration_id,
       p_draw_id: selected.draw_id, p_expected_code_letter: selected.code_letter,
@@ -129,7 +129,7 @@ export const scheduleTopicDrawService = {
   },
 
   async showNextPortalTopic(venueId: string, expectedVersion: number, selected: StageTopicDisplayState['ready'][number]): Promise<StageTopicDisplayState> {
-    const { data, error } = await supabase.rpc('stage_portal_topic_show_selected', {
+    const { data, error } = await apiClient.rpc('stage_portal_topic_show_selected', {
       p_venue_id: venueId, p_expected_version: expectedVersion,
       p_schedule_id: selected.schedule_id, p_registration_id: selected.registration_id,
       p_queue_id: selected.id, p_draw_id: selected.draw_id,
@@ -141,7 +141,7 @@ export const scheduleTopicDrawService = {
   },
 
   async setPortalDisplayPaused(venueId: string, paused: boolean, expectedVersion: number): Promise<StageTopicDisplayState> {
-    const { data, error } = await supabase.rpc('stage_portal_topic_set_paused', {
+    const { data, error } = await apiClient.rpc('stage_portal_topic_set_paused', {
       p_venue_id: venueId, p_paused: paused, p_expected_version: expectedVersion,
     });
     throwOnError(error);
@@ -149,7 +149,7 @@ export const scheduleTopicDrawService = {
   },
 
   async showNextQueuedPortalTopic(venueId: string, expectedVersion: number): Promise<StageTopicDisplayState> {
-    const { data, error } = await supabase.rpc('stage_portal_topic_show_next', {
+    const { data, error } = await apiClient.rpc('stage_portal_topic_show_next', {
       p_venue_id: venueId, p_expected_version: expectedVersion,
     });
     throwOnError(error);
@@ -157,7 +157,7 @@ export const scheduleTopicDrawService = {
   },
 
   async getState(scheduleId: string): Promise<ScheduleTopicDrawState> {
-    const { data, error } = await supabase.rpc('admin_schedule_topic_draw_state', {
+    const { data, error } = await apiClient.rpc('admin_schedule_topic_draw_state', {
       p_schedule_id: scheduleId,
     });
     throwOnError(error);
@@ -169,7 +169,7 @@ export const scheduleTopicDrawService = {
     topics: (Pick<ScheduleTopic, 'id' | 'topic_text'> | { topic_text: string })[],
     participantDurationSeconds: number,
   ) {
-    const { data, error } = await supabase.rpc('admin_save_schedule_topics', {
+    const { data, error } = await apiClient.rpc('admin_save_schedule_topics', {
       p_schedule_id: scheduleId,
       p_topics: topics,
       p_duration_seconds: participantDurationSeconds,
@@ -183,7 +183,7 @@ export const scheduleTopicDrawService = {
     topics: (Pick<ScheduleTopic, 'id' | 'topic_text'> | { topic_text: string })[],
     participantDurationSeconds: number,
   ) {
-    const { data, error } = await supabase.rpc('admin_save_schedule_topics_and_enable', {
+    const { data, error } = await apiClient.rpc('admin_save_schedule_topics_and_enable', {
       p_schedule_id: scheduleId,
       p_topics: topics,
       p_duration_seconds: participantDurationSeconds,
@@ -193,7 +193,7 @@ export const scheduleTopicDrawService = {
   },
 
   async deleteTopic(scheduleId: string, topicId: string) {
-    const { error } = await supabase.rpc('admin_delete_schedule_topic', {
+    const { error } = await apiClient.rpc('admin_delete_schedule_topic', {
       p_schedule_id: scheduleId,
       p_topic_id: topicId,
     });
@@ -201,7 +201,7 @@ export const scheduleTopicDrawService = {
   },
 
   async setActive(scheduleId: string, topicId: string, active: boolean) {
-    const { error } = await supabase.rpc('stage_set_schedule_topic_active', {
+    const { error } = await apiClient.rpc('stage_set_schedule_topic_active', {
       p_schedule_id: scheduleId,
       p_topic_id: topicId,
       p_active: active,
@@ -210,7 +210,7 @@ export const scheduleTopicDrawService = {
   },
 
   async draw(scheduleId: string, registrationId: string, confirmRedraw: boolean, confirmJudgingStarted: boolean) {
-    const { data, error } = await supabase.rpc('stage_draw_schedule_topic', {
+    const { data, error } = await apiClient.rpc('stage_draw_schedule_topic', {
       p_schedule_id: scheduleId,
       p_registration_id: registrationId,
       p_confirm_redraw: confirmRedraw,
@@ -221,7 +221,7 @@ export const scheduleTopicDrawService = {
   },
 
   async setDisplayedAssignment(scheduleId: string, assignmentId: string | null) {
-    const { error } = await supabase.rpc('stage_set_schedule_topic_display', {
+    const { error } = await apiClient.rpc('stage_set_schedule_topic_display', {
       p_schedule_id: scheduleId,
       p_assignment_id: assignmentId,
     });
@@ -229,7 +229,7 @@ export const scheduleTopicDrawService = {
   },
 
   async getJudgeAssignments(token: string): Promise<{ registration_id: string; topic_text: string }[]> {
-    const { data, error } = await supabase.rpc('get_judge_topic_assignments', {
+    const { data, error } = await apiClient.rpc('get_judge_topic_assignments', {
       p_token: token.toUpperCase().trim(),
     });
     throwOnError(error);
@@ -237,7 +237,7 @@ export const scheduleTopicDrawService = {
   },
 
   async getPublicDisplayTopic(displayToken: string): Promise<string | null> {
-    const { data, error } = await supabase.rpc('get_schedule_topic_display', {
+    const { data, error } = await apiClient.rpc('get_schedule_topic_display', {
       p_display_token: displayToken,
     });
     throwOnError(error);
@@ -245,7 +245,7 @@ export const scheduleTopicDrawService = {
   },
 
   async getStageDisplayState(venueId: string): Promise<StageTopicDisplayState> {
-    const { data, error } = await supabase.rpc('admin_stage_topic_display_state', {
+    const { data, error } = await apiClient.rpc('admin_stage_topic_display_state', {
       p_venue_id: venueId,
     });
     throwOnError(error);
@@ -253,7 +253,7 @@ export const scheduleTopicDrawService = {
   },
 
   async showNextStageTopic(venueId: string, expectedVersion: number, selected: StageTopicDisplayState['ready'][number]): Promise<StageTopicDisplayState> {
-    const { data, error } = await supabase.rpc('admin_stage_topic_show_selected', {
+    const { data, error } = await apiClient.rpc('admin_stage_topic_show_selected', {
       p_venue_id: venueId,
       p_expected_version: expectedVersion,
       p_schedule_id: selected.schedule_id, p_registration_id: selected.registration_id,
@@ -266,7 +266,7 @@ export const scheduleTopicDrawService = {
   },
 
   async showSavedStageDraw(venueId: string, expectedVersion: number, selected: StageTopicDrawPreview): Promise<StageTopicDisplayState> {
-    const { data, error } = await supabase.rpc('admin_stage_topic_show_draw', {
+    const { data, error } = await apiClient.rpc('admin_stage_topic_show_draw', {
       p_venue_id: venueId, p_expected_version: expectedVersion,
       p_schedule_id: selected.schedule_id, p_registration_id: selected.registration_id,
       p_draw_id: selected.draw_id, p_expected_code_letter: selected.code_letter,
@@ -278,7 +278,7 @@ export const scheduleTopicDrawService = {
   },
 
   async setStageDisplayPaused(venueId: string, paused: boolean, expectedVersion: number): Promise<StageTopicDisplayState> {
-    const { data, error } = await supabase.rpc('admin_stage_topic_set_paused', {
+    const { data, error } = await apiClient.rpc('admin_stage_topic_set_paused', {
       p_venue_id: venueId,
       p_paused: paused,
       p_expected_version: expectedVersion,
@@ -288,7 +288,7 @@ export const scheduleTopicDrawService = {
   },
 
   async showNextQueuedStageTopic(venueId: string, expectedVersion: number): Promise<StageTopicDisplayState> {
-    const { data, error } = await supabase.rpc('admin_stage_topic_show_next', {
+    const { data, error } = await apiClient.rpc('admin_stage_topic_show_next', {
       p_venue_id: venueId,
       p_expected_version: expectedVersion,
     });
@@ -297,7 +297,7 @@ export const scheduleTopicDrawService = {
   },
 
   async getPublicStageDisplay(displayToken: string): Promise<PublicStageTopicDisplay | null> {
-    const { data, error } = await supabase.rpc('get_stage_topic_display', {
+    const { data, error } = await apiClient.rpc('get_stage_topic_display', {
       p_display_token: displayToken,
     });
     throwOnError(error);

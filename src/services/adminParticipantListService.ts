@@ -1,4 +1,4 @@
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 
 export type AdminParticipantFilters = {
   search: string; category: string | null; status: string | null; gender: string | null;
@@ -14,7 +14,7 @@ function responseRows<T>(data: unknown, label: string): T[] {
 }
 
 function filteredQuery(filters: AdminParticipantFilters, count = false, columns = '*, organisations(id, name, org_type)', signal?: AbortSignal) {
-  let query = supabase.rpc('admin_filtered_participants', {
+  let query = apiClient.rpc('admin_filtered_participants', {
     p_search: filters.search, p_category: filters.category, p_status: filters.status,
     p_gender: filters.gender, p_festival_id: filters.festivalId, p_item_id: filters.itemId,
     p_competition_category: filters.competitionCategory,
@@ -55,7 +55,7 @@ export async function loadAllAdminParticipants(filters: AdminParticipantFilters,
 export async function loadAdminParticipantCategories() {
   const codes: string[] = [];
   for (let offset = 0; ; offset += BATCH_SIZE) {
-    const { data, error } = await supabase.rpc('admin_participant_categories').select('category_code').order('category_code').range(offset, offset + BATCH_SIZE - 1);
+    const { data, error } = await apiClient.rpc('admin_participant_categories').select('category_code').order('category_code').range(offset, offset + BATCH_SIZE - 1);
     if (error) throw error;
     const batch = responseRows<{ category_code: string }>(data, 'Category');
     codes.push(...batch.map((row) => row.category_code));
@@ -69,7 +69,7 @@ export async function loadAdminExportTeams(festivalId: string) {
   const teams = new Map<string, { id: string; label: string }>();
   let lastId: string | null = null;
   for (;;) {
-    let query = supabase.from('participants').select('id, organisation_id, organisations(id, name)')
+    let query = apiClient.from('participants').select('id, organisation_id, organisations(id, name)')
       .eq('festival_id', festivalId).order('id').limit(BATCH_SIZE);
     if (lastId) query = query.gt('id', lastId);
     const { data, error } = await query;
@@ -86,7 +86,7 @@ export async function loadAdminExportRegistrations(festivalId: string, itemId: s
   const rows: any[] = [];
   let lastId: string | null = null;
   for (;;) {
-    let query = supabase.from('registrations')
+    let query = apiClient.from('registrations')
       .select('id, item_id, participant_id, organisation_id, tenant_id, festival_id, entry_kind, entry_chest_number, status, is_verified, code_letter')
       .eq('festival_id', festivalId).order('id').limit(BATCH_SIZE);
     if (itemId) query = query.eq('item_id', itemId);
@@ -109,7 +109,7 @@ export async function loadAdminTeamExportRegistrations(festivalId: string, teamI
   const readRegistrations = async (kind: 'team' | 'direct' | 'group', ids: string[] = []) => {
     let lastId: string | null = null;
     for (;;) {
-      let query = supabase.from('registrations').select(columns)
+      let query = apiClient.from('registrations').select(columns)
         .eq('festival_id', festivalId).order('id').limit(BATCH_SIZE);
       if (kind === 'team') query = query.eq('organisation_id', teamId);
       else {
@@ -137,7 +137,7 @@ export async function loadAdminTeamExportRegistrations(festivalId: string, teamI
     for (;;) {
       // The inner join applies registration SELECT RLS before membership IDs
       // reach the client, even when group_members itself has broad policies.
-      let query = supabase.from('group_members').select('id, registration_id, registrations!inner(festival_id)')
+      let query = apiClient.from('group_members').select('id, registration_id, registrations!inner(festival_id)')
         .eq('registrations.festival_id', festivalId)
         .in('participant_id', chunk).order('id').limit(BATCH_SIZE);
       if (lastId) query = query.gt('id', lastId);
@@ -165,7 +165,7 @@ export async function loadAdminExportGroupMembers(registrations: { id: string; p
     for (const participantChunk of participantChunks) {
     let lastId: string | null = null;
     for (;;) {
-      let query = supabase.from('group_members').select('id, registration_id, participant_id')
+      let query = apiClient.from('group_members').select('id, registration_id, participant_id')
         .in('registration_id', ids.slice(start, start + 100)).order('id').limit(BATCH_SIZE);
       if (participantChunk) query = query.in('participant_id', participantChunk);
       if (lastId) query = query.gt('id', lastId);
@@ -188,7 +188,7 @@ export async function loadAdminExportPeople(festivalId: string, teamId: string |
   for (const chunk of chunks) {
     let lastId: string | null = null;
     for (;;) {
-      let query = supabase.from('participants').select('*, organisations(id, name, org_type)')
+      let query = apiClient.from('participants').select('*, organisations(id, name, org_type)')
         .eq('festival_id', festivalId).order('id').limit(BATCH_SIZE);
       if (teamId) query = query.eq('organisation_id', teamId);
       if (chunk) query = query.in('id', chunk);

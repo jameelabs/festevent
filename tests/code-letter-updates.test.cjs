@@ -12,7 +12,7 @@ test('change hints share one subscription, debounce row events, refetch on recon
   let removed = 0;
   let visibility;
   let appState;
-  const supabase = {
+  const apiClient = {
     channel(topic) {
       const channel = { topic, on(type, filter, handler) { this.receive = handler; return this; },
         subscribe(handler) { this.status = handler; return this; } };
@@ -25,7 +25,7 @@ test('change hints share one subscription, debounce row events, refetch on recon
     require(name) {
       if (name === 'react') return { useEffect: effect => cleanups.push(effect()), useRef: current => ({ current }) };
       if (name === 'react-native') return { Platform: { OS: 'web' }, AppState: { addEventListener(type, fn) { appState = fn; return { remove() {} }; } } };
-      if (name === '../config/supabase') return { supabase };
+      if (name === '../config/apiClient') return { apiClient };
       throw new Error(name);
     },
   };
@@ -54,7 +54,7 @@ test('change hints share one subscription, debounce row events, refetch on recon
 test('judge label refresh can use its dedicated topic without subscribing to code-letter hints', async () => {
   const cleanups = [];
   const channels = [];
-  const supabase = {
+  const apiClient = {
     channel(topic) {
       const channel = { topic, on(type, filter, handler) { this.receive = handler; return this; },
         subscribe(handler) { this.status = handler; return this; } };
@@ -67,7 +67,7 @@ test('judge label refresh can use its dedicated topic without subscribing to cod
     require(name) {
       if (name === 'react') return { useEffect: effect => cleanups.push(effect()), useRef: current => ({ current }) };
       if (name === 'react-native') return { Platform: { OS: 'web' }, AppState: { addEventListener() { throw new Error('web must not use AppState'); } } };
-      if (name === '../config/supabase') return { supabase };
+      if (name === '../config/apiClient') return { apiClient };
       throw new Error(name);
     },
   };

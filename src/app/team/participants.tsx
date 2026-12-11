@@ -16,7 +16,7 @@ import { TeamLeaderAppShell } from '@/components/layout/TeamLeaderAppShell';
 import { teamLeaderPortalService, TeamLeaderParticipant } from '@/services/teamLeaderPortalService';
 import { Card, CardContent } from '@/components/team/TeamCard';
 import { Badge } from '@/components/team/TeamBadge';
-import { AyaticLoadingScreen } from '@/components/loading-ui/AyaticLoadingScreen';
+import { FesteventLoadingScreen } from '@/components/loading-ui/FesteventLoadingScreen';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/team/TeamTabs';
 import { ParticipantExportModal, ParticipantExportKind } from '@/components/participants/ParticipantExportModal';
 import { downloadItemVerificationPdf, downloadParticipantsCsv, downloadTeamItemParticipantsPdf, downloadTeamParticipantSlipsPdf, ExportAssignment, ExportItem, ExportParticipant, ExportSort, TeamLeaderParticipantExportRow } from '@/services/participantExportService';
@@ -67,7 +67,7 @@ export default function ParticipantsScreen() {
   }, [participants, filter, search]);
 
   if (contextLoading || loading) {
-    return <AyaticLoadingScreen />;
+    return <FesteventLoadingScreen />;
   }
 
   if (!context || !participantsQuery.data) return <TeamLeaderAppShell><TeamLeaderDataError message={!context ? 'Team details are unavailable.' : (participantsQuery.error as Error)?.message || 'Unable to load participants.'} onRetry={() => void participantsQuery.retry()} /></TeamLeaderAppShell>;

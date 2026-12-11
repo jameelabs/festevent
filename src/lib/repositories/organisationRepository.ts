@@ -1,8 +1,8 @@
-import { supabase } from '../../core/config/supabase';
+import { apiClient } from '../../core/config/apiClient';
 
 export const organisationRepository = {
   async getOrganisation(tenantId: string) {
-    return await supabase
+    return await apiClient
       .from('organisations')
       .select('id, org_type')
       .eq('tenant_id', tenantId)
@@ -10,7 +10,7 @@ export const organisationRepository = {
   },
 
   async getChildOrganisations(parentId: string, archived = false) {
-    let query = supabase
+    let query = apiClient
       .from('organisations')
       .select('id, tenant_id, name, org_type, parent_id, admin_email, archived_at, created_at')
       .eq('parent_id', parentId)
@@ -21,21 +21,21 @@ export const organisationRepository = {
   },
 
   async archiveChildOrganisation(orgId: string) {
-    return await supabase.rpc('archive_child_organisation', {
+    return await apiClient.rpc('archive_child_organisation', {
       p_org_id: orgId,
       p_reason: 'Archived from organisation management',
     });
   },
 
   async restoreChildOrganisation(orgId: string) {
-    return await supabase.rpc('restore_child_organisation', {
+    return await apiClient.rpc('restore_child_organisation', {
       p_org_id: orgId,
       p_reason: 'Restored from organisation management',
     });
   },
 
   async deleteArchivedOrganisation(orgId: string) {
-    return await supabase.rpc('delete_archived_organisation', {
+    return await apiClient.rpc('delete_archived_organisation', {
       p_org_id: orgId,
     });
   },

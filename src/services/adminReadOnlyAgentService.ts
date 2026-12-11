@@ -1,11 +1,11 @@
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 import { fetchPublicSchedules } from '../core/hooks/useSchedule';
 
 /**
  * Read-only boundary for the Admin Portal Assistant.
  *
  * This module deliberately uses fixed table/view names and SELECT-only
- * queries. It relies on the authenticated Supabase session and existing RLS;
+ * queries. It relies on the authenticated Festevent API session and existing RLS;
  * it never uses a service-role key or accepts arbitrary SQL from the chat UI.
  */
 export type AdminReadOnlyScope = {
@@ -24,7 +24,7 @@ const countRows = async (
   scope: AdminReadOnlyScope,
   festivalScoped = true,
 ): Promise<number> => {
-  let query = supabase.from(table).select('*', { count: 'exact', head: true }).eq('tenant_id', scope.tenantId);
+  let query = apiClient.from(table).select('*', { count: 'exact', head: true }).eq('tenant_id', scope.tenantId);
   if (festivalScoped && scope.festivalId) query = query.eq('festival_id', scope.festivalId);
   if (table === 'registrations' || table === 'participants') query = activeRegistrationFilter(query);
   const { count, error } = await query;
@@ -66,7 +66,7 @@ const tenantOverview = async (scope: AdminReadOnlyScope): Promise<CountResult[]>
 };
 
 const readTenantParticipants = async (scope: AdminReadOnlyScope, searchTerm: string) => {
-  let query = supabase
+  let query = apiClient
     .from('participants')
     .select('id,name,chest_number,category_code,gender,status,organisation_id,organisations(name)')
     .eq('tenant_id', scope.tenantId)
@@ -83,7 +83,7 @@ const readTenantParticipants = async (scope: AdminReadOnlyScope, searchTerm: str
 };
 
 const readTenantItems = async (scope: AdminReadOnlyScope) => {
-  let query = supabase
+  let query = apiClient
     .from('items')
     .select('item_code,item_name_en,item_name_ml,category_codes,participation_type,is_active')
     .eq('tenant_id', scope.tenantId)
@@ -97,7 +97,7 @@ const readTenantItems = async (scope: AdminReadOnlyScope) => {
 };
 
 const readTenantSchedules = async (scope: AdminReadOnlyScope) => {
-  let query = supabase
+  let query = apiClient
     .from('schedules')
     .select('id,start_time,end_time,status,items(item_code,item_name_en,item_name_ml,category_codes),venues(name,location)')
     .eq('tenant_id', scope.tenantId)
@@ -112,7 +112,7 @@ const readTenantSchedules = async (scope: AdminReadOnlyScope) => {
 const readPublicActiveFestival = async (tenantId: string, festivalId: string) => {
   const [schedules, { data: results, error: resultsError }] = await Promise.all([
     fetchPublicSchedules(festivalId, tenantId),
-    supabase.from('vw_public_results').select('item_name,item_name_ml,organisation_name,participant_name,rank,grade,points_awarded,published_at').eq('festival_id', festivalId).order('published_at', { ascending: false }).limit(300),
+    apiClient.from('vw_public_results').select('item_name,item_name_ml,organisation_name,participant_name,rank,grade,points_awarded,published_at').eq('festival_id', festivalId).order('published_at', { ascending: false }).limit(300),
   ]);
   if (resultsError) throw resultsError;
   return { schedules: schedules.slice(0, 300), results: results || [] };

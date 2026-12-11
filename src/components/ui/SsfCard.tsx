@@ -24,16 +24,16 @@ export const SsfCard: React.FC<SsfCardProps> = ({
         className={
           isFlat
             ? `bg-transparent rounded-none border-0 border-b border-ui-border px-0 py-3 ${className}`
-            : `bg-ui-surface rounded-xl border border-ui-border p-4 ${className}`
+            : `bg-ui-surface rounded-lg border border-ui-border p-4 ${className}`
         }
         style={[
           isFlat
             ? { shadowOpacity: 0, elevation: 0 }
             : {
-                shadowColor: "#111827",
-                shadowOpacity: 0.025,
-                shadowRadius: 10,
-                shadowOffset: { width: 0, height: 4 },
+                shadowColor: "#181B34",
+                shadowOpacity: 0.03,
+                shadowRadius: 8,
+                shadowOffset: { width: 0, height: 2 },
                 elevation: 1,
               },
           style,

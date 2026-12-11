@@ -3,7 +3,7 @@ import autoTable from 'jspdf-autotable';
 import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { applyMonochromePdfTheme } from '@/utils/pdfTheme';
 import { buildPodiumWinnerRows, type PodiumOrder } from '@/utils/podiumWinnersExport';
 
@@ -71,7 +71,7 @@ export type TeamLeaderParticipantExportRow = {
 export async function loadAdminGroupMembers(registrations: { id: string; participant_id?: string | null }[]) {
   const registrationIds = registrations.filter((row) => !row.participant_id).map((row) => row.id);
   if (!registrationIds.length) return [] as { registration_id: string; participant_id: string }[];
-  const { data, error } = await supabase
+  const { data, error } = await apiClient
     .from('group_members')
     .select('registration_id, participant_id')
     .in('registration_id', registrationIds);
@@ -103,7 +103,7 @@ export async function loadAdminScheduleAttendanceData(festivalId: string, itemId
     const itemBatch = scopedItemIds.slice(itemOffset, itemOffset + 50);
     let lastId: string | null = null;
     while (true) {
-      let query = supabase
+      let query = apiClient
         .from('registrations')
         .select('id, item_id, participant_id, organisation_id, festival_id, entry_kind, status, is_verified, checkin_cancelled')
         .eq('festival_id', festivalId)
@@ -130,7 +130,7 @@ export async function loadAdminScheduleAttendanceData(festivalId: string, itemId
     const registrationBatch = groupRegistrationIds.slice(offset, offset + 100);
     let lastMemberId: string | null = null;
     while (true) {
-      let query = supabase
+      let query = apiClient
         .from('group_members')
         .select('id, registration_id, participant_id')
         .in('registration_id', registrationBatch)
@@ -154,7 +154,7 @@ export async function loadAdminScheduleAttendanceData(festivalId: string, itemId
   ])) as string[];
   const participants: ExportParticipant[] = [];
   for (let offset = 0; offset < participantIds.length; offset += 100) {
-    const { data, error } = await supabase
+    const { data, error } = await apiClient
       .from('participants')
       .select('id, name, chest_number, category_code, gender, status, organisation_id, organisations(id, name)')
       .in('id', participantIds.slice(offset, offset + 100));
@@ -184,7 +184,7 @@ export async function loadAdminScheduleAttendanceData(festivalId: string, itemId
   ].filter(Boolean))) as string[];
   const organisations: { id: string; name: string | null }[] = [];
   for (let offset = 0; offset < organisationIds.length; offset += 100) {
-    const { data, error } = await supabase
+    const { data, error } = await apiClient
       .from('organisations')
       .select('id, name')
       .in('id', organisationIds.slice(offset, offset + 100));
@@ -438,7 +438,7 @@ export async function loadAdminLeaderboardPublishedItemIds(input: {
 }): Promise<string[]> {
   const itemIds = new Set<string>();
   for (let offset = 0; ; offset += 500) {
-    const { data, error } = await supabase.from('results')
+    const { data, error } = await apiClient.from('results')
       .select('item_id')
       .eq('tenant_id', input.tenantId)
       .eq('festival_id', input.festivalId)
@@ -479,7 +479,7 @@ export async function loadAdminPublishedItemResults(input: {
       const itemBatch = itemIds.slice(itemOffset, itemOffset + 100);
       let offset = 0;
       while (true) {
-        let query = supabase.from('results')
+        let query = apiClient.from('results')
           .select('id,registration_id,item_id,points_awarded,points_calculation,rank,grade,published_at,result_status')
           .eq('tenant_id', input.tenantId)
           .eq('festival_id', input.festivalId)

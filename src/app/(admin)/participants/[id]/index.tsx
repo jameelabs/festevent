@@ -23,7 +23,7 @@ import { CATEGORIES } from '../../../../constants/categories';
 import { useFestivalCategories } from '../../../../core/hooks/useFestivalCategories';
 import { SsfSelectMenu } from '../../../../components/ui/SsfSelectMenu';
 import { SsfSheet } from '../../../../components/ui/SsfSheet';
-import { AyaticLoadingScreen } from '@/components/loading-ui/AyaticLoadingScreen';
+import { FesteventLoadingScreen } from '@/components/loading-ui/FesteventLoadingScreen';
 import { SsfDatePicker } from '../../../../components/ui/SsfDatePicker';
 import { Modal } from '@/components/ui/CoreModal';
 
@@ -43,7 +43,7 @@ function ReadOnlyField({ label, value }: { label: string; value?: React.ReactNod
 }
 
 function ParticipantDetailsLoadingSkeleton() {
-  return <AyaticLoadingScreen />;
+  return <FesteventLoadingScreen />;
 }
 
 export default function ParticipantDetails() {
@@ -223,11 +223,11 @@ export default function ParticipantDetails() {
         if (!confirm) return;
 
         // Note: Admin Auth usually sets `auth.uid()`, we can pass user.id for audit
-        const { supabase } = await import('@/core/config/supabase');
+        const { apiClient } = await import('@/core/config/apiClient');
         const { useAuthStore } = await import('@/core/store/authStore');
         const adminId = useAuthStore.getState().user?.id;
 
-        const { error: rpcError } = await supabase.rpc('transfer_participant_team', {
+        const { error: rpcError } = await apiClient.rpc('transfer_participant_team', {
           p_participant_id: participantId,
           p_new_org_id: selectedOrgId,
           p_admin_id: adminId || '00000000-0000-0000-0000-000000000000'

@@ -1,5 +1,5 @@
 import { databaseProvider } from '../providers/database';
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 
 export type ResultStatus = 'draft' | 'ready' | 'published' | 'hidden' | 'archived';
 
@@ -69,7 +69,7 @@ export const resultVisibilityService = {
     festivalId: string,
   ): Promise<PosterStudioPublicResults> {
     if (!tenantId || !festivalId) throw new Error('Tenant and festival are required to load public result numbers.');
-    const { data, error } = await supabase.rpc('admin_item_results_filtered', {
+    const { data, error } = await apiClient.rpc('admin_item_results_filtered', {
       p_tenant_id: tenantId,
       p_festival_id: festivalId,
       p_search: '',

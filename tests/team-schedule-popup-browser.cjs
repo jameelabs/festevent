@@ -11,7 +11,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const output = path.join(root, '.expo/popup-browser');
 fs.mkdirSync(output, { recursive: true });
 const stub = path.join(root, 'tests/fixtures/team-schedule-popup-stubs.tsx');
-const stubbed = ['expo-router', '@/core/contexts/TeamLeaderContext', '@/core/contexts/TeamLeaderThemeContext', '@/core/store/authStore', '@/services/festivalCategoryService', '@/services/teamLeaderPortalService', '@/components/layout/TeamLeaderAppShell', '@/core/config/supabase', 'expo-file-system', 'expo-sharing'];
+const stubbed = ['expo-router', '@/core/contexts/TeamLeaderContext', '@/core/contexts/TeamLeaderThemeContext', '@/core/store/authStore', '@/services/festivalCategoryService', '@/services/teamLeaderPortalService', '@/components/layout/TeamLeaderAppShell', '@/core/config/apiClient', 'expo-file-system', 'expo-sharing'];
 (async () => {
   await build({ entryPoints: [path.join(root, 'tests/fixtures/team-schedule-popup-entry.tsx')], bundle: true, platform: 'browser', format: 'iife', loader: { '.png': 'dataurl', '.js': 'jsx' }, jsx: 'automatic', outfile: path.join(output, 'bundle.js'), alias: { 'react-native': 'react-native-web', 'lucide-react-native': 'lucide-react', ...Object.fromEntries(stubbed.map(name => [name, stub])) }, define: { __DEV__: 'true', 'process.env.NODE_ENV': '"development"' }, resolveExtensions: ['.web.tsx', '.tsx', '.web.ts', '.ts', '.web.js', '.js', '.json'] });
   const html = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body,#root{margin:0;min-height:100%;font-family:system-ui}*{box-sizing:border-box}</style></head><body><div id="root"></div><script src="/bundle.js"></script></body></html>';

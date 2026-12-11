@@ -49,10 +49,5 @@ app-example
 *.log
 .wrangler/
 
-# Supabase CLI local project metadata
-supabase/.temp/
-
-.vercel
 .env*
-!.env.clone.example
 !.env.example

@@ -2,7 +2,7 @@ import { ui } from '@/constants/designSystem';
 import React, { useState, useMemo, useRef } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, Platform, LayoutChangeEvent } from 'react-native';
 import { Label } from '@/components/ui/shadcn/label';
-import { AyaticLoadingScreen } from '@/components/loading-ui/AyaticLoadingScreen';
+import { FesteventLoadingScreen } from '@/components/loading-ui/FesteventLoadingScreen';
 import { ChevronDown, Search, X, Check } from 'lucide-react-native';
 
 export function SearchableCombobox<T extends { id: string; name: string }>({
@@ -149,7 +149,7 @@ export function SearchableCombobox<T extends { id: string; name: string }>({
               showsVerticalScrollIndicator
             >
               {loading ? (
-                <AyaticLoadingScreen />
+                <FesteventLoadingScreen />
               ) : filteredItems.length === 0 ? (
                 <View className="items-center p-5">
                   <Text className="text-sm text-muted-foreground">

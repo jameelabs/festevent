@@ -43,7 +43,7 @@ import { stageManagementService, StageRegistrationRow, StageScheduleRow, StageVe
 import { codeLetterTarget, codeLetterPreview, compareCodeLetters } from '@/core/utils/codeLetters';
 import { invalidateCodeLetters } from '@/core/utils/invalidateCodeLetters';
 import { useCodeLetterUpdates } from '@/core/hooks/useCodeLetterUpdates';
-import { ConsoliumLogo } from '@/components/ui/ConsoliumLogo';
+import { FesteventLogo } from '@/components/ui/FesteventLogo';
 import { applyPortalPwaMetadata } from '@/core/utils/portalPwaMetadata';
 import { PwaInstallCard } from '@/components/ui/PwaInstallCard';
 import { StageTopicControlModal } from '@/components/stage/StageTopicControlModal';
@@ -717,7 +717,7 @@ export default function StageVenuePortal({ venueId, optimizedRead = false }: { v
       <ScrollView className={`flex-1 bg-ssf-bg ${isMobile ? 'px-3 py-3' : 'px-4 py-6'}`} refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refresh} />}>
       <View className={`${isMobile ? 'mb-3' : 'mb-5'} flex-row items-center justify-between gap-3`}>
         <View className="flex-1 flex-row items-center gap-3">
-          <ConsoliumLogo size={isMobile ? 38 : 46} />
+          <FesteventLogo size={isMobile ? 38 : 46} />
           <View className="flex-1">
             <Text numberOfLines={isMobile ? 2 : undefined} className={`${isMobile ? 'text-xl' : 'text-3xl'} font-poppins-black text-ssf-text`}>{venueQuery.data?.venue.name || 'Stage Management'}</Text>
             <Text className="mt-1 font-poppins text-sm text-ssf-text-muted">{filteredSchedules.length} scheduled events</Text>

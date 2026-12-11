@@ -28,6 +28,7 @@ import {
   UserRound,
 } from 'lucide-react-native';
 import { usePublicCandidateProfile } from '../../core/hooks/useParticipants';
+import { FesteventLogo } from '../../components/ui/FesteventLogo';
 import {
   FestivalAccentBar,
   getPublicRankBadgeStyle,
@@ -286,7 +287,7 @@ export default function PublicCandidateProfileScreen() {
     return (
       <PublicGlassBackdrop>
         <Head>
-          <title>Candidate Profile · Consoulium 2k26</title>
+          <title>Candidate Profile · Festevent</title>
         </Head>
         <View style={styles.gradientBgCenter}>
           <View style={[styles.stateCard, webGlassSurface(18), { minWidth: 280 }]}>
@@ -306,7 +307,7 @@ export default function PublicCandidateProfileScreen() {
     return (
       <PublicGlassBackdrop>
         <Head>
-          <title>{isLoadError ? 'Could Not Load Profile' : 'Profile Not Available'} · Consoulium 2k26</title>
+          <title>{isLoadError ? 'Could Not Load Profile' : 'Profile Not Available'} · Festevent</title>
         </Head>
         <View style={styles.gradientBgCenter}>
           <View style={[styles.stateCard, webGlassSurface(18), styles.emptyStateCard]}>
@@ -362,7 +363,7 @@ export default function PublicCandidateProfileScreen() {
   return (
     <PublicGlassBackdrop teamColorRgb={teamTheme?.rgb}>
       <Head>
-        <title>{profile.name} · Consoulium 2k26</title>
+        <title>{profile.name} · Festevent</title>
       </Head>
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -377,8 +378,8 @@ export default function PublicCandidateProfileScreen() {
         <View style={styles.topNavRow}>
           {isStandalone ? (
             <View style={[styles.brandPill, premiumCardShadow()]}>
-              <Image source={require('@/assets/images/consolium-crest.png')} resizeMode="contain" accessibilityLabel="Consolium logo" style={styles.brandLogo} />
-              <Text style={styles.brandLabel}>CONSOULIUM 2K26</Text>
+              <FesteventLogo size={26} borderRadius={7} />
+              <Text style={styles.brandLabel}>FESTEVENT</Text>
             </View>
           ) : (
             <TouchableOpacity onPress={handleBack} style={[styles.topBack, premiumCardShadow()]}>
@@ -393,8 +394,8 @@ export default function PublicCandidateProfileScreen() {
             </TouchableOpacity>
           ) : (
             <View style={[styles.brandPill, premiumCardShadow()]}>
-              <Image source={require('@/assets/images/consolium-crest.png')} resizeMode="contain" accessibilityLabel="Consolium logo" style={styles.brandLogo} />
-              <Text style={styles.brandLabel}>CONSOULIUM 2K26</Text>
+              <FesteventLogo size={26} borderRadius={7} />
+              <Text style={styles.brandLabel}>FESTEVENT</Text>
             </View>
           )}
         </View>

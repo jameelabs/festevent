@@ -3,7 +3,7 @@ import { Platform, Pressable, Text, View, useWindowDimensions } from 'react-nati
 import { Download, X } from 'lucide-react-native';
 import { ui } from '@/constants/designSystem';
 import { SsfButton } from '@/components/ui/SsfButton';
-import { ConsoliumLogo } from '@/components/ui/ConsoliumLogo';
+import { FesteventLogo } from '@/components/ui/FesteventLogo';
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -92,12 +92,12 @@ export function PortalInstallPrompt({ portal = 'main' }: { portal?: InstallPorta
     }
   };
 
-  const portalLabel = portal === 'main' ? 'Consolium' : 'Team Management';
+  const portalLabel = portal === 'main' ? 'Festevent' : 'Team Management';
   return (
-    <View style={{ marginHorizontal: 12, marginTop: 10, marginBottom: 8, padding: 12, borderRadius: 14,
+    <View style={{ marginHorizontal: 12, marginTop: 10, marginBottom: 8, padding: 12, borderRadius: 12,
       borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface, gap: 8 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <ConsoliumLogo size={30} borderRadius={9} />
+        <FesteventLogo size={30} borderRadius={9} />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ color: ui.colors.text, fontSize: 13, fontWeight: '700' }}>Install {portalLabel}</Text>
           {installEvent ? <Text style={{ color: ui.colors.textMuted, fontSize: 11, marginTop: 2 }}>

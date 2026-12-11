@@ -22,12 +22,12 @@ the new Super User controls are introduced.
   when its module is off.
 - [x] Add conflict checks, confirmed chest-number changes, tenant-ID unlock,
   and audit history.
-- [ ] Apply the new migrations to the target Supabase environment and verify
+- [ ] Apply the new migrations to the target Festevent API environment and verify
   the controls against a staging tenant.
 
 ## Delivery notes
 
-The implementation is in the application and Supabase migration files. Tenant
+The implementation is in the application and Festevent API migration files. Tenant
 defaults remain enabled, so applying the feature-settings migration does not
 turn off existing portals. Production behavior changes only after the
 migrations are applied. Run the staging verification before applying them to

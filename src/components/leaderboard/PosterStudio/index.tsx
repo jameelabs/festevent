@@ -45,7 +45,7 @@ import { validateTemplateHealth, ValidationIssue } from './Utils/validation';
 import { useGetPosterTemplates } from '../../../core/hooks/useLeaderboardSettings';
 import { RESULT_NUMBER_PRESETS, NEXT_RESULT_MODE } from './Utils/resultNumberPresets';
 import CreateTemplateModal from './Templates/CreateTemplateModal';
-import { supabase } from '../../../core/config/supabase';
+import { apiClient } from '../../../core/config/apiClient';
 import OffscreenRenderer from './Canvas/OffscreenRenderer';
 import MultiFrameGrid from './Canvas/MultiFrameGrid';
 import { formatBackgroundSize, uploadPosterBackground } from './Services/backgroundUploadService';
@@ -257,7 +257,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(assetId)) {
         throw new Error('This Media Center asset ID is invalid.');
       }
-      const { data: asset, error: assetError } = await supabase
+      const { data: asset, error: assetError } = await apiClient
         .from('generated_assets')
         .select('*')
         .eq('id', assetId)
@@ -276,7 +276,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
       if (typeof asset.template_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(asset.template_id)) {
         throw new Error('Original editable design unavailable. This poster has no saved template to recreate from.');
       }
-      const { data: storedTemplate, error: templateError } = await supabase
+      const { data: storedTemplate, error: templateError } = await apiClient
         .from('poster_templates')
         .select('*')
         .eq('id', asset.template_id)
@@ -1306,13 +1306,13 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                       height: activeTemplate.height,
                       aspect_ratio: activeTemplate.aspect_ratio,
                     };
-                    let { error: updateError } = await supabase
+                    let { error: updateError } = await apiClient
                       .from('poster_templates')
                       .update(updatePayload)
                       .eq('id', activeTemplate.id);
                     if (updateError && (updateError.code === '42703' || updateError.message?.includes('background_transform'))) {
                       delete updatePayload.background_transform;
-                      ({ error: updateError } = await supabase
+                      ({ error: updateError } = await apiClient
                         .from('poster_templates')
                         .update(updatePayload)
                         .eq('id', activeTemplate.id));
@@ -1327,7 +1327,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                     const templateName = window.prompt('Enter a name to save this new template:', 'Custom Template');
                     if (templateName) {
                       const newId = crypto.randomUUID();
-                      const { error } = await supabase
+                      const { error } = await apiClient
                         .from('poster_templates')
                         .insert({
                           id: newId,
@@ -1554,7 +1554,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                 <h2 style={styles.emptyStateTitle}>No Template Loaded</h2>
                 <p style={styles.emptyStateMsg}>
                   Create a database template to start designing and publishing.
-                  Templates are stored in Supabase with a unique UUID and can be
+                  Templates are stored in Festevent D1 with a unique UUID and can be
                   published to Cloudflare R2.
                 </p>
                 <button

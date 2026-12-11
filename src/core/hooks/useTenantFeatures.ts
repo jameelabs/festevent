@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '../config/supabase';
+import { apiClient } from '../config/apiClient';
 import { Platform } from 'react-native';
 import { usePublicSnapshot } from './usePublicSnapshot';
 import { useFreshPublicQuery } from './useFreshPublicQuery';
@@ -91,7 +91,7 @@ export function useTenantFeatures(tenantId?: string | null, publicOnly = false) 
     refetchInterval: publicOnly ? 10_000 : false,
     refetchIntervalInBackground: false,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc(
+      const { data, error } = await apiClient.rpc(
         publicOnly ? 'get_public_tenant_feature_settings' : 'get_tenant_feature_settings',
         { p_tenant_id: tenantId },
       );

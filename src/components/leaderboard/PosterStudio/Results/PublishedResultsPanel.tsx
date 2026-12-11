@@ -11,7 +11,7 @@ import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { resultVisibilityService, FestivalResult } from '../../../../services/resultVisibilityService';
 import { festivalCategoryService } from '../../../../services/festivalCategoryService';
 import { useTemplateStore, BatchFrameItem, TemplateVariables } from '../Stores/templateStore';
-import { supabase } from '../../../../core/config/supabase';
+import { apiClient } from '../../../../core/config/apiClient';
 import { CATEGORIES, SAHITHYOLSAV_CATEGORY_ALIASES } from '../../../../constants/categories';
 import { buildRankVariables, compareOfficialResultNumbers, fingerprintOfficialResults, getOfficialResultNumberLabel, isPosterEligibleWinner, resolvePublicOrder } from './resultGroupRules';
 
@@ -71,12 +71,12 @@ export default function PublishedResultsPanel({ festivalId, tenantId }: Publishe
     setError(null);
     try {
       const fetchAssets = async () => {
-        const res = await supabase
+        const res = await apiClient
           .from('generated_assets')
           .select('id, result_id, event_id, visibility_status, is_current')
           .eq('festival_id', festivalId);
         if (res.error && (res.error.code === '42703' || res.error.message?.includes('column'))) {
-          return await supabase
+          return await apiClient
             .from('generated_assets')
             .select('id, result_id, event_id')
             .eq('festival_id', festivalId);
@@ -86,7 +86,7 @@ export default function PublishedResultsPanel({ festivalId, tenantId }: Publishe
 
       const [publicResults, itemsResult, customCategories, assetsResult] = await Promise.all([
         resultVisibilityService.listPosterStudioPublicResults(tenantId, festivalId),
-        supabase.from('items').select('id, category_codes').eq('festival_id', festivalId),
+        apiClient.from('items').select('id, category_codes').eq('festival_id', festivalId),
         festivalCategoryService.list(festivalId, true).catch(() => []),
         fetchAssets(),
       ]);

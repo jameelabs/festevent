@@ -10,7 +10,7 @@ import { Button } from '@/components/team/TeamButton';
 import { Label } from '@/components/team/TeamLabel';
 import { Card } from '@/components/team/TeamCard';
 import { useTeamTheme, useTeamUi } from '@/core/contexts/TeamLeaderThemeContext';
-import { ConsoliumLogo } from '@/components/ui/ConsoliumLogo';
+import { FesteventLogo } from '@/components/ui/FesteventLogo';
 import { applyPortalPwaMetadata } from '@/core/utils/portalPwaMetadata';
 import { isSixDigitPassword, readNumericPasswordInput } from '@/core/utils/teamLeaderCredentials';
 
@@ -92,30 +92,30 @@ export default function TeamLeaderLogin() {
             <ThemeIcon size={18} color={ui.colors.textMuted} />
           </TouchableOpacity>
         </View>
-        <Card style={{ width: '100%', maxWidth: 400, borderRadius: isDesktop ? 16 : 28, padding: isDesktop ? 32 : 22 }}>
+        <Card style={{ width: '100%', maxWidth: 400, borderRadius: isDesktop ? 12 : 20, padding: isDesktop ? 32 : 22 }}>
           <TeamPortalIdentity />
           {/* Header */}
           <View style={{ alignItems: 'center', marginBottom: 24 }}>
             <View style={{
               width: 56,
               height: 56,
-              borderRadius: 28,
+              borderRadius: 16,
               backgroundColor: ui.colors.primarySoft,
               alignItems: 'center',
               justifyContent: 'center',
               marginBottom: 12,
             }}>
-              <ConsoliumLogo size={56} borderRadius={28} />
+              <FesteventLogo size={56} borderRadius={16} />
             </View>
             <Text style={{
               fontSize: 20,
               fontWeight: '700',
               color: ui.colors.text,
             }}>
-              Team Leader Portal
+              Festevent Team Portal
             </Text>
             <Text style={{ fontSize: 13, color: ui.colors.textMuted, marginTop: 4 }}>
-              Sign in to access your team dashboard
+              Sign in to access your team workspace
             </Text>
           </View>
 

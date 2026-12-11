@@ -2,7 +2,7 @@ import { coreColor } from '@/constants/coreTheme';
 import React from 'react';
 import { useTemplateStore } from '../Stores/templateStore';
 import { useLayerStore } from '../Stores/layerStore';
-import { supabase } from '../../../../core/config/supabase';
+import { apiClient } from '../../../../core/config/apiClient';
 import { useAuthStore } from '../../../../core/store/authStore';
 import { useOfflineStore } from '../Stores/offlineStore';
 
@@ -45,10 +45,10 @@ export default function PublishApproval() {
       updated_at: new Date().toISOString(),
     };
 
-    const { error: reqError } = await supabase.from('poster_approval_requests').insert(mutation);
+    const { error: reqError } = await apiClient.from('poster_approval_requests').insert(mutation);
     if (reqError) enqueue({ type: 'publish', payload: mutation });
 
-    const { error: tplError } = await supabase
+    const { error: tplError } = await apiClient
       .from('poster_templates')
       .update(updatePayload)
       .eq('id', activeTemplate.id);
@@ -84,7 +84,7 @@ export default function PublishApproval() {
       status: 'published' as const,
     };
 
-    const { error } = await supabase
+    const { error } = await apiClient
       .from('poster_templates')
       .update(updatePayload)
       .eq('id', activeTemplate.id);

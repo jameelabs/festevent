@@ -1,4 +1,4 @@
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import type { TeamLeaderParticipantExportRow } from '@/services/participantExportService';
 
 export interface TeamLeaderScheduleParticipants {
@@ -156,13 +156,13 @@ export interface TeamLeaderItemLimitStatus {
 }
 
 async function readRpc<T>(name: string): Promise<T[]> {
-  const { data, error } = await supabase.rpc(name);
+  const { data, error } = await apiClient.rpc(name);
   if (error) throw error;
   return (data ?? []) as T[];
 }
 
 async function readRpcSingle<T>(name: string): Promise<T | null> {
-  const { data, error } = await supabase.rpc(name);
+  const { data, error } = await apiClient.rpc(name);
   // PostgREST can surface an empty single-row RPC result as PGRST116.
   // Treat it as an absent context so the portal can show a useful state
   // instead of breaking on a raw database error.
@@ -181,7 +181,7 @@ async function readRpcSingle<T>(name: string): Promise<T | null> {
 export const teamLeaderPortalService = {
   getContext: () => readRpcSingle<TeamLeaderContext>('get_team_leader_context_details'),
   getBranding: async (festivalTeamId: string) => {
-    const { data, error } = await supabase
+    const { data, error } = await apiClient
       .from('festival_teams')
       .select('portal_primary_color, portal_accent_color')
       .eq('id', festivalTeamId)
@@ -197,19 +197,19 @@ export const teamLeaderPortalService = {
   getParticipants: () => readRpc<TeamLeaderParticipant>('get_team_leader_participants'),
   getItemLimitStatus: () => readRpc<TeamLeaderItemLimitStatus>('get_team_leader_item_limit_status'),
   getParticipantExportRows: async () => {
-    const { data, error } = await supabase.rpc('get_team_leader_participant_export_rows');
+    const { data, error } = await apiClient.rpc('get_team_leader_participant_export_rows');
     if (error) throw error;
     return (data ?? []) as TeamLeaderParticipantExportRow[];
   },
   getProgramsForParticipant: async (participantId: string) => {
-    const { data, error } = await supabase.rpc('get_team_leader_participant_programs', {
+    const { data, error } = await apiClient.rpc('get_team_leader_participant_programs', {
       p_participant_id: participantId,
     });
     if (error) throw error;
     return (data ?? []) as TeamLeaderParticipantProgram[];
   },
   getProgramsForTeamPage: async (params: TeamLeaderProgramsPageParams) => {
-    const { data, error } = await supabase.rpc('get_team_leader_programs_page', {
+    const { data, error } = await apiClient.rpc('get_team_leader_programs_page', {
       p_entry_kind: params.entryKind,
       p_search: params.search,
       p_category_code: params.categoryCode,
@@ -224,35 +224,35 @@ export const teamLeaderPortalService = {
     return data as TeamLeaderProgramsPage;
   },
   getEligibleGroupMemberIds: async (itemId: string) => {
-    const { data, error } = await supabase.rpc('get_team_leader_eligible_group_member_ids', {
+    const { data, error } = await apiClient.rpc('get_team_leader_eligible_group_member_ids', {
       p_item_id: itemId,
     });
     if (error) throw error;
     return ((data ?? []) as { participant_id: string }[]).map((row) => row.participant_id);
   },
   getProgramGroupRoster: async (itemId: string) => {
-    const { data, error } = await supabase.rpc('get_team_leader_program_group_roster', {
+    const { data, error } = await apiClient.rpc('get_team_leader_program_group_roster', {
       p_item_id: itemId,
     });
     if (error) throw error;
     return (data ?? []) as TeamLeaderGroupRosterMember[];
   },
   getProgramIndividualRoster: async (itemId: string) => {
-    const { data, error } = await supabase.rpc('get_team_leader_program_individual_roster', {
+    const { data, error } = await apiClient.rpc('get_team_leader_program_individual_roster', {
       p_item_id: itemId,
     });
     if (error) throw error;
     return (data ?? []) as TeamLeaderIndividualRosterMember[];
   },
   deselectIndividualRegistration: async (registrationId: string) => {
-    const { data, error } = await supabase.rpc('safe_unassign_registration', {
+    const { data, error } = await apiClient.rpc('safe_unassign_registration', {
       p_registration_id: registrationId,
     });
     if (error) throw error;
     return data as { status: 'removed' | 'blocked' | 'not_found'; message?: string };
   },
   removeGroupMember: async (registrationId: string, participantId: string, expectedMemberIds: string[], replacementLeaderId?: string) => {
-    const { data, error } = await supabase.rpc('safe_remove_group_member', {
+    const { data, error } = await apiClient.rpc('safe_remove_group_member', {
       p_registration_id: registrationId,
       p_participant_id: participantId,
       p_expected_member_ids: expectedMemberIds,
@@ -262,7 +262,7 @@ export const teamLeaderPortalService = {
     return data as { status: 'removed' | 'blocked' | 'not_found'; message?: string };
   },
   deleteGroupEntry: async (registrationId: string, expectedMemberIds: string[]) => {
-    const { data, error } = await supabase.rpc('safe_delete_group_entry_if_unchanged', {
+    const { data, error } = await apiClient.rpc('safe_delete_group_entry_if_unchanged', {
       p_registration_id: registrationId,
       p_expected_member_ids: expectedMemberIds,
     });
@@ -270,14 +270,14 @@ export const teamLeaderPortalService = {
     return data as { status: 'removed' | 'blocked' | 'not_found'; message?: string };
   },
   markProgramCompleted: async (itemId: string) => {
-    const { data, error } = await supabase.rpc('team_leader_mark_program_completed', {
+    const { data, error } = await apiClient.rpc('team_leader_mark_program_completed', {
       p_item_id: itemId,
     });
     if (error) throw error;
     return data as { item_id: string; participant_count: number; completed_at: string; status: string };
   },
   assignProgram: async (participantId: string, itemId: string) => {
-    const { data, error } = await supabase.rpc('team_leader_assign_program', {
+    const { data, error } = await apiClient.rpc('team_leader_assign_program', {
       p_participant_id: participantId,
       p_item_id: itemId,
     });
@@ -285,7 +285,7 @@ export const teamLeaderPortalService = {
     return data as { registration_id: string; status: string };
   },
   assignProgramParticipants: async (participantIds: string[], itemId: string) => {
-    const { data, error } = await supabase.rpc('team_leader_assign_program_participants', {
+    const { data, error } = await apiClient.rpc('team_leader_assign_program_participants', {
       p_item_id: itemId,
       p_participant_ids: participantIds,
     });
@@ -293,7 +293,7 @@ export const teamLeaderPortalService = {
     return data as { item_id: string; assigned_participant_ids: string[]; assigned_count: number; status: string };
   },
   createGeneralEntry: async (itemId: string, participantIds: string[]) => {
-    const { data, error } = await supabase.rpc('team_leader_create_general_entry', {
+    const { data, error } = await apiClient.rpc('team_leader_create_general_entry', {
       p_item_id: itemId,
       p_participant_ids: participantIds,
     });
@@ -302,7 +302,7 @@ export const teamLeaderPortalService = {
   },
   getSchedule: () => readRpc<TeamLeaderScheduleRow>('get_team_leader_schedule'),
   getScheduleParticipants: async (scheduleId: string): Promise<TeamLeaderScheduleParticipants> => {
-    const { data, error } = await supabase.rpc('get_team_leader_schedule_participants', { p_schedule_id: scheduleId });
+    const { data, error } = await apiClient.rpc('get_team_leader_schedule_participants', { p_schedule_id: scheduleId });
     if (error) throw error;
     if (!data || data.schedule_id !== scheduleId || !Array.isArray(data.participants)
       || typeof data.item_id !== 'string' || typeof data.checkin_complete !== 'boolean') {
@@ -314,7 +314,7 @@ export const teamLeaderPortalService = {
   getStandings: () => readRpc<TeamLeaderStanding>('get_team_leader_standings'),
   getAnnouncements: () => readRpc<TeamLeaderAnnouncement>('get_team_leader_announcements'),
   resetPassword: async (userId: string, festivalId: string) => {
-    const { data, error } = await supabase.functions.invoke('provision-team-leader', {
+    const { data, error } = await apiClient.functions.invoke('provision-team-leader', {
       body: { action: 'reset_password', user_id: userId, festival_id: festivalId },
     });
     if (error) throw error;
@@ -333,7 +333,7 @@ export const teamLeaderPortalService = {
     // Keep the previous three-argument call shape working for older route copies.
     const newUsername = legacyPassword === undefined ? newUsernameOrLegacyUserId : newPasswordOrUsername;
     const newPassword = legacyPassword === undefined ? newPasswordOrUsername : legacyPassword;
-    const { data, error } = await supabase.functions.invoke('provision-team-leader', {
+    const { data, error } = await apiClient.functions.invoke('provision-team-leader', {
       body: {
         action: 'self_update_credentials',
         new_username: newUsername,

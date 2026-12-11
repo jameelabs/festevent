@@ -17,12 +17,12 @@ function loadSortModule() {
 
 const { mergeAndSortDualCandidates, sortCandidatesByRelevance } = loadSortModule();
 
-test('ranks exact chest match first and mixes Consoulium + Campus results seamlessly', () => {
+test('ranks exact chest match first and mixes Festevent + Campus results seamlessly', () => {
   const merged = mergeAndSortDualCandidates(
     [
       {
         tenantId: '45a0c1a0-bda0-4806-8477-f3fd3d6dfbbe',
-        festivalName: 'Consoulium',
+        festivalName: 'Festevent',
         items: [
           { slug: 'sub-1', name: 'Ahmed Substring', chest_number: '21300', category_code: 'HS' },
           { slug: 'pre-1', name: 'Bilal Prefix', chest_number: '13001', category_code: 'HS' },
@@ -43,8 +43,8 @@ test('ranks exact chest match first and mixes Consoulium + Campus results seamle
     Array.from(merged, (m) => [m.festivalName, m.candidate.chest_number, m.candidate.slug]),
     [
       ['Campus', '1300', 'muzammil-1300'],
-      ['Consoulium', '13001', 'pre-1'],
-      ['Consoulium', '21300', 'sub-1'],
+      ['Festevent', '13001', 'pre-1'],
+      ['Festevent', '21300', 'sub-1'],
     ],
   );
 });
@@ -53,8 +53,8 @@ test('ranks closer chest prefixes and shorter numbers before longer/substring ma
   const merged = mergeAndSortDualCandidates(
     [
       {
-        tenantId: 't-conso',
-        festivalName: 'Consoulium',
+        tenantId: 't-festevent',
+        festivalName: 'Festevent',
         items: [
           { slug: 'c-213', name: 'Sub Match', chest_number: '2130', category_code: null },
           { slug: 'c-1305', name: 'Later Prefix', chest_number: '1305', category_code: null },
@@ -83,8 +83,8 @@ test('ranks name matches cleanly across festivals without hiding duplicates acro
   const sorted = mergeAndSortDualCandidates(
     [
       {
-        tenantId: 't-conso',
-        festivalName: 'Consoulium',
+        tenantId: 't-festevent',
+        festivalName: 'Festevent',
         items: [
           { slug: 'ameen-shared', name: 'Syed Ameen', chest_number: '302', category_code: null },
           { slug: 'ameen-1', name: 'Ameen K', chest_number: '101', category_code: null },
@@ -105,8 +105,8 @@ test('ranks name matches cleanly across festivals without hiding duplicates acro
     Array.from(sorted, (m) => [m.festivalName, m.candidate.name]),
     [
       ['Campus', 'Ameen'],
-      ['Consoulium', 'Ameen K'],
-      ['Consoulium', 'Syed Ameen'],
+      ['Festevent', 'Ameen K'],
+      ['Festevent', 'Syed Ameen'],
     ],
   );
 

@@ -252,11 +252,11 @@ export default function LeaderboardControlsPage() {
     [previewAnalytics.categories],
   );
 
-  const DEFAULT_CONSOULIUM_TENANT_ID = '45a0c1a0-bda0-4806-8477-f3fd3d6dfbbe';
+  const DEFAULT_FESTEVENT_TENANT_ID = '45a0c1a0-bda0-4806-8477-f3fd3d6dfbbe';
   const publicLeaderboardUrl =
     tenant_id && typeof window !== 'undefined'
-      ? tenant_id === DEFAULT_CONSOULIUM_TENANT_ID
-        ? window.location.origin + '/consoulium'
+      ? tenant_id === DEFAULT_FESTEVENT_TENANT_ID
+        ? window.location.origin + '/explore'
         : window.location.origin + '/leaderboard?tenant_id=' + tenant_id
       : '';
 

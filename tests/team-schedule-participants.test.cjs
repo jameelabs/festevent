@@ -50,7 +50,7 @@ test('schedule RPC service fails closed for invalid or mismatched responses', as
   const calls = [];
   const serviceModule = { exports: {} };
   const serviceSource = fs.readFileSync(path.join(root, 'src/services/teamLeaderPortalService.ts'), 'utf8');
-  new Function('require', 'module', 'exports', ts.transpileModule(serviceSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(() => ({ supabase: { rpc: async (...args) => { calls.push(args); return response; } } }), serviceModule, serviceModule.exports);
+  new Function('require', 'module', 'exports', ts.transpileModule(serviceSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText)(() => ({ apiClient: { rpc: async (...args) => { calls.push(args); return response; } } }), serviceModule, serviceModule.exports);
   const read = serviceModule.exports.teamLeaderPortalService.getScheduleParticipants;
   response = { data: { schedule_id: 'wrong', participants: [] } };
   await assert.rejects(read('schedule'), /Unable to read/);

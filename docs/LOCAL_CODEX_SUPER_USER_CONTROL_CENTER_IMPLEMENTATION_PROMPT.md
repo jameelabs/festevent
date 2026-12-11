@@ -46,14 +46,14 @@ Feature requirements:
    layout at phone and desktop widths.
 
 Safety requirements:
-- Work only against a disposable local Supabase stack. Production control
+- Work only against a disposable local Festevent API stack. Production control
   center migration has not been deployed; do not connect to or query production.
-- Before starting the app, verify EXPO_PUBLIC_SUPABASE_URL in .env.local is
+- Before starting the app, verify EXPO_PUBLIC_API_URL in .env.local is
   localhost or 127.0.0.1. Print only the host during this check and never print
   keys or other environment values.
 - Use synthetic tenants, festivals, users, and participant data. Do not copy
   production data, Auth users, or tokens.
-- Use `supabase start` and `supabase db reset --local` only after confirming
+- Use `apiClient start` and `apiClient db reset --local` only after confirming
   the local target. Never use `--linked`, `db push`, remote SQL tools, or a
   production migration/deploy command.
 - Do not commit or push changes as part of this task.

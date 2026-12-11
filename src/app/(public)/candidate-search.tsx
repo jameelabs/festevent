@@ -14,6 +14,7 @@ import type { PublicCandidateSearchItem } from '../../providers/database/Databas
 import { PublicUnavailableScreen } from '../../components/publicLanding/PublicUnavailableScreen';
 import { FestivalAccentBar, PUBLIC_GLASS_THEME, PublicGlassBackdrop, webGlassSurface, webPrimaryGradient } from '../../components/publicLanding/PublicGlassBackdrop';
 import { PublicFestivalMenu, navigateBackFromCandidateSearch } from '../../components/publicLanding/PublicFestivalMenu';
+import { FesteventLogo } from '../../components/ui/FesteventLogo';
 
 const DEFAULT_TENANT_ID = '45a0c1a0-bda0-4806-8477-f3fd3d6dfbbe';
 const CAMPUS_TENANT_ID = '73ee92f3-d795-43eb-997e-380e52856424';
@@ -151,7 +152,7 @@ function DualCandidateSearchPage() {
   const [isSearchFocused, setIsSearchFocused] = useState(false);
 
   // Keep backend tenant isolation intact; only the frontend result list is unified.
-  const consolium = usePublicCandidateSearch(DEFAULT_TENANT_ID, null, debouncedSearch.toLowerCase(), true);
+  const festevent = usePublicCandidateSearch(DEFAULT_TENANT_ID, null, debouncedSearch.toLowerCase(), true);
   const campus = usePublicCandidateSearch(CAMPUS_TENANT_ID, null, debouncedSearch.toLowerCase(), true);
 
   useEffect(() => {
@@ -161,10 +162,10 @@ function DualCandidateSearchPage() {
 
   const sources = useMemo(
     () => [
-      { name: 'Consoulium', tenantId: DEFAULT_TENANT_ID, search: consolium },
+      { name: 'Festevent', tenantId: DEFAULT_TENANT_ID, search: festevent },
       { name: 'Campus', tenantId: CAMPUS_TENANT_ID, search: campus },
     ],
-    [consolium, campus],
+    [festevent, campus],
   );
 
   const mergedCandidates = useMemo(
@@ -209,22 +210,22 @@ function DualCandidateSearchPage() {
 
   return (
     <PublicGlassBackdrop>
-      <Head><title>Find Me · Consoulium and Campus</title></Head>
+      <Head><title>Find Me · Festevent and Campus</title></Head>
       <ScrollView ref={scrollRef} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         <View style={[styles.container, { maxWidth: isWide ? 1020 : 580 }]}>
           <View style={styles.topBar}>
-            <TouchableOpacity accessibilityRole="button" onPress={() => router.canGoBack() ? router.back() : Platform.OS === 'web' ? window.location.assign('/consoulium') : router.replace('/leaderboard' as any)} style={[styles.backButton, webGlassSurface(16)]}>
+            <TouchableOpacity accessibilityRole="button" onPress={() => router.canGoBack() ? router.back() : Platform.OS === 'web' ? window.location.assign('/explore') : router.replace('/leaderboard' as any)} style={[styles.backButton, webGlassSurface(16)]}>
               <ArrowLeft size={16} color={PUBLIC_GLASS_THEME.ink} /><Text style={styles.backText}>Back</Text>
             </TouchableOpacity>
             <View style={[styles.brandPill, webGlassSurface(16)]}>
-              <Image source={require('@/assets/images/consolium-crest.png')} resizeMode="contain" accessibilityLabel="Consolium logo" style={styles.brandLogo} />
-              <Text style={styles.brandName}>CONSOULIUM 2K26</Text>
+              <FesteventLogo size={28} borderRadius={8} />
+              <Text style={styles.brandName}>FESTEVENT</Text>
             </View>
           </View>
           <View style={styles.headingBlock}>
             <View style={styles.eyebrowPill}>
               <View style={styles.eyebrowDot} />
-              <Text style={styles.eyebrow}>FIND ME · AYATIC CODEX</Text>
+              <Text style={styles.eyebrow}>FIND ME · FESTEVENT</Text>
             </View>
             <Text style={[styles.title, isWide && styles.titleDesktop]}>Find a candidate</Text>
             <Text style={styles.subtitle}>Search by candidate name or chest number to view registered items and published results.</Text>
@@ -234,7 +235,7 @@ function DualCandidateSearchPage() {
               <Search size={18} color={isSearchFocused ? '#FFFFFF' : PUBLIC_GLASS_THEME.blue} />
             </View>
             <TextInput
-              accessibilityLabel="Search Consoulium and Campus candidates"
+              accessibilityLabel="Search Festevent and Campus candidates"
               autoCapitalize="none"
               autoCorrect={false}
               onBlur={() => setIsSearchFocused(false)}
@@ -491,15 +492,15 @@ function ScopedCandidateSearchPage() {
             </TouchableOpacity>
 
             <View style={[styles.brandPill, webGlassSurface(16)]}>
-              <Image source={require('@/assets/images/consolium-crest.png')} resizeMode="contain" accessibilityLabel="Consolium logo" style={styles.brandLogo} />
-              <Text style={styles.brandName}>CONSOULIUM 2K26</Text>
+              <FesteventLogo size={28} borderRadius={8} />
+              <Text style={styles.brandName}>FESTEVENT</Text>
             </View>
           </View>
 
           <View style={styles.headingBlock}>
             <View style={styles.eyebrowPill}>
               <View style={styles.eyebrowDot} />
-              <Text style={styles.eyebrow}>FIND ME · AYATIC CODEX</Text>
+              <Text style={styles.eyebrow}>FIND ME · FESTEVENT</Text>
             </View>
             <Text style={[styles.title, isWide && styles.titleDesktop]}>Find a candidate</Text>
             <Text style={styles.subtitle}>

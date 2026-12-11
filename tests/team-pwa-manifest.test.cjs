@@ -33,7 +33,7 @@ test('Team Portal install manifest is scoped to the team routes and has a real h
 test('Team Portal manifest stays isolated from the main app manifest', () => {
   assert.equal(mainManifest.start_url, '/?installedPortal=main');
   assert.equal(mainManifest.scope, '/');
-  assert.equal(mainManifest.name, 'Consolium');
+  assert.equal(mainManifest.name, 'Festevent');
   assert.equal(mainManifest.theme_color, '#0F766E');
 });
 

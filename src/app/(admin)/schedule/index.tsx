@@ -34,6 +34,12 @@ import { normalizedSubstages, supportsSubstages, validateSubstages, type Schedul
 import { ScheduleJudgesModal } from '@/components/schedule/ScheduleJudgesModal';
 import { ScheduleTopicSetupModal } from '@/components/schedule/ScheduleTopicSetupModal';
 import { scheduleTopicDrawService, type ScheduleTopicDrawState } from '@/services/scheduleTopicDrawService';
+import {
+  WorkOsBoardHeader,
+  WorkOsGroup,
+  WorkOsStatusCell,
+  WorkOsSummaryBar,
+} from '@/components/ui/WorkOsBoard';
 
 const normalizeCategory = (value: string) => {
   const norm = value.trim().toUpperCase();
@@ -60,28 +66,28 @@ function ScheduleWorkflowBadges({status,summary,isShuffleLocked,isPostponed=fals
     && isPostponed;
   const lifecycleLabel = postponed ? 'Postponed' : getScheduleLifecycleLabel(status);
   const lifecycleColor = postponed
-    ? '#EA580C'
+    ? 'amber'
     : normalizedStatus === 'ongoing'
-      ? '#059669'
+      ? 'green'
       : normalizedStatus === 'completed'
-        ? '#16A34A'
-        : '#2563EB';
+        ? 'sky'
+        : 'blue';
   const progress = summary ? getStageCheckinProgress(summary.active_count, summary.verified_count, summary.coded_count, isShuffleLocked) : null;
   const checkInStatus = summary && progress
     ? (progress.checkinDone
-      ? `Check-in completed · ${progress.attendanceLabel}`
+      ? `Check-in done · ${progress.attendanceLabel}`
       : `Check-in pending${summary.active_count > 0 ? ` · ${summary.verified_count}/${summary.active_count}` : ''}`)
     : null;
-  const checkInColor = progress?.checkinDone ? '#16A34A' : '#EA580C';
+  const checkInColor = progress?.checkinDone ? '#00A862' : '#E8951F';
 
   return (
     <View
       accessible
       accessibilityLabel={`Status: ${lifecycleLabel}${checkInStatus ? `. ${checkInStatus}` : ''}`}
-      className="items-start justify-center gap-0.5"
+      className="items-start justify-center gap-1"
     >
-      <Text style={{ color: lifecycleColor }} className="font-poppins-bold text-[10px]">{lifecycleLabel}</Text>
-      {checkInStatus ? <Text style={{ color: checkInColor }} className="font-poppins text-[9px]">{checkInStatus}</Text> : null}
+      <WorkOsStatusCell label={lifecycleLabel} color={lifecycleColor} minWidth={102} style={{ height: 28 }} />
+      {checkInStatus ? <Text style={{ color: checkInColor }} className="font-poppins text-[10px]">{checkInStatus}</Text> : null}
     </View>
   );
 }
@@ -204,6 +210,7 @@ export default function ScheduleDashboard() {
   });
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
+  const [scheduleViewMode, setScheduleViewMode] = React.useState<'table' | 'kanban'>('table');
   const scheduleTimezone = React.useMemo(() => {
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'; }
     catch { return 'Asia/Kolkata'; }
@@ -866,362 +873,317 @@ export default function ScheduleDashboard() {
     );
   }
 
+  const ongoingSchedules = tableSchedules.filter((s: any) => !isPostponedSchedule(s) && normalizeScheduleLifecycleStatus(s.status) === 'ongoing');
+  const scheduledUpcoming = tableSchedules.filter((s: any) => !isPostponedSchedule(s) && (normalizeScheduleLifecycleStatus(s.status) === 'scheduled' || !normalizeScheduleLifecycleStatus(s.status)));
+  const completedSchedules = tableSchedules.filter((s: any) => !isPostponedSchedule(s) && normalizeScheduleLifecycleStatus(s.status) === 'completed');
+
+  const scheduleSummarySegments = [
+    { label: 'Ongoing', count: ongoingSchedules.length, color: '#00C875' },
+    { label: 'Scheduled', count: scheduledUpcoming.length, color: '#0073EA' },
+    { label: 'Completed', count: completedSchedules.length, color: '#579BFC' },
+    { label: 'Postponed', count: postponedSchedules.length, color: '#FDAB3D' },
+  ];
+
+  const renderScheduleRow = (schedule: any, idx: number) => (
+    <View
+      key={schedule.id}
+      {...(Platform.OS === 'web' ? ({ className: 'workos-row' } as any) : {})}
+      style={{
+        minHeight: 54,
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderTopWidth: idx === 0 ? 0 : 1,
+        borderTopColor: '#E6E9EF',
+        backgroundColor: '#FFFFFF',
+      }}
+    >
+      <View style={{ flex: 1.25, minWidth: 0, paddingRight: 8 }}>
+        <Text className="font-poppins-bold text-xs text-ui-text" numberOfLines={1}>{schedule.items?.item_name_en || 'Unknown Event'}</Text>
+        <Text className="font-poppins text-[10px] text-ui-text-muted mt-0.5" numberOfLines={1}>
+          {Array.isArray(schedule.items?.category_codes) && schedule.items.category_codes.length > 0
+            ? schedule.items.category_codes.join(', ')
+            : '—'}
+        </Text>
+      </View>
+      <View style={{ flex: 0.95, minWidth: 0, paddingRight: 8 }}>
+        <View className="flex-row items-center gap-1">
+          <Text className="font-poppins text-[11px] text-ui-text flex-1" numberOfLines={1}>{schedule.venues?.name || 'Not assigned'}</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={`Assign venue and stages for ${schedule.items?.item_name_en || 'event'}`}
+            disabled={!!schedule.is_shuffle_locked}
+            onPress={() => openScheduleAssignment(schedule)}
+            className={`h-7 w-7 rounded border border-ui-border bg-core-surface-white items-center justify-center ${schedule.is_shuffle_locked ? 'opacity-50' : ''}`}
+          >
+            <MapPin size={13} color={ui.colors.primaryText} />
+          </TouchableOpacity>
+        </View>
+      </View>
+      <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+        <View className="flex-row items-center">
+          <Calendar size={12} color={ui.colors.textMuted} />
+          <Text className="font-poppins text-[11px] text-ui-text-muted ml-1.5">{new Date(schedule.start_time).toLocaleDateString()}</Text>
+        </View>
+        <View className="flex-row items-center mt-0.5">
+          <Clock size={12} color={ui.colors.textMuted} />
+          <Text className="font-poppins text-[10.5px] text-ui-text-muted ml-1.5">
+            {formatScheduleTime(schedule.start_time)} – {formatScheduleTime(schedule.end_time)}
+          </Text>
+        </View>
+      </View>
+      <View style={{ flex: 1.05, minWidth: 0, paddingRight: 8 }}>
+        <ScheduleWorkflowBadges
+          status={schedule.status}
+          summary={workflowMap.get(schedule.id)}
+          isShuffleLocked={schedule.is_shuffle_locked}
+          isPostponed={schedule.is_postponed === true}
+        />
+      </View>
+      <View
+        style={{
+          flex: 2.35,
+          minWidth: 0,
+          flexWrap: isCompactScheduleTable ? 'wrap' : 'nowrap',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          columnGap: 4,
+          rowGap: 4,
+        }}
+        className="flex-row"
+      >
+        {[
+          { label: 'Judges', path: 'judges' },
+          { label: 'Check-in', path: 'checkin' },
+          { label: 'Codes', path: 'code-letter' },
+          { label: 'Marks', path: 'marks' },
+          { label: 'Results', path: 'results' },
+        ].map((action) => (
+          <TouchableOpacity
+            key={action.path}
+            accessibilityRole="button"
+            accessibilityLabel={`${action.label} for ${schedule.items?.item_name_en || 'event'}`}
+            onPress={() => action.path === 'judges'
+              ? openJudgePanel(schedule)
+              : router.push(`/(admin)/schedule/${schedule.id}/${action.path}` as any)}
+            className={`h-8 px-2.5 rounded-md border items-center justify-center ${action.path === 'results' ? 'bg-button-primary border-button-border' : 'bg-core-surface-white border-ui-border'}`}
+          >
+            <Text className={`font-poppins-bold text-[10px] ${action.path === 'results' ? 'text-button-foreground' : 'text-ui-text'}`}>{action.label}</Text>
+          </TouchableOpacity>
+        ))}
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={`Share stage details for ${schedule.items?.item_name_en || 'event'}`}
+          onPress={() => void openScheduleShare(schedule)}
+          className="h-8 w-8 rounded-md border border-ui-border bg-core-surface-white items-center justify-center"
+        >
+          <Share2 size={14} color="#0073EA" />
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={`Configure topic draw for ${schedule.items?.item_name_en || 'event'}`}
+          onPress={() => { void openScheduleTopics(schedule); }}
+          disabled={!!topicActionLoadingId}
+          className={`h-8 flex-row items-center gap-1 rounded-md border border-ui-border bg-core-surface-white px-2 ${topicActionLoadingId ? 'opacity-50' : ''}`}
+        >
+          <ListChecks size={13} color="#0073EA" />
+          <Text className="font-poppins-bold text-[10px] text-ui-text">{topicActionLoadingId === schedule.id ? 'Loading…' : 'Topics'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          className={`h-8 w-8 rounded-md border border-ui-border bg-core-surface-white items-center justify-center ${schedule.is_shuffle_locked ? 'opacity-50' : ''}`}
+          onPress={() => {
+            if (schedule.is_shuffle_locked) {
+              if (Platform.OS === 'web') window.alert('Cannot edit schedule after event is locked.');
+              else Alert.alert('Locked', 'Cannot edit schedule after event is locked.');
+              return;
+            }
+            router.push(`/(admin)/schedule/${schedule.id}/edit` as any);
+          }}
+        >
+          <Edit size={13} color={ui.colors.textMuted} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          className="h-8 w-8 rounded-md border border-core-danger-soft-red-200 bg-core-surface-white items-center justify-center"
+          onPress={() => handleDelete(schedule.id, schedule.items?.item_name_en || 'Unknown Event')}
+        >
+          <Trash2 size={13} color="#E2445C" />
+        </TouchableOpacity>
+        <View style={{ width: 34, height: 34, flexShrink: 0 }}>
+          <ScheduleLifecycleActions
+            scheduleName={schedule.items?.item_name_en || 'Event'}
+            status={schedule.status}
+            isPostponed={schedule.is_postponed === true}
+            additionalItems={[{
+              label: 'Manage judges',
+              icon: <UserCheck size={15} color="#0073EA" />,
+              onPress: () => openJudgePanel(schedule),
+            }, {
+              label: updatingVisibilityId === schedule.id
+                ? 'Saving public visibility…'
+                : schedule.is_public_visible !== false ? 'Hide from public schedule' : 'Show on public schedule',
+              disabled: !!updatingVisibilityId,
+              onPress: () => { void togglePublicVisibility(schedule); },
+            }]}
+            onPostponedChange={(nextValue, expectedValue) => setSchedulePostponed({ scheduleId: schedule.id, isPostponed: nextValue, expectedIsPostponed: expectedValue })}
+            onStatusChange={(status, expectedStatus) => setScheduleStatus({ id: schedule.id, status, expectedStatus })}
+          />
+        </View>
+      </View>
+    </View>
+  );
+
   return (
     <>
-      <ScrollView className="flex-1 bg-ssf-bg py-6 px-4">
-        <View className="mb-4 flex-row flex-wrap items-start justify-between gap-3">
-          <View className="min-w-[220px] flex-1">
-            <Text className="text-3xl font-poppins-black text-ssf-text">Schedules</Text>
-            <Text className="text-xs font-poppins text-ssf-text-muted mt-1">
-              {isSearchDebouncing ? 'Updating results…' : totalFilteredSchedules === 0 ? '0 schedules' : `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, totalFilteredSchedules)} of ${totalFilteredSchedules}`}
-              {' · '}{venues.length} venues{' · '}{totalSchedules} scheduled events
-            </Text>
-          </View>
-          <View className="flex-row flex-wrap items-center justify-end gap-1.5">
-          <TouchableOpacity
-            onPress={() => setSchedulePdfExportOpen(true)}
-            disabled={isExportingSchedule}
-            accessibilityRole="button"
-            accessibilityLabel="Export schedule PDF"
-            accessibilityState={{ disabled: isExportingSchedule, busy: isExportingSchedule }}
-            className={`min-h-10 flex-row items-center gap-2 rounded-lg px-4 py-2 ${isExportingSchedule ? 'bg-core-surface-muted-gray-100' : 'bg-button-primary'}`}
-          >
-            {isExportingSchedule ? <Clock size={15} color={ui.colors.primaryText} /> : <Download size={15} color={ui.colors.buttonForeground} />}
-            <Text className={`font-poppins-bold text-xs ${isExportingSchedule ? 'text-ui-text-muted' : 'text-button-foreground'}`}>{isExportingSchedule ? 'Preparing…' : 'Export'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity className="h-9 flex-row items-center justify-center gap-x-1.5 rounded-md border border-button-border bg-core-surface-white px-2" onPress={() => router.push('/(admin)/schedule/venues')} accessibilityRole="button" accessibilityLabel="Manage venues"><MapPin size={14} color={coreColor('#0F766E', 'buttonText')} /><Text className="font-poppins-bold text-[11px] text-button-text">Venues</Text></TouchableOpacity>
-          <TouchableOpacity className="h-9 flex-row items-center justify-center rounded-md border border-button-border bg-core-surface-white px-2" onPress={() => router.push('/(admin)/schedule/import-json' as any)}><Text className="font-poppins-bold text-[11px] text-button-text">Import JSON</Text></TouchableOpacity>
-          {!isMobile && Platform.OS === 'web' && <TouchableOpacity className="h-9 flex-row items-center justify-center gap-x-1.5 rounded-md border border-button-border bg-core-surface-white px-2" onPress={() => router.push('/(admin)/schedule/bulk-create' as any)}><Plus size={14} color={coreColor('#0F766E', 'buttonText')} /><Text className="font-poppins-bold text-[11px] text-button-text">Bulk Create</Text></TouchableOpacity>}
-          <TouchableOpacity className="h-9 flex-row items-center justify-center gap-x-1.5 rounded-md border border-button-border bg-ssf-primary/10 px-2" onPress={() => router.push('/(admin)/schedule/create')}><Plus size={14} color={coreColor('#1B6B3A', 'buttonText')} /><Text className="font-poppins-bold text-[11px] text-button-text">Add New</Text></TouchableOpacity>
-          </View>
-        </View>
+      <ScrollView className="flex-1 bg-ssf-bg" contentContainerStyle={{ paddingBottom: 32 }}>
+        <WorkOsBoardHeader
+          boardId="schedules-board"
+          title="Schedules & Stage Board"
+          description={`${isSearchDebouncing ? 'Updating results…' : totalFilteredSchedules === 0 ? '0 schedules' : `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, totalFilteredSchedules)} of ${totalFilteredSchedules}`} · ${venues.length} venues · ${totalSchedules} scheduled events`}
+          views={[
+            { id: 'table', label: 'Main Table', icon: 'table' },
+            { id: 'kanban', label: 'Kanban Status', icon: 'kanban' },
+          ]}
+          activeView={scheduleViewMode}
+          onViewChange={(v) => setScheduleViewMode(v as any)}
+          searchQuery={searchQuery}
+          onSearchChange={(value) => { setSearchQuery(value); setPage(1); }}
+          searchPlaceholder="Search by item name or category (e.g. LP, UP)..."
+          searchInputId="schedule-search-input"
+          primaryActionLabel="New Schedule"
+          primaryActionId="schedule-add-btn"
+          onPrimaryAction={() => router.push('/(admin)/schedule/create')}
+          secondaryActions={
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+              <TouchableOpacity
+                testID="schedule-venues-btn"
+                onPress={() => router.push('/(admin)/schedule/venues')}
+                accessibilityRole="button"
+                accessibilityLabel="Manage venues"
+                style={{ height: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
+              >
+                <MapPin size={14} color="#0073EA" />
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>Venues</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="schedule-import-json-btn"
+                onPress={() => router.push('/(admin)/schedule/import-json' as any)}
+                style={{ height: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', justifyContent: 'center' }}
+              >
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>Import JSON</Text>
+              </TouchableOpacity>
+              {!isMobile && Platform.OS === 'web' && (
+                <TouchableOpacity
+                  testID="schedule-bulk-create-btn"
+                  onPress={() => router.push('/(admin)/schedule/bulk-create' as any)}
+                  style={{ height: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                >
+                  <Plus size={14} color="#0073EA" />
+                  <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>Bulk Create</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                testID="schedule-export-btn"
+                onPress={() => setSchedulePdfExportOpen(true)}
+                disabled={isExportingSchedule}
+                accessibilityRole="button"
+                accessibilityLabel="Export schedule PDF"
+                accessibilityState={{ disabled: isExportingSchedule, busy: isExportingSchedule }}
+                style={{ height: 36, paddingHorizontal: 12, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5, opacity: isExportingSchedule ? 0.65 : 1 }}
+              >
+                {isExportingSchedule ? <Clock size={14} color="#0073EA" /> : <Download size={14} color="#0073EA" />}
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>{isExportingSchedule ? 'Preparing…' : 'Export PDF'}</Text>
+              </TouchableOpacity>
+            </View>
+          }
+          filterBar={
+            <View className="flex-row flex-wrap items-center gap-2">
+              <SsfSelectMenu
+                value={selectedItem}
+                onValueChange={(value) => { setSelectedItem(value); setPage(1); }}
+                accessibilityLabel="Filter by item"
+                searchable={false}
+                width={isTabletFilters ? Math.min(250, tabletFilterColumnWidth) : isMobile ? Math.max(220, width - 56) : 230}
+                keepInViewport={isTabletFilters}
+                compact
+                active={selectedItem !== 'All'}
+                options={itemsList.map((item) => ({ label: item.label, value: item.id }))}
+              />
+              <SsfSelectMenu
+                value={selectedCategory}
+                onValueChange={(value) => { setSelectedCategory(value); setPage(1); }}
+                accessibilityLabel="Filter by item category"
+                searchable={false}
+                width={isTabletFilters ? Math.min(148, tabletFilterColumnWidth) : isMobile ? Math.max(120, (width - 72) / 2) : 148}
+                keepInViewport={isTabletFilters}
+                compact
+                active={selectedCategory !== 'All'}
+                options={categoriesList.map((item) => ({
+                  label: item === 'All' ? 'Category: All' : `Category: ${item}`,
+                  value: item,
+                }))}
+              />
+              <SsfSelectMenu
+                value={selectedVenue}
+                onValueChange={(value) => { setSelectedVenue(value); setPage(1); }}
+                accessibilityLabel="Filter by venue"
+                searchable={false}
+                width={isTabletFilters ? Math.min(164, tabletFilterColumnWidth) : isMobile ? Math.max(120, (width - 72) / 2) : 164}
+                keepInViewport={isTabletFilters}
+                compact
+                active={selectedVenue !== 'All'}
+                options={venuesList.map((item) => ({
+                  label: item.id === 'All' ? 'Venue: All' : `Venue: ${item.name}`,
+                  value: item.id,
+                }))}
+              />
+              <SsfSelectMenu
+                value={selectedStatus}
+                onValueChange={(value) => { setSelectedStatus(value); setPage(1); }}
+                accessibilityLabel="Filter by status"
+                searchable={false}
+                width={isTabletFilters ? Math.min(210, tabletFilterColumnWidth) : isMobile ? Math.max(220, width - 56) : 185}
+                keepInViewport={isTabletFilters}
+                compact
+                active={selectedStatus !== 'All'}
+                options={statusesList.map((item) => ({
+                  label: item.id === 'All' ? 'Status: All' : `Status: ${item.name}`,
+                  value: item.id,
+                }))}
+              />
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={selectedDate ? `Date filter: ${selectedDate}` : 'Filter by schedule date'}
+                onPress={() => setCalendarOpen(true)}
+                className={`h-9 px-3 rounded-md border flex-row items-center justify-center ${selectedDate ? 'border-button-border bg-core-info-soft-blue-50' : 'border-ui-border bg-core-surface-white'}`}
+              >
+                <Calendar size={13} color={selectedDate ? '#0073EA' : ui.colors.textMuted} />
+                <Text className="ml-1.5 font-poppins-bold text-[11px] text-ui-text">{selectedDate || 'Date: All'}</Text>
+              </TouchableOpacity>
+              {(selectedItem !== 'All' || selectedCategory !== 'All' || selectedVenue !== 'All' || selectedStatus !== 'All' || !!selectedDate) && (
+                <TouchableOpacity
+                  onPress={() => {
+                    setSelectedItem('All');
+                    setSelectedCategory('All');
+                    setSelectedVenue('All');
+                    setSelectedStatus('All');
+                    setSelectedDate(null);
+                    setSearchQuery('');
+                    setPage(1);
+                  }}
+                  className="h-9 px-3 rounded-md border border-ui-border bg-core-surface-white flex-row items-center justify-center"
+                >
+                  <RotateCcw size={13} color={ui.colors.textMuted} />
+                  <Text className="ml-1.5 font-poppins-bold text-[11px] text-ui-text-muted">Reset</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          }
+        />
 
+      <View style={{ paddingHorizontal: width < 640 ? 12 : 24, paddingTop: 16, maxWidth: 1620, width: '100%', alignSelf: 'center' }}>
       {isErrorSchedules && <View className="mb-2"><Text className="font-poppins text-xs text-core-danger-red-700">Schedules could not be loaded.</Text><SsfButton label="Retry schedules" size="sm" variant="outline" onPress={()=>{void refetchSchedules();}} /></View>}
       {availableDatesQuery.isError && <View className="mb-2"><Text className="font-poppins text-xs text-core-danger-red-700">Available schedule dates could not be loaded.</Text><SsfButton label="Retry dates" size="sm" variant="outline" onPress={()=>{void availableDatesQuery.refetch();}} /></View>}
-
-      {false && (<>
-      {/* Judges quick card */}
-      <TouchableOpacity
-        className="bg-core-surface-white border border-ssf-border rounded-xl p-4 mb-6 flex-row items-center justify-between"
-        onPress={() => router.push('/(admin)/judges' as any)}
-      >
-        <View className="flex-row items-center gap-x-3 flex-1 mr-2">
-          <View className="w-10 h-10 rounded-full bg-ssf-primary/10 items-center justify-center shrink-0">
-            <UserCheck size={20} color={coreColor("#1B6B3A", 'primaryText')} />
-          </View>
-          <View className="flex-1">
-            <Text className="font-poppins-bold text-ssf-text">Judge Panel</Text>
-            <Text className="font-poppins text-xs text-ssf-text-muted" numberOfLines={1}>Manage judges & assign to events</Text>
-          </View>
-        </View>
-        <Text className="font-poppins-bold text-ui-primary-text text-xs shrink-0">Manage →</Text>
-      </TouchableOpacity>
-      </>)}
-
-      {/* Search Bar */}
-      <View className="flex-row items-center bg-core-surface-white border border-ui-border rounded-xl px-4 h-11 mb-3">
-        <Search size={18} color={coreColor("#9CA3AF", 'textMuted')} />
-        <TextInput
-          className="flex-1 ml-2 font-poppins text-ssf-text outline-none"
-          placeholder="Search by item name or category (e.g. LP, UP)..."
-          value={searchQuery}
-              onChangeText={(value) => { setSearchQuery(value); setPage(1); }}
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <X size={16} color={coreColor("#9CA3AF", 'textMuted')} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {isMobile || !isMobile ? (
-        <View className="mb-6">
-          <View className="flex-row flex-wrap items-center gap-2">
-            <SsfSelectMenu
-              value={selectedItem}
-              onValueChange={(value) => { setSelectedItem(value); setPage(1); }}
-              accessibilityLabel="Filter by item"
-              searchable={false}
-              width={isTabletFilters ? Math.min(250, tabletFilterColumnWidth) : isMobile ? Math.max(220, width - 56) : 250}
-              keepInViewport={isTabletFilters}
-              compact
-              active={selectedItem !== 'All'}
-              options={itemsList.map((item) => ({
-                label: item.label,
-                value: item.id,
-              }))}
-            />
-            <SsfSelectMenu
-              value={selectedCategory}
-              onValueChange={(value) => { setSelectedCategory(value); setPage(1); }}
-              accessibilityLabel="Filter by item category"
-              searchable={false}
-              width={isTabletFilters ? Math.min(148, tabletFilterColumnWidth) : isMobile ? Math.max(120, (width - 72) / 2) : 148}
-              keepInViewport={isTabletFilters}
-              compact
-              active={selectedCategory !== 'All'}
-              options={categoriesList.map((item) => ({
-                label: item === 'All' ? 'Item category: All' : `Item category: ${item}`,
-                value: item,
-              }))}
-            />
-            <SsfSelectMenu
-              value={selectedVenue}
-              onValueChange={(value) => { setSelectedVenue(value); setPage(1); }}
-              accessibilityLabel="Filter by venue"
-              searchable={false}
-              width={isTabletFilters ? Math.min(164, tabletFilterColumnWidth) : isMobile ? Math.max(120, (width - 72) / 2) : 164}
-              keepInViewport={isTabletFilters}
-              compact
-              active={selectedVenue !== 'All'}
-              options={venuesList.map((item) => ({
-                label: item.id === 'All' ? 'Venue: All' : `Venue: ${item.name}`,
-                value: item.id,
-              }))}
-            />
-            <SsfSelectMenu
-              value={selectedStatus}
-              onValueChange={(value) => { setSelectedStatus(value); setPage(1); }}
-              accessibilityLabel="Filter by status"
-              searchable={false}
-              width={isTabletFilters ? Math.min(210, tabletFilterColumnWidth) : isMobile ? Math.max(220, width - 56) : 210}
-              keepInViewport={isTabletFilters}
-              compact
-              active={selectedStatus !== 'All'}
-              options={statusesList.map((item) => ({
-                label: item.id === 'All' ? 'Status: All' : `Status: ${item.name}`,
-                value: item.id,
-              }))}
-            />
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={selectedDate ? `Date filter: ${selectedDate}` : 'Filter by schedule date'}
-              onPress={() => setCalendarOpen(true)}
-              className={`h-9 px-3 rounded-lg border flex-row items-center justify-center ${selectedDate ? 'border-button-border bg-core-info-soft-blue-50' : 'border-ui-border bg-core-surface-white'}`}
-            >
-              <Calendar size={13} color={selectedDate ? coreColor('#1D4ED8', 'buttonText') : ui.colors.textMuted} />
-              <Text className="ml-1.5 font-poppins-bold text-[10px] text-ui-text-muted">{selectedDate || 'Date: All'}</Text>
-            </TouchableOpacity>
-            {(selectedItem !== 'All' || selectedCategory !== 'All' || selectedVenue !== 'All' || selectedStatus !== 'All' || !!selectedDate) && (
-              <TouchableOpacity
-                onPress={() => {
-                  setSelectedItem('All');
-                  setSelectedCategory('All');
-                  setSelectedVenue('All');
-                  setSelectedStatus('All');
-                  setSelectedDate(null);
-                  setSearchQuery('');
-                  setPage(1);
-                }}
-                className="h-9 px-3 rounded-lg border border-ui-border bg-core-surface-white flex-row items-center justify-center"
-              >
-                <RotateCcw size={13} color={ui.colors.textMuted} />
-                <Text className="ml-1.5 font-poppins-bold text-[10px] text-ui-text-muted">Reset</Text>
-              </TouchableOpacity>
-            )}
-            <View className="h-9 px-3 rounded-lg bg-ui-muted items-center justify-center">
-              <Text className="font-poppins-bold text-[10px] text-ui-text-muted">{isSearchDebouncing ? 'Updating…' : totalFilteredSchedules} results</Text>
-            </View>
-          </View>
-        </View>
-      ) : false ? (
-        <View className="gap-y-3 mb-6">
-          {/* Category Dropdown */}
-          <View>
-            <Text className="font-poppins-bold text-[10px] text-ssf-text-muted uppercase tracking-wider mb-1 ml-1">Filter by Item Category</Text>
-            {Platform.OS === 'web' ? (
-              <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                style={{
-                  width: '100%',
-                  backgroundColor: ui.colors.surface,
-                  border: `1px solid ${coreColor('#E2E8F0', 'border')}`,
-                  padding: '12px',
-                  borderRadius: '12px',
-                  fontFamily: "Outfit_400Regular",
-                  fontSize: '14px',
-                  color: coreColor('#334155', 'text'),
-                  outline: 'none',
-                  WebkitAppearance: 'none',
-                  appearance: 'none',
-                  backgroundImage: `url("data:image/svg+xml;utf8,<svg fill='gray' height='24' viewBox='0 0 24 24' width='24' xmlns='http://www.w3.org/2000/svg'><path d='M7 10l5 5 5-5z'/><path d='M0 0h24v24H0z' fill='none'/></svg>")`,
-                  backgroundRepeat: 'no-repeat',
-                  backgroundPosition: 'right 10px center'
-                }}
-              >
-                {categoriesList.map(item => (
-                  <option key={item} value={item}>{item}</option>
-                ))}
-              </select>
-            ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
-                {categoriesList.map(item => (
-                  <TouchableOpacity
-                    key={item}
-                    onPress={() => setSelectedCategory(item)}
-                    className={`px-4 py-1.5 rounded-full mr-2 border ${selectedCategory === item ? 'bg-button-primary border-button-border' : 'bg-core-surface-white border-ssf-border'}`}
-                  >
-                    <Text className={`font-poppins-bold text-xs ${selectedCategory === item ? 'text-button-foreground' : 'text-ssf-text-muted'}`}>{item}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            )}
-          </View>
-
-          {/* Venue Dropdown */}
-          <View>
-            <Text className="font-poppins-bold text-[10px] text-ssf-text-muted uppercase tracking-wider mb-1 ml-1">Filter by Venue</Text>
-            {Platform.OS === 'web' ? (
-              <select
-                value={selectedVenue}
-                onChange={(e) => setSelectedVenue(e.target.value)}
-                style={{
-                  width: '100%',
-                  backgroundColor: ui.colors.surface,
-                  border: `1px solid ${coreColor('#E2E8F0', 'border')}`,
-                  padding: '12px',
-                  borderRadius: '12px',
-                  fontFamily: "Outfit_400Regular",
-                  fontSize: '14px',
-                  color: coreColor('#334155', 'text'),
-                  outline: 'none',
-                  WebkitAppearance: 'none',
-                  appearance: 'none',
-                  backgroundImage: `url("data:image/svg+xml;utf8,<svg fill='gray' height='24' viewBox='0 0 24 24' width='24' xmlns='http://www.w3.org/2000/svg'><path d='M7 10l5 5 5-5z'/><path d='M0 0h24v24H0z' fill='none'/></svg>")`,
-                  backgroundRepeat: 'no-repeat',
-                  backgroundPosition: 'right 10px center'
-                }}
-              >
-                {venuesList.map(item => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </select>
-            ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
-                {venuesList.map(item => (
-                  <TouchableOpacity
-                    key={item.id}
-                    onPress={() => setSelectedVenue(item.id)}
-                    className={`px-4 py-1.5 rounded-full mr-2 border ${selectedVenue === item.id ? 'bg-ssf-secondary border-ssf-secondary' : 'bg-core-surface-white border-ssf-border'}`}
-                  >
-                    <Text className={`font-poppins-bold text-xs ${selectedVenue === item.id ? 'text-core-on-primary-white' : 'text-ssf-text-muted'}`}>{item.name}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            )}
-          </View>
-
-          {/* Status Dropdown */}
-          <View>
-            <Text className="font-poppins-bold text-[10px] text-ssf-text-muted uppercase tracking-wider mb-1 ml-1">Filter by Status</Text>
-            {Platform.OS === 'web' ? (
-              <select
-                value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value)}
-                style={{
-                  width: '100%',
-                  backgroundColor: ui.colors.surface,
-                  border: `1px solid ${coreColor('#E2E8F0', 'border')}`,
-                  padding: '12px',
-                  borderRadius: '12px',
-                  fontFamily: "Outfit_400Regular",
-                  fontSize: '14px',
-                  color: coreColor('#334155', 'text'),
-                  outline: 'none',
-                  WebkitAppearance: 'none',
-                  appearance: 'none',
-                  backgroundImage: `url("data:image/svg+xml;utf8,<svg fill='gray' height='24' viewBox='0 0 24 24' width='24' xmlns='http://www.w3.org/2000/svg'><path d='M7 10l5 5 5-5z'/><path d='M0 0h24v24H0z' fill='none'/></svg>")`,
-                  backgroundRepeat: 'no-repeat',
-                  backgroundPosition: 'right 10px center'
-                }}
-              >
-                {statusesList.map(item => (
-                  <option key={item.id} value={item.id}>{item.name}</option>
-                ))}
-              </select>
-            ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
-                {statusesList.map(item => (
-                  <TouchableOpacity
-                    key={item.id}
-                    onPress={() => setSelectedStatus(item.id)}
-                    className={`px-4 py-1.5 rounded-full mr-2 border ${selectedStatus === item.id ? 'bg-button-primary border-button-border' : 'bg-core-surface-white border-ssf-border'}`}
-                  >
-                    <Text className={`font-poppins-bold text-xs ${selectedStatus === item.id ? 'text-button-foreground' : 'text-ssf-text-muted'}`}>{item.name}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            )}
-          </View>
-        </View>
-      ) : (
-        /* Desktop: Horizontal Pills */
-        <View className="gap-y-4 mb-6">
-          {/* Category Filter Pills */}
-          <View className="mb-1">
-            <Text className="font-poppins-bold text-[10px] text-ssf-text-muted uppercase tracking-wider mb-1.5 ml-1">Filter by Category</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
-              {categoriesList.map(item => (
-                <TouchableOpacity
-                  key={item}
-                  onPress={() => setSelectedCategory(item)}
-                  className={`px-4 py-1.5 rounded-full mr-2 border ${selectedCategory === item
-                      ? 'bg-button-primary border-button-border'
-                      : 'bg-core-surface-white border-ssf-border'
-                    }`}
-                >
-                  <Text className={`font-poppins-bold text-xs ${selectedCategory === item ? 'text-button-foreground' : 'text-ssf-text-muted'}`}>
-                    {item}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-
-          {/* Venue Filter Pills */}
-          <View className="mb-1">
-            <Text className="font-poppins-bold text-[10px] text-ssf-text-muted uppercase tracking-wider mb-1.5 ml-1">Filter by Venue</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
-              {venuesList.map(item => (
-                <TouchableOpacity
-                  key={item.id}
-                  onPress={() => setSelectedVenue(item.id)}
-                  className={`px-4 py-1.5 rounded-full mr-2 border ${selectedVenue === item.id
-                      ? 'bg-ssf-secondary border-ssf-secondary'
-                      : 'bg-core-surface-white border-ssf-border'
-                    }`}
-                >
-                  <Text className={`font-poppins-bold text-xs ${selectedVenue === item.id ? 'text-core-on-primary-white' : 'text-ssf-text-muted'}`}>
-                    {item.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-
-          {/* Status Filter Pills */}
-          <View className="mb-1">
-            <Text className="font-poppins-bold text-[10px] text-ssf-text-muted uppercase tracking-wider mb-1.5 ml-1">Filter by Status</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row py-1">
-              {statusesList.map(item => (
-                <TouchableOpacity
-                  key={item.id}
-                  onPress={() => setSelectedStatus(item.id)}
-                  className={`px-4 py-1.5 rounded-full mr-2 border ${selectedStatus === item.id
-                      ? 'bg-button-primary border-button-border'
-                      : 'bg-core-surface-white border-ssf-border'
-                    }`}
-                >
-                  <Text className={`font-poppins-bold text-xs ${selectedStatus === item.id ? 'text-button-foreground' : 'text-ssf-text-muted'}`}>
-                    {item.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-          </View>
-        </View>
-      )}
 
       {isSearchDebouncing ? (
         <SsfCard className="items-center py-6">
@@ -1260,165 +1222,153 @@ export default function ScheduleDashboard() {
             <Text className="font-poppins-bold text-ui-primary-text text-sm">Reset All Filters</Text>
           </TouchableOpacity>
         </SsfCard>
-      ) : (
-        !isCompactScheduleLayout ? (
-        <View className="w-full bg-core-surface-white border border-ui-border rounded-xl overflow-hidden">
-            <View className={`${isCompactScheduleTable ? 'min-h-10 px-2 py-2' : 'h-10 px-3'} flex-row items-center bg-ui-muted border-b border-ui-border`}>
-              <Text style={{ flex: 1.15, minWidth: 0 }} className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Competition</Text>
-              <Text style={{ flex: 0.95, minWidth: 0 }} className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Venue / Stage</Text>
-              <Text style={{ flex: 1, minWidth: 0 }} className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Date & Time</Text>
-              <Text style={{ flex: 1, minWidth: 0 }} className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Status</Text>
-              <Text style={{ flex: 2.4, minWidth: 0 }} className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted text-right">Actions</Text>
-            </View>
-            {postponedSchedules.length > 0 && (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={`${postponedExpanded ? 'Collapse' : 'Expand'} postponed schedules`}
-                accessibilityState={{ expanded: postponedExpanded }}
-                onPress={() => setPostponedExpanded((expanded) => !expanded)}
-                className="min-h-10 flex-row items-center justify-between border-b border-ui-border px-3 py-2 bg-core-surface-white"
-              >
-                <View className="flex-row items-center gap-2">
-                  <Text style={{ color: '#EA580C' }} className="font-poppins-bold text-xs">Postponed</Text>
-                  <Text className="font-poppins text-[10px] text-ui-text-muted">{postponedSchedules.length} on this page</Text>
-                </View>
-                <View className="flex-row items-center gap-1">
-                  <Text className="font-poppins-bold text-[10px] text-ui-text-muted">{postponedExpanded ? 'Hide' : 'Show'}</Text>
-                  {postponedExpanded ? <ChevronUp size={14} color={ui.colors.textMuted} /> : <ChevronDown size={14} color={ui.colors.textMuted} />}
-                </View>
-              </TouchableOpacity>
-            )}
-            {tableSchedules.map((schedule: any) => (
-              isPostponedSchedule(schedule) && !postponedExpanded ? null : (
-              <View key={schedule.id} className={`${isCompactScheduleTable ? 'min-h-12 px-2 py-1.5' : 'min-h-12 px-3 py-1.5'} flex-row items-center border-b border-ui-border bg-core-surface-white`}>
-                <View style={{ flex: 1.15, minWidth: 0 }} className="pr-2">
-                  <Text className="font-poppins-bold text-xs text-ui-text" numberOfLines={1}>{schedule.items?.item_name_en || 'Unknown Event'}</Text>
-                  <Text className="font-poppins text-[9px] text-ui-text-muted mt-0.5" numberOfLines={1}>
-                    {Array.isArray(schedule.items?.category_codes) && schedule.items.category_codes.length > 0
-                      ? schedule.items.category_codes.join(', ')
-                      : '—'}
-                  </Text>
-                </View>
-                <View style={{ flex: 0.95, minWidth: 0 }} className="pr-2">
-                  <View className="flex-row items-center gap-1">
-                    <Text className="font-poppins text-[10px] text-ui-text flex-1" numberOfLines={1}>{schedule.venues?.name || 'Not assigned'}</Text>
-                    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Assign venue and stages for ${schedule.items?.item_name_en || 'event'}`}
-                      disabled={!!schedule.is_shuffle_locked} onPress={() => openScheduleAssignment(schedule)}
-                      className={`h-7 w-7 rounded-md border border-ui-border bg-core-surface-white items-center justify-center ${schedule.is_shuffle_locked ? 'opacity-50' : ''}`}>
-                      <MapPin size={13} color={ui.colors.primaryText} />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }} className="pr-2">
-                  <View className="flex-row items-center">
-                    <Calendar size={12} color={ui.colors.textMuted} />
-                    <Text className="font-poppins text-[10px] text-ui-text-muted ml-1.5">{new Date(schedule.start_time).toLocaleDateString()}</Text>
-                  </View>
-                  <View className="flex-row items-center mt-1">
-                    <Clock size={12} color={ui.colors.textMuted} />
-                    <Text className="font-poppins text-[10px] text-ui-text-muted ml-1.5">
-                      {formatScheduleTime(schedule.start_time)} – {formatScheduleTime(schedule.end_time)}
-                    </Text>
-                  </View>
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }} className="pr-2">
-                  <ScheduleWorkflowBadges
-                    status={schedule.status}
-                    summary={workflowMap.get(schedule.id)}
-                    isShuffleLocked={schedule.is_shuffle_locked}
-                    isPostponed={schedule.is_postponed === true}
-                  />
-                </View>
-                <View style={{
-                  flex: 2.4,
-                  minWidth: 0,
-                  flexWrap: isCompactScheduleTable ? 'wrap' : 'nowrap',
-                  alignItems: 'center',
-                  justifyContent: 'flex-end',
-                  columnGap: 4,
-                  rowGap: 4,
-                }} className="flex-row">
-                  {[
-                    { label: 'Judges', path: 'judges' },
-                    { label: 'Check-in', path: 'checkin' },
-                    { label: 'Codes', path: 'code-letter' },
-                    { label: 'Marks', path: 'marks' },
-                    { label: 'Results', path: 'results' },
-                  ].map((action) => (
-                    <TouchableOpacity
-                      key={action.path}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${action.label} for ${schedule.items?.item_name_en || 'event'}`}
-                      onPress={() => action.path === 'judges'
-                        ? openJudgePanel(schedule)
-                        : router.push(`/(admin)/schedule/${schedule.id}/${action.path}` as any)}
-                      className={`h-8 px-2 rounded-lg border items-center justify-center ${action.path === 'results' ? 'bg-button-primary border-button-border' : 'bg-core-surface-white border-ui-border'}`}
-                    >
-                      <Text className={`font-poppins-bold text-[9px] ${action.path === 'results' ? 'text-button-foreground' : 'text-ui-text'}`}>{action.label}</Text>
-                    </TouchableOpacity>
-                  ))}
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={`Share stage details for ${schedule.items?.item_name_en || 'event'}`}
-                    onPress={() => void openScheduleShare(schedule)}
-                    className="h-8 w-8 rounded-lg border border-core-primary-soft-teal-200 bg-core-primary-soft-teal-50 items-center justify-center"
-                  >
-                    <Share2 size={14} color={coreColor('#0F766E', 'buttonText')} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={`Configure topic draw for ${schedule.items?.item_name_en || 'event'}`}
-                    onPress={() => { void openScheduleTopics(schedule); }}
-                    disabled={!!topicActionLoadingId}
-                    className={`h-8 flex-row items-center gap-1.5 rounded-lg border border-ui-border bg-core-surface-white px-2 ${topicActionLoadingId ? 'opacity-50' : ''}`}
-                  >
-                    <ListChecks size={13} color={ui.colors.primaryText} />
-                    <Text className="font-poppins-bold text-[9px] text-ui-text">{topicActionLoadingId === schedule.id ? 'Loading…' : 'Topics'}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    className={`h-8 w-8 rounded-lg border border-ui-border bg-core-surface-white items-center justify-center ${schedule.is_shuffle_locked ? 'opacity-50' : ''}`}
-                    onPress={() => {
-                      if (schedule.is_shuffle_locked) {
-                        if (Platform.OS === 'web') window.alert('Cannot edit schedule after event is locked.');
-                        else Alert.alert('Locked', 'Cannot edit schedule after event is locked.');
-                        return;
-                      }
-                      router.push(`/(admin)/schedule/${schedule.id}/edit` as any);
-                    }}
-                  >
-                    <Edit size={13} color={ui.colors.textMuted} />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    className="h-8 w-8 rounded-lg border border-core-danger-soft-red-200 bg-core-surface-white items-center justify-center"
-                    onPress={() => handleDelete(schedule.id, schedule.items?.item_name_en || 'Unknown Event')}
-                  >
-                    <Trash2 size={13} color={coreColor("#DC2626", 'danger')} />
-                  </TouchableOpacity>
-                  <View style={{ width: 34, height: 34, flexShrink: 0 }}>
-                    <ScheduleLifecycleActions
-                      scheduleName={schedule.items?.item_name_en || 'Event'}
-                      status={schedule.status}
-                      isPostponed={schedule.is_postponed === true}
-                      additionalItems={[{
-                        label: 'Manage judges',
-                        icon: <UserCheck size={15} color={coreColor('#0F766E', 'primaryText')} />,
-                        onPress: () => openJudgePanel(schedule),
-                      }, {
-                        label: updatingVisibilityId === schedule.id
-                          ? 'Saving public visibility…'
-                          : schedule.is_public_visible !== false ? 'Hide from public schedule' : 'Show on public schedule',
-                        disabled: !!updatingVisibilityId,
-                        onPress: () => { void togglePublicVisibility(schedule); },
-                      }]}
-                      onPostponedChange={(nextValue, expectedValue) => setSchedulePostponed({ scheduleId: schedule.id, isPostponed: nextValue, expectedIsPostponed: expectedValue })}
-                      onStatusChange={(status, expectedStatus) => setScheduleStatus({ id: schedule.id, status, expectedStatus })}
-                    />
-                  </View>
+      ) : scheduleViewMode === 'kanban' ? (
+        <View style={{ flexDirection: width >= 960 ? 'row' : 'column', gap: 14, alignItems: 'flex-start', marginBottom: 16 }}>
+          {[
+            { key: 'ongoing', title: 'Ongoing / Live', color: '#00C875', items: ongoingSchedules },
+            { key: 'scheduled', title: 'Scheduled', color: '#0073EA', items: scheduledUpcoming },
+            { key: 'completed', title: 'Completed', color: '#579BFC', items: completedSchedules },
+            { key: 'postponed', title: 'Postponed', color: '#FDAB3D', items: postponedSchedules },
+          ].map((col) => (
+            <View
+              key={col.key}
+              style={{
+                flex: 1,
+                width: width >= 960 ? undefined : '100%',
+                backgroundColor: '#ECEDF5',
+                borderRadius: 10,
+                borderTopWidth: 4,
+                borderTopColor: col.color,
+                padding: 10,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, paddingHorizontal: 4 }}>
+                <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 13.5, color: '#181B34' }}>{col.title}</Text>
+                <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: '#FFFFFF' }}>
+                  <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#323338' }}>{col.items.length}</Text>
                 </View>
               </View>
-              )
-            ))}
+              <View style={{ gap: 8 }}>
+                {col.items.map((schedule: any) => (
+                  <View key={schedule.id} style={{ backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6E9EF', padding: 11 }}>
+                    <Text numberOfLines={2} style={{ fontFamily: 'Outfit_700Bold', fontSize: 13, color: '#181B34' }}>
+                      {schedule.items?.item_name_en || 'Unknown Event'}
+                    </Text>
+                    <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11, color: '#676879', marginTop: 2 }}>
+                      {schedule.venues?.name || 'No venue'} · {formatScheduleTime(schedule.start_time)}
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: 5, marginTop: 9 }}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => router.push(`/(admin)/schedule/${schedule.id}/checkin` as any)}
+                        style={{ flex: 1, height: 28, borderRadius: 5, backgroundColor: '#E5F1FD', alignItems: 'center', justifyContent: 'center' }}
+                      >
+                        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 10.5, color: '#0073EA' }}>Check-in</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => router.push(`/(admin)/schedule/${schedule.id}/marks` as any)}
+                        style={{ flex: 1, height: 28, borderRadius: 5, backgroundColor: '#ECEDF5', alignItems: 'center', justifyContent: 'center' }}
+                      >
+                        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 10.5, color: '#323338' }}>Marks</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => router.push(`/(admin)/schedule/${schedule.id}/results` as any)}
+                        style={{ flex: 1, height: 28, borderRadius: 5, backgroundColor: '#0073EA', alignItems: 'center', justifyContent: 'center' }}
+                      >
+                        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 10.5, color: '#FFFFFF' }}>Results</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))}
+                {col.items.length === 0 && (
+                  <Text style={{ textAlign: 'center', paddingVertical: 14, fontFamily: 'Outfit_400Regular', fontSize: 12, color: '#676879' }}>No schedules</Text>
+                )}
+              </View>
+            </View>
+          ))}
         </View>
+      ) : (
+        !isCompactScheduleLayout ? (
+          <View>
+            {ongoingSchedules.length > 0 && (
+              <WorkOsGroup
+                groupId="group-schedules-ongoing"
+                title="Ongoing / Live on Stage"
+                accentColor="#00C875"
+                count={ongoingSchedules.length}
+                columns={[
+                  { label: 'Competition', flex: 1.25 },
+                  { label: 'Venue / Stage', flex: 0.95 },
+                  { label: 'Date & Time', flex: 1 },
+                  { label: 'Status', flex: 1.05 },
+                  { label: 'Workflow Actions', flex: 2.35, align: 'right' },
+                ]}
+                summarySegments={[{ label: 'Live', count: ongoingSchedules.length, color: '#00C875' }]}
+              >
+                {ongoingSchedules.map(renderScheduleRow)}
+              </WorkOsGroup>
+            )}
+            {scheduledUpcoming.length > 0 && (
+              <WorkOsGroup
+                groupId="group-schedules-upcoming"
+                title="Upcoming Scheduled"
+                accentColor="#0073EA"
+                count={scheduledUpcoming.length}
+                columns={[
+                  { label: 'Competition', flex: 1.25 },
+                  { label: 'Venue / Stage', flex: 0.95 },
+                  { label: 'Date & Time', flex: 1 },
+                  { label: 'Status', flex: 1.05 },
+                  { label: 'Workflow Actions', flex: 2.35, align: 'right' },
+                ]}
+                summarySegments={[{ label: 'Scheduled', count: scheduledUpcoming.length, color: '#0073EA' }]}
+              >
+                {scheduledUpcoming.map(renderScheduleRow)}
+              </WorkOsGroup>
+            )}
+            {completedSchedules.length > 0 && (
+              <WorkOsGroup
+                groupId="group-schedules-completed"
+                title="Completed Competitions"
+                accentColor="#579BFC"
+                count={completedSchedules.length}
+                columns={[
+                  { label: 'Competition', flex: 1.25 },
+                  { label: 'Venue / Stage', flex: 0.95 },
+                  { label: 'Date & Time', flex: 1 },
+                  { label: 'Status', flex: 1.05 },
+                  { label: 'Workflow Actions', flex: 2.35, align: 'right' },
+                ]}
+                summarySegments={[{ label: 'Completed', count: completedSchedules.length, color: '#579BFC' }]}
+              >
+                {completedSchedules.map(renderScheduleRow)}
+              </WorkOsGroup>
+            )}
+            {postponedSchedules.length > 0 && (
+              <WorkOsGroup
+                groupId="group-schedules-postponed"
+                title="Postponed"
+                accentColor="#FDAB3D"
+                count={postponedSchedules.length}
+                defaultCollapsed={!postponedExpanded}
+                columns={[
+                  { label: 'Competition', flex: 1.25 },
+                  { label: 'Venue / Stage', flex: 0.95 },
+                  { label: 'Date & Time', flex: 1 },
+                  { label: 'Status', flex: 1.05 },
+                  { label: 'Workflow Actions', flex: 2.35, align: 'right' },
+                ]}
+                summarySegments={[{ label: 'Postponed', count: postponedSchedules.length, color: '#FDAB3D' }]}
+              >
+                {postponedSchedules.map(renderScheduleRow)}
+              </WorkOsGroup>
+            )}
+            <View style={{ backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6E9EF', overflow: 'hidden', marginBottom: 16 }}>
+              <WorkOsSummaryBar segments={scheduleSummarySegments} total={tableSchedules.length} />
+            </View>
+          </View>
         ) : (
         <View>
           {filteredSchedules.map((schedule: any) => {
@@ -1608,6 +1558,7 @@ export default function ScheduleDashboard() {
           </View>
         </View>
       )}
+      </View>
       </ScrollView>
       <Modal transparent visible={!!shareSchedule} animationType="fade" onRequestClose={closeScheduleShare}>
         <Pressable onPress={closeScheduleShare} className="flex-1 bg-black/40 items-center justify-center px-4 py-6">

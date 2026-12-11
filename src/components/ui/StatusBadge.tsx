@@ -2,35 +2,36 @@ import React from 'react';
 import { View, Text, ViewProps } from 'react-native';
 
 interface StatusBadgeProps extends ViewProps {
- status: 'A+' | 'A' | 'B' | 'C' | 'Pending' | 'Completed' | string;
+  status: 'A+' | 'A' | 'B' | 'C' | 'Pending' | 'Completed' | 'Approved' | 'Rejected' | 'Live' | string;
 }
 
-export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className = '', ...props }) => {
- let bgColorClass = 'bg-gray-200 ';
- let textColorClass = 'text-gray-700 ';
+export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className = '', style, ...props }) => {
+  const normalized = String(status).trim().toLowerCase();
+  let bgHex = '#676879';
 
- if (status === 'A+') {
- bgColorClass = 'bg-ssf-gold/20';
- textColorClass = 'text-ssf-gold';
- } else if (status === 'A') {
- bgColorClass = 'bg-ssf-primary/20';
- textColorClass = 'text-ssf-primary';
- } else if (status === 'B') {
- bgColorClass = 'bg-blue-500/20';
- textColorClass = 'text-blue-500';
- } else if (status === 'Pending') {
- bgColorClass = 'bg-yellow-500/20';
- textColorClass = 'text-yellow-600 ';
- } else if (status === 'Completed') {
- bgColorClass = 'bg-green-500/20';
- textColorClass = 'text-green-600 ';
- }
+  if (normalized === 'a+' || normalized === 'completed' || normalized === 'approved' || normalized === 'done' || normalized === 'live' || normalized === 'published') {
+    bgHex = '#00C875';
+  } else if (normalized === 'a' || normalized === 'scheduled') {
+    bgHex = '#0073EA';
+  } else if (normalized === 'b') {
+    bgHex = '#579BFC';
+  } else if (normalized === 'pending' || normalized === 'working' || normalized === 'postponed') {
+    bgHex = '#FDAB3D';
+  } else if (normalized === 'rejected' || normalized === 'stuck' || normalized === 'urgent') {
+    bgHex = '#E2445C';
+  } else if (normalized === 'c') {
+    bgHex = '#A25DDC';
+  }
 
- return (
- <View className={`px-2 py-1 rounded-md self-start ${bgColorClass} ${className}`} {...props}>
- <Text className={`font-poppins-black text-xs uppercase tracking-wider ${textColorClass}`}>
- {status}
- </Text>
- </View>
- );
+  return (
+    <View
+      className={`px-3 py-1 rounded self-start items-center justify-center ${className}`}
+      style={[{ backgroundColor: bgHex, minWidth: 84 }, style]}
+      {...props}
+    >
+      <Text className="font-poppins-bold text-[11px] uppercase tracking-wider text-white">
+        {status}
+      </Text>
+    </View>
+  );
 };

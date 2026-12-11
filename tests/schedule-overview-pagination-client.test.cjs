@@ -10,8 +10,8 @@ function loadService(respond) {
   const calls = [];
   const moduleObject = { exports: {} };
   const requireStub = (name) => {
-    if (name.endsWith('/core/config/supabase')) {
-      return { supabase: { rpc: (rpcName, args) => {
+    if (name.endsWith('/core/config/apiClient')) {
+      return { apiClient: { rpc: (rpcName, args) => {
         calls.push({ rpcName, args });
         return Promise.resolve(respond(rpcName, args));
       } } };

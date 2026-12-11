@@ -16,6 +16,6 @@ Admin cards have separate Copy username and Copy password actions. Each copies o
 
 ## Release and regression checks
 
-No SQL/schema migration or Auth settings change is included. Deploy the reviewed frontend and both affected Edge Functions together, then verify one complete reset/login/setup cycle before rotating the remaining approved accounts. Confirm the target project's Auth policy accepts six numeric characters; local `supabase/config.toml` is not proof of hosted Auth settings. Do not relax shared Main Admin Auth policy automatically.
+No SQL/schema migration or Auth settings change is included. Deploy the reviewed frontend and both affected Edge Functions together, then verify one complete reset/login/setup cycle before rotating the remaining approved accounts. Confirm the target project's Auth policy accepts six numeric characters; local `worker/config.toml` is not proof of hosted Auth settings. Do not relax shared Main Admin Auth policy automatically.
 
 Focused tests cover input/clipboard values, reset authorization and metadata preservation, six-digit setup, username rollback, and username-login error classification. Hosted password policy, real device clipboard/keyboards and live session recovery require deployment verification. No live account reset is performed by implementing these files.

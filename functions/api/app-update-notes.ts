@@ -6,7 +6,7 @@ type PagesContext = { request: Request; env: PagesEnvironment };
 
 type BuildInfo = { commit?: unknown };
 
-const GITHUB_COMPARE_URL = 'https://api.github.com/repos/consoliumfestival-blip/conso-repo/compare';
+const GITHUB_COMPARE_URL = 'https://api.github.com/repos/rahawebcompany-ui/festevent/compare';
 const COMMIT_SHA = /^[a-f0-9]{40}$/i;
 const MAX_DETAILS = 3;
 const CACHE_HEADERS = {
@@ -30,27 +30,25 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
 
   try {
     const buildResponse = await env.ASSETS.fetch(new Request(new URL('/app-build-info.json', request.url)));
-    if (!buildResponse.ok) return jsonResponse({ summary: 'A new app update is ready.', details: [] });
+    if (!buildResponse.ok) return jsonResponse({ summary: 'A new Festevent update is ready.', details: [] });
 
-    const buildInfo = await buildResponse.json() as BuildInfo;
+    const buildInfo = (await buildResponse.json()) as BuildInfo;
     const to = typeof buildInfo.commit === 'string' ? buildInfo.commit.toLowerCase() : '';
     if (!COMMIT_SHA.test(to) || to === from) {
-      return jsonResponse({ summary: 'A new app update is ready.', details: [] });
+      return jsonResponse({ summary: 'A new Festevent update is ready.', details: [] });
     }
 
     const compareResponse = await fetch(`${GITHUB_COMPARE_URL}/${from}...${to}`, {
       headers: {
         Accept: 'application/vnd.github+json',
-        'User-Agent': 'Consolium-App-Update-Notes',
+        'User-Agent': 'Festevent-App-Update-Notes',
         'X-GitHub-Api-Version': '2022-11-28',
       },
       signal: AbortSignal.timeout(4000),
     });
-    if (!compareResponse.ok) return jsonResponse({ summary: 'A new app update is ready.', details: [] });
+    if (!compareResponse.ok) return jsonResponse({ summary: 'A new Festevent update is ready.', details: [] });
 
-    const comparison = await compareResponse.json() as {
-      status?: unknown;
-      ahead_by?: unknown;
+    const comparison = (await compareResponse.json()) as {
       commits?: { commit?: { message?: unknown } }[];
     };
     const details = (Array.isArray(comparison.commits) ? comparison.commits : [])
@@ -58,14 +56,15 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
       .filter((title) => title && !/^Merge (branch|pull request|remote-tracking branch)\b/i.test(title))
       .filter(Boolean)
       .slice(-MAX_DETAILS);
-    const summary = details.length === 1
-      ? details[0]
-      : details.length > 1
-        ? `App update includes ${details.length} changes.`
-        : 'App improvements are ready.';
+    const summary =
+      details.length === 1
+        ? details[0]
+        : details.length > 1
+          ? `Festevent update includes ${details.length} changes.`
+          : 'Festevent improvements are ready.';
 
     return jsonResponse({ summary, details });
   } catch {
-    return jsonResponse({ summary: 'A new app update is ready.', details: [] });
+    return jsonResponse({ summary: 'A new Festevent update is ready.', details: [] });
   }
 }

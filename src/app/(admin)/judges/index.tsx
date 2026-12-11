@@ -39,11 +39,11 @@ import { useAuthStore } from '../../../core/store/authStore';
 import { getCategoryFilterOptions } from '../../../core/utils/categoryFilterOptions';
 import { judgeTokenService } from '../../../services/judgeTokenService';
 import { useSchedule } from '../../../core/hooks/useSchedule';
-import { supabase } from '../../../core/config/supabase';
+import { apiClient } from '../../../core/config/apiClient';
 import QRCode from 'react-native-qrcode-svg';
 import { SsfTableSkeleton } from '../../../components/ui/SsfSkeleton';
 import { SsfSelectMenu } from '../../../components/ui/SsfSelectMenu';
-import { ConsoliumLogo } from '../../../components/ui/ConsoliumLogo';
+import { FesteventLogo } from '../../../components/ui/FesteventLogo';
 import { codeLetterAt } from '../../../core/utils/codeLetters';
 import { buildJudgeEvaluationSheetPrintDocument } from '@/core/utils/judgeEvaluationSheetPrint';
 
@@ -124,7 +124,7 @@ export default function JudgesPage() {
     setPrintRowCountError(null);
     const loadPrintRowCount = async () => {
       try {
-        const { count, error } = await supabase.rpc('get_schedule_registrations', {
+        const { count, error } = await apiClient.rpc('get_schedule_registrations', {
           p_schedule_id: selectedScheduleId,
         }, { head: true, count: 'exact' })
           .or('status.is.null,status.not.in.(rejected,cancelled,canceled)');
@@ -174,7 +174,7 @@ export default function JudgesPage() {
       { data: tokenData, error: tokenError },
       { data: workflowData, error: workflowError },
     ] = await Promise.all([
-      supabase
+      apiClient
         .from('judge_tokens')
         .select(`
           id,
@@ -189,7 +189,7 @@ export default function JudgesPage() {
         `)
         .eq('tenant_id', tenant_id)
         .order('created_at', { ascending: false }),
-      supabase.rpc('get_judge_management_status', {
+      apiClient.rpc('get_judge_management_status', {
         p_tenant_id: tenant_id,
       }),
     ]);
@@ -226,7 +226,7 @@ export default function JudgesPage() {
 
     fetchJudgeManagementData();
 
-    const channel = supabase
+    const channel = apiClient
       .channel(`admin_judge_management_${tenant_id}_${Math.random().toString(36).substring(7)}`)
       .on(
         'postgres_changes',
@@ -246,7 +246,7 @@ export default function JudgesPage() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      apiClient.removeChannel(channel);
     };
   }, [tenant_id, fetchJudgeManagementData]);
 
@@ -1650,7 +1650,7 @@ export default function JudgesPage() {
         style={{ position: 'absolute', left: -10000, top: 0, width: 160, height: 160, opacity: 0 }}
       >
         <View id="evaluation-sheet-logo">
-          <ConsoliumLogo size={48} />
+          <FesteventLogo size={48} />
         </View>
         <View id="evaluation-sheet-qr">
           <QRCode

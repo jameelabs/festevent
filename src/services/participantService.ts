@@ -3,7 +3,7 @@ import { ruleEngine } from '../core/rules/ruleEngine';
 import { uploadService } from './storage/uploadService';
 import { stageManagementService } from './stageManagementService';
 import { getCollegeFestChestPrefix, isCollegeFestCategory } from '../core/festival/templatePolicy';
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 import { codeLetterAt, codeLetterOrder } from '../core/utils/codeLetters';
 import type { PublicCandidateSearchPage } from '../providers/database/DatabaseProvider';
 
@@ -219,7 +219,7 @@ export const participantService = {
       .map((r: any) => r.id);
     const memberIdsByRegistration = new Map<string, string[]>();
     if (generalRegistrationIds.length > 0) {
-      const { data: members, error: membersError } = await supabase
+      const { data: members, error: membersError } = await apiClient
         .from('group_members')
         .select('registration_id, participant_id')
         .in('registration_id', generalRegistrationIds);
@@ -446,7 +446,7 @@ export const participantService = {
 
   async generateChestNumber(categoryCode: string, festivalId?: string): Promise<string> {
     if (festivalId) {
-      const { data, error } = await supabase.rpc('get_next_festival_chest_number', {
+      const { data, error } = await apiClient.rpc('get_next_festival_chest_number', {
         p_festival_id: festivalId,
         p_category_code: categoryCode,
       });
@@ -474,7 +474,7 @@ export const participantService = {
   },
 
   async regenerateFestivalChestNumbers(festivalId: string): Promise<{ participant_count: number; category_range: number }> {
-    const { data, error } = await supabase.rpc('regenerate_festival_chest_numbers', { p_festival_id: festivalId });
+    const { data, error } = await apiClient.rpc('regenerate_festival_chest_numbers', { p_festival_id: festivalId });
     throwIfError(error);
     const result = Array.isArray(data) ? data[0] : data;
     if (!result) throw new Error('Chest-number regeneration did not return a result.');
@@ -502,7 +502,7 @@ export const participantService = {
     public_profile_enabled: boolean;
     show_organisation_public: boolean;
   }): Promise<T> {
-    const { data, error } = await supabase.rpc('create_participant_with_chest_number', {
+    const { data, error } = await apiClient.rpc('create_participant_with_chest_number', {
       p_tenant_id: input.tenant_id,
       p_festival_id: input.festival_id,
       p_organisation_id: input.organisation_id,
@@ -529,7 +529,7 @@ export const participantService = {
     gender: 'boys' | 'girls';
     names: string[];
   }): Promise<number> {
-    const { data, error } = await supabase.rpc('admin_bulk_create_participants', {
+    const { data, error } = await apiClient.rpc('admin_bulk_create_participants', {
       p_tenant_id: input.tenant_id,
       p_festival_id: input.festival_id,
       p_organisation_id: input.organisation_id,

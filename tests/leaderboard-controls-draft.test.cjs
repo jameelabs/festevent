@@ -49,7 +49,7 @@ test('hydrated draft matches saved settings with zero unsaved changes and suppor
     show_individual_rankings: true,
     show_competition_points_grades: true,
     team_point_status: 'After 15 Results',
-    public_festival_name: 'CONSOULIUM 2K26',
+    public_festival_name: 'FESTEVENT 2K26',
     ranking_mode: 'LIMITED',
     item_limit: 18,
     limit_public_results: true,

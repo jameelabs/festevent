@@ -56,10 +56,10 @@ test('all generated utility aliases resolve in the Tailwind colour registry',()=
 });
 test('theme changes do not alter service/RPC calls or excluded portal sources',()=>{
  const changed=cp.execFileSync('git',['-c','core.safecrlf=false','diff','--name-only'],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim().split(/\r?\n/);
- assert.ok(!changed.some(p=>/^(src\/app\/\(public\)\/|src\/services\/|src\/providers\/|supabase\/)/.test(p)), 'Public portal, backend or schema changed');
+ assert.ok(!changed.some(p=>/^(src\/app\/\(public\)\/|src\/services\/|src\/providers\/|apiClient\/)/.test(p)), 'Public portal, backend or schema changed');
  const calls=text=>{
   const source=ts.createSourceFile('check.tsx',text,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),result=[];
-  const inspect=n=>{if(ts.isCallExpression(n)&&/supabase|\b\w*(?:Service|Repository)\./.test(n.expression.getText(source)))result.push(n.getText(source).replace(/\s+/g,''));ts.forEachChild(n,inspect);};inspect(source);return result;
+  const inspect=n=>{if(ts.isCallExpression(n)&&/apiClient|\b\w*(?:Service|Repository)\./.test(n.expression.getText(source)))result.push(n.getText(source).replace(/\s+/g,''));ts.forEachChild(n,inspect);};inspect(source);return result;
  };
  for(const file of changed.filter(p=>p.endsWith('.tsx')&&!p.endsWith('/_layout.tsx'))){
   let old;try{old=cp.execFileSync('git',['show',`HEAD:${file}`],{cwd:root,encoding:'utf8',stdio:['ignore','pipe','ignore']});}catch{continue;}

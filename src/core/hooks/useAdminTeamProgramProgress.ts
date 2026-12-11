@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 
 export type AdminTeamProgramProgressRow = {
   festival_team_id: string;
@@ -30,7 +30,7 @@ export function useAdminTeamProgramProgress(
     queryKey: adminTeamProgramProgressQueryKey(festivalId, tenantId, actorId),
     enabled: enabled && !!festivalId,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_admin_team_program_progress', {
+      const { data, error } = await apiClient.rpc('get_admin_team_program_progress', {
         p_festival_id: festivalId!,
       });
       if (error) throw new Error(error.message);

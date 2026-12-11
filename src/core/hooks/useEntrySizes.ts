@@ -1,4 +1,4 @@
-import { supabase } from '../config/supabase';
+import { apiClient } from '../config/apiClient';
 import { useQuery } from '@tanstack/react-query';
 
 export const useEntrySizes = (scheduleId: string | undefined, registrations: any[]) => {
@@ -9,14 +9,14 @@ export const useEntrySizes = (scheduleId: string | undefined, registrations: any
 
       const ids = registrations.map(r => r.id);
 
-      const { data: rawData, error: rawError } = await supabase
+      const { data: rawData, error: rawError } = await apiClient
         .from('registrations')
         .select('id, raw_group_members')
         .in('id', ids);
 
       if (rawError) throw rawError;
 
-      const { data: gmData, error: gmError } = await supabase
+      const { data: gmData, error: gmError } = await apiClient
         .from('group_members')
         .select('registration_id')
         .in('registration_id', ids);

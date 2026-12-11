@@ -1,4 +1,4 @@
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 import { uploadService } from './storage/uploadService';
 
 export interface FontMetadata {
@@ -38,7 +38,7 @@ export const fontService = {
       throw new Error('Font file uploaded, but its library record could not be registered.');
     }
 
-    const { data: registeredFont, error } = await supabase
+    const { data: registeredFont, error } = await apiClient
       .from('file_metadata')
       .update({ metadata })
       .eq('id', fileMetadata.id)
@@ -57,7 +57,7 @@ export const fontService = {
    * Fetches all fonts available to this festival/tenant
    */
   async getFonts(tenantId: string, festivalId?: string) {
-    let query = supabase
+    let query = apiClient
       .from('file_metadata')
       .select('*')
       .eq('asset_type', 'font')
@@ -81,7 +81,7 @@ export const fontService = {
    */
   async deleteFont(fileId: string, objectKey: string) {
     // Need to trigger standard deletion through storageProvider
-    const { error: dbError } = await supabase.from('file_metadata').delete().eq('id', fileId);
+    const { error: dbError } = await apiClient.from('file_metadata').delete().eq('id', fileId);
     if (dbError) throw new Error(dbError.message);
     
     // In a real app we'd also call storageService.delete(objectKey), but we'll assume trigger handles it or we call it directly:

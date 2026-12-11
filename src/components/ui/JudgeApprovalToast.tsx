@@ -3,7 +3,7 @@ import { ui } from '@/constants/designSystem';
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, Animated, StyleSheet } from 'react-native';
 import { X, ShieldCheck, CheckCircle2 } from 'lucide-react-native';
-import { supabase } from '../../core/config/supabase';
+import { apiClient } from '../../core/config/apiClient';
 import { useAuthStore } from '../../core/store/authStore';
 import { useJudgeApprovalStore } from '../../core/store/judgeApprovalStore';
 import { useRouter } from 'expo-router';
@@ -23,7 +23,7 @@ export const JudgeApprovalToast = () => {
 
     // Fetch initial count
     const fetchCount = async () => {
-      const { count } = await supabase
+      const { count } = await apiClient
         .from('judge_tokens')
         .select('*', { count: 'exact', head: true })
         .eq('tenant_id', tenant_id)
@@ -46,7 +46,7 @@ export const JudgeApprovalToast = () => {
     };
     fetchCount();
 
-    const channel = supabase
+    const channel = apiClient
       .channel(`judge_approvals_global_${tenant_id}_${Math.random().toString(36).substring(7)}`)
       .on(
         'postgres_changes',
@@ -57,7 +57,7 @@ export const JudgeApprovalToast = () => {
           filter: `tenant_id=eq.${tenant_id}`,
         },
         async (payload) => {
-          const { data: judgeData } = await supabase
+          const { data: judgeData } = await apiClient
             .from('judges')
             .select('name')
             .eq('id', payload.new.judge_id)
@@ -96,7 +96,7 @@ export const JudgeApprovalToast = () => {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      apiClient.removeChannel(channel);
     };
   }, [tenant_id]);
 

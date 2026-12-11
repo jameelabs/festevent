@@ -27,7 +27,7 @@ import { useResultVisibility } from '../../../../core/hooks/useResultVisibility'
 import { useAuthStore } from '../../../../core/store/authStore';
 import { FestivalResult, ResultStatus } from '../../../../services/resultVisibilityService';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '../../../../core/config/supabase';
+import { apiClient } from '../../../../core/config/apiClient';
 
 const resultDisplayName = (result: FestivalResult) => result.is_group
   ? (result.organisation_name && result.organisation_name !== 'Unassigned' ? result.organisation_name : 'Group entry')
@@ -39,7 +39,7 @@ function GroupMembers({ registrationId, festivalId, tenantId }: { registrationId
   const membersQuery = useQuery({
     queryKey: ['admin-item-result-group-members', tenantId, festivalId, registrationId],
     queryFn: async () => {
-      const { data, error } = await supabase.from('group_members')
+      const { data, error } = await apiClient.from('group_members')
         .select('participant_id, member_order, registration:registrations!inner(festival_id,tenant_id), participant:participants!inner(name,chest_number,festival_id,tenant_id)')
         .eq('registration_id', registrationId)
         .eq('registration.festival_id', festivalId)
@@ -169,7 +169,7 @@ export default function ItemResultsPage() {
     queryKey: [...filteredQueryKey, debouncedSearch, selectedCategory, resultTypeFilter, resultStatusFilter],
     enabled: !!user?.id && !!tenant_id && !!festivalId,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('admin_item_results_filtered', {
+      const { data, error } = await apiClient.rpc('admin_item_results_filtered', {
         p_tenant_id: tenant_id, p_festival_id: festivalId, p_search: debouncedSearch,
         p_category: selectedCategory, p_type: resultTypeFilter, p_status: resultStatusFilter,
       });

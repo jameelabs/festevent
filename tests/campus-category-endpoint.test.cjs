@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const CAMPUS = '73ee92f3-d795-43eb-997e-380e52856424';
 const FESTIVAL = '67768549-ba37-47ca-8c7c-209953002bfa';
 const endpoint = import(pathToFileURL(path.join(__dirname, '..', 'functions', 'api', 'campus-category-standings.ts')).href);
-const env = { EXPO_PUBLIC_SUPABASE_URL: 'https://example.supabase.co', EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'public-test-key' };
+const env = { EXPO_PUBLIC_API_URL: 'https://api.festevent.example', EXPO_PUBLIC_API_KEY: 'public-test-key' };
 const request = (tenant = CAMPUS, festival = FESTIVAL) => new Request(`https://example.test/api/campus-category-standings?tenant_id=${tenant}&festival_id=${festival}`);
 
 test('Pages routes send the Campus endpoint to the function without looping the Campus page', () => {
@@ -17,7 +17,7 @@ test('Pages routes send the Campus endpoint to the function without looping the 
   assert.doesNotMatch(redirects, /^\/campus\s/m);
 });
 
-test('rejects another tenant before calling Supabase', async () => {
+test('rejects another tenant before calling Festevent API', async () => {
   const original = global.fetch;
   global.fetch = () => { throw new Error('must not fetch'); };
   try {
@@ -57,7 +57,7 @@ test('passes the exact tenant and festival to the public category RPC', async ()
     const response = await onRequestGet({ request: request(), env });
     assert.equal(response.status, 200);
     assert.equal((await response.json()).rows.length, 1);
-    assert.equal(calls[1].url, 'https://example.supabase.co/rest/v1/rpc/get_public_category_trophy_standings');
+    assert.equal(calls[1].url, 'https://api.festevent.example/rest/v1/rpc/get_public_category_trophy_standings');
     assert.deepEqual(calls[1].body, { p_tenant_id: CAMPUS, p_festival_id: FESTIVAL });
   } finally { global.fetch = original; }
 });

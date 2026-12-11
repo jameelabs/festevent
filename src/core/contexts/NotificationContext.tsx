@@ -5,7 +5,7 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 import { Platform, View, Text, Animated } from 'react-native';
-import { supabase } from '../config/supabase';
+import { apiClient } from '../config/apiClient';
 import { useAuthStore } from '../store/authStore';
 
 Notifications.setNotificationHandler({
@@ -34,8 +34,8 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
   const { style: themeStyle, ...themeProps } = useCoreOverlayScope();
   const [expoPushToken, setExpoPushToken] = useState<string | null>(null);
   const [notification, setNotification] = useState<Notifications.Notification | null>(null);
-  const notificationListener = useRef<Notifications.Subscription>();
-  const responseListener = useRef<Notifications.Subscription>();
+  const notificationListener = useRef<Notifications.Subscription | undefined>(undefined);
+  const responseListener = useRef<Notifications.Subscription | undefined>(undefined);
   
   const [toastQueue, setToastQueue] = useState<{ title: string; message: string }[]>([]);
   const [toast, setToast] = useState<{ title: string; message: string; visible: boolean } | null>(null);
@@ -79,7 +79,7 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
       await new Promise(r => setTimeout(r, 1500));
       if (!isMounted) return;
 
-      const { data } = await supabase
+      const { data } = await apiClient
         .from('notification_logs')
         .select(`
           id,
@@ -110,11 +110,11 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
     return () => { isMounted = false; };
   }, [user]);
 
-  // Supabase Realtime Subscription for Web Popups
+  // Festevent API Realtime Subscription for Web Popups
   useEffect(() => {
     if (!user) return;
 
-    const channel = supabase
+    const channel = apiClient
       .channel(`public:notification_logs_${Math.random().toString(36).substring(7)}`)
       .on(
         'postgres_changes',
@@ -126,7 +126,7 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
         },
         async (payload) => {
           // Fetch the associated notification
-          const { data: notifData } = await supabase
+          const { data: notifData } = await apiClient
             .from('notifications')
             .select('title, message')
             .eq('id', payload.new.notification_id)
@@ -140,7 +140,7 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      apiClient.removeChannel(channel);
     };
   }, [user]);
 
@@ -163,7 +163,7 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
 
   const saveTokenToDatabase = async (userId: string, token: string) => {
     try {
-      await supabase
+      await apiClient
         .from('user_notification_tokens')
         .upsert({ 
           user_id: userId, 

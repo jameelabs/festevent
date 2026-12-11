@@ -56,9 +56,9 @@ export function createPortalManifest(url: URL, portalValue: string | null) {
     background_color: portal === 'team' ? '#1D1B19' : portal === 'candidate' ? '#FAFBFD' : '#ffffff',
     theme_color: portal === 'team' ? '#1D1B19' : portal === 'candidate' ? '#FAFBFD' : '#ffffff',
     icons: [
-      { src: icon('/brand/consolium-icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: icon('/brand/consolium-icon-512.png'), sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: icon('/brand/consolium-maskable-512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: icon('/brand/festevent-icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: icon('/brand/festevent-icon-512.png'), sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: icon('/brand/festevent-maskable-512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   };
 }

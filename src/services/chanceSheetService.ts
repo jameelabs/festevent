@@ -1,4 +1,4 @@
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 import type { ChanceSheetRow } from './schedulePdfService';
 
 type ChanceSheetQuery = {
@@ -10,7 +10,7 @@ type ChanceSheetQuery = {
 /** Loads only the selected item's printable entry fields through the tenant-scoped admin RPC. */
 export const chanceSheetService = {
   async loadRows(input: ChanceSheetQuery): Promise<ChanceSheetRow[]> {
-    const { data, error } = await supabase.rpc('admin_chance_sheet_rows', {
+    const { data, error } = await apiClient.rpc('admin_chance_sheet_rows', {
       p_tenant_id: input.tenantId,
       p_festival_id: input.festivalId,
       p_item_id: input.itemId,

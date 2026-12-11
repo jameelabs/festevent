@@ -8,7 +8,7 @@ import { useSuperAdmin } from '../../../core/hooks/useSuperAdmin';
 import { buildHierarchyRows, getHierarchyRoots } from '../hierarchySearch';
 import type { FestivalTemplate } from '../../../lib/repositories/provisioningRepository';
 import { FEATURE_FLAGS } from '../../../core/config/features';
-import { supabase } from '../../../core/config/supabase';
+import { apiClient } from '../../../core/config/apiClient';
 import Animated, { FadeInUp, FadeInDown } from 'react-native-reanimated';
 import {
   ArrowLeft, Users, ShieldCheck, ShieldAlert, X, RefreshCw, ChevronDown,
@@ -108,7 +108,7 @@ function DetailModal({ visible, onClose, onComplete, org }: {
     setBusy(true);
     setNameError('');
     try {
-      const { data, error } = await supabase.rpc('super_update_tenant_name', { p_tenant_id: org.tenant_id, p_name: name, p_expected_name: originalTenantName });
+      const { data, error } = await apiClient.rpc('super_update_tenant_name', { p_tenant_id: org.tenant_id, p_name: name, p_expected_name: originalTenantName });
       if (error) throw error;
       setOriginalTenantName(data);
       setTenantName(data);

@@ -3,7 +3,7 @@ import { Modal } from '@/components/ui/CoreModal';
 import React, { useState, useCallback } from 'react';
 import { View, Text, Image, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Pressable } from 'react-native';
 import { X, UploadCloud, CheckCircle, Image as ImageIcon } from 'lucide-react-native';
-import { supabase } from '../../../../core/config/supabase';
+import { apiClient } from '../../../../core/config/apiClient';
 import { uploadService } from '../../../../services/storage/uploadService';
 import { useTemplateStore } from '../Stores/templateStore';
 import { useLayerStore } from '../Stores/layerStore';
@@ -153,7 +153,7 @@ export default function CreateTemplateModal({
         ...(category.trim() ? { category: category.trim() } : {}),
       };
 
-      const { error: dbError } = await supabase
+      const { error: dbError } = await apiClient
         .from('poster_templates')
         .insert(insertPayload);
 
@@ -206,7 +206,7 @@ export default function CreateTemplateModal({
             <View>
               <Text style={styles.headerTitle}>Create Database Template</Text>
               <Text style={styles.headerSub}>
-                Upload a background image → insert into Supabase → ready to publish
+                Upload a background image → insert into Festevent D1 → ready to publish
               </Text>
             </View>
             {step === 'form' && (
@@ -224,7 +224,7 @@ export default function CreateTemplateModal({
                 <CheckCircle size={52} color={colors.green} />
                 <Text style={styles.successTitle}>Template Created!</Text>
                 <Text style={styles.successSub}>
-                  <Text style={styles.bold}>{name}</Text> has been saved to Supabase with a unique UUID.
+                  <Text style={styles.bold}>{name}</Text> has been saved to Festevent D1 with a unique UUID.
                   {'\n'}It is now available in the Poster Studio dropdown under{' '}
                   <Text style={styles.bold}>Custom Database Templates</Text>.
                 </Text>
@@ -248,7 +248,7 @@ export default function CreateTemplateModal({
                 <Text style={styles.progressTitle}>
                   {step === 'uploading'
                     ? `Uploading to Cloudflare R2… ${uploadProgress}%`
-                    : 'Saving template to Supabase…'}
+                    : 'Saving template to Festevent D1…'}
                 </Text>
                 {step === 'uploading' && (
                   <View style={styles.progressBarTrack}>
@@ -347,7 +347,7 @@ export default function CreateTemplateModal({
                   {[
                     '1. Background image → R2 presigned upload',
                     '2. crypto.randomUUID() → unique template ID',
-                    '3. Insert row into Supabase poster_templates',
+                    '3. Insert row into Festevent D1 poster_templates',
                     '4. isPublishable: true → Publish button unlocked',
                     '5. Template appears in Poster Studio dropdown',
                   ].map((line) => (

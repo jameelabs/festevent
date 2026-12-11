@@ -13,7 +13,7 @@ self.addEventListener('fetch', (event) => {
 
 self.addEventListener('push', (event) => {
   let payload = {
-    title: 'Consoulium 2k26',
+    title: 'Festevent 2k26',
     body: 'New candidate result update is available.',
     url: '/candidate/',
   };
@@ -37,8 +37,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/brand/consolium-icon-192.png',
-      badge: '/brand/consolium-icon-192.png',
+      icon: '/brand/festevent-icon-192.png',
+      badge: '/brand/festevent-icon-192.png',
       data: { url: payload.url },
     }),
   );

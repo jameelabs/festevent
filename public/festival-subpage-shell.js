@@ -29,7 +29,7 @@
   let initialIndividualVisible = page === 'individual';
   if (!initialIndividualVisible) {
     try {
-      const cacheKey = `conso_pub_snap_v2:${activeTenantId}:${festivalId || 'active'}`;
+      const cacheKey = `festevent_pub_snap_v2:${activeTenantId}:${festivalId || 'active'}`;
       const raw = localStorage.getItem(cacheKey) ?? sessionStorage.getItem(cacheKey);
       if (raw) {
         const parsed = JSON.parse(raw)?.data;
@@ -88,9 +88,9 @@
 
   nav.innerHTML = `
     <div class="sub-nav__shell">
-      <a class="sub-nav__brand" href="${withTenant(homePath)}" aria-label="${isCampus ? 'Campus' : 'Consoulium 2k26'} home" data-nav-label="Home">
-        <img class="sub-nav__logo" src="/brand/consolium-logo-footer.png" alt="" width="28" height="28" decoding="async">
-        <span class="sub-nav__brand-text">${isCampus ? 'Campus' : 'Consoulium 2k26'}</span>
+      <a class="sub-nav__brand" href="${withTenant(homePath)}" aria-label="${isCampus ? 'Campus' : 'Festevent 2k26'} home" data-nav-label="Home">
+        <img class="sub-nav__logo" src="/brand/festevent-logo-footer.png" alt="" width="28" height="28" decoding="async">
+        <span class="sub-nav__brand-text">${isCampus ? 'Campus' : 'Festevent 2k26'}</span>
       </a>
       <nav class="sub-nav__links" aria-label="Festival navigation">${linksHtml}</nav>
       <a class="sub-nav__cta" href="${withTenant('/candidate-search')}" id="sub-portal-btn" data-nav-label="Find Me">
@@ -153,10 +153,10 @@
     ${bandsHtml}
     <div class="sub-drawer__sheet">
       <div class="sub-drawer__inner">
-        ${isCampus ? '' : '<div class="sub-drawer__brand-banner" data-menu-fade aria-hidden="true"><img src="/brand/ayatic-codex-white.png" alt="Ayatic Codex" decoding="async" /></div>'}
+        ${isCampus ? '' : '<div class="sub-drawer__brand-banner" data-menu-fade aria-hidden="true"><img src="/brand/festevent-codex-white.png" alt="Festevent Codex" decoding="async" /></div>'}
         <div class="sub-drawer__pages">
           <div class="sub-drawer__top" data-menu-fade>
-            <span class="sub-drawer__eyebrow">${isCampus ? 'Campus' : 'Consoulium 2k26 · Ayatic Codex'}</span>
+            <span class="sub-drawer__eyebrow">${isCampus ? 'Campus' : 'Festevent 2k26 · Festevent Codex'}</span>
             <button class="sub-drawer__close" type="button" id="sub-menu-close">Close</button>
           </div>
           <ul class="sub-drawer__list">${drawerItems}</ul>
@@ -167,7 +167,7 @@
             <div class="sub-drawer__chips">${quickChipsHtml}</div>
           </div>
           ${isCampus ? '' : `<div class="sub-drawer__event">
-            <span class="sub-drawer__eyebrow">Consoulium 2k26 · Ayatic Codex</span>
+            <span class="sub-drawer__eyebrow">Festevent 2k26 · Festevent Codex</span>
             <strong class="sub-drawer__date">26 – 29 Nov 2026</strong>
             <span class="sub-drawer__venue">Bukhari Campus, Kondotty</span>
           </div>`}
@@ -300,8 +300,8 @@
       return;
     }
     const label = link.dataset.navLabel || link.querySelector('.sub-drawer__text')?.firstChild?.textContent?.trim() || link.textContent.trim();
-    if (window.__consoTransition) {
-      window.__consoTransition.go(url.pathname + url.search + url.hash, label);
+    if (window.__festeventTransition) {
+      window.__festeventTransition.go(url.pathname + url.search + url.hash, label);
     } else {
       location.assign(url.pathname + url.search + url.hash);
     }
@@ -328,11 +328,11 @@
     <div class="footer__top-row">
       <div class="footer__brand-slot">
         <span class="footer__logo-box" aria-hidden="true">
-          <img src="/brand/consolium-logo-footer.png" alt="" width="36" height="36" loading="lazy" decoding="async">
+          <img src="/brand/festevent-logo-footer.png" alt="" width="36" height="36" loading="lazy" decoding="async">
         </span>
         <div class="footer__brand-meta">
-          <strong class="footer__wordmark">${isCampus ? 'Campus' : 'Consoulium 2k26'}</strong>
-          <span class="footer__sub">${isCampus ? 'Published festival updates' : 'Ayatic Codex · 26–29 Nov 2026'}</span>
+          <strong class="footer__wordmark">${isCampus ? 'Campus' : 'Festevent 2k26'}</strong>
+          <span class="footer__sub">${isCampus ? 'Published festival updates' : 'Festevent Codex · 26–29 Nov 2026'}</span>
         </div>
       </div>
       <nav class="footer__links footer__links--compact" aria-label="Footer">${footerLinks}</nav>
@@ -351,7 +351,7 @@
   const pageWrap = document.querySelector('.sub-page') || document.body;
   pageWrap.append(footer);
 
-  window.__consoSetIndividualNavVisible = (visible) => {
+  window.__festeventSetIndividualNavVisible = (visible) => {
     const show = Boolean(visible) || page === 'individual';
     document.querySelectorAll('[data-individual-nav]').forEach((node) => {
       node.hidden = !show;

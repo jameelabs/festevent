@@ -24,7 +24,7 @@ test('GraceMarksScreen provides Fill 0 for pending action and invalidates public
   assert.match(src, /const fillPendingWithZero = \(\) =>/);
   assert.match(src, /'public-snapshot'/);
   assert.match(src, /'public-snapshot-version'/);
-  assert.match(src, /conso_pub_snap_v2:/);
+  assert.match(src, /festevent_pub_snap_v2:/);
 });
 
 test('Admin Unit Rankings displays +grace breakdown on both mobile and desktop rows when grace_marks_awarded > 0', () => {

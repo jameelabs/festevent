@@ -19,7 +19,7 @@ Existing history blocks deletion; deleting a group member is still handled by
 the roster editor. Query invalidation refreshes the affected membership,
 registration, entry-size and intake views after successful removal.
 
-Migration: `supabase/migrations/20261023110000_safe_delete_group_entry.sql`.
+Migration: `worker/schema.sql`.
 The migration has not been applied to the target database or deployed.
 
 Local SQL regression test uses disposable PGlite PostgreSQL with the existing

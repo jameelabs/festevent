@@ -1,4 +1,4 @@
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { uploadService } from './uploadService';
 import {
   runMediaBatchUpload,
@@ -43,7 +43,7 @@ export async function uploadMediaFilesInBatches(
         signal,
       ),
     insertAssets: async (rows) => {
-      const { error } = await supabase.from('generated_assets').insert(rows);
+      const { error } = await apiClient.from('generated_assets').insert(rows);
       if (error) throw new Error(error.message || 'Database bulk insert failed');
     },
     deleteObject: (objectKey) => uploadService.deleteObject(objectKey),

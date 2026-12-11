@@ -1,4 +1,4 @@
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 
 export interface TeamSubstitutionRequest {
   request_id: string;
@@ -34,7 +34,7 @@ export interface AdminSubstitutionRequest extends Omit<TeamSubstitutionRequest, 
 
 export const teamSubstitutionService = {
   async getTeamRequests(itemId: string) {
-    const { data, error } = await supabase.rpc('get_team_leader_individual_substitution_requests', {
+    const { data, error } = await apiClient.rpc('get_team_leader_individual_substitution_requests', {
       p_item_id: itemId,
     });
     if (error) throw error;
@@ -42,7 +42,7 @@ export const teamSubstitutionService = {
   },
 
   async getTeamGroupRequests(itemId: string) {
-    const { data, error } = await supabase.rpc('get_team_leader_group_substitution_requests', {
+    const { data, error } = await apiClient.rpc('get_team_leader_group_substitution_requests', {
       p_item_id: itemId,
     });
     if (error) throw error;
@@ -50,7 +50,7 @@ export const teamSubstitutionService = {
   },
 
   async request(registrationId: string, replacementParticipantId: string, reason: string) {
-    const { data, error } = await supabase.rpc('team_leader_request_individual_substitution', {
+    const { data, error } = await apiClient.rpc('team_leader_request_individual_substitution', {
       p_registration_id: registrationId,
       p_new_participant_id: replacementParticipantId,
       p_reason: reason,
@@ -60,7 +60,7 @@ export const teamSubstitutionService = {
   },
 
   async requestGroup(registrationId: string, oldParticipantId: string, replacementParticipantId: string, reason: string) {
-    const { data, error } = await supabase.rpc('team_leader_request_group_substitution', {
+    const { data, error } = await apiClient.rpc('team_leader_request_group_substitution', {
       p_registration_id: registrationId,
       p_old_participant_id: oldParticipantId,
       p_new_participant_id: replacementParticipantId,
@@ -71,7 +71,7 @@ export const teamSubstitutionService = {
   },
 
   async getAdminSummary(festivalId: string) {
-    const { data, error } = await supabase.rpc('get_admin_program_substitution_summary', {
+    const { data, error } = await apiClient.rpc('get_admin_program_substitution_summary', {
       p_festival_id: festivalId,
     });
     if (error) throw error;
@@ -79,7 +79,7 @@ export const teamSubstitutionService = {
   },
 
   async getAdminRequests(festivalId: string, itemId: string) {
-    const { data, error } = await supabase.rpc('get_admin_program_substitution_requests', {
+    const { data, error } = await apiClient.rpc('get_admin_program_substitution_requests', {
       p_festival_id: festivalId,
       p_item_id: itemId,
     });
@@ -88,7 +88,7 @@ export const teamSubstitutionService = {
   },
 
   async review(requestId: string, action: 'approve' | 'reject', adminReason?: string) {
-    const { data, error } = await supabase.rpc('review_team_leader_substitution', {
+    const { data, error } = await apiClient.rpc('review_team_leader_substitution', {
       p_request_id: requestId,
       p_action: action,
       p_admin_reason: adminReason?.trim() || null,

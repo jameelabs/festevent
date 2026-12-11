@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 const { webcrypto } = require('node:crypto');
 
-const source = fs.readFileSync(path.join(__dirname, '../supabase/functions/resolve-login-identifier/index.ts'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../worker/src/routes/functions.ts'), 'utf8');
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -29,7 +29,7 @@ function loadHandler({ resolution = { data: 'internal@example.test', error: null
     exports: {},
     require: id => {
       if (id.includes('deno.land/std')) return { serve: callback => { handler = callback; } };
-      if (id.includes('supabase-js')) return { createClient: () => admin };
+      if (id.includes('apiClient-js')) return { createClient: () => admin };
       throw new Error(`Unexpected import: ${id}`);
     },
     Deno: { env: { get: () => 'test-value' } },

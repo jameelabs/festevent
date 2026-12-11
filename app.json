@@ -1,17 +1,17 @@
 {
   "expo": {
-    "name": "Consolium",
-    "slug": "sahi-web",
+    "name": "Festevent",
+    "slug": "festevent",
     "version": "1.0.0",
     "orientation": "default",
     "icon": "./src/assets/images/icon.png",
-    "scheme": "sahiweb",
+    "scheme": "festevent",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "CFBundleDisplayName": "Consolium"
+        "CFBundleDisplayName": "Festevent"
       }
     },
     "android": {
@@ -26,8 +26,8 @@
     "web": {
       "output": "single",
       "favicon": "./src/assets/images/favicon.png",
-      "name": "Consolium",
-      "shortName": "Consolium",
+      "name": "Festevent",
+      "shortName": "Festevent",
       "display": "standalone",
       "backgroundColor": "#ffffff",
       "themeColor": "#FFFFFF"
@@ -50,7 +50,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Consolium Judge Portal to use the camera for scanning access QR codes."
+          "cameraPermission": "Allow Festevent Judge Portal to use the camera for scanning access QR codes."
         }
       ]
     ],

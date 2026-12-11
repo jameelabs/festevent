@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '../config/supabase';
+import { apiClient } from '../config/apiClient';
 import { useAuthStore } from '../store/authStore';
 
 export interface NotificationItem {
@@ -26,7 +26,7 @@ export function useNotificationsInbox() {
     queryFn: async () => {
       if (!user) return [];
 
-      const { data, error } = await supabase
+      const { data, error } = await apiClient
         .from('notification_logs')
         .select(`
           id,
@@ -65,7 +65,7 @@ export function useNotificationsInbox() {
 
   const markAsReadMutation = useMutation({
     mutationFn: async (logId: string) => {
-      const { data, error } = await supabase
+      const { data, error } = await apiClient
         .from('notification_logs')
         .update({ status: 'delivered', delivered_at: new Date().toISOString() })
         .eq('id', logId)
@@ -73,7 +73,7 @@ export function useNotificationsInbox() {
 
       if (error) throw error;
       
-      // Supabase returns an empty array if RLS blocks the update, instead of throwing an error.
+      // Festevent API returns an empty array if RLS blocks the update, instead of throwing an error.
       if (!data || data.length === 0) {
         throw new Error('Permission denied: Unable to update the notification. RLS policy might be missing.');
       }

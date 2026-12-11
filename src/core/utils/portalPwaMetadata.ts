@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 export type PortalPwa = 'admin' | 'team-management' | 'team' | 'stage';
 
 const PORTAL_METADATA: Record<PortalPwa, { fallbackName: string; manifest: string }> = {
-  admin: { fallbackName: 'Consolium', manifest: '/manifest.json' },
+  admin: { fallbackName: 'Festevent', manifest: '/manifest.json' },
   'team-management': { fallbackName: 'Team Management', manifest: '/team-management-manifest.json' },
   team: { fallbackName: 'Team Portal', manifest: '/team-manifest.json' },
   stage: { fallbackName: 'Stage Management', manifest: '/manifest.json' },
@@ -17,7 +17,7 @@ export function applyPortalPwaMetadata(portal: PortalPwa, displayName?: string |
   const manifestUrl = portal !== 'admin' && identityId
     ? `/portal-manifest?${new URLSearchParams({ portal, name: appName, identity: identityId }).toString()}`
     : metadata.manifest;
-  document.title = portal === 'admin' ? 'Consolium' : `${appName} | Consolium`;
+  document.title = portal === 'admin' ? 'Festevent' : `${appName} | Festevent`;
 
   const upsertMeta = (name: string, content: string) => {
     let element = document.head.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
@@ -51,9 +51,9 @@ export function applyPortalPwaMetadata(portal: PortalPwa, displayName?: string |
   upsertLink('icon', '/brand/favicon.png', '48x48');
 
   return () => {
-    document.title = 'Consolium';
-    upsertMeta('apple-mobile-web-app-title', 'Consolium');
-    upsertMeta('application-name', 'Consolium');
+    document.title = 'Festevent';
+    upsertMeta('apple-mobile-web-app-title', 'Festevent');
+    upsertMeta('application-name', 'Festevent');
     upsertLink('manifest', PORTAL_METADATA.admin.manifest);
     document.head.querySelectorAll<HTMLLinkElement>('link[rel="manifest"]').forEach((element) => {
       delete element.dataset.portalPwa;

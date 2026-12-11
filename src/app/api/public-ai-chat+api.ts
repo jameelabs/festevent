@@ -1,11 +1,11 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import { supabase } from '../../core/config/supabase';
+import { apiClient } from '../../core/config/apiClient';
 import { buildPublicFestivalContext, sanitizeResponse } from '../../services/publicAiService';
 
 export async function POST(request: Request) {
   try {
     // 1. Fetch active API Keys from the database
-    const { data: dbKeys, error: dbError } = await supabase
+    const { data: dbKeys, error: dbError } = await apiClient
       .from('system_api_keys')
       .select('provider, key_value')
       .eq('is_active', true)
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
     // 3. Resolve active festival_id if not provided
     let activeFestivalId = festivalId;
     if (!activeFestivalId) {
-      const { data: activeFestival, error: festivalError } = await supabase
+      const { data: activeFestival, error: festivalError } = await apiClient
         .from('festival_calendar')
         .select('id')
         .eq('is_active', true)
@@ -80,7 +80,7 @@ export async function POST(request: Request) {
     let aiText = '';
     let lastError: any = null;
 
-    const systemInstruction = `You are the "Consolium AI Assistant", a friendly, public-facing virtual chatbot for festival results and schedules.
+    const systemInstruction = `You are the "Festevent AI Assistant", a friendly, public-facing virtual chatbot for festival results and schedules.
 
 CRITICAL SAFETY RULES:
 1. You are strictly READ-ONLY. You have no ability to write or modify data.

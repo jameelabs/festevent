@@ -1,17 +1,110 @@
-# Festival Management Platform
+# Festevent
 
-Expo application for festival administration, participant and judge workflows,
-scheduling, scoring, and public results. The app uses Expo Router and Supabase.
+**Festevent** (`rahawebcompany-ui/festevent`) is a festival operations & competition management Work OS built with **Expo Router** (React 19 + React Native Web + NativeWind), designed with a crisp **monday.com Work OS** interface, and powered by **Cloudflare Workers + Cloudflare D1** (`festevent-api`) for deployment on **Cloudflare Pages** (`festevent.pages.dev`).
 
-## Quick start
+---
 
-1. Install the pinned dependencies with `npm ci`.
-2. Copy `.env.example` to `.env.local` and configure the new project's public
-   Supabase URL and publishable key.
-3. Run `npm start` or `npm run web`.
+## Architecture Overview
 
-## Supabase and client clone
+- **Frontend (`/src`, `/public`)**: Expo Router single-page web application (`output: "single"`) exporting a static bundle to `dist/`. Includes Admin Work OS boards, Team Leader Portal, Judge Scoring Portal, Stage Management, Smart Announcer, Candidate Profiles, and Public Live Leaderboards.
+- **API & Database (`/worker`)**: Standalone Cloudflare Worker (`festevent-api`) built with Hono + TypeScript, backed by **Cloudflare D1** (SQLite) for auth, tenancy, participants, schedules, judging, scoring, results, and media, with optional **Cloudflare R2** object storage.
+- **Pages Functions (`/functions`)**: Lightweight Cloudflare Pages Functions proxying public snapshot/media/standings endpoints and dynamic portal manifests.
 
-See [CLONE_SETUP.md](CLONE_SETUP.md) for the clean schema migration, fresh default
-seeds, Edge Function setup, and credential-safety guidance. No production rows or
-Auth accounts are included.
+---
+
+## Local Development
+
+### Prerequisites
+- Node.js `22+` and `npm`
+
+### 1. Start the Cloudflare Worker + Local D1 API
+
+```bash
+cd worker
+npm install
+
+# Initialize local D1 schema and seed demo data
+npx wrangler d1 execute festevent-db --local --file=./schema.sql
+npx wrangler d1 execute festevent-db --local --file=./seed.sql
+
+# Run local Worker API on http://127.0.0.1:8787
+npm run dev
+```
+
+Seeded demo accounts (from `worker/seed.sql`):
+- **Admin**: `admin@festevent.app` / `admin123`
+- **Superadmin**: `superadmin@festevent.app` / `super123`
+- **Team Leader**: `tl_demo` / `team123`
+
+### 2. Run the Frontend Web App
+
+In the repository root:
+
+```bash
+npm install
+cp .env.example .env.local
+# Ensure EXPO_PUBLIC_API_URL=http://127.0.0.1:8787 in .env.local
+
+npm run web
+```
+
+### 3. Production Build & Typechecks
+
+```bash
+# Frontend production bundle -> dist/
+npm run build
+
+# Worker typecheck & dry-run bundle check
+cd worker
+npm run typecheck
+npx wrangler deploy --dry-run --outdir=/tmp/festevent-worker-check
+```
+
+---
+
+## Cloudflare D1 & Worker Deployment (`festevent-api`)
+
+1. **Create the D1 database**:
+   ```bash
+   cd worker
+   npx wrangler d1 create festevent-db
+   ```
+   Copy the returned `database_id` into `worker/wrangler.toml` under `[[d1_databases]]`.
+
+2. **Apply schema (and optional seed) to remote D1**:
+   ```bash
+   npx wrangler d1 execute festevent-db --remote --file=./schema.sql
+   # Optional demo seed:
+   # npx wrangler d1 execute festevent-db --remote --file=./seed.sql
+   ```
+
+3. **Set production secrets & deploy the Worker**:
+   ```bash
+   npx wrangler secret put JWT_SECRET
+   npx wrangler deploy
+   ```
+   Note the deployed Worker URL (e.g., `https://festevent-api.<your-subdomain>.workers.dev`).
+
+4. **Optional R2 Bucket**:
+   To store uploaded posters and media in Cloudflare R2, create `festevent-assets`, uncomment `[[r2_buckets]]` in `worker/wrangler.toml`, and apply CORS rules using `cloudflare-r2-cors.example.json`.
+
+---
+
+## Cloudflare Pages Deployment (`festevent.pages.dev`)
+
+See [CLOUDFLARE_PAGES.md](./CLOUDFLARE_PAGES.md) for full details.
+
+1. Connect `rahawebcompany-ui/festevent` in Cloudflare Pages:
+   - **Production branch**: `main`
+   - **Build command**: `npm run build`
+   - **Build output directory**: `dist`
+   - **Environment variable**: `NODE_VERSION=22`
+2. Set runtime/build variables in Cloudflare Pages:
+   - `EXPO_PUBLIC_API_URL` = your deployed `festevent-api` Worker URL
+   - `FESTEVENT_API_URL` = your deployed `festevent-api` Worker URL
+   - `EXPO_PUBLIC_APP_ORIGIN` = `https://festevent.pages.dev`
+3. Deploy via Git push or manually:
+   ```bash
+   npm run build
+   npx wrangler pages deploy dist --project-name=festevent
+   ```

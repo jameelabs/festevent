@@ -12,12 +12,12 @@ import { judgeTokenService } from '../../services/judgeTokenService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Device from 'expo-device';
-import { supabase } from '../../core/config/supabase';
-import { ConsoliumLogo } from '@/components/ui/ConsoliumLogo';
+import { apiClient } from '../../core/config/apiClient';
+import { FesteventLogo } from '@/components/ui/FesteventLogo';
 import { applyPortalPwaMetadata } from '@/core/utils/portalPwaMetadata';
 
 export default function JudgePortalLanding() {
-  useEffect(() => applyPortalPwaMetadata('admin', 'Consolium Judge'), []);
+  useEffect(() => applyPortalPwaMetadata('admin', 'Festevent Judge'), []);
   const router = useRouter();
   const params = useLocalSearchParams();
   
@@ -52,7 +52,7 @@ export default function JudgePortalLanding() {
   useEffect(() => {
     if (!waitingForApproval || !currentTokenId) return;
 
-    const channel = supabase
+    const channel = apiClient
       .channel(`judge_token_${currentTokenId}_${Math.random().toString(36).substring(7)}`)
       .on(
         'postgres_changes',
@@ -79,7 +79,7 @@ export default function JudgePortalLanding() {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      apiClient.removeChannel(channel);
     };
   }, [waitingForApproval, currentTokenId, code, tokenDataObj]);
 
@@ -464,33 +464,33 @@ export default function JudgePortalLanding() {
               {renderBackButton()}
               
               <View style={{ marginTop: 20 }}>
-                <View style={{ width: 64, height: 64, backgroundColor: '#FFFFFF', borderRadius: 16, shadowColor: '#94A3B8', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 5, justifyContent: 'center', alignItems: 'center', marginBottom: 32 }}>
-                  <ConsoliumLogo size={64} borderRadius={16} />
+                <View style={{ width: 64, height: 64, backgroundColor: '#FFFFFF', borderRadius: 16, shadowColor: '#181B34', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.08, shadowRadius: 16, elevation: 5, justifyContent: 'center', alignItems: 'center', marginBottom: 32 }}>
+                  <FesteventLogo size={64} borderRadius={16} />
                 </View>
-                <Text style={{ fontFamily: "Outfit_700Bold", fontSize: 44, color: '#0F172A', lineHeight: 48 }}>Judging</Text>
-                <Text style={{ fontFamily: "Outfit_700Bold", fontSize: 44, color: '#2563EB', lineHeight: 48 }}>System</Text>
-                <Text style={{ fontFamily: "Outfit_400Regular", fontSize: 15, color: '#64748B', marginTop: 16, maxWidth: 300, lineHeight: 22 }}>
+                <Text style={{ fontFamily: "Outfit_700Bold", fontSize: 44, color: '#181B34', lineHeight: 48 }}>Judging</Text>
+                <Text style={{ fontFamily: "Outfit_700Bold", fontSize: 44, color: '#0073EA', lineHeight: 48 }}>System</Text>
+                <Text style={{ fontFamily: "Outfit_400Regular", fontSize: 15, color: '#676879', marginTop: 16, maxWidth: 300, lineHeight: 22 }}>
                   Enter your one-time access code to continue
                 </Text>
               </View>
 
               {/* Abstract Decorative Pixels */}
               <View style={{ position: 'absolute', bottom: -40, left: -40, opacity: 0.5, pointerEvents: 'none' }}>
-                <View style={{ width: 140, height: 140, backgroundColor: '#EFF6FF', transform: [{ rotate: '45deg' }], position: 'absolute', bottom: 60, left: 60, borderRadius: 24 }} />
-                <View style={{ width: 100, height: 100, backgroundColor: '#DBEAFE', transform: [{ rotate: '45deg' }], position: 'absolute', bottom: 120, left: 20, borderRadius: 16 }} />
-                <View style={{ width: 80, height: 80, backgroundColor: '#BFDBFE', transform: [{ rotate: '45deg' }], position: 'absolute', bottom: 30, left: 160, borderRadius: 12 }} />
-                <View style={{ width: 40, height: 40, backgroundColor: '#93C5FD', transform: [{ rotate: '45deg' }], position: 'absolute', bottom: 180, left: 120, borderRadius: 8 }} />
+                <View style={{ width: 140, height: 140, backgroundColor: '#E5F1FD', transform: [{ rotate: '45deg' }], position: 'absolute', bottom: 60, left: 60, borderRadius: 24 }} />
+                <View style={{ width: 100, height: 100, backgroundColor: '#CCE4FC', transform: [{ rotate: '45deg' }], position: 'absolute', bottom: 120, left: 20, borderRadius: 16 }} />
+                <View style={{ width: 80, height: 80, backgroundColor: '#99C9FA', transform: [{ rotate: '45deg' }], position: 'absolute', bottom: 30, left: 160, borderRadius: 12 }} />
+                <View style={{ width: 40, height: 40, backgroundColor: '#579BFC', transform: [{ rotate: '45deg' }], position: 'absolute', bottom: 180, left: 120, borderRadius: 8 }} />
               </View>
             </View>
 
             {/* Right Column (Form) */}
-            <View style={{ flex: 1, padding: 64, justifyContent: 'center', backgroundColor: '#FAFAFA' }}>
+            <View style={{ flex: 1, padding: 64, justifyContent: 'center', backgroundColor: '#F6F7FB' }}>
               <View style={{ width: '100%', maxWidth: 400, alignSelf: 'center' }}>
                 {renderFormContent()}
               </View>
               
               <View className="mt-16 items-center">
-                <Text className="text-[#94A3B8] font-poppins-medium text-[10px] tracking-widest uppercase">Consolium</Text>
+                <Text className="text-[#676879] font-poppins-medium text-[10px] tracking-widest uppercase">Festevent</Text>
               </View>
             </View>
 
@@ -503,32 +503,32 @@ export default function JudgePortalLanding() {
             <View style={{ paddingHorizontal: 24, paddingTop: 24, paddingBottom: 40, position: 'relative', overflow: 'hidden', alignItems: 'center' }}>
               {/* Abstract Decorative Pixels Mobile */}
               <View style={{ position: 'absolute', top: -20, left: -20, opacity: 0.4, pointerEvents: 'none' }}>
-                <View style={{ width: 100, height: 100, backgroundColor: '#EFF6FF', transform: [{ rotate: '45deg' }], position: 'absolute', top: 20, left: 20, borderRadius: 16 }} />
-                <View style={{ width: 60, height: 60, backgroundColor: '#DBEAFE', transform: [{ rotate: '45deg' }], position: 'absolute', top: 80, left: 10, borderRadius: 12 }} />
-                <View style={{ width: 40, height: 40, backgroundColor: '#BFDBFE', transform: [{ rotate: '45deg' }], position: 'absolute', top: 40, left: 100, borderRadius: 8 }} />
+                <View style={{ width: 100, height: 100, backgroundColor: '#E5F1FD', transform: [{ rotate: '45deg' }], position: 'absolute', top: 20, left: 20, borderRadius: 16 }} />
+                <View style={{ width: 60, height: 60, backgroundColor: '#CCE4FC', transform: [{ rotate: '45deg' }], position: 'absolute', top: 80, left: 10, borderRadius: 12 }} />
+                <View style={{ width: 40, height: 40, backgroundColor: '#99C9FA', transform: [{ rotate: '45deg' }], position: 'absolute', top: 40, left: 100, borderRadius: 8 }} />
               </View>
               <View style={{ alignSelf: 'stretch', marginBottom: 28 }}>
                 {renderBackButton()}
               </View>
               
-              <View style={{ width: 60, height: 60, backgroundColor: '#FFFFFF', borderRadius: 16, shadowColor: '#94A3B8', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.15, shadowRadius: 20, elevation: 5, justifyContent: 'center', alignItems: 'center', marginBottom: 24 }}>
-                <ConsoliumLogo size={56} borderRadius={16} />
+              <View style={{ width: 60, height: 60, backgroundColor: '#FFFFFF', borderRadius: 16, shadowColor: '#181B34', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.08, shadowRadius: 16, elevation: 5, justifyContent: 'center', alignItems: 'center', marginBottom: 24 }}>
+                <FesteventLogo size={56} borderRadius={16} />
               </View>
-              <Text style={{ fontFamily: "Outfit_700Bold", fontSize: 32, color: '#0F172A', lineHeight: 36, textAlign: 'center' }}>Judging</Text>
-              <Text style={{ fontFamily: "Outfit_700Bold", fontSize: 32, color: '#2563EB', lineHeight: 36, textAlign: 'center' }}>System</Text>
-              <Text style={{ fontFamily: "Outfit_400Regular", fontSize: 14, color: '#64748B', marginTop: 12, textAlign: 'center', paddingHorizontal: 20, lineHeight: 22 }}>
+              <Text style={{ fontFamily: "Outfit_700Bold", fontSize: 32, color: '#181B34', lineHeight: 36, textAlign: 'center' }}>Judging</Text>
+              <Text style={{ fontFamily: "Outfit_700Bold", fontSize: 32, color: '#0073EA', lineHeight: 36, textAlign: 'center' }}>System</Text>
+              <Text style={{ fontFamily: "Outfit_400Regular", fontSize: 14, color: '#676879', marginTop: 12, textAlign: 'center', paddingHorizontal: 20, lineHeight: 22 }}>
                 Enter your one-time access code{'\n'}to continue
               </Text>
             </View>
 
             {/* Bottom Card Section */}
-            <View style={{ flex: 1, backgroundColor: '#FAFAFA', borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, paddingTop: 40, shadowColor: '#94A3B8', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.05, shadowRadius: 20, elevation: 5, alignItems: 'center' }}>
+            <View style={{ flex: 1, backgroundColor: '#F6F7FB', borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24, paddingTop: 40, shadowColor: '#181B34', shadowOffset: { width: 0, height: -4 }, shadowOpacity: 0.04, shadowRadius: 16, elevation: 5, alignItems: 'center' }}>
               <View style={{ width: '100%', maxWidth: 400 }}>
                 {renderFormContent()}
               </View>
 
               <View className="mt-12 mb-6 items-center">
-                <Text className="text-[#94A3B8] font-poppins-medium text-[10px] tracking-widest uppercase">Consolium</Text>
+                <Text className="text-[#676879] font-poppins-medium text-[10px] tracking-widest uppercase">Festevent</Text>
               </View>
             </View>
 

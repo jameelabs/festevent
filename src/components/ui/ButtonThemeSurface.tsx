@@ -18,6 +18,6 @@ export function ButtonThemeSurface({ children, palette }: { children: React.Reac
   const group = String(segments[0]);
   if (!['(admin)', '(super)', '(auth)', 'team', 'judge', 'announcer', 'stage-management', 'settings', 'notifications'].includes(group)) return <>{children}</>;
   const colors = resolveCoreColors(appearance, dark);
-  const buttons = palette ?? inherited ?? resolveButtonColors(colors, colors.primary === '#0F766E' && colors.onPrimary === '#FFFFFF');
+  const buttons = palette ?? inherited ?? resolveButtonColors(colors);
   return <ButtonThemeContext.Provider value={buttons}><View style={[{ flex: 1 }, vars(buttonVariables(buttons))]}>{children}</View></ButtonThemeContext.Provider>;
 }

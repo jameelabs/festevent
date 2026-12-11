@@ -2,10 +2,10 @@
   const EXPIRES_AT_MS = Date.parse('2026-11-30T02:55:00Z');
   if (Date.now() >= EXPIRES_AT_MS) return;
 
-  const ALLOWED_PATH = /^\/(consoulium|fest|explore|home|results|scores|standings|live|schedule|schedules|events|media|gallery|photos|posters|news|brochure|festival-(results|standings|schedule|media|news|brochure))(\.html)?$/;
+  const ALLOWED_PATH = /^\/(festevent|fest|explore|home|results|scores|standings|live|schedule|schedules|events|media|gallery|photos|posters|news|brochure|festival-(results|standings|schedule|media|news|brochure))(\.html)?$/;
   if (!ALLOWED_PATH.test(location.pathname)) return;
 
-  const STORAGE_KEY = 'conso_results_countdown_popup_v1';
+  const STORAGE_KEY = 'festevent_results_countdown_popup_v1';
   try {
     if (sessionStorage.getItem(STORAGE_KEY) === '1') return;
   } catch {}
@@ -47,9 +47,9 @@
     if (modal) return modal;
 
     const style = document.createElement('style');
-    style.id = 'conso-findme-popup-css';
+    style.id = 'festevent-findme-popup-css';
     style.textContent = `
-      .conso-fm-backdrop {
+      .festevent-fm-backdrop {
         position: fixed;
         inset: 0;
         z-index: 99000;
@@ -63,11 +63,11 @@
         visibility: hidden;
         transition: opacity 0.24s ease, visibility 0.24s ease;
       }
-      .conso-fm-backdrop.is-open {
+      .festevent-fm-backdrop.is-open {
         opacity: 1;
         visibility: visible;
       }
-      .conso-fm-dialog {
+      .festevent-fm-dialog {
         position: relative;
         width: min(100%, 404px);
         padding: 30px 24px 24px;
@@ -82,10 +82,10 @@
         transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
         overflow: hidden;
       }
-      .conso-fm-backdrop.is-open .conso-fm-dialog {
+      .festevent-fm-backdrop.is-open .festevent-fm-dialog {
         transform: translateY(0) scale(1);
       }
-      .conso-fm-bars {
+      .festevent-fm-bars {
         position: absolute;
         top: 0;
         left: 0;
@@ -94,12 +94,12 @@
         display: grid;
         grid-template-columns: repeat(5, 1fr);
       }
-      .conso-fm-bars i:nth-child(1) { background: #6D28D9; }
-      .conso-fm-bars i:nth-child(2) { background: #E11D48; }
-      .conso-fm-bars i:nth-child(3) { background: #2563EB; }
-      .conso-fm-bars i:nth-child(4) { background: #10B981; }
-      .conso-fm-bars i:nth-child(5) { background: #F59E0B; }
-      .conso-fm-x {
+      .festevent-fm-bars i:nth-child(1) { background: #6D28D9; }
+      .festevent-fm-bars i:nth-child(2) { background: #E11D48; }
+      .festevent-fm-bars i:nth-child(3) { background: #2563EB; }
+      .festevent-fm-bars i:nth-child(4) { background: #10B981; }
+      .festevent-fm-bars i:nth-child(5) { background: #F59E0B; }
+      .festevent-fm-x {
         position: absolute;
         top: 14px;
         right: 14px;
@@ -116,11 +116,11 @@
         cursor: pointer;
         transition: background-color 0.2s ease, color 0.2s ease;
       }
-      .conso-fm-x:hover {
+      .festevent-fm-x:hover {
         background: rgba(15, 23, 42, 0.1);
         color: #0f172a;
       }
-      .conso-fm-badge {
+      .festevent-fm-badge {
         display: inline-flex;
         align-items: center;
         gap: 7px;
@@ -135,14 +135,14 @@
         text-transform: uppercase;
         margin-bottom: 12px;
       }
-      .conso-fm-dot {
+      .festevent-fm-dot {
         width: 7px;
         height: 7px;
         border-radius: 50%;
         background: #10B981;
         box-shadow: 0 0 8px rgba(16, 185, 129, 0.72);
       }
-      .conso-fm-title {
+      .festevent-fm-title {
         margin: 0 0 8px;
         font-size: 24px;
         font-weight: 700;
@@ -150,20 +150,20 @@
         line-height: 1.15;
         color: #10142F;
       }
-      .conso-fm-desc {
+      .festevent-fm-desc {
         margin: 0 0 18px;
         font-size: 14.5px;
         line-height: 1.52;
         color: #525866;
       }
-      .conso-fm-countdown {
+      .festevent-fm-countdown {
         display: flex;
         align-items: center;
         justify-content: center;
         gap: 8px;
         margin: 0 0 22px;
       }
-      .conso-fm-unit {
+      .festevent-fm-unit {
         min-width: 72px;
         padding: 10px 8px 9px;
         border-radius: 16px;
@@ -171,7 +171,7 @@
         border: 1px solid rgba(15, 23, 42, 0.08);
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
       }
-      .conso-fm-val {
+      .festevent-fm-val {
         display: block;
         font-size: 26px;
         font-weight: 700;
@@ -180,7 +180,7 @@
         font-variant-numeric: tabular-nums;
         color: #10142F;
       }
-      .conso-fm-lbl {
+      .festevent-fm-lbl {
         display: block;
         margin-top: 4px;
         font-size: 10px;
@@ -189,20 +189,20 @@
         text-transform: uppercase;
         color: #64748B;
       }
-      .conso-fm-sep {
+      .festevent-fm-sep {
         font-size: 20px;
         font-weight: 700;
         line-height: 1;
         color: #94A3B8;
         margin-top: -12px;
       }
-      .conso-fm-actions {
+      .festevent-fm-actions {
         display: flex;
         align-items: center;
         justify-content: center;
         gap: 10px;
       }
-      .conso-fm-btn-back {
+      .festevent-fm-btn-back {
         appearance: none;
         border: 1px solid rgba(15, 23, 42, 0.14);
         border-radius: 999px;
@@ -213,11 +213,11 @@
         cursor: pointer;
         transition: background-color 0.2s ease, transform 0.2s ease;
       }
-      .conso-fm-btn-back:hover {
+      .festevent-fm-btn-back:hover {
         background: rgba(15, 23, 42, 0.1);
         transform: translateY(-1px);
       }
-      .conso-fm-btn-go {
+      .festevent-fm-btn-go {
         appearance: none;
         border: 0;
         border-radius: 999px;
@@ -232,12 +232,12 @@
         box-shadow: 0 12px 26px -10px rgba(16, 20, 47, 0.65);
         transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
       }
-      .conso-fm-btn-go:hover {
+      .festevent-fm-btn-go:hover {
         background: #182047;
         transform: translateY(-1px);
         box-shadow: 0 16px 30px -10px rgba(37, 99, 235, 0.45);
       }
-      .conso-fm-arrow {
+      .festevent-fm-arrow {
         width: 30px;
         height: 30px;
         border-radius: 50%;
@@ -249,46 +249,46 @@
         line-height: 1;
       }
       @media (prefers-reduced-motion: reduce) {
-        .conso-fm-backdrop,
-        .conso-fm-dialog { transition: none; }
+        .festevent-fm-backdrop,
+        .festevent-fm-dialog { transition: none; }
       }
     `;
     document.head.appendChild(style);
 
     modal = document.createElement('div');
-    modal.className = 'conso-fm-backdrop';
-    modal.id = 'conso-findme-popup';
+    modal.className = 'festevent-fm-backdrop';
+    modal.id = 'festevent-findme-popup';
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
-    modal.setAttribute('aria-labelledby', 'conso-fm-heading');
+    modal.setAttribute('aria-labelledby', 'festevent-fm-heading');
     modal.innerHTML = `
-      <div class="conso-fm-dialog">
-        <div class="conso-fm-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-        <button type="button" class="conso-fm-x" data-fm-close aria-label="Close announcement">&times;</button>
-        <div class="conso-fm-badge"><span class="conso-fm-dot" aria-hidden="true"></span>Find Me &middot; Publishing Soon</div>
-        <h2 class="conso-fm-title" id="conso-fm-heading">Full Results &amp; Rankings</h2>
-        <p class="conso-fm-desc">The festival has concluded! All grades, individual rankings, and final points are being published to Find Me and the Leaderboard.</p>
-        <div class="conso-fm-countdown" role="timer" aria-live="off" aria-label="Publishing countdown">
-          <div class="conso-fm-unit">
-            <span class="conso-fm-val" data-fm-hours>00</span>
-            <span class="conso-fm-lbl">Hours</span>
+      <div class="festevent-fm-dialog">
+        <div class="festevent-fm-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <button type="button" class="festevent-fm-x" data-fm-close aria-label="Close announcement">&times;</button>
+        <div class="festevent-fm-badge"><span class="festevent-fm-dot" aria-hidden="true"></span>Find Me &middot; Publishing Soon</div>
+        <h2 class="festevent-fm-title" id="festevent-fm-heading">Full Results &amp; Rankings</h2>
+        <p class="festevent-fm-desc">The festival has concluded! All grades, individual rankings, and final points are being published to Find Me and the Leaderboard.</p>
+        <div class="festevent-fm-countdown" role="timer" aria-live="off" aria-label="Publishing countdown">
+          <div class="festevent-fm-unit">
+            <span class="festevent-fm-val" data-fm-hours>00</span>
+            <span class="festevent-fm-lbl">Hours</span>
           </div>
-          <span class="conso-fm-sep" aria-hidden="true">:</span>
-          <div class="conso-fm-unit">
-            <span class="conso-fm-val" data-fm-mins>59</span>
-            <span class="conso-fm-lbl">Mins</span>
+          <span class="festevent-fm-sep" aria-hidden="true">:</span>
+          <div class="festevent-fm-unit">
+            <span class="festevent-fm-val" data-fm-mins>59</span>
+            <span class="festevent-fm-lbl">Mins</span>
           </div>
-          <span class="conso-fm-sep" aria-hidden="true">:</span>
-          <div class="conso-fm-unit">
-            <span class="conso-fm-val" data-fm-secs>59</span>
-            <span class="conso-fm-lbl">Secs</span>
+          <span class="festevent-fm-sep" aria-hidden="true">:</span>
+          <div class="festevent-fm-unit">
+            <span class="festevent-fm-val" data-fm-secs>59</span>
+            <span class="festevent-fm-lbl">Secs</span>
           </div>
         </div>
-        <div class="conso-fm-actions">
-          <button type="button" class="conso-fm-btn-back" data-fm-close>Close</button>
-          <button type="button" class="conso-fm-btn-go" data-fm-open>
+        <div class="festevent-fm-actions">
+          <button type="button" class="festevent-fm-btn-back" data-fm-close>Close</button>
+          <button type="button" class="festevent-fm-btn-go" data-fm-open>
             <span>Open Find Me</span>
-            <span class="conso-fm-arrow" aria-hidden="true">&rarr;</span>
+            <span class="festevent-fm-arrow" aria-hidden="true">&rarr;</span>
           </button>
         </div>
       </div>
@@ -360,7 +360,7 @@
     isOpen = false;
     stopCountdown();
     modal.classList.remove('is-open');
-    if (syncHistory && hasPushedHistory && window.history.state && window.history.state.__consoFindMeModal) {
+    if (syncHistory && hasPushedHistory && window.history.state && window.history.state.__festeventFindMeModal) {
       hasPushedHistory = false;
       ignoreNextPop = true;
       window.history.back();
@@ -380,8 +380,8 @@
       hasPushedHistory = false;
     }
     const target = buildFindMeUrl();
-    if (window.__consoTransition && typeof window.__consoTransition.go === 'function') {
-      window.__consoTransition.go(target, 'Find Me');
+    if (window.__festeventTransition && typeof window.__festeventTransition.go === 'function') {
+      window.__festeventTransition.go(target, 'Find Me');
     } else {
       window.location.assign(target);
     }
@@ -401,7 +401,7 @@
     isOpen = true;
     startCountdown();
     try {
-      history.pushState({ ...(history.state || {}), __consoFindMeModal: true }, '', location.href);
+      history.pushState({ ...(history.state || {}), __festeventFindMeModal: true }, '', location.href);
       hasPushedHistory = true;
     } catch {}
     requestAnimationFrame(() => {

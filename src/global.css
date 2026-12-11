@@ -1,4 +1,5 @@
-/* @import "@fontsource-variable/inter"; */
+/* Festevent Work OS Typography: Figtree + Poppins via Google Fonts + bundled fallback faces */
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -29,7 +30,7 @@
 @font-face { font-family: 'Outfit_700Bold'; font-style: normal; font-weight: 700 900; font-display: swap; src: url('/fonts/Outfit_700Bold.ttf') format('truetype'); }
 
 /* React Native Web otherwise gives unstyled Text its own system font. */
-[class*="css-text-"]:not([class*="font-"]), [class*="css-textinput-"]:not([class*="font-"]) { font-family: 'Outfit', 'Noto Sans Malayalam', sans-serif; }
+[class*="css-text-"]:not([class*="font-"]), [class*="css-textinput-"]:not([class*="font-"]) { font-family: 'Figtree', 'Outfit', 'Noto Sans Malayalam', sans-serif; }
 
 @font-face {
   font-family: 'Inter Variable';
@@ -123,8 +124,9 @@ html, body, #root, #__next {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background-color: #011635;
-  font-family: 'Outfit', 'Noto Sans Malayalam', sans-serif;
+  background-color: #F6F7FB;
+  color: #181B34;
+  font-family: 'Figtree', 'Outfit', 'Noto Sans Malayalam', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -144,11 +146,11 @@ html, body, #root, #__next {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.32);
+  background: rgba(103, 104, 121, 0.28);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 118, 110, 0.62);
+  background: rgba(0, 115, 234, 0.65);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -157,6 +159,21 @@ html, body, #root, #__next {
 .no-scrollbar {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
+}
+
+/* Work OS interactive row & focus polish */
+.workos-row:hover {
+  background-color: #F5F6FA !important;
+}
+.workos-status-cell {
+  transition: filter 0.14s ease, transform 0.14s ease;
+}
+.workos-status-cell:hover {
+  filter: brightness(0.95);
+}
+:focus-visible {
+  outline: 2px solid #0073EA;
+  outline-offset: 1px;
 }
 
 .welcome-card, .metric-card, .action-card {
@@ -344,7 +361,7 @@ html:has(#team-leader-portal, #team-leader-portal-active) ::-webkit-scrollbar-th
 
 /* Pointer focus should not draw a black browser outline on tablet submenu links. */
 [data-tablet-submenu-link="true"]:focus:not(:focus-visible) { outline: none; }
-[data-tablet-submenu-link="true"]:focus-visible { outline: 2px solid var(--core-primary, #0F766E); outline-offset: -2px; }
+[data-tablet-submenu-link="true"]:focus-visible { outline: 2px solid var(--core-primary, #0073EA); outline-offset: -2px; }
 
 /* Fade in only the tablet menu backdrop blur; keep the page free of a dark tint. */
 @keyframes tablet-menu-backdrop-blur-in {

@@ -38,7 +38,7 @@ test('repeats table headings on printed pages and keeps handwriting columns', ()
 test('prints text in black while leaving the logo image unfiltered', () => {
   const html = makeDocument(1);
   assert.match(html, /\*\s*\{\s*box-sizing:\s*border-box;\s*color:\s*#000;/);
-  assert.match(html, /<img src="https:\/\/example\.test\/logo\.png" alt="Consolium logo" \/>/);
+  assert.match(html, /<img src="https:\/\/example\.test\/logo\.png" alt="Festevent logo" \/>/);
   assert.doesNotMatch(html, /\.brand img[^}]*filter\s*:/);
   assert.match(html, /<path fill="#000080" \/>/);
 });

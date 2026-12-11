@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Clipboard, Modal, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { ui } from '@/constants/designSystem';
 import { getCurrentOriginAppUrl } from '@/core/utils/appUrls';
 import { PortalManagementPageLoading } from '@/components/layout/PortalManagementPage';
@@ -36,20 +36,20 @@ export function AnnouncerQueue({ tenantId, festivalId, userId }: Props) {
   const initializedTeam = useRef('');
   const [confirmClose, setConfirmClose] = useState(false);
   const session = useQuery({ queryKey: ['announcer-session', userId, tenantId, festivalId], queryFn: async () => {
-    const { data, error } = await supabase.rpc('smart_announcer_session_admin', { p_tenant_id: tenantId, p_festival_id: festivalId });
+    const { data, error } = await apiClient.rpc('smart_announcer_session_admin', { p_tenant_id: tenantId, p_festival_id: festivalId });
     if (error) throw error;
     return data as { id: string; token: string } | null;
   }});
   useEffect(() => { setToken(session.data?.token ?? null); }, [session.data]);
   const queue = useQuery({ queryKey: key, refetchInterval: 30000, queryFn: async () => {
-    const { data, error } = await supabase.rpc('smart_announcer_admin_queue', { p_tenant_id: tenantId, p_festival_id: festivalId });
+    const { data, error } = await apiClient.rpc('smart_announcer_admin_queue', { p_tenant_id: tenantId, p_festival_id: festivalId });
     if (error) throw error;
     return (data || []) as Entry[];
   }});
   const teams = useQuery({
     queryKey: ['smart-announcer-teams', tenantId, festivalId, userId],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('smart_announcer_teams', { p_tenant_id: tenantId, p_festival_id: festivalId });
+      const { data, error } = await apiClient.rpc('smart_announcer_teams', { p_tenant_id: tenantId, p_festival_id: festivalId });
       if (error) throw error;
       return (data || []) as Team[];
     },
@@ -68,7 +68,7 @@ export function AnnouncerQueue({ tenantId, festivalId, userId }: Props) {
         let hasMore = true;
         let restartWithSmallerPage = false;
         do {
-          const { data, error, count } = await supabase.rpc('smart_announcer_team_candidates', {
+          const { data, error, count } = await apiClient.rpc('smart_announcer_team_candidates', {
             p_tenant_id: tenantId, p_festival_id: festivalId, p_team_id: teamId,
           }, { count: 'exact' }).range(offset, offset + pageSize - 1);
           if (error) throw error;
@@ -94,7 +94,7 @@ export function AnnouncerQueue({ tenantId, festivalId, userId }: Props) {
     enabled: !!teamId,
     retry: false,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('smart_announcer_batch_preview_v2', {
+      const { data, error } = await apiClient.rpc('smart_announcer_batch_preview_v2', {
         p_tenant_id: tenantId, p_festival_id: festivalId, p_team_id: teamId,
         p_batch_size: batchSize, p_mode: mode, p_priority: priority,
       });
@@ -105,7 +105,7 @@ export function AnnouncerQueue({ tenantId, festivalId, userId }: Props) {
   const preview = useQuery({ queryKey: ['announcer-manual-preview', userId, tenantId, festivalId, teamId, batchSize, mode, priority, selected],
     enabled: !!teamId && selected.length > 0,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('smart_announcer_batch_preview_v2', { p_tenant_id: tenantId, p_festival_id: festivalId, p_team_id: teamId, p_item_ids: selected, p_batch_size: batchSize, p_mode: mode, p_priority: priority });
+      const { data, error } = await apiClient.rpc('smart_announcer_batch_preview_v2', { p_tenant_id: tenantId, p_festival_id: festivalId, p_team_id: teamId, p_item_ids: selected, p_batch_size: batchSize, p_mode: mode, p_priority: priority });
       if (error) throw error;
       return data as TeamStrategy;
     },
@@ -131,7 +131,7 @@ export function AnnouncerQueue({ tenantId, festivalId, userId }: Props) {
   }, [teamId, candidates.data, strategy.data, manualOrder, batchSize]);
   useEffect(() => { setPin(null); setSelected([]); }, [userId, tenantId, festivalId]);
   const save = useMutation({ mutationFn: async (confirmCapOverride: boolean) => {
-    const { error } = await supabase.rpc('smart_announcer_send_batch_v2', { p_tenant_id: tenantId, p_festival_id: festivalId, p_team_id: teamId, p_item_ids: selected, p_batch_size: batchSize, p_mode: mode, p_priority: priority, p_confirm_cap_override: confirmCapOverride });
+    const { error } = await apiClient.rpc('smart_announcer_send_batch_v2', { p_tenant_id: tenantId, p_festival_id: festivalId, p_team_id: teamId, p_item_ids: selected, p_batch_size: batchSize, p_mode: mode, p_priority: priority, p_confirm_cap_override: confirmCapOverride });
     if (error) throw error;
   }, onSuccess: async () => {
     setMessage('Results sent to the announcer.');
@@ -149,7 +149,7 @@ export function AnnouncerQueue({ tenantId, festivalId, userId }: Props) {
     setCredentialBusy(true);
     setMessage(null); setToken(null); setPin(null);
     try {
-      const { data, error } = await supabase.rpc('smart_announcer_session_admin', { p_tenant_id: tenantId, p_festival_id: festivalId, p_action: 'create' });
+      const { data, error } = await apiClient.rpc('smart_announcer_session_admin', { p_tenant_id: tenantId, p_festival_id: festivalId, p_action: 'create' });
       if (error || !data?.token) { setMessage('Unable to create the announcer session.'); return; }
       setToken(data.token); setPin(data.pin ?? null);
       await session.refetch();
@@ -160,7 +160,7 @@ export function AnnouncerQueue({ tenantId, festivalId, userId }: Props) {
     if (credentialBusy) return;
     setCredentialBusy(true);
     try {
-      const { error } = await supabase.rpc('smart_announcer_session_admin', { p_tenant_id: tenantId, p_festival_id: festivalId, p_action: 'close' });
+      const { error } = await apiClient.rpc('smart_announcer_session_admin', { p_tenant_id: tenantId, p_festival_id: festivalId, p_action: 'close' });
       if (!error) { setToken(null); setPin(null); }
       setConfirmClose(false);
       await session.refetch();

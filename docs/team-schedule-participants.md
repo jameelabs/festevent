@@ -1,9 +1,9 @@
 # Team Leader schedule participants
 
 Implemented on `codex/team-schedule-participant-popup`, integrated with target
-`conso-repo` main `2ed7eac9817e16e4a8b32c4f4630a8074dd438d3` before release.
+`festevent` main `2ed7eac9817e16e4a8b32c4f4630a8074dd438d3` before release.
 The read-only RPC migration was applied with explicit user approval to target
-Supabase `negkevoetuvuqqlecdno`. Its recorded version is `20261025174415`;
+Festevent API `negkevoetuvuqqlecdno`. Its recorded version is `20261025174415`;
 the local filename matches that database history entry.
 
 ## User flow and data flow

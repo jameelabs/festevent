@@ -34,8 +34,8 @@ test('loads only opted-in Admin subscriptions with their owner and tenant scope'
   };
 
   const result = await loadSubscriptions({
-    SUPABASE_URL: 'https://project.example',
-    SUPABASE_SERVICE_ROLE_KEY: 'test-service-key',
+    FESTEVENT_API_URL: 'https://project.example',
+    FESTEVENT_API_KEY: 'test-service-key',
   });
 
   assert.deepEqual(result.map((row) => row.id), ['sub-1']);

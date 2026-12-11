@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState, Component, ErrorInfo } from 'react';
 import { formatScheduleTime } from '@/core/utils/scheduleTime';
-import { AlvioraCustomRenderer } from '../../components/leaderboard/AlvioraCustomRenderer';
+import { FesteventCustomRenderer } from '../../components/leaderboard/FesteventCustomRenderer';
 import { SahithyolsavLandingPage } from '../../components/publicLanding/SahithyolsavLandingPage';
 import {
   ActivityIndicator,
@@ -1292,7 +1292,7 @@ export function PublicLeaderboardExperience({ page = 'landing' }: { page?: Publi
   if (tenantId === TARGET_TENANT_ID && CUSTOM_RENDERER_ENABLED) {
     if (page === 'landing' && Platform.OS === 'web' && bypass_html !== 'true') {
       if (typeof window !== 'undefined') {
-        window.location.replace('/consoulium');
+        window.location.replace('/explore');
       }
       return <View style={{flex: 1, backgroundColor: '#262626'}} />;
     }

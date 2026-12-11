@@ -30,7 +30,7 @@
     ['/festival-media.html', '/media'],
     ['/festival-brochure.html', '/brochure'],
   ]);
-  const cleanPages = new Set(['/explore', '/consoulium', '/campus', '/results', '/standings', '/individual', '/schedules', '/news', '/media', '/brochure']);
+  const cleanPages = new Set(['/explore', '/festevent', '/campus', '/results', '/standings', '/individual', '/schedules', '/news', '/media', '/brochure']);
   const hiddenTargets = new Set(['/news', '/brochure', '/speakers', '/partners', '#register', '/#register', '/festival-news.html', '/festival-brochure.html']);
   const DEFAULT_TENANT = '45a0c1a0-bda0-4806-8477-f3fd3d6dfbbe';
   const LEGACY_TENANT_ALIAS = 'f87172d1-ed27-4db4-842c-cc00d3d56de2';
@@ -52,7 +52,7 @@
     if (!comingSoonModal) {
       const style = document.createElement('style');
       style.textContent = `
-        .conso-coming-soon-backdrop {
+        .festevent-coming-soon-backdrop {
           position: fixed;
           inset: 0;
           z-index: 100020;
@@ -66,11 +66,11 @@
           visibility: hidden;
           transition: opacity 0.22s ease, visibility 0.22s ease;
         }
-        .conso-coming-soon-backdrop.is-open {
+        .festevent-coming-soon-backdrop.is-open {
           opacity: 1;
           visibility: visible;
         }
-        .conso-coming-soon-dialog {
+        .festevent-coming-soon-dialog {
           position: relative;
           width: min(100%, 380px);
           padding: 28px 24px 24px;
@@ -85,10 +85,10 @@
           transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
           overflow: hidden;
         }
-        .conso-coming-soon-backdrop.is-open .conso-coming-soon-dialog {
+        .festevent-coming-soon-backdrop.is-open .festevent-coming-soon-dialog {
           transform: translateY(0) scale(1);
         }
-        .conso-coming-soon-bars {
+        .festevent-coming-soon-bars {
           position: absolute;
           top: 0;
           left: 0;
@@ -97,12 +97,12 @@
           display: grid;
           grid-template-columns: repeat(5, 1fr);
         }
-        .conso-coming-soon-bars i:nth-child(1) { background: #6D28D9; }
-        .conso-coming-soon-bars i:nth-child(2) { background: #E11D48; }
-        .conso-coming-soon-bars i:nth-child(3) { background: #2563EB; }
-        .conso-coming-soon-bars i:nth-child(4) { background: #10B981; }
-        .conso-coming-soon-bars i:nth-child(5) { background: #F59E0B; }
-        .conso-coming-soon-badge {
+        .festevent-coming-soon-bars i:nth-child(1) { background: #6D28D9; }
+        .festevent-coming-soon-bars i:nth-child(2) { background: #E11D48; }
+        .festevent-coming-soon-bars i:nth-child(3) { background: #2563EB; }
+        .festevent-coming-soon-bars i:nth-child(4) { background: #10B981; }
+        .festevent-coming-soon-bars i:nth-child(5) { background: #F59E0B; }
+        .festevent-coming-soon-badge {
           display: inline-flex;
           align-items: center;
           gap: 6px;
@@ -116,20 +116,20 @@
           text-transform: uppercase;
           margin-bottom: 12px;
         }
-        .conso-coming-soon-title {
+        .festevent-coming-soon-title {
           margin: 0 0 8px;
           font-size: 24px;
           font-weight: 700;
           letter-spacing: -0.025em;
           color: #10142F;
         }
-        .conso-coming-soon-desc {
+        .festevent-coming-soon-desc {
           margin: 0 0 20px;
           font-size: 14.5px;
           line-height: 1.5;
           color: #5f6368;
         }
-        .conso-coming-soon-btn {
+        .festevent-coming-soon-btn {
           appearance: none;
           border: 0;
           border-radius: 999px;
@@ -140,7 +140,7 @@
           cursor: pointer;
           transition: background-color 0.2s ease, transform 0.2s ease;
         }
-        .conso-coming-soon-btn:hover {
+        .festevent-coming-soon-btn:hover {
           background: #10142F;
           transform: translateY(-1px);
         }
@@ -148,17 +148,17 @@
       document.head.append(style);
 
       comingSoonModal = document.createElement('div');
-      comingSoonModal.className = 'conso-coming-soon-backdrop';
+      comingSoonModal.className = 'festevent-coming-soon-backdrop';
       comingSoonModal.setAttribute('role', 'dialog');
       comingSoonModal.setAttribute('aria-modal', 'true');
-      comingSoonModal.setAttribute('aria-labelledby', 'conso-coming-soon-heading');
+      comingSoonModal.setAttribute('aria-labelledby', 'festevent-coming-soon-heading');
       comingSoonModal.innerHTML = `
-        <div class="conso-coming-soon-dialog">
-          <div class="conso-coming-soon-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="conso-coming-soon-badge">Student Portal</div>
-          <h2 class="conso-coming-soon-title" id="conso-coming-soon-heading">Available Soon</h2>
-          <p class="conso-coming-soon-desc">Student Portal will be available very soon! You will be able to check candidate profiles, chest numbers, and live results right here.</p>
-          <button type="button" class="conso-coming-soon-btn" data-close-coming-soon>Got it</button>
+        <div class="festevent-coming-soon-dialog">
+          <div class="festevent-coming-soon-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="festevent-coming-soon-badge">Student Portal</div>
+          <h2 class="festevent-coming-soon-title" id="festevent-coming-soon-heading">Available Soon</h2>
+          <p class="festevent-coming-soon-desc">Student Portal will be available very soon! You will be able to check candidate profiles, chest numbers, and live results right here.</p>
+          <button type="button" class="festevent-coming-soon-btn" data-close-coming-soon>Got it</button>
         </div>
       `;
       comingSoonModal.addEventListener('click', (e) => {
@@ -175,7 +175,7 @@
     }
     requestAnimationFrame(() => {
       comingSoonModal.classList.add('is-open');
-      comingSoonModal.querySelector('.conso-coming-soon-btn')?.focus({ preventScroll: true });
+      comingSoonModal.querySelector('.festevent-coming-soon-btn')?.focus({ preventScroll: true });
     });
   }
 
@@ -196,8 +196,8 @@
     const target = candidates.find((el) => el && getComputedStyle(el).display !== 'none' && el.offsetHeight > 0);
     const navOffset = isMobileViewport ? -56 : 0;
     if (target) {
-      if (!reduced && typeof window.__consoSmoothScrollTo === 'function') {
-        window.__consoSmoothScrollTo(target, navOffset);
+      if (!reduced && typeof window.__festeventSmoothScrollTo === 'function') {
+        window.__festeventSmoothScrollTo(target, navOffset);
       } else {
         const top = Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY + navOffset));
         window.scrollTo({ top, behavior: reduced ? 'instant' : 'smooth' });
@@ -321,7 +321,7 @@
       event.stopImmediatePropagation();
       const openMenuBtn = document.querySelector('.nav__menu.is-open, .nav__menu[aria-expanded="true"]');
       if (openMenuBtn) openMenuBtn.click();
-      if (window.__consoTransition) window.__consoTransition.go('/campus', 'Campus Hub');
+      if (window.__festeventTransition) window.__festeventTransition.go('/campus', 'Campus Hub');
       else location.assign('/campus');
       return;
     }
@@ -336,7 +336,7 @@
       if (customTenant) portalUrl.searchParams.set('tenant_id', customTenant);
       if (festivalId) portalUrl.searchParams.set('festival_id', festivalId);
       const nextPortal = portalUrl.pathname + portalUrl.search;
-      if (window.__consoTransition) window.__consoTransition.go(nextPortal, 'Find Me');
+      if (window.__festeventTransition) window.__festeventTransition.go(nextPortal, 'Find Me');
       else location.assign(nextPortal);
       return;
     }
@@ -349,8 +349,8 @@
           event.preventDefault();
           event.stopImmediatePropagation();
           const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-          if (!reduced && typeof window.__consoSmoothScrollTo === 'function') {
-            window.__consoSmoothScrollTo(hashTarget, 0);
+          if (!reduced && typeof window.__festeventSmoothScrollTo === 'function') {
+            window.__festeventSmoothScrollTo(hashTarget, 0);
           } else {
             hashTarget.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth' });
           }
@@ -384,8 +384,8 @@
     const nextUrl = url.pathname + url.search + url.hash;
     const rawLabel = link.querySelector?.('.nav__link, .menu__text') ? link.textContent : link.textContent;
     const word = String(rawLabel || '').replace(/You’re here/i, '').trim();
-    if (window.__consoTransition && url.pathname !== '/consoulium') {
-      window.__consoTransition.go(nextUrl, word);
+    if (window.__festeventTransition && url.pathname !== '/festevent') {
+      window.__festeventTransition.go(nextUrl, word);
     } else {
       location.assign(nextUrl);
     }
@@ -398,8 +398,8 @@
     banner.className = 'menu__brand-banner';
     banner.setAttribute('aria-hidden', 'true');
     const img = document.createElement('img');
-    img.src = '/brand/ayatic-codex-white.png';
-    img.alt = 'Ayatic Codex';
+    img.src = '/brand/festevent-codex-white.png';
+    img.alt = 'Festevent Codex';
     img.decoding = 'async';
     banner.appendChild(img);
     inner.insertBefore(banner, inner.firstChild);

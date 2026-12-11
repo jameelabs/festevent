@@ -1,7 +1,7 @@
 import { judgeTokenRepository } from '../lib/repositories/judgeTokenRepository';
 import { databaseProvider } from '../providers/database';
 import { Platform } from 'react-native';
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 export const judgeTokenService = {
   async generateToken(payload: {
     judgeId: string;
@@ -44,7 +44,7 @@ export const judgeTokenService = {
   },
 
   async requestLogin(token: string, device_id?: string, device_info?: string) {
-    const { data, error } = await supabase.rpc('request_judge_login', {
+    const { data, error } = await apiClient.rpc('request_judge_login', {
       p_token: token.toUpperCase().trim(),
       p_device_id: device_id || null,
       p_device_info: device_info || null,
@@ -54,7 +54,7 @@ export const judgeTokenService = {
   },
 
   async getLoginStatus(token: string) {
-    const { data, error } = await supabase.rpc('get_judge_login_status', {
+    const { data, error } = await apiClient.rpc('get_judge_login_status', {
       p_token: token.toUpperCase().trim(),
     });
     if (error) throw new Error(error.message);
@@ -62,14 +62,14 @@ export const judgeTokenService = {
   },
 
   async approveLogin(tokenId: string) {
-    const { error } = await supabase.rpc('approve_judge_login', {
+    const { error } = await apiClient.rpc('approve_judge_login', {
       p_token_id: tokenId,
     });
     if (error) throw new Error(error.message);
   },
 
   async rejectLogin(tokenId: string) {
-    const { error } = await supabase.rpc('reject_judge_login', {
+    const { error } = await apiClient.rpc('reject_judge_login', {
       p_token_id: tokenId,
     });
     if (error) throw new Error(error.message);

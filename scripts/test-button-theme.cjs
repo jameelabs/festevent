@@ -50,11 +50,11 @@ test('reference foreground has readable contrast', () => {
 });
 test('public sources and backend contracts are unchanged', () => {
   const changed = cp.execFileSync('git', ['diff', '--name-only'], { encoding: 'utf8' }).trim().split(/\r?\n/);
-  assert.ok(!changed.some(file => /^(src\/app\/\(public\)\/|src\/services\/|supabase\/)/.test(file)));
+  assert.ok(!changed.some(file => /^(src\/app\/\(public\)\/|src\/services\/|apiClient\/)/.test(file)));
   const calls = text => {
     const source = ts.createSourceFile('audit.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX), result = [];
     function visit(node) {
-      if (ts.isCallExpression(node) && /supabase|\b\w*(?:Service|Repository)\./.test(node.expression.getText(source))) result.push(node.getText(source).replace(/\s+/g, ''));
+      if (ts.isCallExpression(node) && /apiClient|\b\w*(?:Service|Repository)\./.test(node.expression.getText(source))) result.push(node.getText(source).replace(/\s+/g, ''));
       ts.forEachChild(node, visit);
     }
     visit(source); return result;

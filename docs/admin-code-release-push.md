@@ -33,14 +33,14 @@ These steps are **not performed by a repository change**. Do not put secret
 values in Git, the browser bundle, or `EXPO_PUBLIC_*` variables.
 
 1. Apply the reviewed migration
-   `20261120145530_admin_code_release_push.sql` to the verified target Supabase
+   `20261120145530_admin_code_release_push.sql` to the verified target Festevent API
    project. It creates only the Admin push subscription and release-event
    tables plus service-role-only release claim functions.
 2. In `cloudflare/admin-code-release-push`, run `npm ci`, then deploy the
    Worker with `npx wrangler deploy`.
 3. Set these Worker secrets with Wrangler or Cloudflare Workers & Pages settings:
-   - `SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `FESTEVENT_API_URL`
+   - `FESTEVENT_API_SECRET`
    - `CF_WEBHOOK_SECRET`
    - `CF_ACCOUNT_ID`
    - `CF_POLICY_ID`
@@ -55,7 +55,7 @@ values in Git, the browser bundle, or `EXPO_PUBLIC_*` variables.
 5. In Cloudflare, create a generic webhook destination. Use the Worker URL
    `https://<worker-host>/cloudflare-pages-release` and set its webhook secret
    to the same `CF_WEBHOOK_SECRET` Worker secret.
-6. Create a **Project updates** notification policy filtered to the Consolium
+6. Create a **Project updates** notification policy filtered to the Festevent
    Pages project, **Production**, and **Deployment success** only. Select the
    generic webhook destination. Set the resulting Cloudflare account ID and
    policy ID as the matching Worker secrets.
@@ -73,7 +73,7 @@ guides.
 ## Rollback
 
 1. Disable or delete the Cloudflare Pages notification policy first.
-2. Remove the Worker deployment or its webhook/VAPID/Supabase secrets.
+2. Remove the Worker deployment or its webhook/VAPID/Festevent API secrets.
 3. Revert the frontend prompt and migration only after confirming that saved
    subscriptions and release history can be discarded. Existing PWA update
    detection remains independent.

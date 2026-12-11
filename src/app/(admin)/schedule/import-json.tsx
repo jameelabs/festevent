@@ -9,7 +9,7 @@ import { SsfButton } from '../../../components/ui/SsfButton';
 import { ArrowLeft, CheckCircle, AlertCircle, Play, Database, FileText, Upload, Calendar } from 'lucide-react-native';
 import { useAuthStore } from '../../../core/store/authStore';
 import { databaseProvider as db } from '../../../providers/database';
-import { supabase } from '../../../core/config/supabase';
+import { apiClient } from '../../../core/config/apiClient';
 import { useFestival } from '../../../core/hooks/useFestival';
 import { ScheduleParticipantConflictWarning } from '../../../components/schedule/ScheduleParticipantConflictWarning';
 import { scheduleParticipantConflictService } from '../../../services/scheduleParticipantConflictService';
@@ -120,15 +120,15 @@ export default function ImportScheduleJson() {
       // 1. Fetch all venues and items for festival to map and validate locally
       
       console.log("Fetching venues...");
-      const venuesRes = await supabase.from('venues').select('id, name').eq('festival_id', festivalId);
+      const venuesRes = await apiClient.from('venues').select('id, name').eq('festival_id', festivalId);
       if (venuesRes.error) console.error("Venues fetch error:", venuesRes.error);
       
       console.log("Fetching items...");
-      const itemsRes = await supabase.from('items').select('id, item_code, item_name_en, category_codes').eq('festival_id', festivalId).eq('is_active', true);
+      const itemsRes = await apiClient.from('items').select('id, item_code, item_name_en, category_codes').eq('festival_id', festivalId).eq('is_active', true);
       if (itemsRes.error) console.error("Items fetch error:", itemsRes.error);
       
       console.log("Fetching schedules...");
-      const existingSchRes = await supabase.from('schedules').select('id, venue_id, start_time, end_time, items(item_name_en, item_code)').eq('festival_id', festivalId);
+      const existingSchRes = await apiClient.from('schedules').select('id, venue_id, start_time, end_time, items(item_name_en, item_code)').eq('festival_id', festivalId);
       if (existingSchRes.error) console.error("Schedules fetch error:", existingSchRes.error);
       
       console.log("DB Fetch complete.");
@@ -247,8 +247,8 @@ export default function ImportScheduleJson() {
 
     try {
       const [venuesRes, itemsRes] = await Promise.all([
-        supabase.from('venues').select('id, name').eq('festival_id', festivalId),
-        supabase.from('items').select('id, item_code, item_name_en').eq('festival_id', festivalId).eq('is_active', true),
+        apiClient.from('venues').select('id, name').eq('festival_id', festivalId),
+        apiClient.from('items').select('id, item_code, item_name_en').eq('festival_id', festivalId).eq('is_active', true),
       ]);
       if (venuesRes.error) throw venuesRes.error;
       if (itemsRes.error) throw itemsRes.error;

@@ -1,4 +1,4 @@
-// Use an isolated Expo export with the announcer-fixture Supabase URL.
+// Use an isolated Expo export with the announcer-fixture Festevent API URL.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -30,7 +30,7 @@ const auth = { user, expires_at, access_token: `${enc({alg:'HS256',typ:'JWT'})}.
    await context.route('**/*', async route => {
     const url=new URL(route.request().url());
     if (url.hostname==='localhost' || url.hostname==='127.0.0.1') return route.continue();
-    if (url.hostname!=='announcer-fixture.supabase.co') return route.abort();
+    if (url.hostname!=='announcer-fixture.apiClient.co') return route.abort();
     const name=url.pathname.split('/').pop(), req=route.request();
     const headers={'access-control-allow-origin':'*','access-control-allow-headers':'*'};
     if(req.method()==='OPTIONS') return route.fulfill({status:204,headers});

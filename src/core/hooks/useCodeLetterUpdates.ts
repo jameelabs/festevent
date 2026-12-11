@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
-import { supabase } from '../config/supabase';
+import { apiClient } from '../config/apiClient';
 
 // Deduplicate channels when multiple hooks on the same page need the same topic.
 const subscriptions = new Map<string, { listeners: Set<() => void>; close: () => void }>();
@@ -16,7 +16,7 @@ function listen(topic: string, listener: () => void, skipInitialSubscriptionRefr
       timer = setTimeout(() => listeners.forEach((notify) => notify()), 150);
     };
     let hasSubscribed = false;
-    const channel = supabase.channel(topic)
+    const channel = apiClient.channel(topic)
       .on('broadcast', { event: 'changed' }, refresh)
       .subscribe((status) => {
         if (status !== 'SUBSCRIBED') return;
@@ -28,7 +28,7 @@ function listen(topic: string, listener: () => void, skipInitialSubscriptionRefr
       });
     subscription = { listeners, close: () => {
       if (timer) clearTimeout(timer);
-      void supabase.removeChannel(channel);
+      void apiClient.removeChannel(channel);
     } };
     subscriptions.set(topic, subscription);
   }

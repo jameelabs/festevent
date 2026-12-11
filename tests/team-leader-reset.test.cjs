@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-const source = fs.readFileSync(path.join(__dirname, '../supabase/functions/provision-team-leader/index.ts'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../worker/src/routes/functions.ts'), 'utf8');
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -47,7 +47,7 @@ function setup({ visible = true, username = 'teamalpha', callerRole = 'admin' } 
     exports: {},
     require: id => {
       if (id.includes('deno.land/std')) return { serve: fn => { handler = fn; } };
-      if (id.includes('supabase-js')) return { createClient: () => ++clientCount === 1 ? admin : caller };
+      if (id.includes('apiClient-js')) return { createClient: () => ++clientCount === 1 ? admin : caller };
       throw new Error(`Unexpected import ${id}`);
     },
     Deno: { env: { get: () => 'configured' } },

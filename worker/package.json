@@ -1,0 +1,24 @@
+{
+  "name": "festevent-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "db:migrate:local": "wrangler d1 execute festevent-db --local --file=./schema.sql",
+    "db:seed:local": "wrangler d1 execute festevent-db --local --file=./seed.sql",
+    "db:reset:local": "npm run db:migrate:local && npm run db:seed:local",
+    "db:migrate:remote": "wrangler d1 execute festevent-db --remote --file=./schema.sql",
+    "db:seed:remote": "wrangler d1 execute festevent-db --remote --file=./seed.sql"
+  },
+  "dependencies": {
+    "hono": "^4.7.6"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250409.0",
+    "typescript": "^5.8.3",
+    "wrangler": "^4.12.0"
+  }
+}

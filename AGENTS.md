@@ -1,7 +1,7 @@
-# Repository boundary
+# Repository guidelines
 
-- This repository, `https://github.com/consoliumfestival-blip/conso-repo.git`, is the editable target. Verify its `origin` and current branch before committing or pushing.
-- `https://github.com/shibilikds133-spec/sahi-m-fest.git` is a read-only source reference. Inspect and compare it when useful, but never edit its checkout or push to it.
-- The source Supabase project is read-only. Database changes, when explicitly in scope, belong only to the verified target Supabase project. Check project identity, migration history, tenant boundaries, and existing data before applying them.
-- Source and target have independent Git histories and may differ. Port only reviewed changes needed for the requested behavior; do not overwrite target-specific work or assume a source commit is already deployed here.
-- Preserve existing data, APIs, permissions, and working flows. Validate the relevant code and migration dependencies before pushing the target `main` branch.
+- Repository: `https://github.com/rahawebcompany-ui/festevent.git` (default branch: `main`).
+- Frontend (`/src`, `/public`): Expo Router single-page web application styled as a monday.com Work OS experience (`npm run build` -> `dist/`, deployed to Cloudflare Pages at `https://festevent.pages.dev`).
+- Backend (`/worker`): Cloudflare Workers + D1 (SQLite) API (`festevent-api`) with Hono routing, PBKDF2 + HMAC-SHA256 JWT authentication, D1 query/RPC handlers, and optional R2 object storage.
+- Never commit secrets, JWT signing keys, or R2 credentials into `.env` files or `EXPO_PUBLIC_*` variables. Configure production secrets via `wrangler secret put` and Cloudflare Pages environment variables.
+- Validate both the frontend build (`npm run build`) and the Worker (`cd worker && npm run typecheck && npx wrangler deploy --dry-run`) before pushing `main`.

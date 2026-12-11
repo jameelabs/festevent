@@ -2,7 +2,7 @@ import React from 'react';
 import { Platform, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
-import { ConsoliumLogo } from '@/components/ui/ConsoliumLogo';
+import { FesteventLogo } from '@/components/ui/FesteventLogo';
 
 const navItems = [
   { label: 'Home', href: '/(public)' },
@@ -37,10 +37,10 @@ export function Navbar() {
         }}
       >
         <TouchableOpacity onPress={() => router.push('/(public)' as never)} activeOpacity={0.82} className="flex-row items-center">
-          <ConsoliumLogo size={36} style={{ marginRight: 12 }} />
+          <FesteventLogo size={36} style={{ marginRight: 12 }} />
           <View>
             <Text className="font-poppins-bold uppercase" style={{ color: '#FFFFFF', fontSize: 12, letterSpacing: 2 }}>
-              Consolium
+              Festevent
             </Text>
             <Text className="font-poppins uppercase" style={{ color: 'rgba(255,255,255,0.58)', fontSize: 10, letterSpacing: 1.5 }}>
               Festival Management

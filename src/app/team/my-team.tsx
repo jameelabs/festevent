@@ -9,7 +9,7 @@ import { useTeamLeaderContext } from '@/core/contexts/TeamLeaderContext';
 import { TeamLeaderAppShell } from '@/components/layout/TeamLeaderAppShell';
 import { teamLeaderPortalService } from '@/services/teamLeaderPortalService';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/team/TeamCard';
-import { AyaticLoadingScreen } from '@/components/loading-ui/AyaticLoadingScreen';
+import { FesteventLoadingScreen } from '@/components/loading-ui/FesteventLoadingScreen';
 import { TeamLeaderDataError } from '@/components/team/TeamLeaderDataError';
 
 export default function MyTeamScreen() {
@@ -20,7 +20,7 @@ export default function MyTeamScreen() {
   const loading = standingsQuery.isLoading;
 
   if (contextLoading || loading) {
-    return <AyaticLoadingScreen />;
+    return <FesteventLoadingScreen />;
   }
 
   if (!context || !standingsQuery.data) return <TeamLeaderAppShell><TeamLeaderDataError message={!context ? 'Team details are unavailable.' : (standingsQuery.error as Error)?.message || 'Unable to load team standings.'} onRetry={() => void standingsQuery.retry()} /></TeamLeaderAppShell>;

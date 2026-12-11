@@ -6,7 +6,7 @@ import { ui } from '@/constants/designSystem';
 
 type UpdateState = 'hidden' | 'available' | 'updating' | 'updated';
 type UpdateNotes = { summary: string; details: string[] };
-const UPDATED_SESSION_KEY = 'consolium_pwa_update_requested';
+const UPDATED_SESSION_KEY = 'festevent_pwa_update_requested';
 const UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const CURRENT_BUILD_COMMIT = typeof process.env.EXPO_PUBLIC_BUILD_COMMIT === 'string'
   ? process.env.EXPO_PUBLIC_BUILD_COMMIT

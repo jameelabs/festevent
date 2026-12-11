@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { storageService } from '@/services/storage/storageService';
 
 export type ExportResolution = 'thumb' | 'share' | 'standard' | 'hd' | 'print';
@@ -53,14 +53,14 @@ export const useExportQueueStore = create<ExportQueueStore>((set, get) => ({
     try {
       // 1. Recover stale processing jobs (older than 5 minutes)
       const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
-      await supabase
+      await apiClient
         .from('export_jobs')
         .update({ status: 'queued', updated_at: new Date().toISOString() })
         .eq('status', 'processing')
         .lt('updated_at', fiveMinsAgo);
 
       // 2. Fetch active queue
-      const { data, error } = await supabase
+      const { data, error } = await apiClient
         .from('export_jobs')
         .select('*')
         .eq('festival_id', festivalId)
@@ -82,7 +82,7 @@ export const useExportQueueStore = create<ExportQueueStore>((set, get) => ({
   enqueueJob: async (payload: ExportJobPayload) => {
     try {
       // 1. Insert into export_jobs table
-      const { data, error } = await supabase
+      const { data, error } = await apiClient
         .from('export_jobs')
         .insert({
           tenant_id: payload.tenantId,
@@ -118,7 +118,7 @@ export const useExportQueueStore = create<ExportQueueStore>((set, get) => ({
     set({ isProcessing: true, currentJob: nextJob });
 
     // Mark as processing in DB
-    await supabase
+    await apiClient
       .from('export_jobs')
       .update({ status: 'processing', updated_at: new Date().toISOString() })
       .eq('id', nextJob.id);
@@ -130,14 +130,14 @@ export const useExportQueueStore = create<ExportQueueStore>((set, get) => ({
   markJobCompleted: async (jobId: string, generatedAssets: any[]) => {
     try {
       // Insert into generated_assets table
-      const { error: insertError } = await supabase
+      const { error: insertError } = await apiClient
         .from('generated_assets')
         .insert(generatedAssets);
 
       if (insertError) throw insertError;
 
       // Mark job as completed
-      await supabase
+      await apiClient
         .from('export_jobs')
         .update({ status: 'completed', progress: 100, updated_at: new Date().toISOString() })
         .eq('id', jobId);
@@ -164,7 +164,7 @@ export const useExportQueueStore = create<ExportQueueStore>((set, get) => ({
       
       const newStatus = retries >= 3 ? 'failed' : 'queued';
 
-      await supabase
+      await apiClient
         .from('export_jobs')
         .update({ 
           status: newStatus, 

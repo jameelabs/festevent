@@ -1,4 +1,4 @@
-// Run against an isolated web export built with EXPO_PUBLIC_SUPABASE_URL=https://announcer-fixture.supabase.co.
+// Run against an isolated web export built with EXPO_PUBLIC_API_URL=https://announcer-fixture.festevent.example.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -36,7 +36,7 @@ const session = { access_token, user, expires_at, refresh_token: 'fixture', toke
         window.setInterval = (callback, delay, ...args) => original(callback, delay === 30000 ? 250 : delay, ...args);
       });
       await page.addInitScript(s => localStorage.setItem('sb-announcer-fixture-auth-token', JSON.stringify(s)), session);
-      await page.route('https://announcer-fixture.supabase.co/**', async route => {
+      await page.route('https://announcer-fixture.festevent.example/**', async route => {
         const req = route.request(), name = new URL(req.url()).pathname.split('/').pop();
         const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
         if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
@@ -117,7 +117,7 @@ const session = { access_token, user, expires_at, refresh_token: 'fixture', toke
       await page.getByRole('button', { name: 'Copy PIN' }).click();
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '1234');
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      if (width === 320 || width === 1024) await page.screenshot({ path: path.join(require('node:os').tmpdir(), `conso-announcer-admin-${width}.png`) });
+      if (width === 320 || width === 1024) await page.screenshot({ path: path.join(require('node:os').tmpdir(), `festevent-announcer-admin-${width}.png`) });
       await page.goto(`http://localhost:${server.address().port}/announcer/${'a'.repeat(64)}`);
       await page.getByText('Enter announcer PIN').waitFor();
       await page.getByLabel('Four digit PIN').fill('0000');
@@ -142,7 +142,7 @@ const session = { access_token, user, expires_at, refresh_token: 'fixture', toke
         savedQueue = ids.slice(4);
         await page.getByText('Item 5', { exact: true }).waitFor({ timeout: 5000 });
       }
-      if (width === 320 || width === 1024) await page.screenshot({ path: path.join(require('node:os').tmpdir(), `conso-announcer-portal-${width}.png`) });
+      if (width === 320 || width === 1024) await page.screenshot({ path: path.join(require('node:os').tmpdir(), `festevent-announcer-portal-${width}.png`) });
       await page.getByRole('button', { name: 'Mark Announced' }).click();
       await page.getByText('No items to announce.').waitFor();
       await page.getByRole('button', { name: 'Announced', exact: true }).click();

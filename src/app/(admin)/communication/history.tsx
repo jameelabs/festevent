@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity } from 'react-native';
 import { ArrowLeft, CheckCircle2, XCircle, Clock } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
-import { supabase } from '../../../core/config/supabase';
+import { apiClient } from '../../../core/config/apiClient';
 import { PageHeader } from '../../../components/ui/PageHeader';
 import { SsfTableSkeleton } from '../../../components/ui/SsfSkeleton';
 
@@ -19,7 +19,7 @@ export default function CommunicationHistory() {
 
   const fetchHistory = async () => {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await apiClient
         .from('notifications')
         .select(`
           *,

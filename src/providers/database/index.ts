@@ -1,3 +1,3 @@
-import { SupabaseDatabaseProvider } from './SupabaseDatabaseProvider';
+import { WorkersDatabaseProvider } from './WorkersDatabaseProvider';
 
-export const databaseProvider = new SupabaseDatabaseProvider();
+export const databaseProvider = new WorkersDatabaseProvider();

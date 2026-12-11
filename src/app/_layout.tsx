@@ -28,17 +28,17 @@ import { useEffect, useRef, useState } from "react";
 import * as SplashScreen from "expo-splash-screen";
 import { useProtectedRoute } from "../core/hooks/useProtectedRoute";
 import { useAuthStore } from "../core/store/authStore";
-import { supabase } from "../core/config/supabase";
+import { apiClient } from "../core/config/apiClient";
 import { NotificationProvider } from "../core/contexts/NotificationContext";
 import { NotificationToast } from "../components/ui/NotificationToast";
 import { PwaUpdateNotice } from "../components/pwa/PwaUpdateNotice";
 import { PwaNetworkStatus } from "../components/pwa/PwaNetworkStatus";
-import { AyaticLoadingScreen } from "../components/loading-ui/AyaticLoadingScreen";
+import { FesteventLoadingScreen } from "../components/loading-ui/FesteventLoadingScreen";
 import { ButtonThemeSurface } from '@/components/ui/ButtonThemeSurface';
 
 // Removed top-level preventAutoHideAsync, moving it inside component
 
-const LOADING_BG = "#FAFBFD";
+const LOADING_BG = "#F6F7FB";
 
 function AppLoadingScreen() {
   const pathname = usePathname();
@@ -79,12 +79,12 @@ function AppLoadingScreen() {
     );
   }
 
-  if (!isPublicRoute) return <AyaticLoadingScreen />;
+  if (!isPublicRoute) return <FesteventLoadingScreen />;
 
   // Keep the public portal's existing loader separate from the admin portal loader.
   return (
     <View style={{ flex: 1, backgroundColor: LOADING_BG, justifyContent: "center", alignItems: "center" }}>
-      <ActivityIndicator size="large" color="#c69a53" />
+      <ActivityIndicator size="large" color="#0073EA" />
     </View>
   );
 }
@@ -168,7 +168,7 @@ export default function RootLayout() {
   useEffect(() => {
     SplashScreen.preventAutoHideAsync().catch(() => {});
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: { subscription } } = apiClient.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') {
         queryClient.clear();
         useAuthStore.getState().setUser(null, null, null, false);
@@ -177,7 +177,7 @@ export default function RootLayout() {
 
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
         if (event === 'SIGNED_IN' && useAuthStore.getState().user?.id !== session?.user?.id) {
-          // Supabase also emits SIGNED_IN for an existing session on tab focus.
+          // Festevent D1 also emits SIGNED_IN for an existing session on tab focus.
           // Clear private cached responses only when the account actually changes.
           queryClient.clear();
         }
@@ -243,11 +243,11 @@ export default function RootLayout() {
     ...DefaultTheme,
     colors: {
       ...DefaultTheme.colors,
-      background: "#F6F7F9",
+      background: "#F6F7FB",
       card: "#FFFFFF",
-      border: "#E2E8F0",
-      primary: "#0F766E",
-      text: "#111827",
+      border: "#E6E9EF",
+      primary: "#0073EA",
+      text: "#181B34",
     },
   };
 

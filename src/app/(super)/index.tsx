@@ -4,11 +4,11 @@ import { useRouter } from 'expo-router';
 import { Activity, Bell, BookOpen, ChevronRight, Globe, Layers, LogOut, Settings, Shield, Trophy, Users, FileText } from 'lucide-react-native';
 import { useAuthStore } from '../../core/store/authStore';
 import { useSuperAdmin } from '../../core/hooks/useSuperAdmin';
-import { ConsoliumLogo } from '@/components/ui/ConsoliumLogo';
+import { FesteventLogo } from '@/components/ui/FesteventLogo';
 
 // These colors belong only to the superadmin landing page. Core appearance
 // settings continue to be provided by the existing appearance provider.
-const C = { bg: '#F3F8F7', surface: '#FFFFFF', border: '#D8E4DF', primary: '#0F766E', deep: '#113531', text: '#142C2A', muted: '#58716D', soft: '#E7F3F0', danger: '#B42318' };
+const C = { bg: '#F6F7FB', surface: '#FFFFFF', border: '#E6E9EF', primary: '#0073EA', deep: '#292F4C', text: '#181B34', muted: '#676879', soft: '#E5F1FD', danger: '#E2445C' };
 
 export default function SuperadminDashboard() {
   const router = useRouter();
@@ -45,16 +45,16 @@ export default function SuperadminDashboard() {
       <View style={{ backgroundColor: C.deep, paddingHorizontal: compact ? 16 : 28, paddingTop: Platform.OS === 'web' ? 28 : 56, paddingBottom: 24 }}>
         <View style={{ width: '100%', maxWidth: 1120, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1, minWidth: 0 }}>
-            <ConsoliumLogo size={42} borderRadius={10} />
+            <FesteventLogo size={42} borderRadius={10} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={{ color: '#B9D4CB', fontFamily: "Outfit_700Bold", fontSize: 11 }}>SUPERADMIN</Text>
-              <Text style={{ color: '#FFFFFF', fontFamily: "Outfit_700Bold", fontSize: 21, lineHeight: 27 }}>Master Panel</Text>
+              <Text style={{ color: '#9CC4FF', fontFamily: "Outfit_700Bold", fontSize: 11 }}>FESTEVENT SUPERADMIN</Text>
+              <Text style={{ color: '#FFFFFF', fontFamily: "Outfit_700Bold", fontSize: 21, lineHeight: 27 }}>Master Work OS Panel</Text>
             </View>
           </View>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Log out" onPress={handleLogout} style={{ minWidth: 44, minHeight: 44, borderWidth: 1, borderColor: '#53786E', borderRadius: 9, alignItems: 'center', justifyContent: 'center' }}><LogOut size={19} color="#FFFFFF" /></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Log out" onPress={handleLogout} style={{ minWidth: 44, minHeight: 44, borderWidth: 1, borderColor: '#4B547E', borderRadius: 9, alignItems: 'center', justifyContent: 'center' }}><LogOut size={19} color="#FFFFFF" /></TouchableOpacity>
         </View>
         <View style={{ width: '100%', maxWidth: 1120, alignSelf: 'center', marginTop: 14 }}>
-          <Text numberOfLines={2} style={{ color: '#D9EAE4', fontFamily: "Outfit_400Regular", fontSize: 12 }}>{user?.email ?? 'Ultimate Admin'}</Text>
+          <Text numberOfLines={2} style={{ color: '#E6E9F5', fontFamily: "Outfit_400Regular", fontSize: 12 }}>{user?.email ?? 'Ultimate Admin'}</Text>
         </View>
       </View>
       <View style={{ width: '100%', maxWidth: 1120, alignSelf: 'center', paddingHorizontal: compact ? 16 : 28, paddingTop: 22 }}>

@@ -1,4 +1,4 @@
-import { coreColor, coreAlpha, DEFAULT_CORE_APPEARANCE, resolveCoreColors } from '@/constants/coreTheme';
+import { coreColor, DEFAULT_CORE_APPEARANCE, resolveCoreColors } from '@/constants/coreTheme';
 import { useCoreAppearance } from '@/core/contexts/CoreAppearanceContext';
 import { ui } from '@/constants/designSystem';
 import React, { useEffect, useState } from 'react';
@@ -8,34 +8,28 @@ import {
   RefreshControl,
   ScrollView,
   Text,
-  TextInput,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { SsfDashboardSkeleton } from '@/components/ui/SsfSkeleton';
 import { useRouter } from 'expo-router';
-import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
+import Animated, { FadeInUp } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import {
   BarChart3,
   Bell,
   Building2,
   Calendar,
-  ChevronDown,
   ChevronRight,
-  Home,
   ListFilter,
   Medal,
   Megaphone,
-  Menu,
-  Search,
+  PanelsTopLeft,
   RefreshCw,
   Settings,
-  ShieldCheck,
   Trophy,
   UserCheck,
-  UserCircle,
   Users,
 } from 'lucide-react-native';
 
@@ -46,6 +40,13 @@ import { usePageManagementStore } from '@/core/store/pageManagementStore';
 import { PageAccessControl } from '@/components/layout/PageAccessControl';
 import { useNotificationsInbox } from '@/core/hooks/useNotificationsInbox';
 import { FEATURE_FLAGS } from '@/core/config/features';
+import {
+  WorkOsBoardHeader,
+  WorkOsGroup,
+  WorkOsSlideOverDrawer,
+  WorkOsStatusCell,
+  type WorkOsStatusColor,
+} from '@/components/ui/WorkOsBoard';
 
 type DashboardIcon = React.ComponentType<{
   color?: string;
@@ -53,142 +54,33 @@ type DashboardIcon = React.ComponentType<{
   strokeWidth?: number;
 }>;
 
-type NavigationItem = {
+type WorkflowRow = {
+  id: string;
   label: string;
+  group: 'core' | 'stage';
+  owner: string;
+  statusLabel: string;
+  statusColor: WorkOsStatusColor;
+  metricText: string;
+  description: string;
   icon: DashboardIcon;
   visible: boolean;
-  active?: boolean;
-  onPress?: () => void;
+  route: string;
 };
 
 type MetricCardProps = {
   label: string;
   value: string;
   delta: string;
-  trend: 'up' | 'down' | 'neutral';
+  accentColor: string;
   icon: DashboardIcon;
   iconBg: string;
   iconColor: string;
   delay: number;
-};
-
-type ActionCardProps = {
-  label: string;
-  icon: DashboardIcon;
-  visible: boolean;
   onPress?: () => void;
 };
 
 type InsightView = 'overview' | 'categories' | 'organisations';
-
-const NAVY = ui.colors.text; // Text Primary
-const MUTED = ui.colors.textMuted; // Text Secondary
-const BORDER = coreColor('#E2E8F0', 'border'); // Border
-const EMERALD = coreColor('#0F766E', 'primary'); // Primary Green
-const EMERALD_DARK = coreColor('#0B5D4B', 'primaryHover'); // Dark Green
-const SIDEBAR = coreColor('#0F766E', 'sidebar'); // Sidebar Primary Green
-const SIDEBAR_DARK = coreColor('#0B5D4B', 'sidebarSoft'); // Sidebar Dark Green
-
-const SUCCESS = coreColor('#10B981', 'success'); // Success
-const WARNING = coreColor('#F59E0B', 'warning'); // Warning
-const DANGER = coreColor('#EF4444', 'danger'); // Danger
-const INFO = coreColor('#3B82F6', 'info'); // Info
-
-const dashboardBgStyle = {
-  backgroundColor: coreColor('#F6F7F9', 'background'),
-} as any;
-
-// Layer 1 Surface (Welcome Section - Soft Glass)
-const welcomeSurface = {
-  borderWidth: 1,
-  borderColor: BORDER,
-  borderRadius: 10,
-  shadowColor: "#111827",
-  shadowOpacity: 0.015,
-  shadowRadius: 3,
-  shadowOffset: { width: 0, height: 1 },
-  ...Platform.select({
-    web: {
-      backgroundColor: coreAlpha(coreColor('#ffffff', 'surface'), 0.9),
-      backdropFilter: 'blur(6px)',
-      WebkitBackdropFilter: 'blur(6px)',
-      boxShadow: '0 1px 3px rgba(15, 23, 42, 0.015)',
-    },
-    default: {
-      backgroundColor: ui.colors.surface,
-    },
-  }),
-  elevation: 1,
-} as any;
-
-// Layer 2 Surface (Metric Cards - Soft Glass)
-const cardSurface = {
-  borderWidth: 1,
-  borderColor: BORDER,
-  borderRadius: 10,
-  shadowColor: "#111827",
-  shadowOpacity: 0.015,
-  shadowRadius: 3,
-  shadowOffset: { width: 0, height: 1 },
-  ...Platform.select({
-    web: {
-      backgroundColor: coreAlpha(coreColor('#ffffff', 'surface'), 0.9),
-      backdropFilter: 'blur(6px)',
-      WebkitBackdropFilter: 'blur(6px)',
-      boxShadow: '0 1px 3px rgba(15, 23, 42, 0.015)',
-    },
-    default: {
-      backgroundColor: ui.colors.surface,
-    },
-  }),
-  elevation: 1,
-} as any;
-
-// Layer 2.5 Surface (Quick Action Cards - Soft Glass)
-const actionCardSurface = {
-  borderWidth: 1,
-  borderColor: BORDER,
-  borderRadius: 10,
-  shadowColor: "#111827",
-  shadowOpacity: 0.015,
-  shadowRadius: 3,
-  shadowOffset: { width: 0, height: 1 },
-  ...Platform.select({
-    web: {
-      backgroundColor: coreAlpha(coreColor('#ffffff', 'surface'), 0.9),
-      backdropFilter: 'blur(6px)',
-      WebkitBackdropFilter: 'blur(6px)',
-      boxShadow: '0 1px 3px rgba(15, 23, 42, 0.015)',
-    },
-    default: {
-      backgroundColor: ui.colors.surface,
-    },
-  }),
-  elevation: 1,
-} as any;
-
-// Layer 3 Surface (Analytics & Activity Panels - High-Readability Data Panels)
-const panelSurface = {
-  borderWidth: 1,
-  borderColor: BORDER,
-  borderRadius: 10,
-  shadowColor: "#111827",
-  shadowOpacity: 0.015,
-  shadowRadius: 3,
-  shadowOffset: { width: 0, height: 1 },
-  ...Platform.select({
-    web: {
-      backgroundColor: coreAlpha(coreColor('#ffffff', 'surface'), 0.97),
-      boxShadow: '0 1px 3px rgba(15, 23, 42, 0.015)',
-    },
-    default: {
-      backgroundColor: ui.colors.surface,
-    },
-  }),
-  elevation: 1,
-} as any;
-
-
 
 function formatTime(value: number | string | Date = Date.now()) {
   return new Date(value).toLocaleString('en-US', {
@@ -199,131 +91,64 @@ function formatTime(value: number | string | Date = Date.now()) {
   });
 }
 
-function MetricCard({ label, value, delta, trend, icon: Icon, iconBg, iconColor, delay }: MetricCardProps) {
+function MetricCard({ label, value, delta, accentColor, icon: Icon, iconBg, iconColor, delay, onPress }: MetricCardProps) {
   const colors = useCoreAppearance()?.colors;
-  const trendColor = trend === 'down' ? DANGER : trend === 'neutral' ? MUTED : SUCCESS;
-  const trendPrefix = trend === 'down' ? '-' : trend === 'neutral' ? '' : '+';
-
-  return (
+  const content = (
     <Animated.View
-      entering={FadeInUp.duration(420).delay(delay).springify()}
-      className="metric-card"
-      style={[cardSurface, { backgroundColor: colors?.surface, borderColor: colors?.border, flex: 1, minWidth: 190, height: 102, padding: 15, overflow: 'hidden' }]}
+      entering={FadeInUp.duration(360).delay(delay).springify()}
+      style={{
+        backgroundColor: colors?.surface ?? '#FFFFFF',
+        borderWidth: 1,
+        borderColor: colors?.border ?? '#E6E9EF',
+        borderLeftWidth: 4,
+        borderLeftColor: accentColor,
+        borderRadius: 8,
+        flex: 1,
+        minWidth: 195,
+        minHeight: 98,
+        padding: 15,
+        justifyContent: 'space-between',
+        ...(Platform.OS === 'web' ? ({ boxShadow: '0 2px 8px rgba(24, 27, 52, 0.04)' } as any) : {}),
+      }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ fontFamily: "Outfit_400Regular", color: MUTED, fontSize: 11.5 }}>{label}</Text>
-        <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon color={iconColor} size={19} strokeWidth={2.4} />
+        <Text style={{ fontFamily: 'Outfit_600SemiBold', color: '#676879', fontSize: 12 }}>{label}</Text>
+        <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon color={iconColor} size={17} strokeWidth={2.2} />
         </View>
       </View>
-      <View style={{ marginTop: -4 }}>
-        <Text style={{ fontFamily: "Outfit_700Bold", color: NAVY, fontSize: 25, lineHeight: 29, letterSpacing: -0.6 }}>{value}</Text>
-        <Text numberOfLines={1} style={{ fontFamily: "Outfit_700Bold", color: trendColor, fontSize: 10.5, marginTop: 1 }}>
-          {trendPrefix} {delta}
+      <View style={{ marginTop: 6 }}>
+        <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 26, lineHeight: 30, letterSpacing: -0.5 }}>{value}</Text>
+        <Text numberOfLines={1} style={{ fontFamily: 'Outfit_500Medium', color: '#676879', fontSize: 11, marginTop: 2 }}>
+          {delta}
         </Text>
       </View>
     </Animated.View>
   );
-}
 
-function SidebarItem({ label, icon: Icon, active, onPress }: NavigationItem) {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      disabled={!onPress}
-      activeOpacity={0.82}
-      style={{
-        height: 38,
-        borderRadius: 9,
-        paddingHorizontal: 12,
-        marginBottom: 6,
-        backgroundColor: active ? coreAlpha(coreColor('#ffffff', 'overlay'), 0.14) : 'transparent',
-        borderWidth: active ? 1 : 0,
-        borderColor: active ? coreAlpha(coreColor('#ffffff', 'border'), 0.2) : 'transparent',
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-      }}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-        <Icon color={active ? ui.colors.onPrimary : coreAlpha(coreColor('#ffffff', 'textMuted'), 0.65)} size={16} strokeWidth={2.1} />
-        <Text numberOfLines={1} style={{ fontFamily: "Outfit_700Bold", color: active ? ui.colors.onPrimary : coreAlpha(coreColor('#ffffff', 'textMuted'), 0.72), fontSize: 12.5, marginLeft: 10, flex: 1, letterSpacing: 0.3 }}>
-          {label}
-        </Text>
-      </View>
-      {!active && <ChevronRight color={coreAlpha(coreColor('#ffffff', 'textMuted'), 0.4)} size={13} />}
-    </TouchableOpacity>
-  );
-}
-
-
-function ActionCard({ label, icon: Icon, visible, onPress }: ActionCardProps) {
-  const colors = useCoreAppearance()?.colors;
-  if (!visible) return null;
-
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      disabled={!onPress}
-      activeOpacity={0.8}
-      className="action-card"
-      style={[actionCardSurface, { backgroundColor: colors?.surface, borderColor: colors?.border, height: 62, flex: 1, minWidth: 175, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center' }]}
-    >
-      <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: colors?.primarySoft ?? ui.colors.primarySoft, alignItems: 'center', justifyContent: 'center', marginRight: 11 }}>
-        <Icon color={colors?.primaryText ?? EMERALD_DARK} size={19} strokeWidth={2.4} />
-      </View>
-      <Text numberOfLines={2} style={{ flex: 1, fontFamily: "Outfit_700Bold", color: NAVY, fontSize: 11.5, lineHeight: 15 }}>
-        {label}
-      </Text>
-      <ChevronRight color={ui.colors.textSubtle} size={15} />
-    </TouchableOpacity>
-  );
-}
-
-function InsightChip({
-  label,
-  active,
-  onPress,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      activeOpacity={0.82}
-      style={{
-        minHeight: 32,
-        paddingHorizontal: 14,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: active ? EMERALD : BORDER,
-        backgroundColor: active ? coreColor('#E6F6F2', 'surface') : ui.colors.surface,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <Text style={{ fontFamily: "Outfit_700Bold", color: active ? EMERALD_DARK : MUTED, fontSize: 10.5 }}>
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
+  if (onPress) {
+    return (
+      <TouchableOpacity accessibilityRole="button" onPress={onPress} activeOpacity={0.85} style={{ flex: 1, minWidth: 195 }}>
+        {content}
+      </TouchableOpacity>
+    );
+  }
+  return content;
 }
 
 function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   const colors = useCoreAppearance()?.colors;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-      <Text style={{ fontFamily: "Outfit_700Bold", color: NAVY, fontSize: 14 }}>{title}</Text>
+      <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 15 }}>{title}</Text>
       {action && (
         <TouchableOpacity
           onPress={onAction}
           disabled={!onAction}
-          style={{ height: 28, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors?.primarySoft ?? ui.colors.primarySoft, flexDirection: 'row', alignItems: 'center' }}
+          style={{ height: 28, paddingHorizontal: 12, borderRadius: 6, backgroundColor: colors?.primarySoft ?? '#E5F1FD', flexDirection: 'row', alignItems: 'center', gap: 4 }}
         >
-          <Text style={{ fontFamily: "Outfit_700Bold", color: coreColor(EMERALD_DARK, 'primaryText'), fontSize: 10 }}>{action}</Text>
-          <ChevronRight color={coreColor(EMERALD_DARK, 'primaryText')} size={13} />
+          <Text style={{ fontFamily: 'Outfit_700Bold', color: '#0073EA', fontSize: 11 }}>{action}</Text>
+          <ChevronRight color="#0073EA" size={13} />
         </TouchableOpacity>
       )}
     </View>
@@ -333,11 +158,11 @@ function SectionHeader({ title, action, onAction }: { title: string; action?: st
 function EmptyAnalytics({ title }: { title: string }) {
   const colors = useCoreAppearance()?.colors;
   return (
-    <View style={[panelSurface, { backgroundColor: colors?.surface, borderColor: colors?.border, flex: 1, minWidth: 310, minHeight: 222, padding: 16 }]}>
+    <View style={{ backgroundColor: colors?.surface ?? '#FFFFFF', borderWidth: 1, borderColor: colors?.border ?? '#E6E9EF', borderRadius: 8, flex: 1, minWidth: 300, minHeight: 222, padding: 16 }}>
       <SectionHeader title={title} />
-      <View style={{ flex: 1, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: BORDER, backgroundColor: coreColor('#EDF2F7', 'surface'), alignItems: 'center', justifyContent: 'center' }}>
-        <BarChart3 color={coreColor("#CBD5E1", 'text')} size={34} />
-        <Text style={{ fontFamily: "Outfit_700Bold", color: MUTED, fontSize: 12, marginTop: 8 }}>No dashboard data yet</Text>
+      <View style={{ flex: 1, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#D0D4E4', backgroundColor: '#FAFBFD', alignItems: 'center', justifyContent: 'center' }}>
+        <BarChart3 color="#9699A6" size={32} />
+        <Text style={{ fontFamily: 'Outfit_600SemiBold', color: '#676879', fontSize: 12, marginTop: 8 }}>No board metrics recorded yet</Text>
       </View>
     </View>
   );
@@ -346,9 +171,8 @@ function EmptyAnalytics({ title }: { title: string }) {
 export default function AdminDashboardContent() {
   const appearance = useCoreAppearance();
   const dashboardColors = appearance?.colors ?? resolveCoreColors(DEFAULT_CORE_APPEARANCE, false);
-  const categoryColors = [dashboardColors.primary, dashboardColors.info, dashboardColors.success, dashboardColors.warning, dashboardColors.danger, dashboardColors.textMuted, dashboardColors.primaryHover, dashboardColors.borderStrong];
-  const categoryChartColors = ['#0D9488', '#2563EB', '#16A34A', '#7C3AED', '#E59B13', '#0891B2', '#DB4C78', '#64748B'];
-  const { logout, user, role, is_superadmin } = useAuthStore();
+  const categoryChartColors = ['#0073EA', '#00C875', '#FDAB3D', '#E2445C', '#579BFC', '#A25DDC', '#0086C0', '#9CD326'];
+  const { user, role, is_superadmin } = useAuthStore();
   const router = useRouter();
   const { useStats } = useAdminDashboard();
   const { data, isLoading, isRefetching, isError, dataUpdatedAt, refetch } = useStats();
@@ -356,10 +180,11 @@ export default function AdminDashboardContent() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 1024;
   const isTablet = width >= 768;
-  const showEmbeddedNavigation = false;
+
   const [searchQuery, setSearchQuery] = useState('');
-  const [showSidebar, setShowSidebar] = useState(true);
+  const [boardView, setBoardView] = useState<'board' | 'table' | 'insights'>('board');
   const [insightView, setInsightView] = useState<InsightView>('overview');
+  const [drawerItem, setDrawerItem] = useState<WorkflowRow | null>(null);
 
   const syncRegistry = usePageManagementStore((state) => state.syncRegistry);
   const fetchPages = usePageManagementStore((state) => state.fetchPages);
@@ -386,7 +211,7 @@ export default function AdminDashboardContent() {
     ? { participants: data.participantsCount, items: data.itemsCount }
     : { participants: 0, items: 0 };
 
-  const orgName = orgData?.name ?? 'Organisation';
+  const orgName = orgData?.name ?? 'Festevent Workspace';
   const orgType = orgData?.type ?? 'Admin';
   const updatedAt = dataUpdatedAt ? formatTime(dataUpdatedAt) : 'Not synced';
   const categoryTotal = data?.categoryGraph?.reduce((sum, item) => sum + item.count, 0) ?? 0;
@@ -408,448 +233,716 @@ export default function AdminDashboardContent() {
     if (!isRefetching) void refetch();
   };
 
-  const navigationItems: NavigationItem[] = [
-    { label: 'Dashboard', icon: Home, visible: true, active: true, onPress: () => router.push('/(admin)' as any) },
-    { label: 'Participants', icon: Users, visible: pVisible, onPress: () => router.push('/(admin)/participants' as any) },
-    { label: 'Schedules', icon: Calendar, visible: sVisible, onPress: () => router.push('/(admin)/schedule' as any) },
-    { label: 'Teams', icon: Building2, visible: oVisible, onPress: () => router.push('/(admin)/organisations' as any) },
-    { label: 'Festival Settings', icon: Settings, visible: setVisible, onPress: () => router.push('/(admin)/settings' as any) },
-    { label: 'Communication Center', icon: Megaphone, visible: cVisible && FEATURE_FLAGS.ENABLE_COMMUNICATION_CENTER, onPress: () => router.push('/(admin)/communication' as any) },
-    { label: 'Judge Management', icon: UserCheck, visible: jVisible, onPress: () => router.push('/(admin)/judges' as any) },
-    { label: 'Leaderboard Management', icon: Medal, visible: lVisible, onPress: () => router.push('/(admin)/settings/leaderboard' as any) },
-    { label: 'Open Judge Portal', icon: Trophy, visible: true, onPress: () => router.push('/judge' as any) },
+  const workflows: WorkflowRow[] = [
+    {
+      id: 'participants',
+      label: 'Participants Board',
+      group: 'core',
+      owner: 'Registration Ops',
+      statusLabel: stats.participants > 0 ? 'Active' : 'Pending',
+      statusColor: stats.participants > 0 ? 'green' : 'amber',
+      metricText: `${stats.participants.toLocaleString()} registered`,
+      description: 'Manage participant verification, chest numbers, categories, and bulk imports.',
+      icon: Users,
+      visible: pVisible,
+      route: '/(admin)/participants',
+    },
+    {
+      id: 'programs',
+      label: 'Programs & Entries',
+      group: 'core',
+      owner: 'Program Desk',
+      statusLabel: stats.items > 0 ? 'Ready' : 'Setup',
+      statusColor: stats.items > 0 ? 'blue' : 'amber',
+      metricText: `${stats.items.toLocaleString()} festival items`,
+      description: 'Review individual & group entries, program completion, and substitution queue.',
+      icon: Trophy,
+      visible: pVisible,
+      route: '/(admin)/participants/programs',
+    },
+    {
+      id: 'teams',
+      label: 'Teams & Organisations',
+      group: 'core',
+      owner: 'Unit Leads',
+      statusLabel: 'Active',
+      statusColor: 'green',
+      metricText: `${data?.unitGraph?.length ?? 0} active units`,
+      description: 'Provision unit accounts, manage team leader credentials, and inspect progress.',
+      icon: Building2,
+      visible: oVisible,
+      route: '/(admin)/organisations',
+    },
+    {
+      id: 'settings',
+      label: 'Festival Settings & Rules',
+      group: 'core',
+      owner: userName,
+      statusLabel: 'Configured',
+      statusColor: 'sky',
+      metricText: 'Calendar & Scoring',
+      description: 'Configure festival calendar, grading points, scoring rules, and workspace appearance.',
+      icon: Settings,
+      visible: setVisible,
+      route: '/(admin)/settings/calendar',
+    },
+    {
+      id: 'schedules',
+      label: 'Schedules & Venues',
+      group: 'stage',
+      owner: 'Stage Ops',
+      statusLabel: (data?.activeSchedulesCount ?? 0) > 0 ? 'Live' : 'Scheduled',
+      statusColor: (data?.activeSchedulesCount ?? 0) > 0 ? 'green' : 'blue',
+      metricText: `${(data?.activeSchedulesCount ?? 0).toLocaleString()} active slots`,
+      description: 'Coordinate venues, stage timelines, check-in, code letters, and live results.',
+      icon: Calendar,
+      visible: sVisible,
+      route: '/(admin)/schedule',
+    },
+    {
+      id: 'stage',
+      label: 'Stage Management Portal',
+      group: 'stage',
+      owner: 'Floor Team',
+      statusLabel: 'Live',
+      statusColor: 'green',
+      metricText: 'Real-time check-in',
+      description: 'Run venue check-in, code-letter draws, and topic displays on stage.',
+      icon: PanelsTopLeft,
+      visible: sVisible,
+      route: '/stage-management',
+    },
+    {
+      id: 'judges',
+      label: 'Judge Management & Portal',
+      group: 'stage',
+      owner: 'Adjudication',
+      statusLabel: 'Ready',
+      statusColor: 'purple',
+      metricText: 'Tokens & Approvals',
+      description: 'Assign judge panels, issue secure evaluation tokens, and review mark sheets.',
+      icon: UserCheck,
+      visible: jVisible,
+      route: '/(admin)/judges',
+    },
+    {
+      id: 'leaderboard',
+      label: 'Leaderboard & Poster Studio',
+      group: 'stage',
+      owner: 'Media Desk',
+      statusLabel: 'Published',
+      statusColor: 'green',
+      metricText: 'Standings & Media',
+      description: 'Publish unit standings, item results, and automated winner posters.',
+      icon: Medal,
+      visible: lVisible,
+      route: '/(admin)/settings/leaderboard/unit-rankings',
+    },
+    {
+      id: 'communication',
+      label: 'Communication Center',
+      group: 'stage',
+      owner: 'Broadcast',
+      statusLabel: 'Ready',
+      statusColor: 'sky',
+      metricText: `${unreadNotificationCount} alerts`,
+      description: 'Send push announcements and real-time updates to teams and candidates.',
+      icon: Megaphone,
+      visible: cVisible && FEATURE_FLAGS.ENABLE_COMMUNICATION_CENTER,
+      route: '/(admin)/communication',
+    },
   ];
 
-  const actionItems: ActionCardProps[] = [
-    { label: 'Manage Participants', icon: Users, visible: pVisible, onPress: () => router.push('/(admin)/participants' as any) },
-    { label: 'Manage Schedules', icon: Calendar, visible: sVisible, onPress: () => router.push('/(admin)/schedule' as any) },
-    { label: 'Teams', icon: Building2, visible: oVisible, onPress: () => router.push('/(admin)/organisations' as any) },
-    { label: 'Festival Settings', icon: Settings, visible: setVisible, onPress: () => router.push('/(admin)/settings' as any) },
-    { label: 'Communication Center', icon: Megaphone, visible: cVisible && FEATURE_FLAGS.ENABLE_COMMUNICATION_CENTER, onPress: () => router.push('/(admin)/communication' as any) },
-    { label: 'Judge Management', icon: UserCheck, visible: jVisible, onPress: () => router.push('/(admin)/judges' as any) },
-    { label: 'Leaderboard Management', icon: BarChart3, visible: lVisible, onPress: () => router.push('/(admin)/settings/leaderboard' as any) },
-  ];
+  const visibleWorkflows = workflows.filter((w) => {
+    if (!w.visible) return false;
+    if (!searchQuery.trim()) return true;
+    const q = searchQuery.trim().toLowerCase();
+    return (
+      w.label.toLowerCase().includes(q) ||
+      w.owner.toLowerCase().includes(q) ||
+      w.description.toLowerCase().includes(q)
+    );
+  });
 
-  const searchableNavigationItems = navigationItems.filter(
-    (item) => item.visible && item.onPress && item.label !== 'Dashboard'
-  );
-  const searchResults = searchQuery.trim()
-    ? searchableNavigationItems
-        .filter((item) => item.label.toLowerCase().includes(searchQuery.trim().toLowerCase()))
-        .slice(0, 6)
-    : [];
+  const coreGroupRows = visibleWorkflows.filter((w) => w.group === 'core');
+  const stageGroupRows = visibleWorkflows.filter((w) => w.group === 'stage');
+
+  const countSegments = (rows: WorkflowRow[]) => [
+    { label: 'Active / Live', count: rows.filter((r) => r.statusColor === 'green').length, color: '#00C875' },
+    { label: 'Scheduled / Ready', count: rows.filter((r) => r.statusColor === 'blue' || r.statusColor === 'sky' || r.statusColor === 'purple').length, color: '#0073EA' },
+    { label: 'Setup / Pending', count: rows.filter((r) => r.statusColor === 'amber').length, color: '#FDAB3D' },
+  ];
 
   if (isLoading && !refreshing) {
     return <SsfDashboardSkeleton />;
   }
 
-  if (!data && isError) return <PageAccessControl pageKey="admin_dashboard"><View style={{ padding: 20 }}><Text>Dashboard unavailable.</Text><TouchableOpacity accessibilityRole="button" onPress={onRefresh}><Text>Retry dashboard</Text></TouchableOpacity></View></PageAccessControl>;
+  if (!data && isError) {
+    return (
+      <PageAccessControl pageKey="admin_dashboard">
+        <View style={{ padding: 24, alignItems: 'center', justifyContent: 'center', flex: 1, backgroundColor: '#F6F7FB' }}>
+          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 16, color: '#181B34' }}>Dashboard unavailable</Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            onPress={onRefresh}
+            style={{ marginTop: 12, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 6, backgroundColor: '#0073EA' }}
+          >
+            <Text style={{ color: '#FFFFFF', fontFamily: 'Outfit_700Bold', fontSize: 13 }}>Retry dashboard</Text>
+          </TouchableOpacity>
+        </View>
+      </PageAccessControl>
+    );
+  }
 
   return (
     <PageAccessControl pageKey="admin_dashboard">
-      <View style={{ flex: 1, backgroundColor: dashboardColors.background, flexDirection: 'row' }}>
-        {showEmbeddedNavigation && isTablet && showSidebar && (
-          <View style={{ width: 210, backgroundColor: SIDEBAR }}>
-            <View style={{ height: 84, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: SIDEBAR_DARK }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: ui.colors.surface, alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
-                  <ShieldCheck color={coreColor(EMERALD_DARK, 'primaryText')} size={25} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: "Outfit_700Bold", color: coreColor('#D1FAE5', 'success'), fontSize: 8, letterSpacing: 1.4, textTransform: 'uppercase' }}>
-                    {orgType} Portal
-                  </Text>
-                  <Text numberOfLines={1} style={{ fontFamily: "Outfit_700Bold", color: ui.colors.onPrimary, fontSize: 18, lineHeight: 21, letterSpacing: 0.4 }}>
-                    {orgName}
-                  </Text>
-                  <Text style={{ fontFamily: "Outfit_400Regular", color: coreColor('#D1FAE5', 'success'), fontSize: 10 }}>Manage your festival operations</Text>
-                </View>
-              </View>
-            </View>
-
-            <ScrollView style={{ flex: 1, paddingHorizontal: 12, paddingTop: 16 }} showsVerticalScrollIndicator={false}>
-              {navigationItems.filter((item) => item.visible).map((item) => (
-                <SidebarItem key={item.label} {...item} />
-              ))}
-            </ScrollView>
-
-            <View style={{ padding: 14, paddingBottom: 18 }}>
-              <View style={{ borderWidth: 1, borderColor: coreAlpha(coreColor('#ffffff', 'border'), 0.12), backgroundColor: coreAlpha(coreColor('#ffffff', 'overlay'), 0.06), borderRadius: 12, padding: 12, marginBottom: 14 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: EMERALD, alignItems: 'center', justifyContent: 'center' }}>
-                    <ShieldCheck color={ui.colors.onPrimary} size={16} />
-                  </View>
-                  <View style={{ marginLeft: 10, flex: 1 }}>
-                    <Text numberOfLines={1} style={{ fontFamily: "Outfit_700Bold", color: ui.colors.onPrimary, fontSize: 10 }}>{orgName}</Text>
-                    <Text style={{ fontFamily: "Outfit_400Regular", color: coreColor('#CFFAFE', 'info'), fontSize: 9 }}>Festival Management System</Text>
-                  </View>
-                </View>
-              </View>
-              <View style={{ height: 116, borderRadius: 18, backgroundColor: SIDEBAR_DARK, overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end' }}>
-                <Building2 color={ui.colors.onPrimary} size={84} strokeWidth={1.2} />
-                <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: coreAlpha(coreColor('#0f766e', 'overlay'), 0.18) }} />
-              </View>
-            </View>
-          </View>
-        )}
-
-        <View style={[{ flex: 1 }, dashboardBgStyle, { backgroundColor: dashboardColors.background }]}>
-          <View
-            style={[
-              { display: isTablet ? 'none' : 'flex', height: 56, backgroundColor: ui.colors.surface, borderBottomWidth: 1, borderBottomColor: coreAlpha(coreColor('#e2e8f0', 'border'), 0.8), paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 10 },
-              Platform.OS === 'web' ? { position: 'sticky' as any, top: 0 } : undefined,
+      <View style={{ flex: 1, backgroundColor: dashboardColors.background }}>
+        <ScrollView
+          style={{ flex: 1, backgroundColor: dashboardColors.background }}
+          contentContainerStyle={{ paddingBottom: 32 }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#0073EA" />}
+        >
+          <WorkOsBoardHeader
+            boardId="festevent-command-board"
+            title={`${orgName} · Operations Board`}
+            description={`Welcome back, ${userName} (${roleLabel}) · Last synced ${updatedAt}`}
+            members={[
+              userName.slice(0, 2).toUpperCase(),
+              'OP',
+              'JG',
             ]}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
-              {isTablet && (
+            statusPill={
+              <View
+                accessibilityRole="text"
+                accessibilityLiveRegion="polite"
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  backgroundColor: isError ? '#FCE8EB' : '#E3F9EE',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                }}
+              >
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: isError ? '#E2445C' : '#00C875' }} />
+                <Text style={{ color: isError ? '#C9324A' : '#00A862', fontFamily: 'Outfit_700Bold', fontSize: 11 }}>
+                  {isError ? 'Unable to sync' : 'Synced with Festevent Cloud'}
+                </Text>
+              </View>
+            }
+            views={[
+              { id: 'board', label: 'Main Board', icon: 'table' },
+              { id: 'table', label: 'Workflows Table', icon: 'cards' },
+              { id: 'insights', label: 'Insights & Charts', icon: 'kanban' },
+            ]}
+            activeView={boardView}
+            onViewChange={(v) => setBoardView(v as any)}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            searchPlaceholder="Filter boards, workflows, or owners..."
+            searchInputId="dashboard-board-search"
+            primaryActionLabel="New Participant"
+            primaryActionId="dashboard-new-participant-btn"
+            onPrimaryAction={() => router.push('/(admin)/participants/add' as any)}
+            secondaryActions={
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <TouchableOpacity
-                  onPress={() => setShowSidebar((current) => !current)}
+                  testID="dashboard-notifications-btn"
                   accessibilityRole="button"
-                  accessibilityLabel={showSidebar ? 'Hide navigation' : 'Show navigation'}
-                  style={{ width: 34, height: 34, alignItems: 'center', justifyContent: 'center', marginRight: 12 }}
+                  accessibilityLabel={`${unreadNotificationCount} unread notifications`}
+                  onPress={() => router.push('/notifications' as any)}
+                  style={{
+                    height: 38,
+                    paddingHorizontal: 10,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: '#D0D4E4',
+                    backgroundColor: '#FFFFFF',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
                 >
-                  <Menu color={NAVY} size={22} />
+                  <Bell size={15} color="#323338" />
+                  {unreadNotificationCount > 0 && (
+                    <View style={{ minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#E2445C', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+                      <Text style={{ color: '#FFFFFF', fontSize: 10, fontFamily: 'Outfit_700Bold' }}>
+                        {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
+                      </Text>
+                    </View>
+                  )}
                 </TouchableOpacity>
-              )}
-              <View style={{ width: isDesktop ? 280 : 210, position: 'relative', zIndex: 20 }}>
-                <View style={{ height: 38, borderRadius: 10, borderWidth: 1, borderColor: coreAlpha(coreColor('#e2e8f0', 'border'), 0.8), backgroundColor: ui.colors.surface, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13 }}>
-                  <Search color={ui.colors.textMuted} size={16} />
-                  <TextInput
-                    value={searchQuery}
-                    onChangeText={setSearchQuery}
-                    placeholder="Search pages..."
-                    placeholderTextColor={ui.colors.textSubtle}
-                    style={{ flex: 1, marginLeft: 10, fontFamily: "Outfit_400Regular", color: NAVY, fontSize: 12, paddingVertical: 0 }}
-                  />
-                </View>
-                {searchResults.length > 0 && (
-                  <View
-                    style={{
-                      position: 'absolute',
-                      top: 43,
-                      left: 0,
-                      right: 0,
-                      borderWidth: 1,
-                      borderColor: BORDER,
-                      borderRadius: 10,
-                      backgroundColor: ui.colors.surface,
-                      padding: 6,
-                      shadowColor: "#111827",
-                      shadowOpacity: 0.12,
-                      shadowRadius: 10,
-                      elevation: 8,
-                    }}
-                  >
-                    {searchResults.map((item) => {
-                      const Icon = item.icon;
+                <TouchableOpacity
+                  testID="dashboard-refresh-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel="Refresh board"
+                  disabled={isRefetching}
+                  onPress={onRefresh}
+                  style={{
+                    height: 38,
+                    paddingHorizontal: 12,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: '#D0D4E4',
+                    backgroundColor: '#FFFFFF',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                    opacity: isRefetching ? 0.65 : 1,
+                  }}
+                >
+                  {isRefetching ? <ActivityIndicator size="small" color="#0073EA" /> : <RefreshCw size={14} color="#0073EA" />}
+                  <Text style={{ color: '#323338', fontFamily: 'Outfit_600SemiBold', fontSize: 12 }}>
+                    {isRefetching ? 'Syncing…' : 'Sync'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            }
+          />
+
+          <View style={{ padding: isDesktop ? 24 : 16, maxWidth: 1620, width: '100%', alignSelf: 'center' }}>
+            {/* Top KPI Pulse Cards */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 22 }}>
+              <MetricCard
+                label="Total Participants"
+                value={stats.participants.toLocaleString()}
+                delta="Active across festival units"
+                accentColor="#0073EA"
+                icon={Users}
+                iconBg="#E5F1FD"
+                iconColor="#0073EA"
+                delay={60}
+                onPress={() => router.push('/(admin)/participants' as any)}
+              />
+              <MetricCard
+                label="Competition Items"
+                value={stats.items.toLocaleString()}
+                delta="Active program categories"
+                accentColor="#FDAB3D"
+                icon={Trophy}
+                iconBg="#FFF4E5"
+                iconColor="#E8951F"
+                delay={120}
+                onPress={() => router.push('/(admin)/participants/programs' as any)}
+              />
+              <MetricCard
+                label="Active Schedules"
+                value={(data?.activeSchedulesCount ?? 0).toLocaleString()}
+                delta="Scheduled or live on stage"
+                accentColor="#00C875"
+                icon={Calendar}
+                iconBg="#E3F9EE"
+                iconColor="#00A862"
+                delay={180}
+                onPress={() => router.push('/(admin)/schedule' as any)}
+              />
+            </View>
+
+            {/* Operations Board Groups */}
+            {boardView !== 'insights' && (
+              <>
+                <WorkOsGroup
+                  groupId="group-core-workflows"
+                  title="Core Festival Boards"
+                  accentColor="#0073EA"
+                  count={coreGroupRows.length}
+                  columns={isTablet ? [
+                    { label: 'Board / Workflow', flex: 2.2 },
+                    { label: 'Owner', flex: 1 },
+                    { label: 'Status', width: 126, align: 'center' },
+                    { label: 'Pulse', flex: 1.1 },
+                    { label: 'Action', width: 96, align: 'right' },
+                  ] : undefined}
+                  summarySegments={countSegments(coreGroupRows)}
+                >
+                  {coreGroupRows.length === 0 ? (
+                    <View style={{ padding: 20, alignItems: 'center' }}>
+                      <Text style={{ color: '#676879', fontFamily: 'Outfit_500Medium', fontSize: 13 }}>No matching boards in this group.</Text>
+                    </View>
+                  ) : (
+                    coreGroupRows.map((row, idx) => {
+                      const Icon = row.icon;
                       return (
                         <TouchableOpacity
-                          key={item.label}
-                          onPress={() => {
-                            setSearchQuery('');
-                            item.onPress?.();
+                          key={row.id}
+                          testID={`dashboard-row-${row.id}`}
+                          accessibilityRole="button"
+                          onPress={() => router.push(row.route as any)}
+                          {...(Platform.OS === 'web' ? ({ className: 'workos-row' } as any) : {})}
+                          style={{
+                            flexDirection: isTablet ? 'row' : 'column',
+                            alignItems: isTablet ? 'center' : 'flex-start',
+                            paddingHorizontal: 14,
+                            paddingVertical: 11,
+                            borderTopWidth: idx === 0 ? 0 : 1,
+                            borderTopColor: '#E6E9EF',
+                            gap: isTablet ? 0 : 8,
                           }}
-                          style={{ paddingHorizontal: 10, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', borderRadius: 8 }}
                         >
-                          <Icon color={coreColor(EMERALD_DARK, 'primaryText')} size={15} />
-                          <Text style={{ marginLeft: 9, fontFamily: "Outfit_700Bold", color: NAVY, fontSize: 11 }}>
-                            {item.label}
+                          <View style={{ flex: 2.2, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: isTablet ? 6 : 0, minWidth: 0 }}>
+                            <View style={{ width: 32, height: 32, borderRadius: 6, backgroundColor: '#E5F1FD', alignItems: 'center', justifyContent: 'center' }}>
+                              <Icon size={16} color="#0073EA" />
+                            </View>
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_700Bold', fontSize: 13.5, color: '#181B34' }}>{row.label}</Text>
+                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11.5, color: '#676879' }}>{row.description}</Text>
+                            </View>
+                          </View>
+                          {isTablet && (
+                            <View style={{ flex: 1, paddingHorizontal: 6 }}>
+                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_500Medium', fontSize: 12.5, color: '#323338' }}>{row.owner}</Text>
+                            </View>
+                          )}
+                          <View style={{ width: isTablet ? 126 : undefined, paddingHorizontal: isTablet ? 6 : 0, alignItems: isTablet ? 'center' : 'flex-start' }}>
+                            <WorkOsStatusCell
+                              label={row.statusLabel}
+                              color={row.statusColor}
+                              onPress={() => setDrawerItem(row)}
+                            />
+                          </View>
+                          <View style={{ flex: 1.1, paddingHorizontal: isTablet ? 6 : 0 }}>
+                            <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12.5, color: '#323338' }}>{row.metricText}</Text>
+                          </View>
+                          <View style={{ width: isTablet ? 96 : undefined, paddingHorizontal: isTablet ? 6 : 0, alignItems: 'flex-end' }}>
+                            <TouchableOpacity
+                              accessibilityRole="button"
+                              onPress={() => setDrawerItem(row)}
+                              style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#ECEDF5' }}
+                            >
+                              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#323338' }}>Details</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })
+                  )}
+                </WorkOsGroup>
+
+                <WorkOsGroup
+                  groupId="group-stage-operations"
+                  title="Stage, Judging & Results"
+                  accentColor="#00C875"
+                  count={stageGroupRows.length}
+                  columns={isTablet ? [
+                    { label: 'Board / Workflow', flex: 2.2 },
+                    { label: 'Owner', flex: 1 },
+                    { label: 'Status', width: 126, align: 'center' },
+                    { label: 'Pulse', flex: 1.1 },
+                    { label: 'Action', width: 96, align: 'right' },
+                  ] : undefined}
+                  summarySegments={countSegments(stageGroupRows)}
+                >
+                  {stageGroupRows.length === 0 ? (
+                    <View style={{ padding: 20, alignItems: 'center' }}>
+                      <Text style={{ color: '#676879', fontFamily: 'Outfit_500Medium', fontSize: 13 }}>No matching boards in this group.</Text>
+                    </View>
+                  ) : (
+                    stageGroupRows.map((row, idx) => {
+                      const Icon = row.icon;
+                      return (
+                        <TouchableOpacity
+                          key={row.id}
+                          testID={`dashboard-row-${row.id}`}
+                          accessibilityRole="button"
+                          onPress={() => router.push(row.route as any)}
+                          {...(Platform.OS === 'web' ? ({ className: 'workos-row' } as any) : {})}
+                          style={{
+                            flexDirection: isTablet ? 'row' : 'column',
+                            alignItems: isTablet ? 'center' : 'flex-start',
+                            paddingHorizontal: 14,
+                            paddingVertical: 11,
+                            borderTopWidth: idx === 0 ? 0 : 1,
+                            borderTopColor: '#E6E9EF',
+                            gap: isTablet ? 0 : 8,
+                          }}
+                        >
+                          <View style={{ flex: 2.2, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: isTablet ? 6 : 0, minWidth: 0 }}>
+                            <View style={{ width: 32, height: 32, borderRadius: 6, backgroundColor: '#E3F9EE', alignItems: 'center', justifyContent: 'center' }}>
+                              <Icon size={16} color="#00A862" />
+                            </View>
+                            <View style={{ flex: 1, minWidth: 0 }}>
+                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_700Bold', fontSize: 13.5, color: '#181B34' }}>{row.label}</Text>
+                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11.5, color: '#676879' }}>{row.description}</Text>
+                            </View>
+                          </View>
+                          {isTablet && (
+                            <View style={{ flex: 1, paddingHorizontal: 6 }}>
+                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_500Medium', fontSize: 12.5, color: '#323338' }}>{row.owner}</Text>
+                            </View>
+                          )}
+                          <View style={{ width: isTablet ? 126 : undefined, paddingHorizontal: isTablet ? 6 : 0, alignItems: isTablet ? 'center' : 'flex-start' }}>
+                            <WorkOsStatusCell
+                              label={row.statusLabel}
+                              color={row.statusColor}
+                              onPress={() => setDrawerItem(row)}
+                            />
+                          </View>
+                          <View style={{ flex: 1.1, paddingHorizontal: isTablet ? 6 : 0 }}>
+                            <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12.5, color: '#323338' }}>{row.metricText}</Text>
+                          </View>
+                          <View style={{ width: isTablet ? 96 : undefined, paddingHorizontal: isTablet ? 6 : 0, alignItems: 'flex-end' }}>
+                            <TouchableOpacity
+                              accessibilityRole="button"
+                              onPress={() => setDrawerItem(row)}
+                              style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#ECEDF5' }}
+                            >
+                              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#323338' }}>Details</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </TouchableOpacity>
+                      );
+                    })
+                  )}
+                </WorkOsGroup>
+              </>
+            )}
+
+            {/* Analytics & Insights Section */}
+            {boardView !== 'table' && (
+              <>
+                <View
+                  style={{
+                    backgroundColor: dashboardColors.surface,
+                    borderWidth: 1,
+                    borderColor: dashboardColors.border,
+                    borderRadius: 8,
+                    minHeight: 56,
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                    marginBottom: 14,
+                    flexDirection: isTablet ? 'row' : 'column',
+                    alignItems: isTablet ? 'center' : 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <View style={{ width: 32, height: 32, borderRadius: 6, backgroundColor: '#E5F1FD', alignItems: 'center', justifyContent: 'center' }}>
+                      <ListFilter color="#0073EA" size={17} />
+                    </View>
+                    <View>
+                      <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 13.5 }}>Festival Insights</Text>
+                      <Text style={{ fontFamily: 'Outfit_400Regular', color: '#676879', fontSize: 11 }}>Distribution across categories & teams</Text>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {([
+                      { id: 'overview', label: 'Overview' },
+                      { id: 'categories', label: 'Categories' },
+                      { id: 'organisations', label: 'Teams' },
+                    ] as const).map((chip) => {
+                      const active = insightView === chip.id;
+                      return (
+                        <TouchableOpacity
+                          key={chip.id}
+                          onPress={() => setInsightView(chip.id)}
+                          style={{
+                            height: 30,
+                            paddingHorizontal: 12,
+                            borderRadius: 6,
+                            borderWidth: 1,
+                            borderColor: active ? '#0073EA' : '#D0D4E4',
+                            backgroundColor: active ? '#E5F1FD' : '#FFFFFF',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Text style={{ fontFamily: 'Outfit_700Bold', color: active ? '#0073EA' : '#676879', fontSize: 11.5 }}>
+                            {chip.label}
                           </Text>
                         </TouchableOpacity>
                       );
                     })}
                   </View>
-                )}
-              </View>
-            </View>
-
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              <TouchableOpacity
-                onPress={() => router.push('/notifications' as any)}
-                accessibilityRole="button"
-                accessibilityLabel={`${unreadNotificationCount} unread notifications`}
-                style={{ position: 'relative', padding: 4 }}
-              >
-                <Bell color={NAVY} size={19} />
-                {unreadNotificationCount > 0 && (
-                  <View style={{ position: 'absolute', top: -5, right: -5, minWidth: 16, height: 16, paddingHorizontal: 3, borderRadius: 8, backgroundColor: EMERALD, alignItems: 'center', justifyContent: 'center' }}>
-                    <Text style={{ fontFamily: "Outfit_700Bold", color: ui.colors.onPrimary, fontSize: 8 }}>
-                      {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
-                    </Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-              <TouchableOpacity onPress={logout} activeOpacity={0.82} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: coreColor('#FFF7ED', 'warningSoft'), alignItems: 'center', justifyContent: 'center' }}>
-                  <UserCircle color={coreColor("#9A3412", 'warning')} size={29} />
                 </View>
-                {isTablet && (
-                  <View style={{ marginLeft: 10 }}>
-                    <Text numberOfLines={1} style={{ maxWidth: 140, fontFamily: "Outfit_700Bold", color: NAVY, fontSize: 12 }}>{userName}</Text>
-                    <Text style={{ fontFamily: "Outfit_400Regular", color: MUTED, fontSize: 10 }}>{roleLabel}</Text>
-                  </View>
-                )}
-                {isTablet && <ChevronDown color={MUTED} size={15} style={{ marginLeft: 6 }} />}
-              </TouchableOpacity>
-            </View>
-          </View>
 
-          <ScrollView
-            style={[{ flex: 1 }, dashboardBgStyle, { backgroundColor: dashboardColors.background }]}
-            contentContainerStyle={{
-              padding: isDesktop ? 24 : 16,
-              paddingBottom: 16,
-              maxWidth: 1650,
-              width: '100%',
-              alignSelf: 'center',
-            }}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={EMERALD_DARK} />}
-          >
-            {!isTablet && (
-              <View style={{ backgroundColor: SIDEBAR, borderRadius: 14, padding: 14, marginBottom: 12 }}>
-                <Text style={{ fontFamily: "Outfit_700Bold", color: coreColor('#D1FAE5', 'success'), fontSize: 10, textTransform: 'uppercase', letterSpacing: 1.2 }}>{orgType} Portal</Text>
-                <Text style={{ fontFamily: "Outfit_700Bold", color: ui.colors.onPrimary, fontSize: 21 }}>{orgName}</Text>
-              </View>
+                <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 16 }}>
+                  {insightView !== 'organisations' && (data?.categoryGraph && data.categoryGraph.length > 0 ? (
+                    <Animated.View
+                      entering={FadeInUp.duration(400).delay(220).springify()}
+                      style={{ backgroundColor: dashboardColors.surface, borderWidth: 1, borderColor: dashboardColors.border, borderRadius: 8, flex: insightView === 'categories' ? 1.45 : 1, minWidth: 0, minHeight: 222, padding: 16 }}
+                    >
+                      <SectionHeader title="Participants by Category" action="Open Board" onAction={() => router.push('/(admin)/participants' as any)} />
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', flex: 1, gap: 16, paddingTop: 10 }}>
+                        <View accessibilityRole="image" accessibilityLabel={`Participants by category: ${categoryTotal} total`} style={{ width: 156, height: 156, alignItems: 'center', justifyContent: 'center' }}>
+                          <Svg width={156} height={156} viewBox="0 0 148 148">
+                            <Circle cx="74" cy="74" r="58" stroke="#ECEDF5" strokeWidth="16" fill="none" />
+                            {(() => {
+                              const radius = 58;
+                              const circumference = 2 * Math.PI * radius;
+                              let offset = 0;
+                              return data.categoryGraph.map((item, index) => {
+                                const segment = categoryTotal > 0 ? item.count / categoryTotal : 0;
+                                const length = segment * circumference;
+                                const gap = data.categoryGraph.length > 1 && length > 6 ? 3 : 0;
+                                const dash = `${Math.max(0, length - gap)} ${circumference}`;
+                                const circle = (
+                                  <Circle
+                                    key={item.id ?? item.name}
+                                    cx="74"
+                                    cy="74"
+                                    r={radius}
+                                    stroke={categoryChartColors[index % categoryChartColors.length]}
+                                    strokeWidth="16"
+                                    fill="none"
+                                    strokeDasharray={dash}
+                                    strokeDashoffset={-offset}
+                                    strokeLinecap="butt"
+                                    rotation="-90"
+                                    origin="74, 74"
+                                  />
+                                );
+                                offset += segment * circumference;
+                                return circle;
+                              });
+                            })()}
+                          </Svg>
+                          <View style={{ position: 'absolute', alignItems: 'center' }}>
+                            <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 24 }}>{categoryTotal.toLocaleString()}</Text>
+                            <Text style={{ fontFamily: 'Outfit_400Regular', color: '#676879', fontSize: 11 }}>Participants</Text>
+                          </View>
+                        </View>
+
+                        <View style={{ flex: 1, minWidth: 150, gap: 9 }}>
+                          {data.categoryGraph.slice(0, 7).map((item, index) => {
+                            const pct = categoryTotal > 0 ? ((item.count / categoryTotal) * 100).toFixed(1) : '0.0';
+                            return (
+                              <View key={item.id ?? item.name} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0, paddingRight: 6 }}>
+                                  <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: categoryChartColors[index % categoryChartColors.length], marginRight: 9 }} />
+                                  <Text style={{ fontFamily: 'Outfit_600SemiBold', color: '#323338', fontSize: 12, flexShrink: 1 }} numberOfLines={2}>{item.name}</Text>
+                                </View>
+                                <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 11 }}>
+                                  {item.count} ({pct}%)
+                                </Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    </Animated.View>
+                  ) : (
+                    <EmptyAnalytics title="Participants by Category" />
+                  ))}
+
+                  {insightView !== 'categories' && (data?.unitGraph && data.unitGraph.length > 0 ? (
+                    <Animated.View
+                      entering={FadeInUp.duration(400).delay(280).springify()}
+                      style={{ backgroundColor: dashboardColors.surface, borderWidth: 1, borderColor: dashboardColors.border, borderRadius: 8, flex: insightView === 'organisations' ? 1.45 : 1, minWidth: 0, minHeight: 222, padding: 16 }}
+                    >
+                      <SectionHeader title="Participants by Team" action="Open Board" onAction={() => router.push('/(admin)/organisations' as any)} />
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', flex: 1, gap: 16, paddingTop: 10 }}>
+                        <View style={{ width: 156, height: 156, alignItems: 'center', justifyContent: 'center' }}>
+                          <Svg width={156} height={156} viewBox="0 0 148 148">
+                            <Circle cx="74" cy="74" r="58" stroke="#ECEDF5" strokeWidth="16" fill="none" />
+                            {(() => {
+                              const radius = 58;
+                              const circumference = 2 * Math.PI * radius;
+                              let offset = 0;
+                              return data.unitGraph.slice(0, 7).map((item, index) => {
+                                const segment = unitTotal > 0 ? item.count / unitTotal : 0;
+                                const length = segment * circumference;
+                                const gap = data.unitGraph.length > 1 && length > 6 ? 3 : 0;
+                                const dash = `${Math.max(0, length - gap)} ${circumference}`;
+                                const circle = (
+                                  <Circle
+                                    key={item.id ?? item.name}
+                                    cx="74"
+                                    cy="74"
+                                    r={radius}
+                                    stroke={categoryChartColors[index % categoryChartColors.length]}
+                                    strokeWidth="16"
+                                    fill="none"
+                                    strokeDasharray={dash}
+                                    strokeDashoffset={-offset}
+                                    strokeLinecap="butt"
+                                    rotation="-90"
+                                    origin="74, 74"
+                                  />
+                                );
+                                offset += segment * circumference;
+                                return circle;
+                              });
+                            })()}
+                          </Svg>
+                          <View style={{ position: 'absolute', alignItems: 'center' }}>
+                            <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 24 }}>{unitTotal.toLocaleString()}</Text>
+                            <Text style={{ fontFamily: 'Outfit_400Regular', color: '#676879', fontSize: 11 }}>Total</Text>
+                          </View>
+                        </View>
+
+                        <View style={{ flex: 1, minWidth: 150, gap: 9 }}>
+                          {data.unitGraph.slice(0, 7).map((item, index) => {
+                            const pct = unitTotal > 0 ? ((item.count / unitTotal) * 100).toFixed(1) : '0.0';
+                            return (
+                              <View key={item.id ?? item.name} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0, paddingRight: 6 }}>
+                                  <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: categoryChartColors[index % categoryChartColors.length], marginRight: 9 }} />
+                                  <Text numberOfLines={2} style={{ fontFamily: 'Outfit_600SemiBold', color: '#323338', fontSize: 12, flexShrink: 1 }}>{item.name}</Text>
+                                </View>
+                                <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 11 }}>
+                                  {item.count} ({pct}%)
+                                </Text>
+                              </View>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    </Animated.View>
+                  ) : (
+                    <EmptyAnalytics title="Participants by Team" />
+                  ))}
+                </View>
+              </>
             )}
 
-            <Animated.View
-              entering={FadeInDown.duration(380).springify()}
-              className="welcome-card"
-              style={[
-                welcomeSurface,
-                { backgroundColor: dashboardColors.surface, borderColor: dashboardColors.border },
-                {
-                  minHeight: 88,
-                  padding: isDesktop ? 17 : 16,
-                  marginBottom: 16,
-                  overflow: 'hidden',
-                }
-              ]}
-            >
-              <View style={{ flexDirection: isDesktop ? 'row' : 'column', alignItems: isDesktop ? 'center' : 'flex-start', justifyContent: 'space-between', width: '100%' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 260 }}>
-                  <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: dashboardColors.primarySoft, alignItems: 'center', justifyContent: 'center', marginRight: 14 }}>
-                    <Users color={coreColor(EMERALD_DARK, 'primaryText')} size={23} strokeWidth={2.4} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontFamily: "Outfit_700Bold", color: NAVY, fontSize: isDesktop ? 19 : 18, lineHeight: 24 }}>Welcome back, {userName}!</Text>
-                    <Text style={{ fontFamily: "Outfit_400Regular", color: MUTED, fontSize: 11.5, marginTop: 3 }}>Here is what is happening with your festival today.</Text>
-                  </View>
-                </View>
-
-                <View style={{ alignItems: isDesktop ? 'flex-end' : 'flex-start', alignSelf: isDesktop ? 'auto' : 'stretch', marginTop: isDesktop ? 0 : 14, gap: 7 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel="Update dashboard"
-                      accessibilityState={{ disabled: isRefetching, busy: isRefetching }}
-                      disabled={isRefetching}
-                      onPress={onRefresh}
-                      style={{ minHeight: 40, paddingHorizontal: 13, borderWidth: 1, borderColor: dashboardColors.border, borderRadius: 9, backgroundColor: dashboardColors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, opacity: isRefetching ? 0.65 : 1 }}
-                    >
-                      {isRefetching ? <ActivityIndicator size="small" color={dashboardColors.primaryText} /> : <RefreshCw size={15} color={dashboardColors.primaryText} />}
-                      <Text style={{ color: dashboardColors.primaryText, fontFamily: "Outfit_700Bold", fontSize: 12 }}>{isRefetching ? 'Updating…' : 'Update dashboard'}</Text>
-                    </TouchableOpacity>
-                    <View accessibilityRole="text" accessibilityLiveRegion="polite" style={{ minHeight: 32, maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: isError ? ui.colors.dangerSoft : dashboardColors.primarySoft, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: isError ? DANGER : SUCCESS }} />
-                      <Text style={{ flexShrink: 1, color: isError ? DANGER : dashboardColors.primaryText, fontFamily: "Outfit_700Bold", fontSize: 10 }}>{isError ? 'Unable to sync' : 'Synced with Supabase'}</Text>
-                    </View>
-                  </View>
-                  <Text style={{ fontFamily: "Outfit_400Regular", color: dashboardColors.textMuted, fontSize: 10 }}>Last updated: {updatedAt}</Text>
-                </View>
-              </View>
-            </Animated.View>
-
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
-              <MetricCard label="Participants" value={stats.participants.toLocaleString()} delta="Festival participants" trend="neutral" icon={Users} iconBg={dashboardColors.primarySoft} iconColor={dashboardColors.primaryText} delay={80} />
-              <MetricCard label="Items" value={stats.items.toLocaleString()} delta="Active festival items" trend="neutral" icon={Trophy} iconBg={ui.colors.warningSoft} iconColor={WARNING} delay={140} />
-              <MetricCard label="Active Schedules" value={(data?.activeSchedulesCount ?? 0).toLocaleString()} delta="Scheduled or ongoing events" trend="neutral" icon={Calendar} iconBg={ui.colors.infoSoft} iconColor={INFO} delay={260} />
-            </View>
-
-
-            <Animated.View entering={FadeInUp.duration(420).delay(280).springify()} style={{ marginBottom: 18 }}>
-              <View style={{ paddingBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Text style={{ fontFamily: "Outfit_700Bold", color: NAVY, fontSize: 14 }}>Quick Actions</Text>
-                <Text style={{ fontFamily: "Outfit_400Regular", color: MUTED, fontSize: 10.5 }}>Festival shortcuts</Text>
-              </View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, width: '100%' }}>
-                {actionItems.map((item) => (
-                  <ActionCard key={item.label} {...item} />
-                ))}
-              </View>
-            </Animated.View>
-
-            <View
-              style={[
-                panelSurface,
-                { backgroundColor: dashboardColors.surface, borderColor: dashboardColors.border },
-                {
-                  minHeight: 58,
-                  paddingHorizontal: 14,
-                  paddingVertical: 11,
-                  marginBottom: 12,
-                  flexDirection: isTablet ? 'row' : 'column',
-                  alignItems: isTablet ? 'center' : 'flex-start',
-                  justifyContent: 'space-between',
-                  gap: 10,
-                },
-              ]}
-            >
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: coreColor('#E6F6F2', 'surface'), alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
-                  <ListFilter color={coreColor(EMERALD_DARK, 'primaryText')} size={18} />
-                </View>
-                <View>
-                  <Text style={{ fontFamily: "Outfit_700Bold", color: NAVY, fontSize: 13 }}>Festival insights</Text>
-                  <Text style={{ fontFamily: "Outfit_400Regular", color: MUTED, fontSize: 10 }}>Choose the analytics you want to focus on</Text>
-                </View>
-              </View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                <InsightChip label="Overview" active={insightView === 'overview'} onPress={() => setInsightView('overview')} />
-                <InsightChip label="Categories" active={insightView === 'categories'} onPress={() => setInsightView('categories')} />
-                <InsightChip label="Teams" active={insightView === 'organisations'} onPress={() => setInsightView('organisations')} />
-              </View>
-            </View>
-
-            <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 16 }}>
-              {insightView !== 'organisations' && (data?.categoryGraph && data.categoryGraph.length > 0 ? (
-                <Animated.View entering={FadeInUp.duration(460).delay(360).springify()} className="panel-card" style={[panelSurface, { backgroundColor: dashboardColors.surface, borderColor: dashboardColors.border, flex: insightView === 'categories' ? 1.45 : 1, minWidth: 0, minHeight: 222, padding: 16 }]}>
-                  <SectionHeader title="Participants by Category" action="View Details" onAction={() => router.push('/(admin)/participants' as any)} />
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', flex: 1, gap: 16, paddingTop: 12 }}>
-                    <View accessibilityRole="image" accessibilityLabel={`Participants by category: ${categoryTotal} total`} style={{ width: 156, height: 156, alignItems: 'center', justifyContent: 'center' }}>
-                      <Svg width={156} height={156} viewBox="0 0 148 148">
-                        <Circle cx="74" cy="74" r="58" stroke={coreColor('#F1F5F9', 'surfaceStrong')} strokeWidth="16" fill="none" />
-                        {(() => {
-                          const radius = 58;
-                          const circumference = 2 * Math.PI * radius;
-                          let offset = 0;
-                          return data.categoryGraph.map((item, index) => {
-                            const segment = categoryTotal > 0 ? item.count / categoryTotal : 0;
-                            const length = segment * circumference;
-                            const gap = data.categoryGraph.length > 1 && length > 6 ? 3 : 0;
-                            const dash = `${Math.max(0, length - gap)} ${circumference}`;
-                            const circle = (
-                              <Circle
-                                key={item.id ?? item.name}
-                                cx="74"
-                                cy="74"
-                                r={radius}
-                                stroke={categoryChartColors[index % categoryChartColors.length]}
-                                strokeWidth="16"
-                                fill="none"
-                                strokeDasharray={dash}
-                                strokeDashoffset={-offset}
-                                strokeLinecap="butt"
-                                rotation="-90"
-                                origin="74, 74"
-                              />
-                            );
-                            offset += segment * circumference;
-                            return circle;
-                          });
-                        })()}
-                      </Svg>
-                      <View style={{ position: 'absolute', alignItems: 'center' }}>
-                        <Text style={{ fontFamily: "Outfit_700Bold", color: NAVY, fontSize: 24 }}>{categoryTotal.toLocaleString()}</Text>
-                        <Text style={{ fontFamily: "Outfit_400Regular", color: MUTED, fontSize: 11 }}>Participants</Text>
-                      </View>
-                    </View>
-
-                    <View style={{ flex: 1, minWidth: 150, gap: 10 }}>
-                      {data.categoryGraph.slice(0, 7).map((item, index) => {
-                        const pct = categoryTotal > 0 ? ((item.count / categoryTotal) * 100).toFixed(1) : '0.0';
-                        return (
-                          <View key={item.id ?? item.name} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0, paddingRight: 6 }}>
-                              <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: categoryChartColors[index % categoryChartColors.length], marginRight: 10 }} />
-                              <Text style={{ fontFamily: "Outfit_700Bold", color: MUTED, fontSize: 11, flexShrink: 1 }} numberOfLines={2}>{item.name}</Text>
-                            </View>
-                            <Text style={{ fontFamily: "Outfit_700Bold", color: NAVY, fontSize: 10 }}>
-                              {item.count} ({pct}%)
-                            </Text>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  </View>
-                </Animated.View>
-              ) : (
-                <EmptyAnalytics title="Participants by Category" />
-              ))}
-
-              {insightView !== 'categories' && (data?.unitGraph && data.unitGraph.length > 0 ? (
-                <Animated.View entering={FadeInUp.duration(460).delay(430).springify()} className="panel-card" style={[panelSurface, { backgroundColor: dashboardColors.surface, borderColor: dashboardColors.border, flex: insightView === 'organisations' ? 1.45 : 1, minWidth: 0, minHeight: 222, padding: 16 }]}>
-                  <SectionHeader title="Participants by Team" action="View Details" onAction={() => router.push('/(admin)/organisations' as any)} />
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', flex: 1, gap: 16, paddingTop: 12 }}>
-                    <View style={{ width: 156, height: 156, alignItems: 'center', justifyContent: 'center' }}>
-                      <Svg width={156} height={156} viewBox="0 0 148 148">
-                        <Circle cx="74" cy="74" r="58" stroke={coreColor('#F1F5F9', 'surfaceStrong')} strokeWidth="16" fill="none" />
-                        {(() => {
-                          const radius = 58;
-                          const circumference = 2 * Math.PI * radius;
-                          let offset = 0;
-                          return data.unitGraph.slice(0, 7).map((item, index) => {
-                            const segment = unitTotal > 0 ? item.count / unitTotal : 0;
-                            const length = segment * circumference;
-                            const gap = data.unitGraph.length > 1 && length > 6 ? 3 : 0;
-                            const dash = `${Math.max(0, length - gap)} ${circumference}`;
-                            const circle = (
-                              <Circle
-                                key={item.id ?? item.name}
-                                cx="74"
-                                cy="74"
-                                r={radius}
-                                stroke={categoryChartColors[index % categoryChartColors.length]}
-                                strokeWidth="16"
-                                fill="none"
-                                strokeDasharray={dash}
-                                strokeDashoffset={-offset}
-                                strokeLinecap="butt"
-                                rotation="-90"
-                                origin="74, 74"
-                              />
-                            );
-                            offset += segment * circumference;
-                            return circle;
-                          });
-                        })()}
-                      </Svg>
-                      <View style={{ position: 'absolute', alignItems: 'center' }}>
-                        <Text style={{ fontFamily: "Outfit_700Bold", color: NAVY, fontSize: 24 }}>{unitTotal.toLocaleString()}</Text>
-                        <Text style={{ fontFamily: "Outfit_400Regular", color: MUTED, fontSize: 11 }}>Total</Text>
-                      </View>
-                    </View>
-
-                    <View style={{ flex: 1, minWidth: 150, gap: 10 }}>
-                      {data.unitGraph.slice(0, 7).map((item, index) => {
-                        const pct = unitTotal > 0 ? ((item.count / unitTotal) * 100).toFixed(1) : '0.0';
-                        return (
-                          <View key={item.id ?? item.name} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0, paddingRight: 6 }}>
-                              <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: categoryChartColors[index % categoryChartColors.length], marginRight: 10 }} />
-                              <Text numberOfLines={2} style={{ fontFamily: "Outfit_700Bold", color: MUTED, fontSize: 11, flexShrink: 1 }}>{item.name}</Text>
-                            </View>
-                            <Text style={{ fontFamily: "Outfit_700Bold", color: NAVY, fontSize: 10 }}>
-                              {item.count} ({pct}%)
-                            </Text>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  </View>
-                </Animated.View>
-              ) : (
-                <EmptyAnalytics title="Participants by Team" />
-              ))}
-
-
-            </View>
-
-            <Text style={{ textAlign: 'center', fontFamily: "Outfit_400Regular", color: ui.colors.textMuted, fontSize: 12.5, marginTop: 24, marginBottom: 24 }}>
-              © {new Date().getFullYear()} {orgName} Festival Management System. All rights reserved.
+            <Text style={{ textAlign: 'center', fontFamily: 'Outfit_400Regular', color: '#676879', fontSize: 12, marginTop: 28, marginBottom: 16 }}>
+              © {new Date().getFullYear()} Festevent Work OS · {orgName}
             </Text>
-          </ScrollView>
-        </View>
+          </View>
+        </ScrollView>
+
+        <WorkOsSlideOverDrawer
+          visible={!!drawerItem}
+          title={drawerItem?.label ?? ''}
+          subtitle={drawerItem ? `Owner: ${drawerItem.owner} · ${drawerItem.metricText}` : undefined}
+          onClose={() => setDrawerItem(null)}
+        >
+          {drawerItem && (
+            <View style={{ gap: 16 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#676879' }}>STATUS</Text>
+                <WorkOsStatusCell label={drawerItem.statusLabel} color={drawerItem.statusColor} />
+              </View>
+              <View style={{ padding: 14, borderRadius: 8, backgroundColor: '#F6F7FB', borderWidth: 1, borderColor: '#E6E9EF' }}>
+                <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 13, color: '#181B34', marginBottom: 4 }}>Board Summary</Text>
+                <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 13, color: '#323338', lineHeight: 20 }}>
+                  {drawerItem.description}
+                </Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  const route = drawerItem.route;
+                  setDrawerItem(null);
+                  router.push(route as any);
+                }}
+                style={{
+                  height: 42,
+                  borderRadius: 6,
+                  backgroundColor: '#0073EA',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontFamily: 'Outfit_700Bold', fontSize: 13.5 }}>
+                  Open {drawerItem.label}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </WorkOsSlideOverDrawer>
       </View>
     </PageAccessControl>
   );

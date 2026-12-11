@@ -1,7 +1,7 @@
-import { AyaticLoadingScreen } from '@/components/loading-ui/AyaticLoadingScreen';
+import { FesteventLoadingScreen } from '@/components/loading-ui/FesteventLoadingScreen';
 import { useCanvasStore } from '../Stores/canvasStore';
 
 export default function CanvasSkeleton() {
   const { hydrationComplete } = useCanvasStore();
-  return hydrationComplete ? null : <AyaticLoadingScreen />;
+  return hydrationComplete ? null : <FesteventLoadingScreen />;
 }

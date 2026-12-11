@@ -17,7 +17,7 @@ PDF handlers load registrations, participants and the existing generator only on
 ## Compatibility and release
 No domain writes, backfills, indexes, policy edits or statement-timeout changes. Shared judge/participant/stage operational APIs remain intact. Existing schedules-prefix mutation invalidation also invalidates overview summaries. Other useSchedule callers retain their original cache key and read contract.
 
-Apply supabase/migrations/20261029050321_admin_schedule_workflow_overview.sql before deploying the frontend. No automatic legacy-query fallback is provided: a missing RPC shows workflow unavailable rather than silently launching old N+1 reads.
+Apply worker/schema.sql before deploying the frontend. No automatic legacy-query fallback is provided: a missing RPC shows workflow unavailable rather than silently launching old N+1 reads.
 
 ## Validation and boundaries
 node --test tests/schedule-overview.test.cjs checks actual PGlite aggregate execution, counts, empty schedules, canonical marks parity, published/manual results, tenant/festival/RLS isolation, anon denial and absence of old page hook paths. Targeted ESLint and web build pass. Full TypeScript has unrelated pre-existing failures; changed files have no diagnostics in the captured run.

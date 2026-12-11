@@ -1,14 +1,11 @@
 /** Action colours are separate from navigation, charts and lifecycle colours. */
 export const legacyButtonColors = {
-  buttonPrimary: '#0F766E', buttonHover: '#0B5D56', buttonForeground: '#FFFFFF',
-  buttonSoft: '#E7F6F3', buttonBorder: '#E2E8F0', buttonText: '#0F766E',
+  buttonPrimary: '#0073EA', buttonHover: '#0060B9', buttonForeground: '#FFFFFF',
+  buttonSoft: '#E5F1FD', buttonBorder: '#D0D4E4', buttonText: '#0073EA',
 };
 
-export function resolveButtonColors(colors: { primary: string; primaryHover: string; primarySoft: string; onPrimary: string; primaryText?: string }, reference = false) {
-  return reference ? {
-    buttonPrimary: '#4ADE80', buttonHover: '#22C55E', buttonForeground: '#14532D',
-    buttonSoft: '#DCFCE7', buttonBorder: '#86EFAC', buttonText: '#14532D',
-  } : {
+export function resolveButtonColors(colors: { primary: string; primaryHover: string; primarySoft: string; onPrimary: string; primaryText?: string }, _reference = false) {
+  return {
     buttonPrimary: colors.primary, buttonHover: colors.primaryHover, buttonForeground: colors.onPrimary,
     buttonSoft: colors.primarySoft, buttonBorder: colors.primary, buttonText: colors.primaryText ?? colors.primary,
   };

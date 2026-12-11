@@ -1,4 +1,4 @@
-import { supabase } from '../../../../core/config/supabase';
+import { apiClient } from '../../../../core/config/apiClient';
 import type { PosterDeliveryRecord, PosterDesignSnapshot } from './posterDesignSnapshot';
 
 export interface PosterGenerationResult {
@@ -35,7 +35,7 @@ async function getFunctionErrorMessage(error: { message: string; context?: unkno
 export async function finalizePosterDelivery(
   record: PosterDeliveryRecord,
 ): Promise<PosterGenerationResult> {
-  const { data, error } = await supabase.functions.invoke('poster-generation', {
+  const { data, error } = await apiClient.functions.invoke('poster-generation', {
     body: {
       action: 'finalize',
       operationId: record.operationId,
@@ -58,7 +58,7 @@ export async function finalizePosterDelivery(
 }
 
 export async function lookupPosterGeneration(operationId: string): Promise<PosterGenerationResult | null> {
-  const { data, error } = await supabase.functions.invoke('poster-generation', {
+  const { data, error } = await apiClient.functions.invoke('poster-generation', {
     body: { action: 'lookup', operationId },
   });
 
@@ -74,7 +74,7 @@ export async function getPosterGenerationSnapshot(
   generationId: string,
   scope: { tenantId: string; festivalId: string },
 ): Promise<PosterGenerationSnapshot | null> {
-  const { data, error } = await supabase.functions.invoke('poster-generation', {
+  const { data, error } = await apiClient.functions.invoke('poster-generation', {
     body: { action: 'snapshot', generationId, tenantId: scope.tenantId, festivalId: scope.festivalId },
   });
 

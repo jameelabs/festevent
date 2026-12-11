@@ -10,9 +10,9 @@ import { ActivityIndicator, Alert, Clipboard, Modal, Platform, Pressable, Scroll
 import { Check, Copy, FileText, Printer, Search, X } from 'lucide-react-native';
 import QRCode from 'react-native-qrcode-svg';
 import React from 'react';
-import { ConsoliumLogo } from '@/components/ui/ConsoliumLogo';
+import { FesteventLogo } from '@/components/ui/FesteventLogo';
 import { judgeTokenService } from '@/services/judgeTokenService';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { getRequiredJudgeCount, toggleAssignedJudge } from '@/core/utils/scheduleJudgePanelRules';
 
 type ScheduleJudgesModalProps = {
@@ -235,7 +235,7 @@ export function ScheduleJudgesModal({ schedule, visible, onClose, onUpdateRequir
         );
         if (cancelled) return;
 
-        const { count, error } = await supabase.rpc('get_schedule_registrations', {
+        const { count, error } = await apiClient.rpc('get_schedule_registrations', {
           p_schedule_id: scheduleId,
         }, { head: true, count: 'exact' }).or('status.is.null,status.not.in.(rejected,cancelled,canceled)');
         if (error || count === null) throw new Error('Could not load the participant count. Please try again.');
@@ -413,7 +413,7 @@ export function ScheduleJudgesModal({ schedule, visible, onClose, onUpdateRequir
 
           {Platform.OS === 'web' && printRequest && (
             <View pointerEvents="none" style={{ position: 'absolute', left: -10000, top: 0, width: 160, height: 160, opacity: 0 }}>
-              <View id="schedule-judge-print-logo"><ConsoliumLogo size={48} /></View>
+              <View id="schedule-judge-print-logo"><FesteventLogo size={48} /></View>
               <View id="schedule-judge-print-qr"><QRCode value={getCurrentOriginAppUrl(`/judge?code=${encodeURIComponent(printRequest.token)}`) || ''} size={140} color="#000000" backgroundColor={ui.colors.surface} /></View>
             </View>
           )}

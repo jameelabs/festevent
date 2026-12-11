@@ -2,11 +2,11 @@ self.addEventListener('push', (event) => {
   if (!event.data) return;
   let payload;
   try { payload = event.data.json(); } catch { payload = { body: event.data.text() }; }
-  event.waitUntil(self.registration.showNotification(payload.title || 'Consolium update', {
-    body: payload.body || 'A new Consolium version is ready.',
-    icon: '/brand/consolium-icon-192.png',
-    badge: '/brand/consolium-icon-192.png',
-    tag: payload.tag || 'consolium-code-release',
+  event.waitUntil(self.registration.showNotification(payload.title || 'Festevent update', {
+    body: payload.body || 'A new Festevent version is ready.',
+    icon: '/brand/festevent-icon-192.png',
+    badge: '/brand/festevent-icon-192.png',
+    tag: payload.tag || 'festevent-code-release',
     data: { url: payload.url || '/' },
   }));
 });

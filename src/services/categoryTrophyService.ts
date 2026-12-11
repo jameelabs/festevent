@@ -1,4 +1,4 @@
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 
 export type CategoryTrophyStanding = {
   category_code: string;
@@ -39,7 +39,7 @@ const normalizeStanding = (row: any): CategoryTrophyStanding => ({
 
 export const categoryTrophyService = {
   async getMode(tenantId: string, festivalId: string): Promise<CategoryTrophyMode> {
-    const { data, error } = await supabase.rpc('get_category_trophy_mode', {
+    const { data, error } = await apiClient.rpc('get_category_trophy_mode', {
       p_tenant_id: tenantId,
       p_festival_id: festivalId,
     });
@@ -52,7 +52,7 @@ export const categoryTrophyService = {
   },
 
   async listPublic(tenantId: string, festivalId: string): Promise<CategoryTrophyStanding[]> {
-    const { data, error } = await supabase.rpc('get_public_category_trophy_standings', {
+    const { data, error } = await apiClient.rpc('get_public_category_trophy_standings', {
       p_tenant_id: tenantId,
       p_festival_id: festivalId,
     });
@@ -61,7 +61,7 @@ export const categoryTrophyService = {
   },
 
   async listAdmin(tenantId: string, festivalId: string): Promise<CategoryTrophyStanding[]> {
-    const { data, error } = await supabase.rpc('get_admin_category_trophy_standings', {
+    const { data, error } = await apiClient.rpc('get_admin_category_trophy_standings', {
       p_tenant_id: tenantId,
       p_festival_id: festivalId,
     });
@@ -70,7 +70,7 @@ export const categoryTrophyService = {
   },
 
   async listAdminPublic(tenantId: string, festivalId: string): Promise<CategoryTrophyStanding[]> {
-    const { data, error } = await supabase.rpc('get_admin_public_category_trophy_standings', {
+    const { data, error } = await apiClient.rpc('get_admin_public_category_trophy_standings', {
       p_tenant_id: tenantId,
       p_festival_id: festivalId,
     });
@@ -79,7 +79,7 @@ export const categoryTrophyService = {
   },
 
   async getSuperMode(tenantId: string, festivalId: string): Promise<{ enabled: boolean }> {
-    const { data, error } = await supabase.rpc('super_get_festival_category_trophy_mode', {
+    const { data, error } = await apiClient.rpc('super_get_festival_category_trophy_mode', {
       p_tenant_id: tenantId,
       p_festival_id: festivalId,
     });
@@ -88,7 +88,7 @@ export const categoryTrophyService = {
   },
 
   async setSuperMode(tenantId: string, festivalId: string, enabled: boolean, expectedEnabled: boolean): Promise<{ enabled: boolean }> {
-    const { data, error } = await supabase.rpc('super_set_festival_category_trophy_mode', {
+    const { data, error } = await apiClient.rpc('super_set_festival_category_trophy_mode', {
       p_tenant_id: tenantId,
       p_festival_id: festivalId,
       p_enabled: enabled,

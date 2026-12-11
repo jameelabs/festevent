@@ -30,6 +30,8 @@ import {
   webPrimaryGradient,
 } from './PublicGlassBackdrop';
 
+import { FesteventLogo } from '../ui/FesteventLogo';
+
 interface CandidateAppBannerProps {
   slug: string;
   candidateName: string;
@@ -38,7 +40,7 @@ interface CandidateAppBannerProps {
   isStandalone: boolean;
 }
 
-const INSTALL_POPUP_SEEN_KEY = 'conso_candidate_install_prompt_seen_v1';
+const INSTALL_POPUP_SEEN_KEY = 'festevent_candidate_install_prompt_seen_v1';
 
 export function CandidateAppBanner({
   slug,
@@ -332,13 +334,8 @@ export function CandidateStandaloneLogin({
       <ScrollView contentContainerStyle={styles.loginScroll} keyboardShouldPersistTaps="handled">
         <View style={styles.loginContainer}>
           <View style={[styles.brandPill, webGlassSurface(16)]}>
-            <Image
-              source={require('@/assets/images/consolium-crest.png')}
-              resizeMode="contain"
-              accessibilityLabel="Consolium logo"
-              style={styles.brandLogo}
-            />
-            <Text style={styles.brandLabel}>CONSOULIUM 2K26</Text>
+            <FesteventLogo size={28} borderRadius={8} />
+            <Text style={styles.brandLabel}>FESTEVENT</Text>
           </View>
 
           <View style={[styles.loginCard, webGlassSurface(18)]}>

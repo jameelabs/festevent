@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Users, List } from 'lucide-react-native';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { ui } from '@/constants/designSystem';
 import { FestivalViewerPrograms } from '@/components/programs/FestivalViewerPrograms';
 import { programReadService } from '@/services/programReadService';
@@ -31,7 +31,7 @@ export default function FestivalReadonlyPortal() {
   const requestVersion = React.useRef(0);
   useEffect(() => { requestVersion.current++; setPin(''); setPinInput(''); setRows([]); setSelected(null); setDetails([]); }, [linkId]);
   const fetchRows = React.useCallback(async (credential: string, view: ViewName | 'participant' | 'program', search = '', targetPage = 1, id?: string) => {
-    const { data, error: requestError } = await supabase.rpc('festival_readonly_data', { p_link_id: linkId, p_pin: credential, p_view: view, p_search: search, p_page: targetPage, p_id: id ?? null });
+    const { data, error: requestError } = await apiClient.rpc('festival_readonly_data', { p_link_id: linkId, p_pin: credential, p_view: view, p_search: search, p_page: targetPage, p_id: id ?? null });
     if (requestError) throw new Error(requestError.message);
     if (data?.status === 'locked') throw new Error('Too many incorrect PIN attempts. Try again later.');
     if (data?.status !== 'ok' || !Array.isArray(data.rows)) throw new Error('Invalid link or PIN, or this portal is unavailable.');

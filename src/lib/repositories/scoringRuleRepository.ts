@@ -1,21 +1,21 @@
-import { supabase } from '../../core/config/supabase';
+import { apiClient } from '../../core/config/apiClient';
 
 export const scoringRuleRepository = {
   async getCriteriaScoringEnabled(tenantId: string, scheduleId?: string, token?: string) {
-    return await supabase.rpc('get_tenant_criteria_scoring', {
+    return await apiClient.rpc('get_tenant_criteria_scoring', {
       p_tenant_id: tenantId, p_schedule_id: scheduleId ?? null, p_token: token ?? null,
     });
   },
   async setCriteriaScoringEnabled(tenantId: string, enabled: boolean) {
-    return await supabase.rpc('set_tenant_criteria_scoring', { p_tenant_id: tenantId, p_enabled: enabled });
+    return await apiClient.rpc('set_tenant_criteria_scoring', { p_tenant_id: tenantId, p_enabled: enabled });
   },
   async getScheduleScoringMode(scheduleId: string, tenantId: string, token?: string) {
-    return await supabase.rpc('get_schedule_scoring_mode', {
+    return await apiClient.rpc('get_schedule_scoring_mode', {
       p_schedule_id: scheduleId, p_tenant_id: tenantId, p_token: token ?? null,
     });
   },
   async listRules<T>(tenantId?: string) {
-    let query = supabase
+    let query = apiClient
       .from('scoring_rules')
       .select('*, scoring_criteria(*)')
       .order('event_name', { ascending: true });
@@ -31,7 +31,7 @@ export const scoringRuleRepository = {
   },
 
   async getRule<T>(id: string) {
-    return await supabase
+    return await apiClient
       .from('scoring_rules')
       .select('*, scoring_criteria(*)')
       .eq('id', id)
@@ -39,27 +39,27 @@ export const scoringRuleRepository = {
   },
 
   async createRule<T>(payload: Record<string, unknown>) {
-    return await supabase.from('scoring_rules').insert(payload).select().single();
+    return await apiClient.from('scoring_rules').insert(payload).select().single();
   },
 
   async updateRule<T>(id: string, payload: Record<string, unknown>) {
-    return await supabase.from('scoring_rules').update(payload).eq('id', id).select().single();
+    return await apiClient.from('scoring_rules').update(payload).eq('id', id).select().single();
   },
 
   async deleteRule(id: string) {
-    return await supabase.from('scoring_rules').delete().eq('id', id);
+    return await apiClient.from('scoring_rules').delete().eq('id', id);
   },
 
   // Criteria Operations
   async createCriterion<T>(payload: Record<string, unknown>) {
-    return await supabase.from('scoring_criteria').insert(payload).select().single();
+    return await apiClient.from('scoring_criteria').insert(payload).select().single();
   },
 
   async updateCriterion<T>(id: string, payload: Record<string, unknown>) {
-    return await supabase.from('scoring_criteria').update(payload).eq('id', id).select().single();
+    return await apiClient.from('scoring_criteria').update(payload).eq('id', id).select().single();
   },
 
   async deleteCriterion(id: string) {
-    return await supabase.from('scoring_criteria').delete().eq('id', id);
+    return await apiClient.from('scoring_criteria').delete().eq('id', id);
   }
 };

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { supabase } from '@/core/config/supabase';
+import { apiClient } from '@/core/config/apiClient';
 import { ui } from '@/constants/designSystem';
 
 type QueueItem = { item_id: string; item_name: string; queue_position: number; announced_at: string | null; category_codes: string[]; result_details: { rank: number | null; grade: string | null; participant_name: string; team_name: string; points_awarded: number | null }[] };
@@ -30,13 +30,13 @@ function AnnouncerPortalBody({ token }: { token?: string }) {
     if (!token) { setError('This link is invalid. Ask an admin for a new link.'); setLoading(false); return; }
     if (!background) setLoading(true);
     const { data, error: failure } = pin === null
-      ? await supabase.rpc('smart_announcer_get_queue', { p_token: token })
-      : await supabase.rpc(background || accessRef.current ? 'smart_announcer_poll_queue_pin' : 'smart_announcer_get_queue_pin', { p_token: token, p_pin: pin });
+      ? await apiClient.rpc('smart_announcer_get_queue', { p_token: token })
+      : await apiClient.rpc(background || accessRef.current ? 'smart_announcer_poll_queue_pin' : 'smart_announcer_get_queue_pin', { p_token: token, p_pin: pin });
     if (version !== requestVersion.current) return;
     if (failure) {
       if (pin === null && failure.code === '42501') {
         setItems([]); accessRef.current = false; setHasAccess(false);
-        const { data: accessMode, error: modeError } = await supabase.rpc('smart_announcer_access_mode', { p_token: token });
+        const { data: accessMode, error: modeError } = await apiClient.rpc('smart_announcer_access_mode', { p_token: token });
         if (version !== requestVersion.current) return;
         if (!modeError && accessMode === 'pin') setNeedsPin(true);
         else { setNeedsPin(false); setError(modeError ? 'Unable to check the link. Check your connection and retry.' : 'This link has expired or is no longer valid. Ask an admin for a new link.'); }
@@ -59,8 +59,8 @@ function AnnouncerPortalBody({ token }: { token?: string }) {
     if (!token || working) return;
     setWorking(item.item_id);
     const { data, error: failure } = pin === null
-      ? await supabase.rpc('smart_announcer_mark_announced', { p_token: token, p_item_id: item.item_id })
-      : await supabase.rpc('smart_announcer_mark_announced_pin', { p_token: token, p_pin: pin, p_item_id: item.item_id });
+      ? await apiClient.rpc('smart_announcer_mark_announced', { p_token: token, p_item_id: item.item_id })
+      : await apiClient.rpc('smart_announcer_mark_announced_pin', { p_token: token, p_pin: pin, p_item_id: item.item_id });
     if (!mounted.current) return;
     if (failure || (pin !== null && data?.status !== 'ok')) {
       if (failure?.code === '42501' || (pin !== null && data?.status !== 'ok')) {

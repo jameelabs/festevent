@@ -25,7 +25,7 @@ import {
 import { useAuthStore } from "@/core/store/authStore";
 import { useTeamLeaderContext } from "@/core/contexts/TeamLeaderContext";
 import { useTenantFeatures, type TeamPortalSection } from "@/core/hooks/useTenantFeatures";
-import { ConsoliumLogo } from "@/components/ui/ConsoliumLogo";
+import { FesteventLogo } from "@/components/ui/FesteventLogo";
 import { applyPortalPwaMetadata } from "@/core/utils/portalPwaMetadata";
 import { PwaUpdateNotice } from "@/components/pwa/PwaUpdateNotice";
 
@@ -229,7 +229,7 @@ export function TeamLeaderAppShell({
                       gap: 9,
                     }}
                   >
-                    <ConsoliumLogo size={42} borderRadius={13} />
+                    <FesteventLogo size={42} borderRadius={13} />
                     <View>
                       <Text
                         style={{
@@ -267,7 +267,7 @@ export function TeamLeaderAppShell({
                 hitSlop={8}
                 style={{ alignItems: "center" }}
               >
-                <ConsoliumLogo size={32} borderRadius={10} />
+                <FesteventLogo size={32} borderRadius={10} />
                 <PanelLeftOpen
                   size={15}
                   color={ui.colors.textMuted}
@@ -402,7 +402,7 @@ export function TeamLeaderAppShell({
                   justifyContent: "center",
                 }}
               >
-                <ConsoliumLogo size={30} borderRadius={10} />
+                <FesteventLogo size={30} borderRadius={10} />
               </TouchableOpacity>
             </View>
           </View>
@@ -432,7 +432,7 @@ export function TeamLeaderAppShell({
         <View style={{ backgroundColor: 'transparent', paddingHorizontal: 16, paddingTop: Platform.OS === 'web' ? 'max(12px, env(safe-area-inset-top, 0px))' as any : 12, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <TouchableOpacity onPress={() => navigate('/team/profile')} accessibilityRole="button" accessibilityLabel={`Open ${context?.team_name || 'team'} profile`}
             style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: ui.colors.primaryStrong, alignItems: 'center', justifyContent: 'center' }}>
-            <ConsoliumLogo size={40} borderRadius={20} />
+            <FesteventLogo size={40} borderRadius={20} />
           </TouchableOpacity>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <TouchableOpacity onPress={toggleMode} accessibilityRole="button" accessibilityLabel={themeActionLabel}

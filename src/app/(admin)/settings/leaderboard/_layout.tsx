@@ -1,8 +1,8 @@
 import { coreColor, coreAlpha } from '@/constants/coreTheme';
 import { ui } from "@/constants/designSystem";
-import { ConsoliumLogo } from '@/components/ui/ConsoliumLogo';
+import { FesteventLogo } from '@/components/ui/FesteventLogo';
 import { useQuery } from '@tanstack/react-query';
-import { supabase } from '../../../../core/config/supabase';
+import { apiClient } from '../../../../core/config/apiClient';
 import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -42,17 +42,17 @@ import { useAuthStore } from '../../../../core/store/authStore';
 import { LeaderboardRow } from '../../../../services/leaderboardService';
 
 const colors = {
-  navy: ui.colors.primaryHover,
-  blue: ui.colors.primary,
-  cyan: ui.colors.info,
-  teal: ui.colors.primary,
-  green: ui.colors.success,
-  bg: ui.colors.background,
-  card: ui.colors.surface,
-  border: ui.colors.border,
-  text: ui.colors.text,
-  muted: ui.colors.textMuted,
-  soft: ui.colors.infoSoft,
+  navy: '#292F4C',
+  blue: '#0073EA',
+  cyan: '#579BFC',
+  teal: '#0073EA',
+  green: '#00C875',
+  bg: '#F6F7FB',
+  card: '#FFFFFF',
+  border: '#E6E9EF',
+  text: '#181B34',
+  muted: '#676879',
+  soft: '#E5F1FD',
 };
 
 const formatNumber = (value: number) => new Intl.NumberFormat('en-IN').format(value);
@@ -69,7 +69,7 @@ const formatDateTime = (value: string | null) => {
 
 const getDistrictLabel = (row: LeaderboardRow) => {
   if (row.organisation_type?.toLowerCase().includes('district')) return row.organisation_name;
-  return 'Consolium District';
+  return 'Festevent District';
 };
 
 const Sidebar = ({
@@ -84,16 +84,16 @@ const Sidebar = ({
   const router = useRouter();
 
   return (
-    <LinearGradient colors={[colors.navy, coreColor('#082B4B', 'infoSoft')]} style={styles.sidebar}>
+    <LinearGradient colors={['#292F4C', '#1D223B']} style={styles.sidebar}>
       <View>
         <View style={styles.brandRow}>
           <View style={styles.logoMark}>
-            <ConsoliumLogo size={42} borderRadius={13} />
+            <FesteventLogo size={42} borderRadius={12} />
           </View>
           {!compact && (
             <View style={{ flex: 1 }}>
-              <Text style={styles.brandTitle}>Consolium</Text>
-              <Text style={styles.brandYear}>2026 Admin</Text>
+              <Text style={styles.brandTitle}>Festevent</Text>
+              <Text style={styles.brandYear}>Work OS</Text>
             </View>
           )}
           {onClose && (
@@ -252,7 +252,7 @@ export default function LeaderboardLayout() {
     queryKey: ['festival-results', tenant_id, festivalId, 'core-item-count', user?.id],
     enabled: !!user?.id && !!tenant_id && !!festivalId,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('admin_core_published_item_count', {
+      const { data, error } = await apiClient.rpc('admin_core_published_item_count', {
         p_tenant_id: tenant_id, p_festival_id: festivalId,
       });
       if (error) throw error;
@@ -312,7 +312,7 @@ export default function LeaderboardLayout() {
                 <ArrowLeft size={21} color={coreColor(colors.navy, 'primaryText')} />
               </TouchableOpacity>
               <View>
-                <Text style={styles.eyebrow}>Consolium</Text>
+                <Text style={styles.eyebrow}>Festevent</Text>
                 <Text style={styles.pageTitle}>{pageTitle}</Text>
               </View>
             </View>

@@ -1,4 +1,4 @@
-import { supabase } from '../config/supabase';
+import { apiClient } from '../config/apiClient';
 import type {
   CollegeFestCategoryCode,
   FestivalTemplate,
@@ -382,7 +382,7 @@ export async function validateNoDuplicate(
   phone: string | undefined,
   unitOrgId: string
 ) {
-  let query = supabase
+  let query = apiClient
     .from('participants')
     .select('id')
     .eq('unit_org_id', unitOrgId);

@@ -1,4 +1,4 @@
-import { supabase } from '../core/config/supabase';
+import { apiClient } from '../core/config/apiClient';
 import type { ScheduleLifecycleStatus } from '../core/utils/scheduleLifecycle';
 import type { ScheduleSubstage } from '../core/utils/scheduleSubstages';
 
@@ -85,13 +85,13 @@ const throwIfPortalError = (data: unknown) => {
 
 export const stageManagementService = {
   async getScheduleCheckinState(scheduleId: string): Promise<ScheduleCheckinState> {
-    const { data, error } = await supabase.rpc('get_admin_schedule_checkin_state', { p_schedule_id: scheduleId });
+    const { data, error } = await apiClient.rpc('get_admin_schedule_checkin_state', { p_schedule_id: scheduleId });
     throwIfError(error);
     return data as ScheduleCheckinState;
   },
 
   async getVenueScheduleCheckinState(venueId: string, pin: string, scheduleId: string): Promise<ScheduleCheckinState> {
-    const { data, error } = await supabase.rpc('get_venue_schedule_checkin_state', {
+    const { data, error } = await apiClient.rpc('get_venue_schedule_checkin_state', {
       p_venue_id: venueId, p_pin: pin, p_schedule_id: scheduleId,
     });
     throwIfError(error);
@@ -99,7 +99,7 @@ export const stageManagementService = {
   },
 
   async scheduleCheckinAction(scheduleId: string, stageId: string, action: ScheduleCheckinAction, registrationId?: string) {
-    const { data, error } = await supabase.rpc('admin_schedule_checkin_action', {
+    const { data, error } = await apiClient.rpc('admin_schedule_checkin_action', {
       p_schedule_id: scheduleId, p_stage_id: stageId, p_action: action, p_registration_id: registrationId ?? null,
     });
     throwIfError(error);
@@ -108,7 +108,7 @@ export const stageManagementService = {
 
   async venueScheduleCheckinAction(venueId: string, pin: string, scheduleId: string, stageId: string,
     action: ScheduleCheckinAction, registrationId?: string) {
-    const { data, error } = await supabase.rpc('venue_schedule_checkin_action', {
+    const { data, error } = await apiClient.rpc('venue_schedule_checkin_action', {
       p_venue_id: venueId, p_pin: pin, p_schedule_id: scheduleId, p_stage_id: stageId,
       p_action: action, p_registration_id: registrationId ?? null,
     });
@@ -116,20 +116,20 @@ export const stageManagementService = {
     return data;
   },
   async getScheduleSubstages(scheduleId: string): Promise<ScheduleSubstage[]> {
-    const { data, error } = await supabase.rpc('get_admin_schedule_substages', { p_schedule_id: scheduleId });
+    const { data, error } = await apiClient.rpc('get_admin_schedule_substages', { p_schedule_id: scheduleId });
     throwIfError(error);
     return (data as ScheduleSubstage[] | null) ?? [];
   },
 
   async getVenueScheduleSubstages(venueId: string, pin: string, scheduleId: string): Promise<ScheduleSubstage[]> {
-    const { data, error } = await supabase.rpc('get_venue_schedule_substages', {
+    const { data, error } = await apiClient.rpc('get_venue_schedule_substages', {
       p_venue_id: venueId, p_pin: pin, p_schedule_id: scheduleId,
     });
     throwIfError(error);
     return (data as ScheduleSubstage[] | null) ?? [];
   },
   async getContext(tenantId?: string | null): Promise<StageManagementContext | null> {
-    const { data, error } = await supabase.rpc('get_stage_management_context');
+    const { data, error } = await apiClient.rpc('get_stage_management_context');
     const rpcError = error as any;
     const rpcUnavailable = rpcError && ['42883', 'PGRST202'].includes(rpcError.code);
 
@@ -146,7 +146,7 @@ export const stageManagementService = {
     // that result for another tenant; resolve the active festival locally.
     if (!tenantId) return rpcContext;
 
-    const { data: festival, error: festivalError } = await supabase
+    const { data: festival, error: festivalError } = await apiClient
       .from('festival_calendar')
       .select('id, tenant_id, custom_name, level')
       .eq('tenant_id', tenantId)
@@ -169,7 +169,7 @@ export const stageManagementService = {
   },
 
   async getSchedules(festivalId: string): Promise<StageScheduleRow[]> {
-    const { data, error } = await supabase.rpc('get_stage_management_schedules', {
+    const { data, error } = await apiClient.rpc('get_stage_management_schedules', {
       p_festival_id: festivalId,
     });
     throwIfError(error);
@@ -177,7 +177,7 @@ export const stageManagementService = {
   },
 
   async getPostponedScheduleIds(festivalId: string): Promise<string[]> {
-    const { data, error } = await supabase.rpc('get_stage_management_postponed_schedule_ids', {
+    const { data, error } = await apiClient.rpc('get_stage_management_postponed_schedule_ids', {
       p_festival_id: festivalId,
     });
     throwIfError(error);
@@ -186,8 +186,8 @@ export const stageManagementService = {
 
   async getVenues(festivalId: string): Promise<StageVenueRow[]> {
     const [{ data: venues, error: venuesError }, { data: codes, error: codesError }] = await Promise.all([
-      supabase.rpc('get_stage_management_venues', { p_festival_id: festivalId }),
-      supabase.rpc('get_stage_management_venue_codes', { p_festival_id: festivalId }),
+      apiClient.rpc('get_stage_management_venues', { p_festival_id: festivalId }),
+      apiClient.rpc('get_stage_management_venue_codes', { p_festival_id: festivalId }),
     ]);
     throwIfError(venuesError);
     const codesUnavailable = codesError && ['42883', 'PGRST202'].includes((codesError as any).code);
@@ -197,7 +197,7 @@ export const stageManagementService = {
   },
 
   async getVenuePin(festivalId: string, venueId: string): Promise<string | null> {
-    const { data, error } = await supabase.rpc('get_stage_management_venue_codes', {
+    const { data, error } = await apiClient.rpc('get_stage_management_venue_codes', {
       p_festival_id: festivalId,
     });
     throwIfError(error);
@@ -209,39 +209,39 @@ export const stageManagementService = {
     if (await this.getVenueReadMode(venueId) !== 'v1') {
       throw new Error('This Stage link uses v2. Refresh the page.');
     }
-    const { data, error } = await supabase.rpc('stage_venue_portal_data_with_letters', { p_venue_id: venueId, p_pin: pin });
+    const { data, error } = await apiClient.rpc('stage_venue_portal_data_with_letters', { p_venue_id: venueId, p_pin: pin });
     throwIfError(error);
     throwIfPortalError(data);
     return data as { venue: { id: string; name: string; location: string | null }; schedules: StageScheduleRow[]; registrations: (StageRegistrationRow & { entry_kind?: string; members?: { name: string; chest_number: string | null }[] })[] };
   },
 
   async getVenueReadMode(venueId: string): Promise<'v1' | 'v2'> {
-    const { data, error } = await supabase.rpc('stage_venue_portal_read_mode', { p_venue_id: venueId });
+    const { data, error } = await apiClient.rpc('stage_venue_portal_read_mode', { p_venue_id: venueId });
     throwIfError(error);
     return data === 'v2' ? 'v2' : 'v1';
   },
 
   async getManagementReadMode(): Promise<'v1' | 'v2'> {
-    const { data, error } = await supabase.rpc('stage_management_read_mode');
+    const { data, error } = await apiClient.rpc('stage_management_read_mode');
     throwIfError(error);
     return data === 'v2' ? 'v2' : 'v1';
   },
 
   async isMainAdminDashboardEnabled(): Promise<boolean> {
-    const { data, error } = await supabase.rpc('main_admin_dashboard_enabled');
+    const { data, error } = await apiClient.rpc('main_admin_dashboard_enabled');
     throwIfError(error);
     return data === true;
   },
 
   async getVenuePortalSummaryV2(venueId: string, pin: string) {
-    const { data, error } = await supabase.rpc('stage_venue_portal_summary_v2', { p_venue_id: venueId, p_pin: pin });
+    const { data, error } = await apiClient.rpc('stage_venue_portal_summary_v2', { p_venue_id: venueId, p_pin: pin });
     throwIfError(error);
     throwIfPortalError(data);
     return data as { venue: { id: string; name: string; location: string | null }; schedules: StageVenueSummarySchedule[] };
   },
 
   async getVenuePortalScheduleDetailV2(venueId: string, pin: string, scheduleId: string) {
-    const { data, error } = await supabase.rpc('stage_venue_portal_schedule_detail_v2', {
+    const { data, error } = await apiClient.rpc('stage_venue_portal_schedule_detail_v2', {
       p_venue_id: venueId, p_pin: pin, p_schedule_id: scheduleId,
     });
     throwIfError(error);
@@ -250,13 +250,13 @@ export const stageManagementService = {
   },
 
   async getScheduleSummariesV2(festivalId: string): Promise<StageRegistrationSummary[]> {
-    const { data, error } = await supabase.rpc('stage_management_schedule_summary_v2', { p_festival_id: festivalId });
+    const { data, error } = await apiClient.rpc('stage_management_schedule_summary_v2', { p_festival_id: festivalId });
     throwIfError(error);
     return (data as StageRegistrationSummary[] | null) ?? [];
   },
 
   async venuePortalUpdateRegistration(venueId: string, pin: string, scheduleId: string, registrationId: string, action: 'verify' | 'unverify' | 'reject' | 'restore') {
-    const { data, error } = await supabase.rpc('stage_venue_portal_update_registration', {
+    const { data, error } = await apiClient.rpc('stage_venue_portal_update_registration', {
       p_venue_id: venueId, p_pin: pin, p_schedule_id: scheduleId, p_registration_id: registrationId, p_action: action,
     });
     throwIfError(error);
@@ -266,7 +266,7 @@ export const stageManagementService = {
 
   async venuePortalUpdateCodeLetter(venueId: string, pin: string, scheduleId: string, registrationId: string, codeLetter: string,
     expectedLetter: string | null, expectedSwapId: string | null) {
-    const { data, error } = await supabase.rpc('stage_venue_portal_edit_code_letter', {
+    const { data, error } = await apiClient.rpc('stage_venue_portal_edit_code_letter', {
       p_venue_id: venueId, p_pin: pin, p_schedule_id: scheduleId, p_registration_id: registrationId, p_code_letter: codeLetter,
       p_expected_letter: expectedLetter, p_expected_swap_id: expectedSwapId,
     });
@@ -276,7 +276,7 @@ export const stageManagementService = {
   },
 
   async venuePortalDrawLetters(venueId: string, pin: string, scheduleId: string, overwrite: boolean) {
-    const { data, error } = await supabase.rpc('stage_venue_portal_draw_letters', {
+    const { data, error } = await apiClient.rpc('stage_venue_portal_draw_letters', {
       p_venue_id: venueId, p_pin: pin, p_schedule_id: scheduleId, p_overwrite: overwrite,
     });
     throwIfError(error);
@@ -285,7 +285,7 @@ export const stageManagementService = {
   },
 
   async venuePortalLockSchedule(venueId: string, pin: string, scheduleId: string) {
-    const { data, error } = await supabase.rpc('stage_venue_portal_lock_schedule', {
+    const { data, error } = await apiClient.rpc('stage_venue_portal_lock_schedule', {
       p_venue_id: venueId, p_pin: pin, p_schedule_id: scheduleId,
     });
     throwIfError(error);
@@ -297,20 +297,20 @@ export const stageManagementService = {
     if (!options.scheduleId && await this.getManagementReadMode() !== 'v1') {
       throw new Error('Stage overview uses v2 summaries. Refresh the page.');
     }
-    let { data, error } = await supabase.rpc('get_stage_management_registrations_with_letters', {
+    let { data, error } = await apiClient.rpc('get_stage_management_registrations_with_letters', {
       p_schedule_id: options.scheduleId ?? null,
       p_festival_id: options.festivalId ?? null,
     });
     const rpcMissingFromSchemaCache = error
       && ['42883', 'PGRST202'].includes((error as any).code);
     if (rpcMissingFromSchemaCache) {
-      ({ data, error } = await supabase.rpc('get_stage_management_registrations_scoped', {
+      ({ data, error } = await apiClient.rpc('get_stage_management_registrations_scoped', {
         p_schedule_id: options.scheduleId ?? null,
         p_festival_id: options.festivalId ?? null,
       }));
     }
     if (error && ['42883', 'PGRST202'].includes((error as any).code)) {
-      ({ data, error } = await supabase.rpc('get_stage_management_registrations', {
+      ({ data, error } = await apiClient.rpc('get_stage_management_registrations', {
         p_schedule_id: options.scheduleId ?? null,
         p_festival_id: options.festivalId ?? null,
       }));
@@ -322,7 +322,7 @@ export const stageManagementService = {
     // RPC is also tenant/festival scoped on the database and is only used
     // when the scoped call succeeds but returns no rows.
     if (!error && (!data || data.length === 0) && options.scheduleId) {
-      const fallback = await supabase.rpc('get_stage_management_registrations', {
+      const fallback = await apiClient.rpc('get_stage_management_registrations', {
         p_schedule_id: options.scheduleId,
         p_festival_id: options.festivalId ?? null,
       });
@@ -335,7 +335,7 @@ export const stageManagementService = {
   },
 
   async updateRegistration(scheduleId: string, registrationId: string, action: 'verify' | 'unverify' | 'reject' | 'restore') {
-    const { data, error } = await supabase.rpc('stage_update_registration', {
+    const { data, error } = await apiClient.rpc('stage_update_registration', {
       p_schedule_id: scheduleId,
       p_registration_id: registrationId,
       p_action: action,
@@ -346,7 +346,7 @@ export const stageManagementService = {
 
   async updateCodeLetter(scheduleId: string, registrationId: string, codeLetter: string,
     expectedLetter: string | null, expectedSwapId: string | null) {
-    const { data, error } = await supabase.rpc('stage_edit_code_letter', {
+    const { data, error } = await apiClient.rpc('stage_edit_code_letter', {
       p_schedule_id: scheduleId,
       p_registration_id: registrationId,
       p_code_letter: codeLetter,
@@ -358,7 +358,7 @@ export const stageManagementService = {
   },
 
   async drawCodeLetters(scheduleId: string, overwrite: boolean) {
-    const { data, error } = await supabase.rpc('stage_draw_code_letters', {
+    const { data, error } = await apiClient.rpc('stage_draw_code_letters', {
       p_schedule_id: scheduleId, p_overwrite: overwrite,
     });
     throwIfError(error);
@@ -366,7 +366,7 @@ export const stageManagementService = {
   },
 
   async updateScheduleLock(scheduleId: string, locked: boolean) {
-    const { data, error } = await supabase.rpc('stage_update_schedule_lock', {
+    const { data, error } = await apiClient.rpc('stage_update_schedule_lock', {
       p_schedule_id: scheduleId,
       p_locked: locked,
     });
@@ -375,7 +375,7 @@ export const stageManagementService = {
   },
 
   async venuePortalSetScheduleStatus(venueId: string, pin: string, scheduleId: string, status: ScheduleLifecycleStatus, expectedStatus: string | null | undefined) {
-    const { data, error } = await supabase.rpc('stage_venue_portal_set_schedule_status', {
+    const { data, error } = await apiClient.rpc('stage_venue_portal_set_schedule_status', {
       p_venue_id: venueId,
       p_pin: pin,
       p_schedule_id: scheduleId,

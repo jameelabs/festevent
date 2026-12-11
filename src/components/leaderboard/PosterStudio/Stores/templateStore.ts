@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { LayerData, useLayerStore } from './layerStore';
 import { useHistoryStore } from './historyStore';
-import { supabase } from '../../../../core/config/supabase';
+import { apiClient } from '../../../../core/config/apiClient';
 import { useAuthStore } from '../../../../core/store/authStore';
 import { useOfflineStore } from './offlineStore';
 import { db } from '../Database/db';
@@ -59,9 +59,9 @@ export interface TemplateData {
   schema_version: string;
   template_version: number;
   status: PublishStatus;
-  /** true = local/demo only — cannot be published to Supabase */
+  /** true = local/demo only — cannot be published to Festevent D1 */
   isLocal?: boolean;
-  /** true = has a valid UUID and exists in Supabase poster_templates */
+  /** true = has a valid UUID and exists in Festevent D1 poster_templates */
   isPublishable?: boolean;
 }
 
@@ -391,18 +391,18 @@ export const useTemplateStore = create<TemplateStore>((set, get) => ({
         useLayerStore.getState().setLayers(upgradedLayers);
         console.log('[PosterStudio] Restored draft from IndexedDB');
       } else {
-        // Fetch from Supabase if targetId is a valid UUID
+        // Fetch from Festevent D1 if targetId is a valid UUID
         const isUUID = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
         if (isUUID(targetId)) {
-          console.log('[PosterStudio] Draft not found in IndexedDB, fetching template from Supabase:', targetId);
-          const { data, error } = await supabase
+          console.log('[PosterStudio] Draft not found in IndexedDB, fetching template from Festevent D1:', targetId);
+          const { data, error } = await apiClient
             .from('poster_templates')
             .select('*')
             .eq('id', targetId)
             .single();
 
           if (error) {
-            console.error('[PosterStudio] Failed to fetch template from Supabase:', error);
+            console.error('[PosterStudio] Failed to fetch template from Festevent D1:', error);
           } else if (data) {
             // Upgrade old default layers to new starter typography
             const loadedLayers = upgradeOldDefaultLayers(data.layers || []);
@@ -419,7 +419,7 @@ export const useTemplateStore = create<TemplateStore>((set, get) => ({
                 schema_version: data.schema_version || '1.0',
                 template_version: data.version || 1,
                 status: data.status as PublishStatus,
-                // Templates from Supabase have valid UUIDs and are publishable
+                // Templates from Festevent D1 have valid UUIDs and are publishable
                 isLocal: false,
                 isPublishable: true,
               },
@@ -432,7 +432,7 @@ export const useTemplateStore = create<TemplateStore>((set, get) => ({
           }
         }
 
-        // No draft in IndexedDB and no Supabase data found.
+        // No draft in IndexedDB and no Festevent D1 data found.
         // If the id is not a UUID (e.g. a local/demo ID), leave activeTemplate as null.
         // The PosterStudio will show the empty state CTA instead.
         const isUUIDCheck = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(targetId);

@@ -1,0 +1,20 @@
+name = "festevent-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+APP_NAME = "Festevent"
+JWT_SECRET = "festevent-dev-jwt-secret-change-in-production-2026"
+CORS_ORIGINS = "http://localhost:8081,http://localhost:3000,http://localhost:5173,http://127.0.0.1:8081,https://festevent.pages.dev"
+STORAGE_BUCKET_NAME = "festevent-assets"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "festevent-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# Optional R2 binding for production object storage (fallback to D1 storage_objects in local dev):
+# [[r2_buckets]]
+# binding = "ASSETS_BUCKET"
+# bucket_name = "festevent-assets"

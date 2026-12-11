@@ -53,7 +53,7 @@ import { FEATURE_FLAGS } from "@/core/config/features";
 import { ui } from "@/constants/designSystem";
 import { JudgeApprovalToast } from "../ui/JudgeApprovalToast";
 import { useJudgeApprovalStore } from "@/core/store/judgeApprovalStore";
-import { ConsoliumLogo } from "@/components/ui/ConsoliumLogo";
+import { FesteventLogo } from "@/components/ui/FesteventLogo";
 import { applyPortalPwaMetadata } from "@/core/utils/portalPwaMetadata";
 import { PortalInstallPrompt } from "@/components/pwa/PortalInstallPrompt";
 import { PwaUpdateNotice } from "@/components/pwa/PwaUpdateNotice";
@@ -305,7 +305,7 @@ function DesktopSidebar({
     router.push(path as any);
   };
   const tablet = layout === 'tablet';
-  const iconColor = !tablet && sidebarAppearance === 'dark' ? coreColor('#D7E8E8', 'sidebarText') : CORE_PALETTES[appearance?.appearance.palette || 'teal'].primary;
+  const iconColor = !tablet && sidebarAppearance === 'dark' ? coreColor('#E6E9F5', 'sidebarText') : CORE_PALETTES[appearance?.appearance.palette || 'monday'].primary;
 
   return (
     <View
@@ -313,7 +313,21 @@ function DesktopSidebar({
       {...(tablet ? { onMouseEnter: () => setTabletExpanded(true), onMouseLeave: () => setTabletExpanded(false) } : { onMouseEnter: cancelClose, onMouseLeave: scheduleClose }) as any}
       style={[tablet ? styles.tabletSidebar : styles.sidebar, tablet && !tabletExpanded && styles.tabletSidebarCompact, !tablet && sidebarAppearance === 'light' && styles.sidebarLight]}
     >
-      {tablet ? <Pressable accessibilityRole="button" accessibilityLabel="Consolium dashboard" onPress={() => go('/(admin)')} style={[styles.tabletBrand, !tabletExpanded && styles.tabletBrandCompact]}><ConsoliumLogo size={32} borderRadius={10} />{tabletExpanded && <Text numberOfLines={1} style={styles.tabletBrandText}>Consolium</Text>}</Pressable> : <Pressable accessibilityRole="button" accessibilityLabel="Consolium dashboard" onPress={() => go('/(admin)')} style={styles.railLogo}><ConsoliumLogo size={32} borderRadius={10} /></Pressable>}
+      {tablet ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Festevent dashboard" onPress={() => go('/(admin)')} style={[styles.tabletBrand, !tabletExpanded && styles.tabletBrandCompact]}>
+          <FesteventLogo size={32} borderRadius={8} />
+          {tabletExpanded && (
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={styles.tabletBrandText}>Festevent</Text>
+              <Text numberOfLines={1} style={{ fontSize: 10, color: '#676879', fontFamily: 'Outfit_500Medium' }}>Main Workspace</Text>
+            </View>
+          )}
+        </Pressable>
+      ) : (
+        <Pressable accessibilityRole="button" accessibilityLabel="Festevent dashboard" onPress={() => go('/(admin)')} style={styles.railLogo}>
+          <FesteventLogo size={34} borderRadius={9} />
+        </Pressable>
+      )}
       <View style={{ flex: 1, minHeight: 0 }}>
         <ScrollView
           style={styles.sidebarScroll}
@@ -330,7 +344,7 @@ function DesktopSidebar({
               return <View key={item.label} style={styles.tabletNavGroup}>
                 <View style={[styles.tabletNavRow, active && styles.tabletNavRowActive]}>
                   <Pressable accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{ selected: active }} onPress={() => go(item.path)} style={styles.tabletNavMain}>
-                    <Icon size={16} color={active ? ui.colors.primaryText : ui.colors.textMuted} strokeWidth={2} />
+                    <Icon size={16} color={active ? '#0073EA' : ui.colors.textMuted} strokeWidth={2} />
                     {tabletExpanded && <Text numberOfLines={1} style={[styles.tabletNavLabel, active && styles.tabletNavLabelActive]}>{item.shortLabel || item.label}</Text>}
                     {item.label === 'Judge Management' && pendingCount > 0 && <Text style={styles.tabletBadge}>{pendingCount}</Text>}
                   </Pressable>
@@ -350,7 +364,7 @@ function DesktopSidebar({
                   onPress={() => go(item.path)}
                   style={[styles.railButton, active && (sidebarAppearance === 'dark' ? styles.railButtonActive : styles.railButtonActiveLight)]}
                 >
-                  <Icon size={17} color={iconColor} strokeWidth={active ? 2.4 : 1.9} />
+                  <Icon size={17} color={active && sidebarAppearance === 'dark' ? '#FFFFFF' : iconColor} strokeWidth={active ? 2.4 : 1.9} />
                   {active && <View style={styles.railActiveBar} />}
                   {item.label === 'Judge Management' && pendingCount > 0 && <View style={styles.railBadge} />}
                 </Pressable>
@@ -837,58 +851,58 @@ const styles = StyleSheet.create({
     paddingBottom: 104,
   },
   sidebar: {
-    width: 48,
-    backgroundColor: coreColor('#102A2E', 'sidebar'),
+    width: 56,
+    backgroundColor: coreColor('#292F4C', 'sidebar'),
     margin: 8,
-    borderRadius: 18,
-    paddingHorizontal: 3,
-    paddingTop: 7,
-    paddingBottom: 7,
+    borderRadius: 14,
+    paddingHorizontal: 4,
+    paddingTop: 10,
+    paddingBottom: 10,
     justifyContent: "space-between",
     zIndex: 30,
     overflow: 'visible',
   },
-  tabletSidebar: { width: 224, marginVertical: 8, marginLeft: 8, marginRight: 4, paddingVertical: 10, borderRadius: 16, borderWidth: 1, borderColor: coreColor('#D9E4E2', 'border'), backgroundColor: coreColor('#FFFFFF', 'surface'), ...ui.shadow },
-  tabletSidebarCompact: { width: 52, paddingVertical: 10 },
+  tabletSidebar: { width: 228, marginVertical: 8, marginLeft: 8, marginRight: 4, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: coreColor('#E6E9EF', 'border'), backgroundColor: coreColor('#FFFFFF', 'surface'), ...ui.shadow },
+  tabletSidebarCompact: { width: 56, paddingVertical: 10 },
   tabletBrandCompact: { paddingHorizontal: 0, justifyContent: 'center' },
   tabletFooterCompact: { flexDirection: 'column', paddingHorizontal: 0 },
-  tabletBrand: { height: 46, paddingHorizontal: 12, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 9 },
-  tabletBrandText: { flex: 1, color: ui.colors.text, fontFamily: "Outfit_700Bold", fontSize: 13 },
+  tabletBrand: { height: 48, paddingHorizontal: 12, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tabletBrandText: { flex: 1, color: ui.colors.text, fontFamily: "Outfit_700Bold", fontSize: 14 },
   tabletNavGroup: { marginBottom: 3 },
-  tabletNavRow: { minHeight: 38, borderRadius: 9, flexDirection: 'row', alignItems: 'center' },
-  tabletNavRowActive: { backgroundColor: ui.colors.primarySoft },
+  tabletNavRow: { minHeight: 38, borderRadius: 8, flexDirection: 'row', alignItems: 'center' },
+  tabletNavRowActive: { backgroundColor: '#E5F1FD' },
   tabletNavMain: { flex: 1, minWidth: 0, minHeight: 38, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', gap: 9 },
-  tabletNavLabel: { flex: 1, color: ui.colors.textMuted, fontFamily: "Outfit_500Medium", fontSize: 10 },
-  tabletNavLabelActive: { color: ui.colors.primaryText, fontFamily: "Outfit_700Bold" },
-  tabletBadge: { color: ui.colors.onPrimary, backgroundColor: ui.colors.dangerAction, overflow: 'hidden', borderRadius: 8, paddingHorizontal: 5, fontSize: 9 },
+  tabletNavLabel: { flex: 1, color: ui.colors.textMuted, fontFamily: "Outfit_500Medium", fontSize: 12 },
+  tabletNavLabelActive: { color: '#0073EA', fontFamily: "Outfit_700Bold" },
+  tabletBadge: { color: '#FFFFFF', backgroundColor: '#E2445C', overflow: 'hidden', borderRadius: 8, paddingHorizontal: 5, fontSize: 9 },
   tabletDisclosure: { width: 34, height: 38, alignItems: 'center', justifyContent: 'center' },
   tabletSubmenu: { marginLeft: 18, paddingLeft: 8, borderLeftWidth: 1, borderLeftColor: ui.colors.border, marginBottom: 4 },
-  tabletSubmenuLink: { minHeight: 30, paddingHorizontal: 8, justifyContent: 'center', borderRadius: 7 },
-  tabletSubmenuLinkActive: { backgroundColor: ui.colors.surfaceMuted },
-  tabletSubmenuText: { color: ui.colors.textMuted, fontFamily: "Outfit_400Regular", fontSize: 9 },
-  tabletSubmenuTextActive: { color: ui.colors.primaryText, fontFamily: "Outfit_700Bold" },
-  sidebarLight: { backgroundColor: coreColor('#FFFFFF', 'surface'), borderWidth: 1, borderColor: coreColor('#D9E4E2', 'border'), ...ui.shadow },
-  railLogo: { width: 40, height: 40, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  railRow: { width: 40, height: 38, alignItems: 'center', justifyContent: 'center' },
-  railButton: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  railButtonActive: { backgroundColor: coreColor('#17383D', 'sidebarSoft') },
-  railButtonActiveLight: { backgroundColor: coreColor('#E5F4F0', 'primarySoft') },
-  railActiveBar: { position: 'absolute', left: -4, width: 3, height: 24, borderRadius: 3, backgroundColor: coreColor('#54D9B5', 'primary') },
-  railBadge: { position: 'absolute', top: 6, right: 6, width: 7, height: 7, borderRadius: 4, backgroundColor: '#FF776F' },
-  railDisclosure: { position: 'absolute', bottom: -2, right: -1, width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: coreColor('#17383D', 'sidebarSoft') },
-  railDisclosureLight: { backgroundColor: coreColor('#E5F4F0', 'primarySoft') },
-  railPopup: { position: 'absolute', left: 40, minWidth: 232, maxWidth: 290, padding: 12, borderRadius: 14, backgroundColor: coreColor('#FFFFFF', 'surface'), borderWidth: 1, borderColor: coreColor('#D6E3E3', 'border'), ...ui.shadow },
-  railTooltip: { minWidth: 0, width: 'max-content' as any, maxWidth: 240, paddingVertical: 4, paddingHorizontal: 8 },
-  railTooltipTitle: { fontFamily: "Outfit_500Medium", fontSize: 10, paddingHorizontal: 0, paddingVertical: 0 },
+  tabletSubmenuLink: { minHeight: 30, paddingHorizontal: 8, justifyContent: 'center', borderRadius: 6 },
+  tabletSubmenuLinkActive: { backgroundColor: '#E5F1FD' },
+  tabletSubmenuText: { color: ui.colors.textMuted, fontFamily: "Outfit_400Regular", fontSize: 11 },
+  tabletSubmenuTextActive: { color: '#0073EA', fontFamily: "Outfit_700Bold" },
+  sidebarLight: { backgroundColor: coreColor('#FFFFFF', 'surface'), borderWidth: 1, borderColor: coreColor('#E6E9EF', 'border'), ...ui.shadow },
+  railLogo: { width: 42, height: 42, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  railRow: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
+  railButton: { width: 36, height: 36, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  railButtonActive: { backgroundColor: '#0073EA' },
+  railButtonActiveLight: { backgroundColor: '#E5F1FD' },
+  railActiveBar: { position: 'absolute', left: -5, width: 3.5, height: 22, borderRadius: 3, backgroundColor: '#0073EA' },
+  railBadge: { position: 'absolute', top: 6, right: 6, width: 7, height: 7, borderRadius: 4, backgroundColor: '#E2445C' },
+  railDisclosure: { position: 'absolute', bottom: -2, right: -1, width: 16, height: 16, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: coreColor('#394063', 'sidebarSoft') },
+  railDisclosureLight: { backgroundColor: '#E5F1FD' },
+  railPopup: { position: 'absolute', left: 50, minWidth: 232, maxWidth: 290, padding: 12, borderRadius: 10, backgroundColor: coreColor('#FFFFFF', 'surface'), borderWidth: 1, borderColor: coreColor('#E6E9EF', 'border'), ...ui.shadow },
+  railTooltip: { minWidth: 0, width: 'max-content' as any, maxWidth: 240, paddingVertical: 5, paddingHorizontal: 10 },
+  railTooltipTitle: { fontFamily: "Outfit_600SemiBold", fontSize: 11, paddingHorizontal: 0, paddingVertical: 0 },
   railPopupTitle: { color: ui.colors.text, fontFamily: "Outfit_700Bold", fontSize: 13, paddingHorizontal: 8, paddingVertical: 7 },
-  railPopupLink: { minHeight: 42, borderRadius: 9, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  railPopupLinkDivider: { borderTopWidth: 1, borderTopColor: coreColor('#E2E8E7', 'border') },
-  railPopupLinkActive: { backgroundColor: ui.colors.primarySoft },
+  railPopupLink: { minHeight: 40, borderRadius: 8, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  railPopupLinkDivider: { borderTopWidth: 1, borderTopColor: coreColor('#E6E9EF', 'border') },
+  railPopupLinkActive: { backgroundColor: '#E5F1FD' },
   railPopupLinkText: { color: ui.colors.text, fontFamily: "Outfit_500Medium", fontSize: 12, flexShrink: 1 },
-  railPopupLinkTextActive: { color: ui.colors.primaryText, fontFamily: "Outfit_700Bold" },
-  railFooter: { alignItems: 'center', gap: 2, paddingTop: 5, borderTopWidth: 1, borderTopColor: coreColor('#31545A', 'sidebarSoft') },
+  railPopupLinkTextActive: { color: '#0073EA', fontFamily: "Outfit_700Bold" },
+  railFooter: { alignItems: 'center', gap: 3, paddingTop: 8, borderTopWidth: 1, borderTopColor: coreColor('#394063', 'sidebarSoft') },
   tabletFooter: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', paddingHorizontal: 4, borderTopWidth: 0 },
-  railFooterButton: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  railFooterButton: { width: 34, height: 34, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   sidebarCollapsed: {
     width: 68,
     paddingHorizontal: 8,

@@ -7,7 +7,7 @@ const text = fs.readFileSync('src/app/_layout.tsx', 'utf8');
 const source = ts.createSourceFile('layout.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let callback;
 function visit(node) {
-  if (ts.isCallExpression(node) && node.expression.getText(source) === 'supabase.auth.onAuthStateChange') callback = node.arguments[0].getText(source);
+  if (ts.isCallExpression(node) && node.expression.getText(source) === 'apiClient.auth.onAuthStateChange') callback = node.arguments[0].getText(source);
   ts.forEachChild(node, visit);
 }
 visit(source);
