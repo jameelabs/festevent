@@ -2,14 +2,15 @@ import React, { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, StyleSheet, Text, View } from "react-native";
 import { FesteventLogo } from "@/components/ui/FesteventLogo";
 
-const DOTS = [
-  { color: "#E2445C", delay: 0 },
-  { color: "#FDAB3D", delay: 160 },
-  { color: "#00C875", delay: 320 },
-  { color: "#0073EA", delay: 480 },
+const SPECTRUM_PILLS = [
+  { color: "#0B70B8", delay: 0 },
+  { color: "#0C8B69", delay: 110 },
+  { color: "#F2A723", delay: 220 },
+  { color: "#E85A28", delay: 330 },
+  { color: "#F3B5C2", delay: 440 },
 ] as const;
 
-function PulseDot({ color, delay, reducedMotion }: { color: string; delay: number; reducedMotion: boolean }) {
+function SpectrumPill({ color, delay, reducedMotion }: { color: string; delay: number; reducedMotion: boolean }) {
   const anim = useRef(new Animated.Value(0.35)).current;
 
   useEffect(() => {
@@ -22,14 +23,14 @@ function PulseDot({ color, delay, reducedMotion }: { color: string; delay: numbe
         Animated.delay(delay),
         Animated.timing(anim, {
           toValue: 1,
-          duration: 420,
-          easing: Easing.out(Easing.quad),
+          duration: 380,
+          easing: Easing.bezier(0.22, 1, 0.36, 1),
           useNativeDriver: false,
         }),
         Animated.timing(anim, {
           toValue: 0.35,
           duration: 420,
-          easing: Easing.in(Easing.quad),
+          easing: Easing.inOut(Easing.quad),
           useNativeDriver: false,
         }),
       ]),
@@ -41,11 +42,12 @@ function PulseDot({ color, delay, reducedMotion }: { color: string; delay: numbe
   return (
     <Animated.View
       style={{
-        width: 9,
-        height: 9,
-        borderRadius: 5,
+        width: 18,
+        height: 6,
+        borderRadius: 999,
         backgroundColor: color,
         opacity: anim,
+        transform: [{ scaleY: anim.interpolate({ inputRange: [0.35, 1], outputRange: [0.85, 1.15] }) }],
       }}
     />
   );
@@ -92,11 +94,16 @@ export function FesteventLoadingScreen({ inline = false, size = 64 }: { inline?:
       ]}
     >
       <View style={styles.card}>
-        <FesteventLogo size={Math.min(72, Math.max(48, size))} borderRadius={16} />
-        <Text style={styles.brand}>Festevent</Text>
+        <FesteventLogo size={Math.min(76, Math.max(52, size))} borderRadius={18} />
+        <View style={styles.brandRow}>
+          <Text style={styles.brand}>festevent</Text>
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>26</Text>
+          </View>
+        </View>
         <View style={styles.dotsRow}>
-          {DOTS.map((dot) => (
-            <PulseDot key={dot.color} color={dot.color} delay={dot.delay} reducedMotion={reducedMotion} />
+          {SPECTRUM_PILLS.map((pill) => (
+            <SpectrumPill key={pill.color} color={pill.color} delay={pill.delay} reducedMotion={reducedMotion} />
           ))}
         </View>
       </View>
@@ -108,7 +115,7 @@ const styles = StyleSheet.create({
   screen: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F6F7FB",
+    backgroundColor: "#ECE7E8",
     zIndex: 99999,
     elevation: 99999,
   },
@@ -132,17 +139,33 @@ const styles = StyleSheet.create({
   card: {
     alignItems: "center",
     justifyContent: "center",
-    gap: 12,
+    gap: 14,
+  },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
   brand: {
-    fontFamily: "Outfit_700Bold",
-    fontSize: 16,
-    color: "#181B34",
-    letterSpacing: -0.2,
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#1D1E20",
+    letterSpacing: -0.4,
+  },
+  badge: {
+    backgroundColor: "#F3B5C2",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  badgeText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#1D1E20",
   },
   dotsRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
+    gap: 6,
   },
 });

@@ -13,13 +13,13 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'home', label: 'Home', to: '/explore', c: '#6D28D9' },
-  { id: 'results', label: 'Results', to: '/results', c: '#E11D48' },
-  { id: 'standings', label: 'Standings', to: '/standings', c: '#10B981' },
-  { id: 'individual', label: 'Individual', to: '/individual', c: '#2563EB', dynamicIndividual: true },
-  { id: 'schedule', label: 'Schedule', to: '/schedules', c: '#F59E0B' },
-  { id: 'media', label: 'Media', to: '/media', c: '#6D28D9' },
-  { id: 'find-me', label: 'Find Me', to: '/candidate-search', c: '#2563EB' },
+  { id: 'home', label: 'Home', to: '/explore', c: '#0B70B8' },
+  { id: 'results', label: 'Results', to: '/results', c: '#0C8B69' },
+  { id: 'standings', label: 'Standings', to: '/standings', c: '#F2A723' },
+  { id: 'individual', label: 'Individual', to: '/individual', c: '#E85A28', dynamicIndividual: true },
+  { id: 'schedule', label: 'Schedule', to: '/schedules', c: '#F3B5C2' },
+  { id: 'media', label: 'Media', to: '/media', c: '#0B70B8' },
+  { id: 'find-me', label: 'Find Me', to: '/candidate-search', c: '#0C8B69' },
 ];
 
 const QUICK_CHIPS: ReadonlyArray<readonly [string, string, boolean?]> = [
@@ -31,14 +31,14 @@ const QUICK_CHIPS: ReadonlyArray<readonly [string, string, boolean?]> = [
   ['Find Me', '/candidate-search', false],
 ];
 
-const BAND_COLORS = ['#6D28D9', '#E11D48', '#2563EB', '#10B981', '#F59E0B'];
+const BAND_COLORS = ['#0B70B8', '#0C8B69', '#F2A723', '#E85A28', '#F3B5C2'];
 
 const GLYPH_SVGS = [
-  '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#6D28D9"/><polygon points="50,14 61,39 86,50 61,61 50,86 39,61 14,50 39,39" fill="#fff"/><circle cx="50" cy="50" r="10" fill="#6D28D9"/></svg>',
-  '<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="4.4" y="41.34" width="91.2" height="17.33" rx="8.66" fill="#E11D48"/><rect x="4.4" y="41.34" width="91.2" height="17.33" rx="8.66" fill="#E11D48" transform="rotate(60 50 50)"/><rect x="4.4" y="41.34" width="91.2" height="17.33" rx="8.66" fill="#E11D48" transform="rotate(120 50 50)"/></svg>',
-  '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#2563EB"/><path d="M50 20.24C55.36 44.64 55.36 44.64 79.76 50 55.36 55.36 55.36 55.36 50 79.76 44.64 55.36 44.64 55.36 20.24 50 44.64 44.64 44.64 44.64 50 20.24Z" fill="#fff"/></svg>',
-  '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="41.76" fill="#fff" stroke="#10B981" stroke-width="12.48"/><path d="M2 50A48 48 0 0 0 98 50Z" fill="#10B981"/></svg>',
-  '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="30" fill="#F59E0B"/><circle cx="50" cy="18" r="14" fill="#F59E0B"/><circle cx="82" cy="50" r="14" fill="#F59E0B"/><circle cx="50" cy="82" r="14" fill="#F59E0B"/><circle cx="18" cy="50" r="14" fill="#F59E0B"/><circle cx="72.6" cy="27.4" r="14" fill="#F59E0B"/><circle cx="72.6" cy="72.6" r="14" fill="#F59E0B"/><circle cx="27.4" cy="72.6" r="14" fill="#F59E0B"/><circle cx="27.4" cy="27.4" r="14" fill="#F59E0B"/><circle cx="50" cy="50" r="14" fill="#fff"/></svg>',
+  '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#0B70B8"/><polygon points="50,14 61,39 86,50 61,61 50,86 39,61 14,50 39,39" fill="#ECE7E8"/><circle cx="50" cy="50" r="10" fill="#0B70B8"/></svg>',
+  '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="41.76" fill="#ECE7E8" stroke="#0C8B69" stroke-width="12.48"/><path d="M2 50A48 48 0 0 0 98 50Z" fill="#0C8B69"/></svg>',
+  '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="30" fill="#F2A723"/><circle cx="50" cy="18" r="14" fill="#F2A723"/><circle cx="82" cy="50" r="14" fill="#F2A723"/><circle cx="50" cy="82" r="14" fill="#F2A723"/><circle cx="18" cy="50" r="14" fill="#F2A723"/><circle cx="50" cy="50" r="14" fill="#ECE7E8"/></svg>',
+  '<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="4.4" y="41.34" width="91.2" height="17.33" rx="8.66" fill="#E85A28"/><rect x="4.4" y="41.34" width="91.2" height="17.33" rx="8.66" fill="#E85A28" transform="rotate(60 50 50)"/><rect x="4.4" y="41.34" width="91.2" height="17.33" rx="8.66" fill="#E85A28" transform="rotate(120 50 50)"/></svg>',
+  '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#F3B5C2"/><circle cx="50" cy="50" r="20" fill="#1D1E20"/></svg>',
 ];
 
 const PUBLIC_REFERRER_LABELS: Record<string, string> = {
@@ -72,13 +72,6 @@ const PUBLIC_REFERRER_LABELS: Record<string, string> = {
 };
 
 const SCOPED_MENU_CSS = `
-@font-face {
-  font-family: "GoogleSansFlex";
-  src: url("/assets/google-sans-flex-latin-wdth-normal-B_nyAeTb.woff2") format("woff2");
-  font-weight: 100 1000;
-  font-stretch: 75% 151%;
-  font-display: swap;
-}
 .fest-pm-btn {
   position: fixed;
   right: 16px;
@@ -87,25 +80,24 @@ const SCOPED_MENU_CSS = `
   height: 52px;
   padding: 0;
   border-radius: 999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.24);
-  background: #10142F;
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 14px 32px -8px rgba(16, 20, 47, 0.42), 0 0 0 1px rgba(16, 20, 47, 0.08);
+  border: 1.5px solid rgba(29, 30, 32, 0.16);
+  background: #1D1E20;
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: 0 14px 32px -8px rgba(29, 30, 32, 0.36);
   display: grid;
   place-items: center;
   cursor: pointer;
   z-index: 965;
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.25s, border-color 0.25s;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s, border-color 0.25s;
 }
 .fest-pm-btn:hover {
-  background: #182047;
-  border-color: rgba(255, 255, 255, 0.36);
+  background: #2A2B2E;
   transform: translateY(-1px);
 }
 .fest-pm-btn.is-open {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.42);
+  background: #F3B5C2;
+  border-color: rgba(29, 30, 32, 0.24);
   transform: rotate(90deg) scale(1.04);
 }
 .fest-pm-dots {
@@ -120,11 +112,11 @@ const SCOPED_MENU_CSS = `
   height: 6px;
   border-radius: 50%;
 }
-.fest-pm-dots i:nth-child(1) { background: #6D28D9; }
-.fest-pm-dots i:nth-child(2) { background: #E11D48; }
-.fest-pm-dots i:nth-child(3) { background: #2563EB; }
-.fest-pm-dots i:nth-child(4) { background: #10B981; }
-.fest-pm-dots i:nth-child(5) { background: #F59E0B; }
+.fest-pm-dots i:nth-child(1) { background: #0B70B8; }
+.fest-pm-dots i:nth-child(2) { background: #0C8B69; }
+.fest-pm-dots i:nth-child(3) { background: #F2A723; }
+.fest-pm-dots i:nth-child(4) { background: #E85A28; }
+.fest-pm-dots i:nth-child(5) { background: #F3B5C2; }
 
 .fest-pm-drawer {
   position: fixed;
@@ -132,8 +124,8 @@ const SCOPED_MENU_CSS = `
   z-index: 950;
   visibility: hidden;
   pointer-events: none;
-  color: #e8eaed;
-  font-family: "GoogleSansFlex", "Google Sans", system-ui, -apple-system, sans-serif;
+  color: #F4F0F0;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", sans-serif;
 }
 .fest-pm-drawer.is-open,
 .fest-pm-drawer.is-animating {
@@ -164,13 +156,11 @@ const SCOPED_MENU_CSS = `
   overflow-y: auto;
   overscroll-behavior: contain;
   clip-path: inset(0% 0% 100% 0%);
-  background:
-    radial-gradient(70% 55% at 88% 8%, rgba(109, 40, 217, 0.28), transparent 62%),
-    radial-gradient(60% 50% at 0% 100%, rgba(225, 29, 72, 0.2), transparent 60%),
-    radial-gradient(40% 40% at 55% 70%, rgba(16, 185, 129, 0.12), transparent 70%),
-    rgba(6, 10, 24, 0.96);
-  -webkit-backdrop-filter: blur(22px) saturate(1.4);
-  backdrop-filter: blur(22px) saturate(1.4);
+  background-color: #1D1E20;
+  background-image:
+    linear-gradient(90deg, #2A2B2E 1px, transparent 1px),
+    linear-gradient(#2A2B2E 1px, transparent 1px);
+  background-size: 48px 48px;
   padding: calc(18px + env(safe-area-inset-top, 0px)) clamp(20px, 4vw, 48px) calc(24px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;

@@ -29,13 +29,21 @@ const InitialLoader = ({ isReady }: { isReady: boolean }) => {
   if (!shouldRender) return null;
 
   return (
-    <div className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0B1120] transition-opacity duration-500 ease-in-out ${isReady ? 'opacity-0' : 'opacity-100'}`}>
-      <div className="flex flex-col items-center gap-8 fade-in-up visible">
-        <span className="text-5xl uppercase tracking-widest text-monday-blue keep-font drop-shadow-lg" style={{fontFamily:"Barabara, sans-serif",fontWeight:"normal",letterSpacing:"0.05em",color:"#ffffff"}}>
-          FESTEVENT
-        </span>
-        <Swirling className="w-16 h-16 text-white" />
-        <p className="font-['Handjet'] text-sm tracking-widest text-white/70 uppercase animate-pulse">Initializing Experience...</p>
+    <div className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#ECE7E8] transition-opacity duration-500 ease-in-out ${isReady ? 'opacity-0' : 'opacity-100'}`}>
+      <div className="flex flex-col items-center gap-6 fade-in-up visible">
+        <div className="flex items-center gap-2.5">
+          <img src="/brand/festevent-icon-192.png" alt="Festevent" className="w-10 h-10 rounded-xl border border-[#1D1E20]/10" />
+          <span className="text-3xl font-extrabold tracking-tight text-[#1D1E20]">festevent</span>
+          <span className="bg-[#F3B5C2] text-[#1D1E20] text-xs font-extrabold px-2.5 py-0.5 rounded-full">26</span>
+        </div>
+        <Swirling className="w-12 h-12 text-[#1D1E20]" />
+        <div className="flex gap-1.5">
+          <span className="w-4 h-1.5 rounded-full bg-[#0B70B8]" />
+          <span className="w-4 h-1.5 rounded-full bg-[#0C8B69]" />
+          <span className="w-4 h-1.5 rounded-full bg-[#F2A723]" />
+          <span className="w-4 h-1.5 rounded-full bg-[#E85A28]" />
+          <span className="w-4 h-1.5 rounded-full bg-[#F3B5C2]" />
+        </div>
       </div>
     </div>
   );
@@ -598,7 +606,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
     return false;
   }, [page, settingsQuery.isLoading, scheduleQuery.isLoading, organisationQuery.isLoading, publishedResultsQuery.isLoading]);
 
-  if (publicFeaturesLoading) return <View style={{ flex: 1, minHeight: '100vh' as any, backgroundColor: '#071426', alignItems: 'center', justifyContent: 'center' }}><Swirling className="w-16 h-16 text-white" /></View>;
+  if (publicFeaturesLoading) return <View style={{ flex: 1, minHeight: '100vh' as any, backgroundColor: '#ECE7E8', alignItems: 'center', justifyContent: 'center' }}><Swirling className="w-16 h-16 text-[#1D1E20]" /></View>;
   if (!showPublicPage) return <PublicUnavailableScreen title="Public page unavailable." message="The festival administrator has disabled the public page." />;
   if ((page === 'schedule' && !showPublicSchedule)
     || (page === 'units' && !showPublicBoard)
@@ -608,13 +616,12 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
   }
 
   return (
-    <div style={{ flex: 1, width: "100%", height: "100vh", overflowY: "auto", overflowX: "hidden" }} className="bg-[#050505] text-slate-300 font-body-md antialiased relative">
-      {/* Fixed Ambient Background Glows */}
-      <div className="fixed top-[-10%] left-[-10%] w-[60vw] h-[60vw] bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[#1C5FA8]/20 via-black/5 to-transparent rounded-full blur-[100px] pointer-events-none z-0"></div>
-      <div className="fixed bottom-[-10%] right-[-10%] w-[60vw] h-[60vw] bg-[radial-gradient(ellipse_at_center,_var(--tw-gradient-stops))] from-[#1C5FA8]/20 via-black/5 to-transparent rounded-full blur-[100px] pointer-events-none z-0"></div>
+    <div style={{ flex: 1, width: "100%", height: "100vh", overflowY: "auto", overflowX: "hidden" }} className="bg-[#ECE7E8] text-[#1D1E20] font-body-md antialiased relative">
+      {/* 5-color Bauhaus spectrum top hairline */}
+      <div className="h-1 w-full" style={{ background: 'linear-gradient(90deg, #0B70B8 0%, #0C8B69 25%, #F2A723 50%, #E85A28 75%, #F3B5C2 100%)' }} />
       <InitialLoader isReady={isAppReady} />
       <Head>
-        <title>{settingsQuery.data?.public_festival_name || 'ADSA Art Fiesta 2.0'}</title>
+        <title>{settingsQuery.data?.public_festival_name || 'Festevent 2k26'}</title>
         <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
         <link href="https://fonts.googleapis.com" rel="preconnect"/>
         <link crossOrigin="anonymous" href="https://fonts.gstatic.com" rel="preconnect"/>
@@ -627,24 +634,19 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
           .schedule-marquee-container:hover .schedule-marquee-track { animation-play-state: paused; }
           @keyframes schedule-marquee { 0% { transform: translateX(0); } 100% { transform: translateX(calc(-50% - 0.75rem)); } }
           .handjet-wrapper, .handjet-wrapper *:not(.material-symbols-outlined):not(.keep-font) {
-            font-family: "Outfit", "Noto Sans Malayalam", sans-serif !important;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", sans-serif !important;
           }
           @media (prefers-reduced-motion: no-preference) {
-              .fade-in-up { opacity: 0; transform: translateY(30px); transition: opacity 0.8s ease-out, transform 0.8s ease-out; }
+              .fade-in-up { opacity: 0; transform: translateY(30px); transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1), transform 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
               .fade-in-up.visible { opacity: 1; transform: translateY(0); }
-              .hover-lift { transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
-              .hover-lift:hover { transform: scale(1.05); box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1); }
+              .hover-lift { transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+              .hover-lift:hover { transform: translateY(-2px); box-shadow: 0 14px 28px -12px rgba(29, 30, 32, 0.25); }
               @keyframes subtle-motion {
-                  0%, 100% { color: #009499; text-shadow: 0 0 0 rgba(0,148,153,0); }
-                  50% { color: #00b3b8; text-shadow: 0 0 25px rgba(0,148,153,0.8); }
+                  0%, 100% { color: #0B70B8; }
+                  50% { color: #0C8B69; }
               }
               .animate-subtle-motion { animation: subtle-motion 3s ease-in-out infinite; display: inline-block; }
-              .glass-text { 
-                background: linear-gradient(180deg, #ffffff 0%, rgba(255,255,255,0.7) 100%);
-                -webkit-background-clip: text;
-                -webkit-text-fill-color: transparent;
-                text-shadow: 0 4px 20px rgba(255,255,255,0.15);
-              }
+              .glass-text { color: #1D1E20; }
           }
           @media (prefers-reduced-motion: reduce) {
               .fade-in-up { opacity: 1; transform: none; }
@@ -656,40 +658,40 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
       </Head>
 
       {/* TopAppBar (Ticker) */}
-      <div className="bg-white/5 backdrop-blur-md text-monday-sky font-label-sm text-label-sm uppercase tracking-widest docked full-width top-0 z-[60] h-10 flex items-center px-margin-desktop overflow-hidden whitespace-nowrap border-b border-white/10">
+      <div className="bg-[#1D1E20] text-[#F4F0F0] font-label-sm text-label-sm uppercase tracking-widest docked full-width top-0 z-[60] h-9 flex items-center px-margin-desktop overflow-hidden whitespace-nowrap border-b border-[#2A2B2E]">
         <div className="flex items-center md:gap-3 w-full max-w-container-max mx-auto px-2 md:px-0">
-            <span className="hidden md:block material-symbols-outlined text-monday-sky shrink-0 z-10" style={{fontVariationSettings:"'FILL' 1", fontSize: "18px"}}>sensors</span>
+            <span className="hidden md:block material-symbols-outlined text-[#F3B5C2] shrink-0 z-10" style={{fontVariationSettings:"'FILL' 1", fontSize: "16px"}}>sensors</span>
             <div className="marquee-container flex-1 overflow-hidden relative" style={{ display: 'flex', alignItems: 'center' }}>
-              <span className="marquee-content whitespace-nowrap">{tickerString}</span>
+              <span className="marquee-content whitespace-nowrap text-xs font-semibold">{tickerString}</span>
             </div>
           </div>
       </div>
 
-      {/* TopNavBar */}
-      <nav className="bg-white/5 backdrop-blur-3xl border-b border-white/10 docked full-width top-0 sticky z-50 transition-all duration-300 shadow-[0_4px_30px_rgba(0,0,0,0.1)]">
-        <div className="flex justify-between items-center px-gutter py-4 max-w-container-max mx-auto">
-          <Link className="font-headline-lg text-headline-lg font-bold text-monday-blue tracking-tighter" href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}>
-            <img src="/brand/festevent-icon.svg" alt="Festevent" className="mr-3 h-10 w-10 rounded-lg bg-white object-contain" />
-            <span className="text-2xl uppercase keep-font" style={{fontFamily:"Barabara, sans-serif",fontWeight:"normal",letterSpacing:"0.05em",color:"#ffffff"}}>FESTEVENT</span>
+      {/* Apple Liquid Glass TopNavBar */}
+      <nav className="sticky top-3 z-50 px-4 pt-3">
+        <div className="flex justify-between items-center px-5 py-3 max-w-[1220px] mx-auto rounded-full bg-[#ECE7E8]/80 backdrop-blur-xl border border-[#1D1E20]/10 shadow-sm">
+          <Link className="flex items-center gap-2.5 tracking-tight" href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}>
+            <img src="/brand/festevent-icon-192.png" alt="Festevent" className="h-8 w-8 rounded-lg border border-[#1D1E20]/10 object-cover" />
+            <span className="text-lg font-extrabold tracking-tight text-[#1D1E20]">festevent</span>
+            <span className="bg-[#F3B5C2] text-[#1D1E20] text-[11px] font-extrabold px-2 py-0.5 rounded-full">26</span>
           </Link>
-          <div className="hidden md:flex gap-8 handjet-wrapper">
-            <Link className={`transition-colors duration-200 font-bold text-lg uppercase tracking-widest ${page === 'landing' ? 'text-[#c69a53]' : 'text-white hover:text-gray-200'}`} href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}>Home</Link>
-            {showPublicSchedule && <Link className={`transition-colors duration-200 font-bold text-lg uppercase tracking-widest ${page === 'schedule' ? 'text-[#c69a53]' : 'text-white hover:text-gray-200'}`} href={`/leaderboard/schedule?tenant_id=${tenantId}`}>Schedule</Link>}
+          <div className="hidden md:flex gap-2">
+            <Link className={`px-3.5 py-1.5 rounded-full font-semibold text-sm transition-colors ${page === 'landing' ? 'bg-[#1D1E20] text-[#F4F0F0]' : 'text-[#1D1E20]/75 hover:bg-[#1D1E20]/10'}`} href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}>Home</Link>
+            {showPublicSchedule && <Link className={`px-3.5 py-1.5 rounded-full font-semibold text-sm transition-colors ${page === 'schedule' ? 'bg-[#1D1E20] text-[#F4F0F0]' : 'text-[#1D1E20]/75 hover:bg-[#1D1E20]/10'}`} href={`/leaderboard/schedule?tenant_id=${tenantId}`}>Schedule</Link>}
             {showPublicBoard && <>
-              <Link className={`transition-colors duration-200 font-bold text-lg uppercase tracking-widest ${page === 'units' ? 'text-[#c69a53]' : 'text-white hover:text-gray-200'}`} href={`/leaderboard/unit-rankings?tenant_id=${tenantId}`}>Teams</Link>
-              <Link className={`transition-colors duration-200 font-bold text-lg uppercase tracking-widest ${'text-white hover:text-gray-200'}`} href={`/leaderboard/individual-rankings?tenant_id=${tenantId}`}>Individuals</Link>
+              <Link className={`px-3.5 py-1.5 rounded-full font-semibold text-sm transition-colors ${page === 'units' ? 'bg-[#1D1E20] text-[#F4F0F0]' : 'text-[#1D1E20]/75 hover:bg-[#1D1E20]/10'}`} href={`/leaderboard/unit-rankings?tenant_id=${tenantId}`}>Teams</Link>
+              <Link className="px-3.5 py-1.5 rounded-full font-semibold text-sm text-[#1D1E20]/75 hover:bg-[#1D1E20]/10 transition-colors" href={`/leaderboard/individual-rankings?tenant_id=${tenantId}`}>Individuals</Link>
             </>}
-            {showPublicResults && <Link className={`transition-colors duration-200 font-bold text-lg uppercase tracking-widest ${page === 'items' ? 'text-[#c69a53]' : 'text-white hover:text-gray-200'}`} href={`/leaderboard/item-results?tenant_id=${tenantId}`}>Results</Link>}
-            {showPublicMedia && <Link className={`transition-colors duration-200 font-bold text-lg uppercase tracking-widest ${page === 'media' ? 'text-[#c69a53]' : 'text-white hover:text-gray-200'}`} href={`/leaderboard/media?tenant_id=${tenantId}`}>Posters</Link>}
+            {showPublicResults && <Link className={`px-3.5 py-1.5 rounded-full font-semibold text-sm transition-colors ${page === 'items' ? 'bg-[#1D1E20] text-[#F4F0F0]' : 'text-[#1D1E20]/75 hover:bg-[#1D1E20]/10'}`} href={`/leaderboard/item-results?tenant_id=${tenantId}`}>Results</Link>}
+            {showPublicMedia && <Link className={`px-3.5 py-1.5 rounded-full font-semibold text-sm transition-colors ${page === 'media' ? 'bg-[#1D1E20] text-[#F4F0F0]' : 'text-[#1D1E20]/75 hover:bg-[#1D1E20]/10'}`} href={`/leaderboard/media?tenant_id=${tenantId}`}>Posters</Link>}
           </div>
-          <div className="flex gap-4 handjet-wrapper">
-            
-            <button className="hidden md:block hover-lift bg-[#c69a53] text-black px-6 py-2 rounded-full font-bold text-lg uppercase tracking-widest hover:bg-white duration-150 ease-in-out shadow-sm">Get In Touch</button>
+          <div className="flex items-center gap-3">
+            <Link href="/login" className="hidden md:inline-flex bg-[#1D1E20] text-[#F4F0F0] px-5 py-2 rounded-full font-bold text-xs tracking-wide hover:bg-[#0B70B8] transition-colors">Portal Sign In</Link>
               <button 
-                className="md:hidden text-white p-2"
+                className="md:hidden text-[#1D1E20] p-1.5 rounded-full bg-white/70 border border-[#1D1E20]/10"
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               >
-                <span className="material-symbols-outlined text-3xl">
+                <span className="material-symbols-outlined text-2xl">
                   {isMobileMenuOpen ? 'close' : 'menu'}
                 </span>
               </button>
@@ -941,7 +943,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
         {selectedSchedule && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setSelectedSchedule(null)}></div>
-            <div className="relative bg-[#0B1120] border border-white/10 rounded-3xl max-w-lg w-full p-8 shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="relative bg-[#1D1E20] border border-white/10 rounded-3xl max-w-lg w-full p-8 shadow-2xl animate-in zoom-in-95 duration-200">
               <button 
                 onClick={() => setSelectedSchedule(null)}
                 className="absolute top-4 right-4 text-white/50 hover:text-white bg-white/5 hover:bg-white/10 rounded-full w-8 h-8 flex items-center justify-center transition-colors"

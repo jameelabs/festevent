@@ -2,58 +2,58 @@ import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
-export const FESTIVAL_BAND_COLORS = ['#6D28D9', '#E11D48', '#2563EB', '#10B981', '#F59E0B'] as const;
+export const FESTIVAL_BAND_COLORS = ['#0B70B8', '#0C8B69', '#F2A723', '#E85A28', '#F3B5C2'] as const;
 
 export const PUBLIC_GLASS_THEME = {
-  bgDeep: '#FAFBFD',
-  ink: '#10142F',
-  inkMuted: '#525866',
-  glassBg: 'rgba(255, 255, 255, 0.92)',
+  bgDeep: '#ECE7E8',
+  ink: '#1D1E20',
+  inkMuted: '#5C5B5D',
+  glassBg: 'rgba(255, 255, 255, 0.78)',
   glassBgStrong: '#FFFFFF',
   glassSurface: '#FFFFFF',
-  glassBorder: 'rgba(15, 23, 42, 0.10)',
-  glassBorderStrong: 'rgba(15, 23, 42, 0.18)',
-  hairline: 'rgba(15, 23, 42, 0.08)',
-  surfaceSubtle: '#F1F5F9',
-  purple: '#6D28D9',
-  purpleSoft: 'rgba(109, 40, 217, 0.09)',
-  purpleBorder: 'rgba(109, 40, 217, 0.24)',
-  purpleText: '#5B21B6',
-  red: '#E11D48',
-  redSoft: 'rgba(225, 29, 72, 0.09)',
-  redBorder: 'rgba(225, 29, 72, 0.24)',
-  redText: '#BE123C',
-  blue: '#2563EB',
-  blueSoft: 'rgba(37, 99, 235, 0.10)',
-  blueBorder: 'rgba(37, 99, 235, 0.26)',
-  blueText: '#1D4ED8',
-  green: '#10B981',
-  greenSoft: 'rgba(16, 185, 129, 0.11)',
-  greenBorder: 'rgba(16, 185, 129, 0.28)',
-  greenText: '#047857',
-  amber: '#F59E0B',
-  amberSoft: 'rgba(245, 158, 11, 0.13)',
-  amberBorder: 'rgba(245, 158, 11, 0.34)',
-  amberText: '#B45309',
-  dangerText: '#BE123C',
+  glassBorder: 'rgba(29, 30, 32, 0.10)',
+  glassBorderStrong: 'rgba(29, 30, 32, 0.18)',
+  hairline: 'rgba(29, 30, 32, 0.08)',
+  surfaceSubtle: '#F2EDEE',
+  purple: '#F3B5C2',
+  purpleSoft: 'rgba(243, 181, 194, 0.24)',
+  purpleBorder: 'rgba(29, 30, 32, 0.14)',
+  purpleText: '#1D1E20',
+  red: '#E85A28',
+  redSoft: 'rgba(232, 90, 40, 0.10)',
+  redBorder: 'rgba(232, 90, 40, 0.28)',
+  redText: '#B83D12',
+  blue: '#0B70B8',
+  blueSoft: 'rgba(11, 112, 184, 0.10)',
+  blueBorder: 'rgba(11, 112, 184, 0.26)',
+  blueText: '#08538A',
+  green: '#0C8B69',
+  greenSoft: 'rgba(12, 139, 105, 0.11)',
+  greenBorder: 'rgba(12, 139, 105, 0.28)',
+  greenText: '#065F46',
+  amber: '#F2A723',
+  amberSoft: 'rgba(242, 167, 35, 0.16)',
+  amberBorder: 'rgba(242, 167, 35, 0.36)',
+  amberText: '#92400E',
+  dangerText: '#B83D12',
 };
 
-export const webGlassSurface = (blurPx = 18) =>
+export const webGlassSurface = (blurPx = 22) =>
   Platform.OS === 'web'
     ? ({
-        backdropFilter: `blur(${blurPx}px) saturate(1.25)`,
-        WebkitBackdropFilter: `blur(${blurPx}px) saturate(1.25)`,
+        backdropFilter: `blur(${blurPx}px) saturate(180%)`,
+        WebkitBackdropFilter: `blur(${blurPx}px) saturate(180%)`,
         boxShadow:
-          '0 18px 42px -22px rgba(16, 20, 47, 0.15), 0 4px 12px -4px rgba(16, 20, 47, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.96)',
+          '0 18px 42px -24px rgba(29, 30, 32, 0.18), 0 4px 12px -4px rgba(29, 30, 32, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.96)',
       } as any)
     : {};
 
 export const webPrimaryGradient = Platform.OS === 'web'
   ? ({
-      backgroundImage: 'linear-gradient(135deg, #10142F, #1E293B)',
-      boxShadow: '0 14px 28px -12px rgba(16, 20, 47, 0.45)',
+      backgroundImage: 'linear-gradient(135deg, #1D1E20, #2A2B2E)',
+      boxShadow: '0 14px 28px -12px rgba(29, 30, 32, 0.42)',
     } as any)
-  : { backgroundColor: '#10142F' };
+  : { backgroundColor: '#1D1E20' };
 
 export function FestivalAccentBar({ height = 5 }: { height?: number }) {
   return (
@@ -69,41 +69,38 @@ export function getPublicRankBadgeStyle(rank: number | null) {
   if (rank === 1) {
     return {
       bg: Platform.OS === 'web'
-        ? { backgroundImage: 'linear-gradient(135deg, #FEF3C7, #FDE68A)' }
-        : { backgroundColor: 'rgba(245, 158, 11, 0.16)' },
-      borderColor: 'rgba(245, 158, 11, 0.45)',
-      textColor: '#B45309',
+        ? { backgroundImage: 'linear-gradient(135deg, #FDE68A, #F2A723)' }
+        : { backgroundColor: 'rgba(242, 167, 35, 0.22)' },
+      borderColor: 'rgba(242, 167, 35, 0.5)',
+      textColor: '#1D1E20',
     };
   }
   if (rank === 2) {
     return {
       bg: Platform.OS === 'web'
-        ? { backgroundImage: 'linear-gradient(135deg, #EFF6FF, #DBEAFE)' }
-        : { backgroundColor: 'rgba(37, 99, 235, 0.12)' },
-      borderColor: 'rgba(37, 99, 235, 0.36)',
-      textColor: '#1D4ED8',
+        ? { backgroundImage: 'linear-gradient(135deg, #DBEAFE, #BFDBFE)' }
+        : { backgroundColor: 'rgba(11, 112, 184, 0.14)' },
+      borderColor: 'rgba(11, 112, 184, 0.36)',
+      textColor: '#08538A',
     };
   }
   if (rank === 3) {
     return {
       bg: Platform.OS === 'web'
-        ? { backgroundImage: 'linear-gradient(135deg, #ECFDF5, #D1FAE5)' }
-        : { backgroundColor: 'rgba(16, 185, 129, 0.14)' },
-      borderColor: 'rgba(16, 185, 129, 0.38)',
-      textColor: '#047857',
+        ? { backgroundImage: 'linear-gradient(135deg, #D1FAE5, #A7F3D0)' }
+        : { backgroundColor: 'rgba(12, 139, 105, 0.14)' },
+      borderColor: 'rgba(12, 139, 105, 0.38)',
+      textColor: '#065F46',
     };
   }
   return {
-    bg: { backgroundColor: '#F1F5F9' },
-    borderColor: 'rgba(15, 23, 42, 0.12)',
-    textColor: '#334155',
+    bg: { backgroundColor: '#ECE7E8' },
+    borderColor: 'rgba(29, 30, 32, 0.12)',
+    textColor: '#1D1E20',
   };
 }
 
-/**
- * Light modern Festevent atmospheric backdrop with subtle blueprint grid and 5-color ambient blooms.
- */
-const BG_COLORS = ['#FFFFFF', '#FAFBFD', '#F4F7FC', '#FFFFFF'] as const;
+const BG_COLORS = ['#ECE7E8', '#F2EDEE', '#ECE7E8', '#F2EDEE'] as const;
 const BG_LOCATIONS = [0, 0.38, 0.72, 1] as const;
 
 export function PublicGlassBackdrop({
@@ -130,12 +127,11 @@ export function PublicGlassBackdrop({
                     StyleSheet.absoluteFillObject,
                     {
                       backgroundImage: [
-                        `radial-gradient(62% 48% at 10% 12%, rgba(${teamColorRgb}, 0.22) 0%, rgba(${teamColorRgb}, 0.06) 54%, transparent 80%)`,
-                        `radial-gradient(58% 46% at 92% 18%, rgba(${teamColorRgb}, 0.16) 0%, rgba(${teamColorRgb}, 0.04) 52%, transparent 78%)`,
-                        `radial-gradient(66% 52% at 52% 52%, rgba(${teamColorRgb}, 0.11) 0%, transparent 76%)`,
-                        `radial-gradient(60% 48% at 16% 88%, rgba(${teamColorRgb}, 0.18) 0%, rgba(${teamColorRgb}, 0.05) 54%, transparent 80%)`,
-                        `radial-gradient(62% 50% at 88% 86%, rgba(${teamColorRgb}, 0.22) 0%, rgba(${teamColorRgb}, 0.06) 54%, transparent 80%)`,
-                        `linear-gradient(135deg, rgba(${teamColorRgb}, 0.05) 0%, rgba(255, 255, 255, 0.02) 50%, rgba(${teamColorRgb}, 0.07) 100%)`,
+                        `radial-gradient(62% 48% at 10% 12%, rgba(${teamColorRgb}, 0.2) 0%, rgba(${teamColorRgb}, 0.05) 54%, transparent 80%)`,
+                        `radial-gradient(58% 46% at 92% 18%, rgba(${teamColorRgb}, 0.14) 0%, rgba(${teamColorRgb}, 0.04) 52%, transparent 78%)`,
+                        `radial-gradient(66% 52% at 52% 52%, rgba(${teamColorRgb}, 0.10) 0%, transparent 76%)`,
+                        `radial-gradient(60% 48% at 16% 88%, rgba(${teamColorRgb}, 0.16) 0%, rgba(${teamColorRgb}, 0.04) 54%, transparent 80%)`,
+                        `radial-gradient(62% 50% at 88% 86%, rgba(${teamColorRgb}, 0.18) 0%, rgba(${teamColorRgb}, 0.05) 54%, transparent 80%)`,
                       ].join(', '),
                     } as any,
                   ] as any
@@ -146,9 +142,9 @@ export function PublicGlassBackdrop({
                   [
                     StyleSheet.absoluteFillObject,
                     {
-                      backgroundColor: 'rgba(255, 255, 255, 0.56)',
-                      backdropFilter: 'blur(28px) saturate(1.25)',
-                      WebkitBackdropFilter: 'blur(28px) saturate(1.25)',
+                      backgroundColor: 'rgba(236, 231, 232, 0.55)',
+                      backdropFilter: 'blur(26px) saturate(1.25)',
+                      WebkitBackdropFilter: 'blur(26px) saturate(1.25)',
                     } as any,
                   ] as any
                 }
@@ -162,8 +158,8 @@ export function PublicGlassBackdrop({
                     StyleSheet.absoluteFillObject,
                     {
                       backgroundImage: [
-                        'linear-gradient(90deg, rgba(15, 23, 42, 0.032) 1px, transparent 1px)',
-                        'linear-gradient(rgba(15, 23, 42, 0.032) 1px, transparent 1px)',
+                        'linear-gradient(90deg, rgba(29, 30, 32, 0.03) 1px, transparent 1px)',
+                        'linear-gradient(rgba(29, 30, 32, 0.03) 1px, transparent 1px)',
                       ].join(', '),
                       backgroundSize: '56px 56px',
                     } as any,
@@ -176,11 +172,10 @@ export function PublicGlassBackdrop({
                     StyleSheet.absoluteFillObject,
                     {
                       backgroundImage: [
-                        'radial-gradient(56% 36% at 14% 8%, rgba(109, 40, 217, 0.08) 0%, transparent 72%)',
-                        'radial-gradient(52% 34% at 88% 10%, rgba(37, 99, 235, 0.08) 0%, transparent 72%)',
-                        'radial-gradient(48% 32% at 84% 86%, rgba(16, 185, 129, 0.075) 0%, transparent 72%)',
-                        'radial-gradient(46% 30% at 12% 84%, rgba(225, 29, 72, 0.06) 0%, transparent 72%)',
-                        'radial-gradient(42% 28% at 50% 48%, rgba(245, 158, 11, 0.045) 0%, transparent 72%)',
+                        'radial-gradient(54% 38% at 12% 8%, rgba(243, 181, 194, 0.34) 0%, transparent 72%)',
+                        'radial-gradient(50% 34% at 88% 12%, rgba(11, 112, 184, 0.09) 0%, transparent 72%)',
+                        'radial-gradient(48% 32% at 84% 86%, rgba(12, 139, 105, 0.08) 0%, transparent 72%)',
+                        'radial-gradient(46% 30% at 12% 84%, rgba(232, 90, 40, 0.07) 0%, transparent 72%)',
                       ].join(', '),
                     } as any,
                   ] as any
@@ -204,7 +199,7 @@ export function PublicGlassBackdrop({
             <View
               style={[
                 StyleSheet.absoluteFillObject,
-                { backgroundColor: 'rgba(255, 255, 255, 0.52)' },
+                { backgroundColor: 'rgba(236, 231, 232, 0.52)' },
               ]}
             />
           </>
@@ -212,7 +207,7 @@ export function PublicGlassBackdrop({
           <>
             <View style={[styles.orb, styles.orbBlue]} />
             <View style={[styles.orb, styles.orbEmerald]} />
-            <View style={[styles.orb, styles.orbPurple]} />
+            <View style={[styles.orb, styles.orbPink]} />
           </>
         )}
         <View style={styles.horizonLine} />
@@ -255,21 +250,21 @@ const styles = StyleSheet.create({
     left: '20%',
     width: 420,
     height: 420,
-    backgroundColor: 'rgba(37, 99, 235, 0.08)',
+    backgroundColor: 'rgba(11, 112, 184, 0.08)',
   },
   orbEmerald: {
     top: 40,
     right: -120,
     width: 340,
     height: 340,
-    backgroundColor: 'rgba(16, 185, 129, 0.08)',
+    backgroundColor: 'rgba(12, 139, 105, 0.08)',
   },
-  orbPurple: {
+  orbPink: {
     bottom: -140,
     left: -100,
     width: 380,
     height: 380,
-    backgroundColor: 'rgba(109, 40, 217, 0.07)',
+    backgroundColor: 'rgba(243, 181, 194, 0.25)',
   },
   horizonLine: {
     position: 'absolute',
@@ -280,9 +275,9 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web'
       ? ({
           backgroundImage:
-            'linear-gradient(90deg, #6D28D9 0%, #E11D48 25%, #2563EB 50%, #10B981 75%, #F59E0B 100%)',
+            'linear-gradient(90deg, #0B70B8 0%, #0C8B69 25%, #F2A723 50%, #E85A28 75%, #F3B5C2 100%)',
         } as any)
-      : { backgroundColor: '#2563EB' }),
+      : { backgroundColor: '#0B70B8' }),
   },
   contentLayer: {
     flex: 1,

@@ -1,4 +1,5 @@
 import { coreColor } from '@/constants/coreTheme';
+import { useCoreAppearance } from '@/core/contexts/CoreAppearanceContext';
 import React, { useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { ArrowRight, Eye, EyeOff, LockKeyhole, UserRound } from 'lucide-react-native';
@@ -12,19 +13,23 @@ import { Link } from 'expo-router';
 import Head from 'expo-router/head';
 
 const palette = {
-  ink: coreColor('#181B34', 'text'),
+  ink: coreColor('#1D1D1F', 'text'),
   surface: coreColor('#FFFFFF', 'surface'),
-  background: coreColor('#F6F7FB', 'background'),
-  line: coreColor('#E6E9EF', 'border'),
-  lineStrong: coreColor('#D0D4E4', 'borderStrong'),
-  muted: coreColor('#676879', 'textMuted'),
-  primary: coreColor('#0073EA', 'primary'),
-  primaryText: coreColor('#0073EA', 'primaryText'),
+  background: coreColor('#F5F5F7', 'background'),
+  line: coreColor('#E5E5EA', 'border'),
+  lineStrong: coreColor('#D1D1D6', 'borderStrong'),
+  muted: coreColor('#6E6E73', 'textMuted'),
+  primary: coreColor('#007AFF', 'primary'),
+  primaryText: coreColor('#0066CC', 'primaryText'),
   onPrimary: coreColor('#FFFFFF', 'onPrimary'),
 };
 
+const SPECTRUM_BAND = ['#0B70B8', '#0C8B69', '#F2A723', '#E85A28', '#F3B5C2'];
+
 export default function LoginScreen() {
   React.useEffect(() => applyPortalPwaMetadata('admin'), []);
+  const appearance = useCoreAppearance();
+  const isDark = appearance?.isDark ?? false;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -61,28 +66,48 @@ export default function LoginScreen() {
 
   return (
     <ScrollView
-      style={styles.screen}
+      style={[
+        styles.screen,
+        Platform.OS === 'web'
+          ? ({
+              backgroundImage: isDark
+                ? 'radial-gradient(circle at 20% 15%, rgba(10, 132, 255, 0.14), transparent 45%), radial-gradient(circle at 80% 85%, rgba(12, 139, 105, 0.10), transparent 45%)'
+                : 'radial-gradient(circle at 18% 12%, rgba(243, 181, 194, 0.28), transparent 42%), radial-gradient(circle at 85% 82%, rgba(11, 112, 184, 0.10), transparent 46%)',
+            } as any)
+          : undefined,
+      ]}
       contentContainerStyle={styles.scrollContent}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
       <Head>
-        <title>Sign In · Festevent Work OS</title>
-        <meta name="description" content="Sign in to Festevent Work OS to manage festival participants, schedules, judges, and live results." />
+        <title>Sign In · Festevent</title>
+        <meta name="description" content="Sign in to Festevent to manage festival participants, schedules, judges, and live results." />
       </Head>
       <View style={styles.shell}>
         <View style={{ alignItems: 'center', marginBottom: 14 }}>
-          <FesteventLogo size={56} borderRadius={14} />
+          <View
+            style={{
+              padding: 4,
+              borderRadius: 20,
+              backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.85)',
+              borderWidth: 1,
+              borderColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.05)',
+              ...(Platform.OS === 'web' ? ({ boxShadow: '0 8px 24px rgba(0, 0, 0, 0.06)' } as any) : {}),
+            }}
+          >
+            <FesteventLogo size={58} borderRadius={16} />
+          </View>
         </View>
         {Platform.OS === 'web' ? (
           <h1
             style={{
-              margin: '0 0 6px 0',
-              fontFamily: "'Poppins', 'Figtree', sans-serif",
-              fontSize: 28,
+              margin: '0 0 4px 0',
+              fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Plus Jakarta Sans", sans-serif',
+              fontSize: 30,
               fontWeight: 700,
-              letterSpacing: -0.6,
-              color: '#181B34',
+              letterSpacing: '-0.028em',
+              color: isDark ? '#F5F5F7' : '#1D1D1F',
               textAlign: 'center',
             }}
           >
@@ -91,21 +116,47 @@ export default function LoginScreen() {
         ) : (
           <Text accessibilityRole="header" style={styles.brandTitle}>Festevent</Text>
         )}
-        <Text style={styles.brandSubtitle}>Festival Operations Work OS</Text>
+        <Text style={styles.brandSubtitle}>Sign in with your workspace ID</Text>
 
-        <View style={styles.loginCard}>
+        <View
+          {...(Platform.OS === 'web' ? ({ dataSet: { coreGlass: 'sheet' } } as any) : {})}
+          style={[
+            styles.loginCard,
+            {
+              backgroundColor: isDark ? 'rgba(28, 28, 30, 0.86)' : 'rgba(255, 255, 255, 0.88)',
+              borderColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.06)',
+            },
+            Platform.OS === 'web'
+              ? ({
+                  backdropFilter: 'blur(24px) saturate(180%)',
+                  WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+                  boxShadow: isDark
+                    ? '0 24px 60px rgba(0, 0, 0, 0.45)'
+                    : '0 20px 50px rgba(0, 0, 0, 0.06)',
+                } as any)
+              : undefined,
+          ]}
+        >
+          {/* Subtle 5-color Festevent Bauhaus spectrum hairline */}
+          <View style={{ flexDirection: 'row', height: 3, borderRadius: 999, overflow: 'hidden', marginBottom: 22 }}>
+            {SPECTRUM_BAND.map((hex) => (
+              <View key={hex} style={{ flex: 1, backgroundColor: hex }} />
+            ))}
+          </View>
+
           <View style={styles.loginHeader}>
-            <Text accessibilityRole="header" style={styles.loginTitle}>Sign in to your workspace</Text>
-            <Text style={styles.loginSub}>Enter your credentials to open your festival boards.</Text>
+            <Text accessibilityRole="header" style={styles.loginTitle}>Sign in</Text>
+            <Text style={styles.loginSub}>Enter your credentials to open your festival workspace.</Text>
           </View>
           <Field
             id="login-email"
             label="User ID / Email"
             value={email}
             onChangeText={(value) => { setEmail(value); setErrorMsg(''); }}
-            placeholder="Enter User ID or email"
+            placeholder="name@festival.org"
             icon={UserRound}
             autoCapitalize="none"
+            isDark={isDark}
           />
           <Field
             id="login-password"
@@ -115,6 +166,8 @@ export default function LoginScreen() {
             placeholder="Enter password"
             icon={LockKeyhole}
             secureTextEntry={!showPassword}
+            isDark={isDark}
+            onSubmitEditing={handleLogin}
             rightSlot={
               <TouchableOpacity
                 testID="login-toggle-password"
@@ -123,7 +176,7 @@ export default function LoginScreen() {
                 onPress={() => setShowPassword((current) => !current)}
                 style={styles.eyeButton}
               >
-                {showPassword ? <EyeOff size={18} color={palette.muted} /> : <Eye size={18} color={palette.muted} />}
+                {showPassword ? <EyeOff size={17} color={palette.muted} /> : <Eye size={17} color={palette.muted} />}
               </TouchableOpacity>
             }
           />
@@ -139,22 +192,35 @@ export default function LoginScreen() {
             activeOpacity={0.86}
             onPress={handleLogin}
             disabled={loading}
-            style={[styles.loginButton, loading && styles.loadingButton]}
+            {...(Platform.OS === 'web' ? ({ className: 'apple-pressable' } as any) : {})}
+            style={[
+              styles.loginButton,
+              loading && styles.loadingButton,
+              Platform.OS === 'web' ? ({ boxShadow: '0 4px 14px rgba(0, 122, 255, 0.25)' } as any) : undefined,
+            ]}
           >
             {loading ? (
               <ActivityIndicator color={palette.onPrimary} />
             ) : (
               <>
-                <Text style={styles.loginButtonText}>Sign in</Text>
+                <Text style={styles.loginButtonText}>Continue</Text>
                 <ArrowRight size={17} color={palette.onPrimary} />
               </>
             )}
           </TouchableOpacity>
-          <Link nativeID="login-team-link" href="/team/login" style={styles.teamPortalLink}>
-            Team Leader? Open Team Leader workspace
-          </Link>
+
+          <View style={styles.portalSwitchers}>
+            <Link nativeID="login-team-link" href="/team/login" style={styles.teamPortalLink}>
+              Team Leader? Open Team Portal
+            </Link>
+            <Link href="/judge" style={styles.judgePortalLink}>
+              Judge Portal Access
+            </Link>
+          </View>
         </View>
-        <PortalInstallPrompt portal="main" />
+        <View style={{ marginTop: 18 }}>
+          <PortalInstallPrompt portal="main" />
+        </View>
       </View>
     </ScrollView>
   );
@@ -170,6 +236,8 @@ function Field({
   rightSlot,
   secureTextEntry,
   autoCapitalize,
+  isDark,
+  onSubmitEditing,
 }: {
   id: string;
   label: string;
@@ -180,12 +248,35 @@ function Field({
   rightSlot?: React.ReactNode;
   secureTextEntry?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  isDark?: boolean;
+  onSubmitEditing?: () => void;
 }) {
+  const [focused, setFocused] = useState(false);
+
   return (
     <View style={styles.fieldWrap}>
       <Text style={styles.fieldLabel}>{label}</Text>
-      <View style={styles.inputShell}>
-        <Icon size={17} color={palette.muted} />
+      <View
+        style={[
+          styles.inputShell,
+          {
+            backgroundColor: isDark ? 'rgba(255, 255, 255, 0.06)' : '#F5F5F7',
+            borderColor: focused
+              ? '#007AFF'
+              : isDark
+                ? 'rgba(255, 255, 255, 0.12)'
+                : 'rgba(0, 0, 0, 0.08)',
+          },
+          focused && Platform.OS === 'web'
+            ? ({
+                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.09)' : '#FFFFFF',
+                boxShadow: '0 0 0 4px rgba(0, 122, 255, 0.16)',
+                transition: 'all 0.16s ease',
+              } as any)
+            : undefined,
+        ]}
+      >
+        <Icon size={16.5} color={focused ? '#007AFF' : palette.muted} />
         <TextInput
           nativeID={id}
           accessibilityLabel={label}
@@ -193,9 +284,12 @@ function Field({
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor={coreColor('#9699A6', 'textSubtle')}
+          placeholderTextColor={coreColor('#86868B', 'textSubtle')}
           secureTextEntry={secureTextEntry}
           autoCapitalize={autoCapitalize}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onSubmitEditing={onSubmitEditing}
           style={styles.input}
         />
         {rightSlot}
@@ -208,28 +302,27 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.background },
   scrollContent: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 32 },
   shell: { width: '100%', maxWidth: 420, alignSelf: 'center' },
-  brandTitle: { color: palette.ink, fontFamily: 'Outfit_700Bold', fontSize: 28, letterSpacing: -0.6, textAlign: 'center', marginBottom: 4 },
-  brandSubtitle: { color: palette.muted, fontFamily: 'Outfit_500Medium', fontSize: 13, textAlign: 'center', marginBottom: 22 },
+  brandTitle: { color: palette.ink, fontFamily: 'Outfit_700Bold', fontSize: 30, letterSpacing: -0.8, textAlign: 'center', marginBottom: 4 },
+  brandSubtitle: { color: palette.muted, fontFamily: 'Outfit_400Regular', fontSize: 13.5, textAlign: 'center', marginBottom: 24 },
   loginCard: {
-    backgroundColor: palette.surface,
-    borderColor: palette.line,
     borderWidth: 1,
-    borderRadius: 12,
-    padding: 26,
-    ...(Platform.OS === 'web' ? ({ boxShadow: '0 6px 24px rgba(24, 27, 52, 0.06)' } as any) : {}),
+    borderRadius: 24,
+    padding: 28,
   },
-  loginHeader: { marginBottom: 22 },
-  loginTitle: { color: palette.ink, fontFamily: 'Outfit_700Bold', fontSize: 20, letterSpacing: -0.3 },
+  loginHeader: { marginBottom: 20 },
+  loginTitle: { color: palette.ink, fontFamily: 'Outfit_700Bold', fontSize: 21, letterSpacing: -0.4 },
   loginSub: { color: palette.muted, fontFamily: 'Outfit_400Regular', fontSize: 13.5, lineHeight: 20, marginTop: 4 },
   fieldWrap: { marginBottom: 16 },
-  fieldLabel: { color: palette.ink, fontFamily: 'Outfit_600SemiBold', fontSize: 12.5, marginBottom: 6 },
-  inputShell: { minHeight: 42, borderWidth: 1, borderColor: palette.lineStrong, borderRadius: 6, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 4, gap: 10 },
-  input: { flex: 1, minWidth: 0, height: 40, color: palette.ink, fontSize: 14, outlineStyle: 'none' as any },
-  eyeButton: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
-  errorBox: { borderRadius: 6, backgroundColor: coreColor('#FCE8EB', 'dangerSoft'), padding: 10, marginBottom: 16 },
-  errorText: { color: coreColor('#C9324A', 'danger'), fontFamily: 'Outfit_500Medium', fontSize: 13, lineHeight: 19 },
-  loginButton: { minHeight: 42, borderRadius: 6, backgroundColor: palette.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  fieldLabel: { color: palette.ink, fontFamily: 'Outfit_600SemiBold', fontSize: 12.5, marginBottom: 7 },
+  inputShell: { minHeight: 46, borderWidth: 1, borderRadius: 12, flexDirection: 'row', alignItems: 'center', paddingLeft: 13, paddingRight: 6, gap: 10 },
+  input: { flex: 1, minWidth: 0, height: 44, color: palette.ink, fontSize: 14.5, outlineStyle: 'none' as any },
+  eyeButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
+  errorBox: { borderRadius: 12, backgroundColor: coreColor('#FDECE6', 'dangerSoft'), padding: 12, marginBottom: 16 },
+  errorText: { color: coreColor('#C83E14', 'danger'), fontFamily: 'Outfit_500Medium', fontSize: 13, lineHeight: 19 },
+  loginButton: { minHeight: 46, borderRadius: 999, backgroundColor: palette.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 4 },
   loadingButton: { opacity: 0.7 },
-  loginButtonText: { color: palette.onPrimary, fontFamily: 'Outfit_700Bold', fontSize: 14 },
-  teamPortalLink: { color: palette.primaryText, fontFamily: 'Outfit_600SemiBold', fontSize: 13, textAlign: 'center', marginTop: 18 },
+  loginButtonText: { color: palette.onPrimary, fontFamily: 'Outfit_600SemiBold', fontSize: 15 },
+  portalSwitchers: { marginTop: 22, paddingTop: 18, borderTopWidth: 1, borderTopColor: palette.line, alignItems: 'center', gap: 10 },
+  teamPortalLink: { color: palette.primaryText, fontFamily: 'Outfit_600SemiBold', fontSize: 13, textAlign: 'center' },
+  judgePortalLink: { color: palette.muted, fontFamily: 'Outfit_500Medium', fontSize: 12.5, textAlign: 'center' },
 });

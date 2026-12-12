@@ -10,21 +10,21 @@ const themedColors = Object.fromEntries(Object.entries({ ...tokens.legacy, ...le
 export const ui = {
   colors: { ...themedColors, destructive: themedColors.danger, destructiveSoft: themedColors.dangerSoft },
   radius: {
-    sm: 6,
-    md: 8,
-    lg: 10,
-    xl: 14,
+    sm: 8,
+    md: 12,
+    lg: 16,
+    xl: 20,
   },
   shadow: Platform.select({
     web: {
-      boxShadow: '0 4px 16px rgba(24, 27, 52, 0.06)',
+      boxShadow: '0 2px 12px rgba(0, 0, 0, 0.045), 0 0 0 1px rgba(0, 0, 0, 0.03)',
     },
     default: {
-      shadowColor: '#181B34',
-      shadowOpacity: 0.06,
+      shadowColor: '#000000',
+      shadowOpacity: 0.05,
       shadowRadius: 12,
-      shadowOffset: { width: 0, height: 4 },
-      elevation: 3,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 2,
     },
   }) as any,
 };

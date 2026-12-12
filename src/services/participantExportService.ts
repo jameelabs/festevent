@@ -140,7 +140,7 @@ export async function loadAdminScheduleAttendanceData(festivalId: string, itemId
       const { data, error } = await query;
       if (error) throw error;
       if (!data?.length) break;
-      groupMembers.push(...data.map(({ registration_id, participant_id }) => ({ registration_id, participant_id })));
+      groupMembers.push(...data.map(({ registration_id, participant_id }: { registration_id: string; participant_id: string }) => ({ registration_id, participant_id })));
       const nextId = data[data.length - 1].id;
       if (!nextId || nextId === lastMemberId) throw new Error('Attendance export group roster pagination did not advance.');
       lastMemberId = nextId;

@@ -48,81 +48,86 @@ export default function ParticipantResultPage() {
     });
   }, [publishedResultsQuery.data, query]);
 
-  if (publicFeaturesLoading) return <View style={{ flex: 1, minHeight: '100vh' as any, backgroundColor: '#F6F7FB', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color="#0073EA" /></View>;
+  if (publicFeaturesLoading) return <View style={{ flex: 1, minHeight: '100vh' as any, backgroundColor: '#ECE7E8', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color="#0B70B8" /></View>;
   if (!participantResultsEnabled) return <PublicUnavailableScreen title="Participant results unavailable." message="The festival administrator has disabled participant results." />;
 
   return (
-    <div style={{ flex: 1, width: "100%", minHeight: "100vh", overflowY: "auto", overflowX: "hidden", backgroundColor: "#F6F7FB", color: "#181B34" }} className="bg-festevent-bg text-festevent-body font-body-md antialiased">
+    <div style={{ flex: 1, width: "100%", minHeight: "100vh", overflowY: "auto", overflowX: "hidden", backgroundColor: "#ECE7E8", color: "#1D1E20" }} className="antialiased">
       <Head>
         <title>Search Results · Festevent</title>
         <meta name="description" content="Search published competition results and standings on Festevent." />
       </Head>
-      
-      {/* TopNavBar */}
-      <nav className="bg-white border-b border-festevent-border sticky top-0 z-50 shadow-sm w-full">
-        <div className="flex items-center px-gutter py-3.5 max-w-container-max mx-auto">
-          <TouchableOpacity onPress={() => router.back()} className="mr-4 text-festevent-primary flex flex-row items-center gap-1 hover:opacity-80">
-            <ArrowLeft size={20} color="#0073EA" />
-            <Text className="text-festevent-primary font-title-md font-semibold">Back</Text>
+
+      <div style={{ height: 4, width: '100%', background: 'linear-gradient(90deg, #0B70B8 0%, #0C8B69 25%, #F2A723 50%, #E85A28 75%, #F3B5C2 100%)' }} />
+
+      {/* Apple Liquid Glass Sticky Nav */}
+      <nav style={{ position: 'sticky', top: 0, zIndex: 50, padding: '12px 16px' }}>
+        <div style={{ maxWidth: 1120, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 18px', borderRadius: 999, background: 'rgba(236, 231, 232, 0.78)', backdropFilter: 'blur(22px) saturate(180%)', WebkitBackdropFilter: 'blur(22px) saturate(180%)', border: '1px solid rgba(29, 30, 32, 0.1)', boxShadow: '0 14px 34px -18px rgba(29, 30, 32, 0.22)' }}>
+          <TouchableOpacity onPress={() => router.back()} className="flex flex-row items-center gap-1.5 hover:opacity-80">
+            <ArrowLeft size={18} color="#1D1E20" />
+            <Text style={{ color: '#1D1E20', fontWeight: '700', fontSize: 14 }}>Back</Text>
           </TouchableOpacity>
-          <a className="font-headline-lg text-headline-lg font-black text-festevent-heading tracking-tight flex items-center gap-2" href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}>
-            <span className="text-xl font-bold tracking-tight" style={{ color: "#181B34" }}>Festevent</span>
+          <a style={{ display: 'flex', alignItems: 'center', gap: 8, textDecoration: 'none' }} href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}>
+            <img src="/brand/festevent-icon-192.png" alt="Festevent" style={{ width: 26, height: 26, borderRadius: 7 }} />
+            <span style={{ color: '#1D1E20', fontWeight: 800, fontSize: 16, letterSpacing: '-0.03em' }}>festevent</span>
+            <span style={{ background: '#F3B5C2', color: '#1D1E20', fontSize: 11, fontWeight: 800, padding: '2px 7px', borderRadius: 999 }}>26</span>
           </a>
         </div>
       </nav>
 
-      <main className="px-gutter py-12 max-w-4xl mx-auto">
+      <main className="px-gutter py-10 max-w-4xl mx-auto">
         <div className="text-center mb-10">
-          <h1 className="font-headline-lg text-headline-lg text-festevent-heading mb-2">Search Results</h1>
-          <p className="font-body-lg text-body-lg text-festevent-body">
-            Showing results for <span className="font-bold text-festevent-primary">"{query}"</span>
+          <span style={{ display: 'inline-block', background: '#F3B5C2', color: '#1D1E20', fontSize: 11, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', padding: '5px 12px', borderRadius: 999, marginBottom: 12 }}>Official Lookup</span>
+          <h1 style={{ color: '#1D1E20', fontSize: 'clamp(1.8rem, 4vw, 2.75rem)', fontWeight: 800, letterSpacing: '-0.04em', marginBottom: 6 }}>Search Results</h1>
+          <p style={{ color: '#5C5B5D', fontSize: 15 }}>
+            Showing results for <span style={{ fontWeight: 800, color: '#0B70B8' }}>"{query}"</span>
           </p>
         </div>
 
         {publishedResultsQuery.isLoading || settingsQuery.isLoading ? (
           <div className="flex justify-center py-20">
-            <ActivityIndicator size="large" color="#0073EA" />
+            <ActivityIndicator size="large" color="#0B70B8" />
           </div>
         ) : matchingResults.length === 0 ? (
-          <div className="bg-white rounded-xl border border-festevent-border p-12 text-center shadow-sm flex flex-col items-center">
-            <span className="material-symbols-outlined text-festevent-body mb-4" style={{fontFamily:"'Material Symbols Outlined'", fontSize: 48}}>search_off</span>
-            <h3 className="font-title-md text-title-md text-festevent-heading font-bold mb-2">No results found</h3>
-            <p className="text-festevent-body">We couldn't find any published results matching that chest number or name.</p>
+          <div style={{ background: 'rgba(255,255,255,0.82)', borderRadius: 24, border: '1px solid rgba(29,30,32,0.1)', padding: 48, textAlign: 'center', backdropFilter: 'blur(20px)' }} className="flex flex-col items-center">
+            <span className="material-symbols-outlined mb-4" style={{ fontFamily: "'Material Symbols Outlined'", fontSize: 48, color: '#5C5B5D' }}>search_off</span>
+            <h3 style={{ color: '#1D1E20', fontWeight: 800, fontSize: 18, marginBottom: 6 }}>No results found</h3>
+            <p style={{ color: '#5C5B5D', fontSize: 14 }}>We couldn't find any published results matching that chest number or name.</p>
           </div>
         ) : (
           <div className="space-y-5">
             {matchingResults.map((result, idx) => (
-              <div key={idx} className="bg-white rounded-xl border border-festevent-border border-l-4 border-l-[#0073EA] overflow-hidden shadow-sm hover:shadow-md transition-shadow">
-                <div className="bg-[#FAFBFD] px-6 py-4 border-b border-festevent-border flex justify-between items-center">
+              <div key={idx} style={{ background: 'rgba(255,255,255,0.86)', borderRadius: 22, border: '1px solid rgba(29,30,32,0.1)', borderLeft: '5px solid #0B70B8', overflow: 'hidden', boxShadow: '0 14px 30px -20px rgba(29,30,32,0.18)' }}>
+                <div style={{ background: '#F2EDEE', padding: '14px 22px', borderBottom: '1px solid rgba(29,30,32,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>
-                    <h3 className="font-title-md text-title-md text-festevent-heading font-bold">{result.item_name}</h3>
-                    <p className="font-label-sm text-label-sm text-festevent-primary uppercase tracking-wider mt-1">
+                    <h3 style={{ color: '#1D1E20', fontWeight: 800, fontSize: 17, margin: 0 }}>{result.item_name}</h3>
+                    <p style={{ color: '#0B70B8', fontWeight: 700, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', marginTop: 4 }}>
                       {result.participant_category_code} {result.festival_level ? `• ${result.festival_level}` : ''}
                     </p>
                   </div>
-                  <div className="text-right text-xs text-festevent-body font-label-sm">
+                  <div style={{ color: '#5C5B5D', fontSize: 12, fontWeight: 600 }}>
                     {result.published_at ? new Date(result.published_at).toLocaleDateString() : ''}
                   </div>
                 </div>
-                <div className="p-6">
+                <div style={{ padding: '18px 22px' }}>
                   {(result as any).matchedParticipants.map((p: any, pIdx: number) => (
-                    <div key={pIdx} className="flex items-center justify-between border-b border-festevent-border last:border-0 py-3 last:pb-0 first:pt-0">
+                    <div key={pIdx} style={{ borderBottom: '1px solid rgba(29,30,32,0.08)' }} className="flex items-center justify-between last:border-0 py-3 last:pb-0 first:pt-0">
                       <div>
-                        <Text className="font-body-lg text-body-lg text-festevent-heading font-bold">{p.name || 'Unknown'}</Text>
-                        <Text className="font-body-md text-body-md text-festevent-body">Chest No: {p.chest_no}</Text>
-                        <Text className="font-body-md text-body-md text-festevent-body text-sm mt-1">{p.team_name}</Text>
+                        <Text style={{ color: '#1D1E20', fontSize: 15.5, fontWeight: '800' }}>{p.name || 'Unknown'}</Text>
+                        <Text style={{ color: '#5C5B5D', fontSize: 13 }}>Chest No: {p.chest_no}</Text>
+                        <Text style={{ color: '#5C5B5D', fontSize: 12.5, marginTop: 2 }}>{p.team_name}</Text>
                       </div>
-                      <div className="flex flex-col items-end gap-1">
+                      <div className="flex flex-col items-end gap-1.5">
                         {p.position && (
-                          <div className="bg-amber-100 text-amber-800 px-3 py-1 rounded-full flex flex-row items-center gap-1">
-                            <Medal size={14} color="#b45309" />
-                            <Text className="text-amber-800 text-xs font-bold uppercase tracking-wider">{p.position}{p.position === 1 ? 'st' : p.position === 2 ? 'nd' : p.position === 3 ? 'rd' : 'th'} Place</Text>
+                          <div style={{ background: 'rgba(242, 167, 35, 0.2)', padding: '4px 10px', borderRadius: 999 }} className="flex flex-row items-center gap-1">
+                            <Medal size={14} color="#92400E" />
+                            <Text style={{ color: '#92400E', fontSize: 11, fontWeight: '800', textTransform: 'uppercase' }}>{p.position}{p.position === 1 ? 'st' : p.position === 2 ? 'nd' : p.position === 3 ? 'rd' : 'th'} Place</Text>
                           </div>
                         )}
                         {p.grade && (
-                          <div className="bg-green-100 text-green-800 px-3 py-1 rounded-full flex flex-row items-center gap-1">
-                            <Award size={14} color="#166534" />
-                            <Text className="text-green-800 text-xs font-bold uppercase tracking-wider">{p.grade} Grade</Text>
+                          <div style={{ background: 'rgba(12, 139, 105, 0.16)', padding: '4px 10px', borderRadius: 999 }} className="flex flex-row items-center gap-1">
+                            <Award size={14} color="#065F46" />
+                            <Text style={{ color: '#065F46', fontSize: 11, fontWeight: '800', textTransform: 'uppercase' }}>{p.grade} Grade</Text>
                           </div>
                         )}
                       </div>

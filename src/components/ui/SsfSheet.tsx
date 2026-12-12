@@ -48,14 +48,18 @@ export function SsfSheet({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close sheet"
-          style={[styles.backdrop, presentation === 'dialog' && { backgroundColor: 'rgba(15,23,42,0.62)' }]}
+          style={[
+            styles.backdrop,
+            presentation === 'dialog' && { backgroundColor: 'rgba(0, 0, 0, 0.32)' },
+            Platform.OS === 'web' ? ({ backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' } as any) : undefined,
+          ]}
           onPress={onClose}
         />
 
-        <View {...{ dataSet: { coreGlass: 'sheet' } } as any} style={[styles.panel, { width: sheetWidth }, presentation === 'dialog' && { height: compact ? Math.min(desktopDense ? 500 : 620, height - 24) : '88%', maxHeight: desktopDense ? 540 : 840, borderRadius: compact ? 14 : 20, borderWidth: 1, borderColor: ui.colors.border, overflow: 'hidden' }]}>
-          <View style={[styles.header, compact && { paddingHorizontal: desktopDense ? 12 : 18, paddingTop: desktopDense ? 10 : 16, paddingBottom: desktopDense ? 8 : 12 }]}>
+        <View {...{ dataSet: { coreGlass: 'sheet' } } as any} style={[styles.panel, { width: sheetWidth }, presentation === 'dialog' ? { height: compact ? Math.min(desktopDense ? 500 : 620, height - 24) : '88%', maxHeight: desktopDense ? 540 : 840, borderRadius: compact ? 16 : 20, borderWidth: 1, borderColor: ui.colors.border, overflow: 'hidden' } : { borderTopLeftRadius: 20, borderBottomLeftRadius: 20, overflow: 'hidden' }]}>
+          <View style={[styles.header, compact && { paddingHorizontal: desktopDense ? 14 : 18, paddingTop: desktopDense ? 12 : 16, paddingBottom: desktopDense ? 10 : 12 }]}>
             <View style={styles.headerCopy}>
-              <Text className={`font-poppins-bold ${compact ? 'text-base' : 'text-xl'} text-ssf-text`}>{title}</Text>
+              <Text className={`font-poppins-bold ${compact ? 'text-base' : 'text-xl'} text-ssf-text tracking-tight`}>{title}</Text>
               {description ? (
                 <Text className={`mt-1 font-poppins ${compact ? 'text-xs' : 'text-sm'} leading-5 text-ssf-text-muted`}>
                   {description}
@@ -69,20 +73,20 @@ export function SsfSheet({
               onPress={onClose}
               style={({ pressed }) => [styles.closeButton, pressed && styles.closeButtonPressed]}
             >
-              <X size={20} color={ui.colors.text} />
+              <X size={17} color={ui.colors.text} />
             </Pressable>
           </View>
 
           <ScrollView
             style={styles.content}
-            contentContainerStyle={[styles.contentContainer, compact && { paddingHorizontal: desktopDense ? 12 : 18, paddingVertical: desktopDense ? 10 : 16 }]}
+            contentContainerStyle={[styles.contentContainer, compact && { paddingHorizontal: desktopDense ? 14 : 18, paddingVertical: desktopDense ? 12 : 16 }]}
             keyboardShouldPersistTaps={keyboardShouldPersistTaps}
             showsVerticalScrollIndicator={false}
           >
             {children}
           </ScrollView>
 
-          {footer ? <View style={[styles.footer, compact && { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: desktopDense ? 12 : 18, paddingTop: desktopDense ? 8 : 12, paddingBottom: desktopDense ? 10 : 14 }]}>{footer}</View> : null}
+          {footer ? <View style={[styles.footer, compact && { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: desktopDense ? 14 : 18, paddingTop: desktopDense ? 10 : 12, paddingBottom: desktopDense ? 12 : 14 }]}>{footer}</View> : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -97,17 +101,17 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: ui.colors.surfaceMuted,
+    backgroundColor: 'rgba(0, 0, 0, 0.28)',
   },
   panel: {
     height: '100%',
     backgroundColor: ui.colors.surface,
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: ui.colors.border,
-    shadowColor: "#111827",
-    shadowOffset: { width: -8, height: 0 },
+    shadowColor: "#000000",
+    shadowOffset: { width: -10, height: 0 },
     shadowOpacity: 0.14,
-    shadowRadius: 24,
+    shadowRadius: 32,
     elevation: 18,
   },
   header: {
@@ -115,41 +119,39 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 16,
     paddingHorizontal: 24,
-    paddingTop: Platform.OS === 'ios' ? 54 : 24,
-    paddingBottom: 20,
+    paddingTop: Platform.OS === 'ios' ? 54 : 22,
+    paddingBottom: 18,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: coreColor('#E2E8F0', 'border'),
+    borderBottomColor: coreColor('#E5E5EA', 'border'),
   },
   headerCopy: {
     flex: 1,
   },
   closeButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: coreColor('#F8FAFC', 'surface'),
-    borderWidth: 1,
-    borderColor: coreColor('#E2E8F0', 'border'),
+    backgroundColor: coreColor('#EFEFF4', 'surfaceMuted'),
   },
   closeButtonPressed: {
-    backgroundColor: ui.colors.surfaceMuted,
+    backgroundColor: ui.colors.surfaceStrong,
   },
   content: {
     flex: 1,
   },
   contentContainer: {
     paddingHorizontal: 24,
-    paddingVertical: 22,
+    paddingVertical: 20,
   },
   footer: {
     gap: 10,
     paddingHorizontal: 24,
-    paddingTop: 16,
-    paddingBottom: Platform.OS === 'ios' ? 30 : 20,
+    paddingTop: 14,
+    paddingBottom: Platform.OS === 'ios' ? 30 : 18,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: coreColor('#E2E8F0', 'border'),
+    borderTopColor: coreColor('#E5E5EA', 'border'),
     backgroundColor: ui.colors.surface,
   },
 });

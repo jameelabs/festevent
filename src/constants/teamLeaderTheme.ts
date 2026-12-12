@@ -2,9 +2,9 @@ import { Platform } from 'react-native';
 import { ui as shared } from './designSystem';
 import { resolveButtonColors } from './buttonTheme';
 
-/** Outfit is bundled on web and loaded at startup on native. */
+/** SF system stack on web; Outfit loaded at startup on native. */
 export const TEAM_FONT_FAMILY = Platform.OS === 'web'
-  ? 'Outfit, "Noto Sans Malayalam", sans-serif'
+  ? '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", "Inter", "Noto Sans Malayalam", sans-serif'
   : 'Outfit_400Regular';
 
 /** Team accents follow the team identity returned by the assigned portal context. */
@@ -21,25 +21,25 @@ export const TEAM_ACCENT_PALETTES = {
   },
   'el-clarix': {
     name: 'EL-CLARIX',
-    primary: '#1D4ED8', primaryHover: '#1E40AF', primaryStrong: '#1E40AF', primarySoft: '#E8EEFF',
-    darkPrimary: '#93B4FF', darkPrimaryHover: '#B9CEFF', darkPrimaryStrong: '#93B4FF', darkPrimarySoft: 'rgba(147,180,255,0.18)',
+    primary: '#0B70B8', primaryHover: '#085790', primaryStrong: '#085790', primarySoft: '#E6F2FB',
+    darkPrimary: '#64B5FF', darkPrimaryHover: '#93CFFF', darkPrimaryStrong: '#64B5FF', darkPrimarySoft: 'rgba(100,181,255,0.18)',
   },
   'lo-glifix': {
     name: 'LO-GLIFIX',
-    primary: '#047857', primaryHover: '#065F46', primaryStrong: '#065F46', primarySoft: '#E2F4EC',
-    darkPrimary: '#6EE7B7', darkPrimaryHover: '#A7F3D0', darkPrimaryStrong: '#6EE7B7', darkPrimarySoft: 'rgba(110,231,183,0.18)',
+    primary: '#0C8B69', primaryHover: '#086B50', primaryStrong: '#086B50', primarySoft: '#E4F6F0',
+    darkPrimary: '#30D158', darkPrimaryHover: '#6EE7B7', darkPrimaryStrong: '#30D158', darkPrimarySoft: 'rgba(48,209,88,0.18)',
   },
   'der-zenix': {
     name: 'DER-ZENIX',
-    primary: '#806000', primaryHover: '#6B5000', primaryStrong: '#6B5000', primarySoft: '#F5EFCF',
-    darkPrimary: '#E9C46A', darkPrimaryHover: '#F3D98F', darkPrimaryStrong: '#E9C46A', darkPrimarySoft: 'rgba(233,196,106,0.18)',
-    darkOnPrimary: '#211900',
+    primary: '#806000', primaryHover: '#6B5000', primaryStrong: '#6B5000', primarySoft: '#FEF4DF',
+    darkPrimary: '#F2A723', darkPrimaryHover: '#FFD60A', darkPrimaryStrong: '#F2A723', darkPrimarySoft: 'rgba(242,167,35,0.18)',
+    darkOnPrimary: '#1D1D1F',
   },
 } as const;
 
 export type TeamAccentPalette = keyof typeof TEAM_ACCENT_PALETTES;
 
-/** Unknown or not-yet-loaded team identities keep the established orange accent. */
+/** Unknown or not-yet-loaded team identities keep the established tangerine coral accent. */
 export function getTeamAccentPalette(teamName?: string | null): TeamAccentPalette | null {
   const key = (teamName ?? '').trim().toLocaleLowerCase().replace(/[^a-z0-9]/g, '');
   for (const [paletteKey, palette] of Object.entries(TEAM_ACCENT_PALETTES)) {
@@ -49,29 +49,29 @@ export function getTeamAccentPalette(teamName?: string | null): TeamAccentPalett
 }
 
 const lightColors = {
-  background: '#F4F5F6', surface: '#FFFFFF', surfaceGlass: 'rgba(255,255,255,0.96)',
-  surfaceMuted: '#F3F4F5', surfaceStrong: '#E7E9EB',
-  text: '#27221E', textMuted: '#706861', textSubtle: '#938A82',
-  border: 'rgba(33, 31, 29, 0.10)', borderStrong: 'rgba(33, 31, 29, 0.18)',
-  primary: '#EC5E27', primaryHover: '#B84015', primaryStrong: '#B84015', primarySoft: '#FFF0E9', onPrimary: '#FFFFFF', navSelectedText: '#FFFFFF',
-  navActive: '#1D1B19', navActiveText: '#FF7847',
-  sidebar: 'rgba(255,255,255,0.94)', sidebarSoft: '#1D1B19', sidebarText: '#27221E',
-  success: '#34704B', successSoft: '#E5F2E8', warning: '#895015', warningSoft: '#FBE8C8',
-  danger: '#B84015', dangerSoft: '#FBE2D7', info: '#2F6FD5', infoSoft: '#E8F0FE',
-  overlay: 'rgba(30, 25, 21, 0.46)',
+  background: '#F5F5F7', surface: '#FFFFFF', surfaceGlass: 'rgba(255,255,255,0.78)',
+  surfaceMuted: '#EFEFF4', surfaceStrong: '#E5E5EA',
+  text: '#1D1D1F', textMuted: '#6E6E73', textSubtle: '#86868B',
+  border: 'rgba(0, 0, 0, 0.06)', borderStrong: 'rgba(0, 0, 0, 0.12)',
+  primary: '#E85A28', primaryHover: '#C83E14', primaryStrong: '#C83E14', primarySoft: '#FDECE6', onPrimary: '#FFFFFF', navSelectedText: '#FFFFFF',
+  navActive: '#1D1E20', navActiveText: '#E85A28',
+  sidebar: 'rgba(255,255,255,0.78)', sidebarSoft: '#1D1E20', sidebarText: '#1D1D1F',
+  success: '#0C8B69', successSoft: '#E4F6F0', warning: '#9A5700', warningSoft: '#FEF4DF',
+  danger: '#C83E14', dangerSoft: '#FDECE6', info: '#007AFF', infoSoft: '#E8F2FF',
+  overlay: 'rgba(0, 0, 0, 0.32)',
 };
 
 const darkColors = {
-  background: '#171717', surface: '#232323', surfaceGlass: 'rgba(35,35,35,0.96)',
-  surfaceMuted: '#2C2C2C', surfaceStrong: '#383838',
-  text: '#F7F3EE', textMuted: '#C3B8AD', textSubtle: '#9C9085',
-  border: 'rgba(245, 245, 245, 0.13)', borderStrong: 'rgba(245,245,245,0.22)',
-  primary: '#F1743E', primaryHover: '#FF9868', primaryStrong: '#B84015', primarySoft: 'rgba(236,94,39,0.18)', onPrimary: '#FFFFFF', navSelectedText: '#FFFFFF',
-  navActive: '#090909', navActiveText: '#FF8B5F',
-  sidebar: 'rgba(31,31,31,0.96)', sidebarSoft: '#090909', sidebarText: '#F7F3EE',
-  success: '#8FC69D', successSoft: 'rgba(55,126,76,0.22)', warning: '#E9B477', warningSoft: 'rgba(190,116,32,0.2)',
-  danger: '#F18C7A', dangerSoft: 'rgba(184,64,21,0.2)', info: '#92B9F5', infoSoft: 'rgba(37,99,235,0.2)',
-  overlay: 'rgba(0, 0, 0, 0.68)',
+  background: '#000000', surface: '#1C1C1E', surfaceGlass: 'rgba(28,28,30,0.78)',
+  surfaceMuted: '#2C2C2E', surfaceStrong: '#3A3A3C',
+  text: '#F5F5F7', textMuted: '#AEAEB2', textSubtle: '#8E8E93',
+  border: 'rgba(255, 255, 255, 0.10)', borderStrong: 'rgba(255, 255, 255, 0.18)',
+  primary: '#FF6E3B', primaryHover: '#FF8A61', primaryStrong: '#E85A28', primarySoft: 'rgba(232,90,40,0.18)', onPrimary: '#FFFFFF', navSelectedText: '#FFFFFF',
+  navActive: '#1C1C1E', navActiveText: '#FF8A61',
+  sidebar: 'rgba(28,28,30,0.78)', sidebarSoft: '#2C2C2E', sidebarText: '#F5F5F7',
+  success: '#30D158', successSoft: 'rgba(48,209,88,0.18)', warning: '#FFD60A', warningSoft: 'rgba(255,214,10,0.18)',
+  danger: '#FF6961', dangerSoft: 'rgba(255,105,97,0.18)', info: '#0A84FF', infoSoft: 'rgba(10,132,255,0.18)',
+  overlay: 'rgba(0, 0, 0, 0.65)',
 };
 
 export type TeamThemeMode = 'light' | 'dark';
@@ -85,8 +85,8 @@ export function createTeamUi(mode: TeamThemeMode, teamName?: string | null) {
         primaryHover: palette.darkPrimaryHover,
         primaryStrong: palette.darkPrimaryStrong,
         primarySoft: palette.darkPrimarySoft,
-        onPrimary: 'darkOnPrimary' in palette ? palette.darkOnPrimary : '#171717',
-        navSelectedText: 'darkOnPrimary' in palette ? palette.darkOnPrimary : '#171717',
+        onPrimary: 'darkOnPrimary' in palette ? palette.darkOnPrimary : '#1C1C1E',
+        navSelectedText: 'darkOnPrimary' in palette ? palette.darkOnPrimary : '#1C1C1E',
         navActiveText: palette.darkPrimary,
       } : {}) }
     : { ...lightColors, ...(palette ? {
@@ -102,14 +102,14 @@ export function createTeamUi(mode: TeamThemeMode, teamName?: string | null) {
     ...shared,
     fontFamily: TEAM_FONT_FAMILY,
     colors: { ...colors, ...resolveButtonColors({ ...colors, primary: colors.primaryStrong, primaryText: colors.primary }) },
-    radius: { ...shared.radius, card: 17 },
+    radius: { ...shared.radius, card: 18 },
     shadow: Platform.select({
-      web: { boxShadow: mode === 'dark' ? '0 12px 30px rgba(0,0,0,0.22)' : '0 8px 26px rgba(39,34,30,0.065)' },
+      web: { boxShadow: mode === 'dark' ? '0 8px 28px rgba(0,0,0,0.36)' : '0 2px 14px rgba(0,0,0,0.045)' },
       default: {
-        shadowColor: mode === 'dark' ? '#000000' : '#27221E',
-        shadowOpacity: mode === 'dark' ? 0.22 : 0.055,
-        shadowRadius: mode === 'dark' ? 18 : 14,
-        shadowOffset: { width: 0, height: 7 },
+        shadowColor: '#000000',
+        shadowOpacity: mode === 'dark' ? 0.28 : 0.05,
+        shadowRadius: mode === 'dark' ? 16 : 12,
+        shadowOffset: { width: 0, height: 3 },
         elevation: mode === 'dark' ? 4 : 2,
       },
     }) as any,

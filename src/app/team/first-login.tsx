@@ -104,20 +104,34 @@ export default function TeamLeaderFirstLogin() {
           padding: 16,
         }}
       >
-        <Card style={{ width: '100%', maxWidth: 440, padding: isDesktop ? 32 : 24 }}>
+        <Card
+          style={{
+            width: '100%',
+            maxWidth: 440,
+            borderRadius: 24,
+            padding: isDesktop ? 32 : 24,
+            backgroundColor: mode === 'dark' ? 'rgba(28, 28, 30, 0.86)' : 'rgba(255, 255, 255, 0.88)',
+            borderColor: ui.colors.border,
+          }}
+        >
+          <View style={{ flexDirection: 'row', height: 3, borderRadius: 999, overflow: 'hidden', marginBottom: 16 }}>
+            {['#0B70B8', '#0C8B69', '#F2A723', '#E85A28', '#F3B5C2'].map((hex) => (
+              <View key={hex} style={{ flex: 1, backgroundColor: hex }} />
+            ))}
+          </View>
           <View style={{ alignItems: 'flex-end', marginBottom: 6 }}>
             <TouchableOpacity onPress={toggleMode} accessibilityRole="button" accessibilityLabel={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              style={{ minWidth: 44, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surfaceGlass, alignItems: 'center', justifyContent: 'center' }}>
-              <ThemeIcon size={18} color={ui.colors.textMuted} />
+              style={{ minWidth: 40, minHeight: 40, borderRadius: 20, borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surfaceGlass, alignItems: 'center', justifyContent: 'center' }}>
+              <ThemeIcon size={17} color={ui.colors.textMuted} />
             </TouchableOpacity>
           </View>
           <TeamPortalIdentity />
           {/* Header */}
           <View style={{ alignItems: 'center', marginBottom: 24 }}>
             <View style={{
-              width: 56,
-              height: 56,
-              borderRadius: 28,
+              width: 60,
+              height: 60,
+              borderRadius: 18,
               backgroundColor: ui.colors.primarySoft,
               borderWidth: 1,
               borderColor: ui.colors.borderStrong,
@@ -125,17 +139,18 @@ export default function TeamLeaderFirstLogin() {
               justifyContent: 'center',
               marginBottom: 12,
             }}>
-              <FesteventLogo size={56} borderRadius={28} />
+              <FesteventLogo size={54} borderRadius={15} />
             </View>
             <Text style={{
-              fontSize: 20,
+              fontSize: 21,
               fontWeight: '700',
+              letterSpacing: -0.4,
               color: ui.colors.text,
               textAlign: 'center',
             }}>
               {requiresUsernameChange ? 'Set Up Your Private Credentials' : 'Change Your Password'}
             </Text>
-            <Text style={{ fontSize: 13, color: ui.colors.textMuted, marginTop: 6, textAlign: 'center' }}>
+            <Text style={{ fontSize: 13.5, color: ui.colors.textMuted, marginTop: 6, textAlign: 'center' }}>
               {requiresUsernameChange
                 ? 'Welcome to the Team Portal. Choose the username and password you want to use.'
                 : 'Your administrator reset your temporary password. Choose a new password to continue.'}

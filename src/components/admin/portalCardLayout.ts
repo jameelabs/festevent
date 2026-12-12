@@ -1,12 +1,13 @@
-export const PORTAL_CARD_GAP = 8;
+export const PORTAL_CARD_GAP = 12;
 export const PORTAL_CARD_MIN_WIDTH = 252;
 export const PORTAL_CARD_MAX_COLUMNS = 5;
 
 export const STAGE_CARD_ACCENTS = [
-  { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0', icon: '#10B981' },
-  { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', icon: '#3B82F6' },
-  { backgroundColor: '#FFF7ED', borderColor: '#FED7AA', icon: '#F97316' },
-  { backgroundColor: '#F5F3FF', borderColor: '#DDD6FE', icon: '#8B5CF6' },
+  { backgroundColor: '#E8F2FF', borderColor: '#B8D8FF', icon: '#007AFF' },
+  { backgroundColor: '#E4F6F0', borderColor: '#A7E3D0', icon: '#0C8B69' },
+  { backgroundColor: '#FEF4DF', borderColor: '#FCE0A2', icon: '#F2A723' },
+  { backgroundColor: '#FDECE6', borderColor: '#F8C5B4', icon: '#E85A28' },
+  { backgroundColor: '#E6F2FB', borderColor: '#B3D7F2', icon: '#0B70B8' },
 ] as const;
 
 export function getPortalCardAccent(index: number) {

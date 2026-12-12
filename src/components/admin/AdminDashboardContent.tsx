@@ -92,34 +92,55 @@ function formatTime(value: number | string | Date = Date.now()) {
 }
 
 function MetricCard({ label, value, delta, accentColor, icon: Icon, iconBg, iconColor, delay, onPress }: MetricCardProps) {
-  const colors = useCoreAppearance()?.colors;
+  const appearance = useCoreAppearance();
+  const colors = appearance?.colors;
+  const isDark = appearance?.isDark ?? false;
   const content = (
     <Animated.View
       entering={FadeInUp.duration(360).delay(delay).springify()}
       style={{
         backgroundColor: colors?.surface ?? '#FFFFFF',
         borderWidth: 1,
-        borderColor: colors?.border ?? '#E6E9EF',
-        borderLeftWidth: 4,
-        borderLeftColor: accentColor,
-        borderRadius: 8,
+        borderColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.06)',
+        borderRadius: 16,
         flex: 1,
-        minWidth: 195,
-        minHeight: 98,
-        padding: 15,
+        minWidth: 205,
+        minHeight: 112,
+        padding: 18,
         justifyContent: 'space-between',
-        ...(Platform.OS === 'web' ? ({ boxShadow: '0 2px 8px rgba(24, 27, 52, 0.04)' } as any) : {}),
+        ...(Platform.OS === 'web'
+          ? ({
+              boxShadow: isDark
+                ? '0 4px 20px rgba(0, 0, 0, 0.35)'
+                : '0 2px 12px rgba(0, 0, 0, 0.04)',
+              transition: 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease',
+            } as any)
+          : {}),
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <Text style={{ fontFamily: 'Outfit_600SemiBold', color: '#676879', fontSize: 12 }}>{label}</Text>
-        <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon color={iconColor} size={17} strokeWidth={2.2} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+          <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: accentColor }} />
+          <Text style={{ fontFamily: 'Outfit_600SemiBold', color: colors?.textMuted ?? '#6E6E73', fontSize: 12.5 }}>{label}</Text>
+        </View>
+        <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon color={iconColor} size={17} strokeWidth={2.1} />
         </View>
       </View>
-      <View style={{ marginTop: 6 }}>
-        <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 26, lineHeight: 30, letterSpacing: -0.5 }}>{value}</Text>
-        <Text numberOfLines={1} style={{ fontFamily: 'Outfit_500Medium', color: '#676879', fontSize: 11, marginTop: 2 }}>
+      <View style={{ marginTop: 10 }}>
+        <Text
+          style={{
+            fontFamily: 'Outfit_700Bold',
+            color: colors?.text ?? '#1D1D1F',
+            fontSize: 30,
+            lineHeight: 34,
+            letterSpacing: -0.8,
+            ...(Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : {}),
+          }}
+        >
+          {value}
+        </Text>
+        <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', color: colors?.textMuted ?? '#6E6E73', fontSize: 12, marginTop: 3 }}>
           {delta}
         </Text>
       </View>
@@ -128,7 +149,7 @@ function MetricCard({ label, value, delta, accentColor, icon: Icon, iconBg, icon
 
   if (onPress) {
     return (
-      <TouchableOpacity accessibilityRole="button" onPress={onPress} activeOpacity={0.85} style={{ flex: 1, minWidth: 195 }}>
+      <TouchableOpacity accessibilityRole="button" onPress={onPress} activeOpacity={0.85} style={{ flex: 1, minWidth: 205 }}>
         {content}
       </TouchableOpacity>
     );
@@ -139,16 +160,16 @@ function MetricCard({ label, value, delta, accentColor, icon: Icon, iconBg, icon
 function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   const colors = useCoreAppearance()?.colors;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-      <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 15 }}>{title}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+      <Text style={{ fontFamily: 'Outfit_600SemiBold', color: colors?.text ?? '#1D1D1F', fontSize: 16, letterSpacing: -0.2 }}>{title}</Text>
       {action && (
         <TouchableOpacity
           onPress={onAction}
           disabled={!onAction}
-          style={{ height: 28, paddingHorizontal: 12, borderRadius: 6, backgroundColor: colors?.primarySoft ?? '#E5F1FD', flexDirection: 'row', alignItems: 'center', gap: 4 }}
+          style={{ height: 28, paddingHorizontal: 12, borderRadius: 999, backgroundColor: colors?.primarySoft ?? '#E8F2FF', flexDirection: 'row', alignItems: 'center', gap: 3 }}
         >
-          <Text style={{ fontFamily: 'Outfit_700Bold', color: '#0073EA', fontSize: 11 }}>{action}</Text>
-          <ChevronRight color="#0073EA" size={13} />
+          <Text style={{ fontFamily: 'Outfit_600SemiBold', color: colors?.primaryText ?? '#007AFF', fontSize: 11.5 }}>{action}</Text>
+          <ChevronRight color={colors?.primaryText ?? '#007AFF'} size={13} />
         </TouchableOpacity>
       )}
     </View>
@@ -156,13 +177,15 @@ function SectionHeader({ title, action, onAction }: { title: string; action?: st
 }
 
 function EmptyAnalytics({ title }: { title: string }) {
-  const colors = useCoreAppearance()?.colors;
+  const appearance = useCoreAppearance();
+  const colors = appearance?.colors;
+  const isDark = appearance?.isDark ?? false;
   return (
-    <View style={{ backgroundColor: colors?.surface ?? '#FFFFFF', borderWidth: 1, borderColor: colors?.border ?? '#E6E9EF', borderRadius: 8, flex: 1, minWidth: 300, minHeight: 222, padding: 16 }}>
+    <View style={{ backgroundColor: colors?.surface ?? '#FFFFFF', borderWidth: 1, borderColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.06)', borderRadius: 16, flex: 1, minWidth: 300, minHeight: 230, padding: 18 }}>
       <SectionHeader title={title} />
-      <View style={{ flex: 1, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#D0D4E4', backgroundColor: '#FAFBFD', alignItems: 'center', justifyContent: 'center' }}>
-        <BarChart3 color="#9699A6" size={32} />
-        <Text style={{ fontFamily: 'Outfit_600SemiBold', color: '#676879', fontSize: 12, marginTop: 8 }}>No board metrics recorded yet</Text>
+      <View style={{ flex: 1, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: colors?.borderStrong ?? '#D1D1D6', backgroundColor: colors?.background ?? '#F5F5F7', alignItems: 'center', justifyContent: 'center' }}>
+        <BarChart3 color={colors?.textSubtle ?? '#86868B'} size={30} />
+        <Text style={{ fontFamily: 'Outfit_500Medium', color: colors?.textMuted ?? '#6E6E73', fontSize: 12.5, marginTop: 8 }}>No metrics recorded yet</Text>
       </View>
     </View>
   );
@@ -170,8 +193,9 @@ function EmptyAnalytics({ title }: { title: string }) {
 
 export default function AdminDashboardContent() {
   const appearance = useCoreAppearance();
+  const isDark = appearance?.isDark ?? false;
   const dashboardColors = appearance?.colors ?? resolveCoreColors(DEFAULT_CORE_APPEARANCE, false);
-  const categoryChartColors = ['#0073EA', '#00C875', '#FDAB3D', '#E2445C', '#579BFC', '#A25DDC', '#0086C0', '#9CD326'];
+  const categoryChartColors = ['#007AFF', '#0C8B69', '#F2A723', '#E85A28', '#0B70B8', '#6E38B8', '#F3B5C2', '#30D158'];
   const { user, role, is_superadmin } = useAuthStore();
   const router = useRouter();
   const { useStats } = useAdminDashboard();
@@ -368,9 +392,9 @@ export default function AdminDashboardContent() {
   const stageGroupRows = visibleWorkflows.filter((w) => w.group === 'stage');
 
   const countSegments = (rows: WorkflowRow[]) => [
-    { label: 'Active / Live', count: rows.filter((r) => r.statusColor === 'green').length, color: '#00C875' },
-    { label: 'Scheduled / Ready', count: rows.filter((r) => r.statusColor === 'blue' || r.statusColor === 'sky' || r.statusColor === 'purple').length, color: '#0073EA' },
-    { label: 'Setup / Pending', count: rows.filter((r) => r.statusColor === 'amber').length, color: '#FDAB3D' },
+    { label: 'Active / Live', count: rows.filter((r) => r.statusColor === 'green').length, color: '#0C8B69' },
+    { label: 'Scheduled / Ready', count: rows.filter((r) => r.statusColor === 'blue' || r.statusColor === 'sky' || r.statusColor === 'purple').length, color: '#007AFF' },
+    { label: 'Setup / Pending', count: rows.filter((r) => r.statusColor === 'amber').length, color: '#F2A723' },
   ];
 
   if (isLoading && !refreshing) {
@@ -380,14 +404,14 @@ export default function AdminDashboardContent() {
   if (!data && isError) {
     return (
       <PageAccessControl pageKey="admin_dashboard">
-        <View style={{ padding: 24, alignItems: 'center', justifyContent: 'center', flex: 1, backgroundColor: '#F6F7FB' }}>
-          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 16, color: '#181B34' }}>Dashboard unavailable</Text>
+        <View style={{ padding: 24, alignItems: 'center', justifyContent: 'center', flex: 1, backgroundColor: dashboardColors.background }}>
+          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 17, color: dashboardColors.text }}>Dashboard unavailable</Text>
           <TouchableOpacity
             accessibilityRole="button"
             onPress={onRefresh}
-            style={{ marginTop: 12, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 6, backgroundColor: '#0073EA' }}
+            style={{ marginTop: 14, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999, backgroundColor: dashboardColors.primary }}
           >
-            <Text style={{ color: '#FFFFFF', fontFamily: 'Outfit_700Bold', fontSize: 13 }}>Retry dashboard</Text>
+            <Text style={{ color: '#FFFFFF', fontFamily: 'Outfit_600SemiBold', fontSize: 13 }}>Retry dashboard</Text>
           </TouchableOpacity>
         </View>
       </PageAccessControl>
@@ -399,12 +423,12 @@ export default function AdminDashboardContent() {
       <View style={{ flex: 1, backgroundColor: dashboardColors.background }}>
         <ScrollView
           style={{ flex: 1, backgroundColor: dashboardColors.background }}
-          contentContainerStyle={{ paddingBottom: 32 }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#0073EA" />}
+          contentContainerStyle={{ paddingBottom: 40 }}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={dashboardColors.primary} />}
         >
           <WorkOsBoardHeader
             boardId="festevent-command-board"
-            title={`${orgName} · Operations Board`}
+            title={orgName}
             description={`Welcome back, ${userName} (${roleLabel}) · Last synced ${updatedAt}`}
             members={[
               userName.slice(0, 2).toUpperCase(),
@@ -419,28 +443,28 @@ export default function AdminDashboardContent() {
                   paddingHorizontal: 10,
                   paddingVertical: 4,
                   borderRadius: 999,
-                  backgroundColor: isError ? '#FCE8EB' : '#E3F9EE',
+                  backgroundColor: isError ? dashboardColors.dangerSoft : dashboardColors.successSoft,
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 6,
                 }}
               >
-                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: isError ? '#E2445C' : '#00C875' }} />
-                <Text style={{ color: isError ? '#C9324A' : '#00A862', fontFamily: 'Outfit_700Bold', fontSize: 11 }}>
-                  {isError ? 'Unable to sync' : 'Synced with Festevent Cloud'}
+                <View style={{ width: 6.5, height: 6.5, borderRadius: 4, backgroundColor: isError ? dashboardColors.danger : dashboardColors.success }} />
+                <Text style={{ color: isError ? dashboardColors.danger : dashboardColors.success, fontFamily: 'Outfit_600SemiBold', fontSize: 11.5 }}>
+                  {isError ? 'Unable to sync' : 'Synced'}
                 </Text>
               </View>
             }
             views={[
-              { id: 'board', label: 'Main Board', icon: 'table' },
-              { id: 'table', label: 'Workflows Table', icon: 'cards' },
-              { id: 'insights', label: 'Insights & Charts', icon: 'kanban' },
+              { id: 'board', label: 'Overview', icon: 'table' },
+              { id: 'table', label: 'Workflows', icon: 'cards' },
+              { id: 'insights', label: 'Insights', icon: 'kanban' },
             ]}
             activeView={boardView}
             onViewChange={(v) => setBoardView(v as any)}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
-            searchPlaceholder="Filter boards, workflows, or owners..."
+            searchPlaceholder="Search boards, workflows, or owners..."
             searchInputId="dashboard-board-search"
             primaryActionLabel="New Participant"
             primaryActionId="dashboard-new-participant-btn"
@@ -453,20 +477,20 @@ export default function AdminDashboardContent() {
                   accessibilityLabel={`${unreadNotificationCount} unread notifications`}
                   onPress={() => router.push('/notifications' as any)}
                   style={{
-                    height: 38,
-                    paddingHorizontal: 10,
-                    borderRadius: 6,
+                    height: 36,
+                    paddingHorizontal: 11,
+                    borderRadius: 999,
                     borderWidth: 1,
-                    borderColor: '#D0D4E4',
-                    backgroundColor: '#FFFFFF',
+                    borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
+                    backgroundColor: dashboardColors.surface,
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: 6,
                   }}
                 >
-                  <Bell size={15} color="#323338" />
+                  <Bell size={15} color={dashboardColors.text} />
                   {unreadNotificationCount > 0 && (
-                    <View style={{ minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#E2445C', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
+                    <View style={{ minWidth: 18, height: 18, borderRadius: 9, backgroundColor: '#E85A28', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 }}>
                       <Text style={{ color: '#FFFFFF', fontSize: 10, fontFamily: 'Outfit_700Bold' }}>
                         {unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}
                       </Text>
@@ -480,20 +504,20 @@ export default function AdminDashboardContent() {
                   disabled={isRefetching}
                   onPress={onRefresh}
                   style={{
-                    height: 38,
-                    paddingHorizontal: 12,
-                    borderRadius: 6,
+                    height: 36,
+                    paddingHorizontal: 13,
+                    borderRadius: 999,
                     borderWidth: 1,
-                    borderColor: '#D0D4E4',
-                    backgroundColor: '#FFFFFF',
+                    borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)',
+                    backgroundColor: dashboardColors.surface,
                     flexDirection: 'row',
                     alignItems: 'center',
                     gap: 6,
                     opacity: isRefetching ? 0.65 : 1,
                   }}
                 >
-                  {isRefetching ? <ActivityIndicator size="small" color="#0073EA" /> : <RefreshCw size={14} color="#0073EA" />}
-                  <Text style={{ color: '#323338', fontFamily: 'Outfit_600SemiBold', fontSize: 12 }}>
+                  {isRefetching ? <ActivityIndicator size="small" color={dashboardColors.primary} /> : <RefreshCw size={14} color={dashboardColors.primary} />}
+                  <Text style={{ color: dashboardColors.text, fontFamily: 'Outfit_600SemiBold', fontSize: 12.5 }}>
                     {isRefetching ? 'Syncing…' : 'Sync'}
                   </Text>
                 </TouchableOpacity>
@@ -501,17 +525,17 @@ export default function AdminDashboardContent() {
             }
           />
 
-          <View style={{ padding: isDesktop ? 24 : 16, maxWidth: 1620, width: '100%', alignSelf: 'center' }}>
+          <View style={{ padding: isDesktop ? 24 : 16, maxWidth: 1580, width: '100%', alignSelf: 'center' }}>
             {/* Top KPI Pulse Cards */}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 22 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 24 }}>
               <MetricCard
                 label="Total Participants"
                 value={stats.participants.toLocaleString()}
                 delta="Active across festival units"
-                accentColor="#0073EA"
+                accentColor="#007AFF"
                 icon={Users}
-                iconBg="#E5F1FD"
-                iconColor="#0073EA"
+                iconBg={isDark ? 'rgba(10, 132, 255, 0.16)' : '#E8F2FF'}
+                iconColor={isDark ? '#64B5FF' : '#007AFF'}
                 delay={60}
                 onPress={() => router.push('/(admin)/participants' as any)}
               />
@@ -519,10 +543,10 @@ export default function AdminDashboardContent() {
                 label="Competition Items"
                 value={stats.items.toLocaleString()}
                 delta="Active program categories"
-                accentColor="#FDAB3D"
+                accentColor="#F2A723"
                 icon={Trophy}
-                iconBg="#FFF4E5"
-                iconColor="#E8951F"
+                iconBg={isDark ? 'rgba(242, 167, 35, 0.16)' : '#FEF4DF'}
+                iconColor={isDark ? '#FFD60A' : '#B57100'}
                 delay={120}
                 onPress={() => router.push('/(admin)/participants/programs' as any)}
               />
@@ -530,10 +554,10 @@ export default function AdminDashboardContent() {
                 label="Active Schedules"
                 value={(data?.activeSchedulesCount ?? 0).toLocaleString()}
                 delta="Scheduled or live on stage"
-                accentColor="#00C875"
+                accentColor="#0C8B69"
                 icon={Calendar}
-                iconBg="#E3F9EE"
-                iconColor="#00A862"
+                iconBg={isDark ? 'rgba(48, 209, 88, 0.16)' : '#E4F6F0'}
+                iconColor={isDark ? '#30D158' : '#0C8B69'}
                 delay={180}
                 onPress={() => router.push('/(admin)/schedule' as any)}
               />
@@ -545,7 +569,7 @@ export default function AdminDashboardContent() {
                 <WorkOsGroup
                   groupId="group-core-workflows"
                   title="Core Festival Boards"
-                  accentColor="#0073EA"
+                  accentColor="#007AFF"
                   count={coreGroupRows.length}
                   columns={isTablet ? [
                     { label: 'Board / Workflow', flex: 2.2 },
@@ -557,8 +581,8 @@ export default function AdminDashboardContent() {
                   summarySegments={countSegments(coreGroupRows)}
                 >
                   {coreGroupRows.length === 0 ? (
-                    <View style={{ padding: 20, alignItems: 'center' }}>
-                      <Text style={{ color: '#676879', fontFamily: 'Outfit_500Medium', fontSize: 13 }}>No matching boards in this group.</Text>
+                    <View style={{ padding: 24, alignItems: 'center' }}>
+                      <Text style={{ color: dashboardColors.textMuted, fontFamily: 'Outfit_500Medium', fontSize: 13 }}>No matching boards in this group.</Text>
                     </View>
                   ) : (
                     coreGroupRows.map((row, idx) => {
@@ -573,25 +597,26 @@ export default function AdminDashboardContent() {
                           style={{
                             flexDirection: isTablet ? 'row' : 'column',
                             alignItems: isTablet ? 'center' : 'flex-start',
-                            paddingHorizontal: 14,
-                            paddingVertical: 11,
+                            paddingHorizontal: 16,
+                            paddingVertical: 13,
+                            minHeight: 58,
                             borderTopWidth: idx === 0 ? 0 : 1,
-                            borderTopColor: '#E6E9EF',
+                            borderTopColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
                             gap: isTablet ? 0 : 8,
                           }}
                         >
-                          <View style={{ flex: 2.2, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: isTablet ? 6 : 0, minWidth: 0 }}>
-                            <View style={{ width: 32, height: 32, borderRadius: 6, backgroundColor: '#E5F1FD', alignItems: 'center', justifyContent: 'center' }}>
-                              <Icon size={16} color="#0073EA" />
+                          <View style={{ flex: 2.2, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: isTablet ? 6 : 0, minWidth: 0 }}>
+                            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: isDark ? 'rgba(10, 132, 255, 0.16)' : '#E8F2FF', alignItems: 'center', justifyContent: 'center' }}>
+                              <Icon size={17} color={isDark ? '#64B5FF' : '#007AFF'} />
                             </View>
                             <View style={{ flex: 1, minWidth: 0 }}>
-                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_700Bold', fontSize: 13.5, color: '#181B34' }}>{row.label}</Text>
-                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11.5, color: '#676879' }}>{row.description}</Text>
+                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 14, color: dashboardColors.text }}>{row.label}</Text>
+                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: dashboardColors.textMuted, marginTop: 1 }}>{row.description}</Text>
                             </View>
                           </View>
                           {isTablet && (
                             <View style={{ flex: 1, paddingHorizontal: 6 }}>
-                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_500Medium', fontSize: 12.5, color: '#323338' }}>{row.owner}</Text>
+                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_500Medium', fontSize: 13, color: dashboardColors.textMuted }}>{row.owner}</Text>
                             </View>
                           )}
                           <View style={{ width: isTablet ? 126 : undefined, paddingHorizontal: isTablet ? 6 : 0, alignItems: isTablet ? 'center' : 'flex-start' }}>
@@ -602,15 +627,25 @@ export default function AdminDashboardContent() {
                             />
                           </View>
                           <View style={{ flex: 1.1, paddingHorizontal: isTablet ? 6 : 0 }}>
-                            <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12.5, color: '#323338' }}>{row.metricText}</Text>
+                            <Text
+                              numberOfLines={1}
+                              style={{
+                                fontFamily: 'Outfit_600SemiBold',
+                                fontSize: 13,
+                                color: dashboardColors.text,
+                                ...(Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : {}),
+                              }}
+                            >
+                              {row.metricText}
+                            </Text>
                           </View>
                           <View style={{ width: isTablet ? 96 : undefined, paddingHorizontal: isTablet ? 6 : 0, alignItems: 'flex-end' }}>
                             <TouchableOpacity
                               accessibilityRole="button"
                               onPress={() => setDrawerItem(row)}
-                              style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#ECEDF5' }}
+                              style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: dashboardColors.surfaceMuted }}
                             >
-                              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#323338' }}>Details</Text>
+                              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: dashboardColors.text }}>Details</Text>
                             </TouchableOpacity>
                           </View>
                         </TouchableOpacity>
@@ -622,7 +657,7 @@ export default function AdminDashboardContent() {
                 <WorkOsGroup
                   groupId="group-stage-operations"
                   title="Stage, Judging & Results"
-                  accentColor="#00C875"
+                  accentColor="#0C8B69"
                   count={stageGroupRows.length}
                   columns={isTablet ? [
                     { label: 'Board / Workflow', flex: 2.2 },
@@ -634,8 +669,8 @@ export default function AdminDashboardContent() {
                   summarySegments={countSegments(stageGroupRows)}
                 >
                   {stageGroupRows.length === 0 ? (
-                    <View style={{ padding: 20, alignItems: 'center' }}>
-                      <Text style={{ color: '#676879', fontFamily: 'Outfit_500Medium', fontSize: 13 }}>No matching boards in this group.</Text>
+                    <View style={{ padding: 24, alignItems: 'center' }}>
+                      <Text style={{ color: dashboardColors.textMuted, fontFamily: 'Outfit_500Medium', fontSize: 13 }}>No matching boards in this group.</Text>
                     </View>
                   ) : (
                     stageGroupRows.map((row, idx) => {
@@ -650,25 +685,26 @@ export default function AdminDashboardContent() {
                           style={{
                             flexDirection: isTablet ? 'row' : 'column',
                             alignItems: isTablet ? 'center' : 'flex-start',
-                            paddingHorizontal: 14,
-                            paddingVertical: 11,
+                            paddingHorizontal: 16,
+                            paddingVertical: 13,
+                            minHeight: 58,
                             borderTopWidth: idx === 0 ? 0 : 1,
-                            borderTopColor: '#E6E9EF',
+                            borderTopColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
                             gap: isTablet ? 0 : 8,
                           }}
                         >
-                          <View style={{ flex: 2.2, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: isTablet ? 6 : 0, minWidth: 0 }}>
-                            <View style={{ width: 32, height: 32, borderRadius: 6, backgroundColor: '#E3F9EE', alignItems: 'center', justifyContent: 'center' }}>
-                              <Icon size={16} color="#00A862" />
+                          <View style={{ flex: 2.2, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: isTablet ? 6 : 0, minWidth: 0 }}>
+                            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: isDark ? 'rgba(48, 209, 88, 0.16)' : '#E4F6F0', alignItems: 'center', justifyContent: 'center' }}>
+                              <Icon size={17} color={isDark ? '#30D158' : '#0C8B69'} />
                             </View>
                             <View style={{ flex: 1, minWidth: 0 }}>
-                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_700Bold', fontSize: 13.5, color: '#181B34' }}>{row.label}</Text>
-                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11.5, color: '#676879' }}>{row.description}</Text>
+                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 14, color: dashboardColors.text }}>{row.label}</Text>
+                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: dashboardColors.textMuted, marginTop: 1 }}>{row.description}</Text>
                             </View>
                           </View>
                           {isTablet && (
                             <View style={{ flex: 1, paddingHorizontal: 6 }}>
-                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_500Medium', fontSize: 12.5, color: '#323338' }}>{row.owner}</Text>
+                              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_500Medium', fontSize: 13, color: dashboardColors.textMuted }}>{row.owner}</Text>
                             </View>
                           )}
                           <View style={{ width: isTablet ? 126 : undefined, paddingHorizontal: isTablet ? 6 : 0, alignItems: isTablet ? 'center' : 'flex-start' }}>
@@ -679,15 +715,25 @@ export default function AdminDashboardContent() {
                             />
                           </View>
                           <View style={{ flex: 1.1, paddingHorizontal: isTablet ? 6 : 0 }}>
-                            <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12.5, color: '#323338' }}>{row.metricText}</Text>
+                            <Text
+                              numberOfLines={1}
+                              style={{
+                                fontFamily: 'Outfit_600SemiBold',
+                                fontSize: 13,
+                                color: dashboardColors.text,
+                                ...(Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : {}),
+                              }}
+                            >
+                              {row.metricText}
+                            </Text>
                           </View>
                           <View style={{ width: isTablet ? 96 : undefined, paddingHorizontal: isTablet ? 6 : 0, alignItems: 'flex-end' }}>
                             <TouchableOpacity
                               accessibilityRole="button"
                               onPress={() => setDrawerItem(row)}
-                              style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#ECEDF5' }}
+                              style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: dashboardColors.surfaceMuted }}
                             >
-                              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#323338' }}>Details</Text>
+                              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: dashboardColors.text }}>Details</Text>
                             </TouchableOpacity>
                           </View>
                         </TouchableOpacity>
@@ -705,28 +751,40 @@ export default function AdminDashboardContent() {
                   style={{
                     backgroundColor: dashboardColors.surface,
                     borderWidth: 1,
-                    borderColor: dashboardColors.border,
-                    borderRadius: 8,
-                    minHeight: 56,
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    marginBottom: 14,
+                    borderColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.06)',
+                    borderRadius: 16,
+                    minHeight: 60,
+                    paddingHorizontal: 18,
+                    paddingVertical: 12,
+                    marginBottom: 16,
                     flexDirection: isTablet ? 'row' : 'column',
                     alignItems: isTablet ? 'center' : 'flex-start',
                     justifyContent: 'space-between',
-                    gap: 10,
+                    gap: 12,
+                    ...(Platform.OS === 'web'
+                      ? ({ boxShadow: isDark ? '0 4px 20px rgba(0,0,0,0.35)' : '0 2px 12px rgba(0,0,0,0.04)' } as any)
+                      : {}),
                   }}
                 >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View style={{ width: 32, height: 32, borderRadius: 6, backgroundColor: '#E5F1FD', alignItems: 'center', justifyContent: 'center' }}>
-                      <ListFilter color="#0073EA" size={17} />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
+                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: dashboardColors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+                      <ListFilter color={dashboardColors.primary} size={17} />
                     </View>
                     <View>
-                      <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 13.5 }}>Festival Insights</Text>
-                      <Text style={{ fontFamily: 'Outfit_400Regular', color: '#676879', fontSize: 11 }}>Distribution across categories & teams</Text>
+                      <Text style={{ fontFamily: 'Outfit_600SemiBold', color: dashboardColors.text, fontSize: 14.5 }}>Festival Insights</Text>
+                      <Text style={{ fontFamily: 'Outfit_400Regular', color: dashboardColors.textMuted, fontSize: 12 }}>Distribution across categories & teams</Text>
                     </View>
                   </View>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      backgroundColor: isDark ? 'rgba(118,118,128,0.24)' : 'rgba(118,118,128,0.12)',
+                      borderRadius: 11,
+                      padding: 3,
+                      gap: 2,
+                    }}
+                  >
                     {([
                       { id: 'overview', label: 'Overview' },
                       { id: 'categories', label: 'Categories' },
@@ -738,17 +796,18 @@ export default function AdminDashboardContent() {
                           key={chip.id}
                           onPress={() => setInsightView(chip.id)}
                           style={{
-                            height: 30,
-                            paddingHorizontal: 12,
-                            borderRadius: 6,
-                            borderWidth: 1,
-                            borderColor: active ? '#0073EA' : '#D0D4E4',
-                            backgroundColor: active ? '#E5F1FD' : '#FFFFFF',
+                            height: 28,
+                            paddingHorizontal: 13,
+                            borderRadius: 8.5,
+                            backgroundColor: active ? (isDark ? '#3A3A3C' : '#FFFFFF') : 'transparent',
                             alignItems: 'center',
                             justifyContent: 'center',
+                            ...(active && Platform.OS === 'web'
+                              ? ({ boxShadow: '0 1px 4px rgba(0, 0, 0, 0.12)' } as any)
+                              : {}),
                           }}
                         >
-                          <Text style={{ fontFamily: 'Outfit_700Bold', color: active ? '#0073EA' : '#676879', fontSize: 11.5 }}>
+                          <Text style={{ fontFamily: active ? 'Outfit_600SemiBold' : 'Outfit_500Medium', color: active ? dashboardColors.text : dashboardColors.textMuted, fontSize: 12 }}>
                             {chip.label}
                           </Text>
                         </TouchableOpacity>
@@ -761,13 +820,25 @@ export default function AdminDashboardContent() {
                   {insightView !== 'organisations' && (data?.categoryGraph && data.categoryGraph.length > 0 ? (
                     <Animated.View
                       entering={FadeInUp.duration(400).delay(220).springify()}
-                      style={{ backgroundColor: dashboardColors.surface, borderWidth: 1, borderColor: dashboardColors.border, borderRadius: 8, flex: insightView === 'categories' ? 1.45 : 1, minWidth: 0, minHeight: 222, padding: 16 }}
+                      style={{
+                        backgroundColor: dashboardColors.surface,
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.06)',
+                        borderRadius: 16,
+                        flex: insightView === 'categories' ? 1.45 : 1,
+                        minWidth: 0,
+                        minHeight: 230,
+                        padding: 18,
+                        ...(Platform.OS === 'web'
+                          ? ({ boxShadow: isDark ? '0 4px 20px rgba(0,0,0,0.35)' : '0 2px 12px rgba(0,0,0,0.04)' } as any)
+                          : {}),
+                      }}
                     >
                       <SectionHeader title="Participants by Category" action="Open Board" onAction={() => router.push('/(admin)/participants' as any)} />
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', flex: 1, gap: 16, paddingTop: 10 }}>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', flex: 1, gap: 18, paddingTop: 8 }}>
                         <View accessibilityRole="image" accessibilityLabel={`Participants by category: ${categoryTotal} total`} style={{ width: 156, height: 156, alignItems: 'center', justifyContent: 'center' }}>
                           <Svg width={156} height={156} viewBox="0 0 148 148">
-                            <Circle cx="74" cy="74" r="58" stroke="#ECEDF5" strokeWidth="16" fill="none" />
+                            <Circle cx="74" cy="74" r="58" stroke={dashboardColors.surfaceMuted} strokeWidth="15" fill="none" />
                             {(() => {
                               const radius = 58;
                               const circumference = 2 * Math.PI * radius;
@@ -784,11 +855,11 @@ export default function AdminDashboardContent() {
                                     cy="74"
                                     r={radius}
                                     stroke={categoryChartColors[index % categoryChartColors.length]}
-                                    strokeWidth="16"
+                                    strokeWidth="15"
                                     fill="none"
                                     strokeDasharray={dash}
                                     strokeDashoffset={-offset}
-                                    strokeLinecap="butt"
+                                    strokeLinecap="round"
                                     rotation="-90"
                                     origin="74, 74"
                                   />
@@ -799,21 +870,21 @@ export default function AdminDashboardContent() {
                             })()}
                           </Svg>
                           <View style={{ position: 'absolute', alignItems: 'center' }}>
-                            <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 24 }}>{categoryTotal.toLocaleString()}</Text>
-                            <Text style={{ fontFamily: 'Outfit_400Regular', color: '#676879', fontSize: 11 }}>Participants</Text>
+                            <Text style={{ fontFamily: 'Outfit_700Bold', color: dashboardColors.text, fontSize: 24, ...(Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : {}) }}>{categoryTotal.toLocaleString()}</Text>
+                            <Text style={{ fontFamily: 'Outfit_400Regular', color: dashboardColors.textMuted, fontSize: 11 }}>Participants</Text>
                           </View>
                         </View>
 
-                        <View style={{ flex: 1, minWidth: 150, gap: 9 }}>
+                        <View style={{ flex: 1, minWidth: 160, gap: 10 }}>
                           {data.categoryGraph.slice(0, 7).map((item, index) => {
                             const pct = categoryTotal > 0 ? ((item.count / categoryTotal) * 100).toFixed(1) : '0.0';
                             return (
                               <View key={item.id ?? item.name} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0, paddingRight: 6 }}>
-                                  <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: categoryChartColors[index % categoryChartColors.length], marginRight: 9 }} />
-                                  <Text style={{ fontFamily: 'Outfit_600SemiBold', color: '#323338', fontSize: 12, flexShrink: 1 }} numberOfLines={2}>{item.name}</Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0, paddingRight: 8 }}>
+                                  <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: categoryChartColors[index % categoryChartColors.length], marginRight: 9 }} />
+                                  <Text style={{ fontFamily: 'Outfit_500Medium', color: dashboardColors.text, fontSize: 12.5, flexShrink: 1 }} numberOfLines={2}>{item.name}</Text>
                                 </View>
-                                <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 11 }}>
+                                <Text style={{ fontFamily: 'Outfit_600SemiBold', color: dashboardColors.textMuted, fontSize: 12, ...(Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : {}) }}>
                                   {item.count} ({pct}%)
                                 </Text>
                               </View>
@@ -829,13 +900,25 @@ export default function AdminDashboardContent() {
                   {insightView !== 'categories' && (data?.unitGraph && data.unitGraph.length > 0 ? (
                     <Animated.View
                       entering={FadeInUp.duration(400).delay(280).springify()}
-                      style={{ backgroundColor: dashboardColors.surface, borderWidth: 1, borderColor: dashboardColors.border, borderRadius: 8, flex: insightView === 'organisations' ? 1.45 : 1, minWidth: 0, minHeight: 222, padding: 16 }}
+                      style={{
+                        backgroundColor: dashboardColors.surface,
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.06)',
+                        borderRadius: 16,
+                        flex: insightView === 'organisations' ? 1.45 : 1,
+                        minWidth: 0,
+                        minHeight: 230,
+                        padding: 18,
+                        ...(Platform.OS === 'web'
+                          ? ({ boxShadow: isDark ? '0 4px 20px rgba(0,0,0,0.35)' : '0 2px 12px rgba(0,0,0,0.04)' } as any)
+                          : {}),
+                      }}
                     >
                       <SectionHeader title="Participants by Team" action="Open Board" onAction={() => router.push('/(admin)/organisations' as any)} />
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', flex: 1, gap: 16, paddingTop: 10 }}>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', flex: 1, gap: 18, paddingTop: 8 }}>
                         <View style={{ width: 156, height: 156, alignItems: 'center', justifyContent: 'center' }}>
                           <Svg width={156} height={156} viewBox="0 0 148 148">
-                            <Circle cx="74" cy="74" r="58" stroke="#ECEDF5" strokeWidth="16" fill="none" />
+                            <Circle cx="74" cy="74" r="58" stroke={dashboardColors.surfaceMuted} strokeWidth="15" fill="none" />
                             {(() => {
                               const radius = 58;
                               const circumference = 2 * Math.PI * radius;
@@ -852,11 +935,11 @@ export default function AdminDashboardContent() {
                                     cy="74"
                                     r={radius}
                                     stroke={categoryChartColors[index % categoryChartColors.length]}
-                                    strokeWidth="16"
+                                    strokeWidth="15"
                                     fill="none"
                                     strokeDasharray={dash}
                                     strokeDashoffset={-offset}
-                                    strokeLinecap="butt"
+                                    strokeLinecap="round"
                                     rotation="-90"
                                     origin="74, 74"
                                   />
@@ -867,21 +950,21 @@ export default function AdminDashboardContent() {
                             })()}
                           </Svg>
                           <View style={{ position: 'absolute', alignItems: 'center' }}>
-                            <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 24 }}>{unitTotal.toLocaleString()}</Text>
-                            <Text style={{ fontFamily: 'Outfit_400Regular', color: '#676879', fontSize: 11 }}>Total</Text>
+                            <Text style={{ fontFamily: 'Outfit_700Bold', color: dashboardColors.text, fontSize: 24, ...(Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : {}) }}>{unitTotal.toLocaleString()}</Text>
+                            <Text style={{ fontFamily: 'Outfit_400Regular', color: dashboardColors.textMuted, fontSize: 11 }}>Total</Text>
                           </View>
                         </View>
 
-                        <View style={{ flex: 1, minWidth: 150, gap: 9 }}>
+                        <View style={{ flex: 1, minWidth: 160, gap: 10 }}>
                           {data.unitGraph.slice(0, 7).map((item, index) => {
                             const pct = unitTotal > 0 ? ((item.count / unitTotal) * 100).toFixed(1) : '0.0';
                             return (
                               <View key={item.id ?? item.name} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0, paddingRight: 6 }}>
-                                  <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: categoryChartColors[index % categoryChartColors.length], marginRight: 9 }} />
-                                  <Text numberOfLines={2} style={{ fontFamily: 'Outfit_600SemiBold', color: '#323338', fontSize: 12, flexShrink: 1 }}>{item.name}</Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0, paddingRight: 8 }}>
+                                  <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: categoryChartColors[index % categoryChartColors.length], marginRight: 9 }} />
+                                  <Text numberOfLines={2} style={{ fontFamily: 'Outfit_500Medium', color: dashboardColors.text, fontSize: 12.5, flexShrink: 1 }}>{item.name}</Text>
                                 </View>
-                                <Text style={{ fontFamily: 'Outfit_700Bold', color: '#181B34', fontSize: 11 }}>
+                                <Text style={{ fontFamily: 'Outfit_600SemiBold', color: dashboardColors.textMuted, fontSize: 12, ...(Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : {}) }}>
                                   {item.count} ({pct}%)
                                 </Text>
                               </View>
@@ -897,8 +980,8 @@ export default function AdminDashboardContent() {
               </>
             )}
 
-            <Text style={{ textAlign: 'center', fontFamily: 'Outfit_400Regular', color: '#676879', fontSize: 12, marginTop: 28, marginBottom: 16 }}>
-              © {new Date().getFullYear()} Festevent Work OS · {orgName}
+            <Text style={{ textAlign: 'center', fontFamily: 'Outfit_400Regular', color: dashboardColors.textMuted, fontSize: 12, marginTop: 32, marginBottom: 16 }}>
+              © {new Date().getFullYear()} Festevent · {orgName}
             </Text>
           </View>
         </ScrollView>
@@ -910,14 +993,14 @@ export default function AdminDashboardContent() {
           onClose={() => setDrawerItem(null)}
         >
           {drawerItem && (
-            <View style={{ gap: 16 }}>
+            <View style={{ gap: 18 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#676879' }}>STATUS</Text>
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase', color: dashboardColors.textMuted }}>Status</Text>
                 <WorkOsStatusCell label={drawerItem.statusLabel} color={drawerItem.statusColor} />
               </View>
-              <View style={{ padding: 14, borderRadius: 8, backgroundColor: '#F6F7FB', borderWidth: 1, borderColor: '#E6E9EF' }}>
-                <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 13, color: '#181B34', marginBottom: 4 }}>Board Summary</Text>
-                <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 13, color: '#323338', lineHeight: 20 }}>
+              <View style={{ padding: 16, borderRadius: 14, backgroundColor: dashboardColors.background, borderWidth: 1, borderColor: dashboardColors.border }}>
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 13.5, color: dashboardColors.text, marginBottom: 5 }}>Board Summary</Text>
+                <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 13.5, color: dashboardColors.textMuted, lineHeight: 20 }}>
                   {drawerItem.description}
                 </Text>
               </View>
@@ -929,14 +1012,14 @@ export default function AdminDashboardContent() {
                   router.push(route as any);
                 }}
                 style={{
-                  height: 42,
-                  borderRadius: 6,
-                  backgroundColor: '#0073EA',
+                  height: 44,
+                  borderRadius: 999,
+                  backgroundColor: dashboardColors.primary,
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
               >
-                <Text style={{ color: '#FFFFFF', fontFamily: 'Outfit_700Bold', fontSize: 13.5 }}>
+                <Text style={{ color: '#FFFFFF', fontFamily: 'Outfit_600SemiBold', fontSize: 14 }}>
                   Open {drawerItem.label}
                 </Text>
               </TouchableOpacity>

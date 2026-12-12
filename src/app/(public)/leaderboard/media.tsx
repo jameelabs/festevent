@@ -157,7 +157,7 @@ export default function PublicMediaCenter() {
     return () => clearInterval(interval);
   }, [isFullscreen, posters.length]);
 
-  if (publicFeaturesLoading) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0B1220' }}><ActivityIndicator size="large" color="#FFFFFF" /></View>;
+  if (publicFeaturesLoading) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ECE7E8' }}><ActivityIndicator size="large" color="#1D1E20" /></View>;
   if (!publicFeatures.modules.public_page || !publicFeatures.sections.public_page.media) {
     return <PublicUnavailableScreen title="Public media unavailable." message="The festival administrator has disabled the public media section." />;
   }
@@ -177,30 +177,30 @@ export default function PublicMediaCenter() {
       <div className="w-full px-4 pb-24 relative z-10 pt-8">
         <div className="max-w-[1200px] mx-auto">
           
-          <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4 bg-white/5 p-6 rounded-[2rem] border border-white/10 backdrop-blur-md">
+          <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4 bg-white/80 p-6 rounded-[26px] border border-[#1D1E20]/10 backdrop-blur-xl shadow-sm">
             <div>
-              <h1 className="text-3xl md:text-4xl font-bold text-white mb-2 font-['Handjet'] tracking-widest uppercase">Media Center</h1>
-              <p className="text-white/60 text-sm">Download and share official festival photos and event media</p>
+              <h1 className="text-3xl md:text-4xl font-extrabold text-[#1D1E20] mb-1 tracking-tight">Media Center</h1>
+              <p className="text-[#5C5B5D] text-sm">Download and share official festival photos and event media</p>
             </div>
             
             <button 
               onClick={() => setIsFullscreen(true)}
-              className="bg-[#1C5FA8] hover:bg-[#154a85] text-white px-6 py-3 rounded-xl flex items-center gap-2 font-bold transition-colors shadow-lg"
+              className="bg-[#1D1E20] hover:bg-[#0B70B8] text-[#F4F0F0] px-6 py-3 rounded-full flex items-center gap-2 font-bold transition-colors shadow-md"
             >
-              <Play size={20} color="white" fill="white" />
+              <Play size={18} color="#F3B5C2" fill="#F3B5C2" />
               Start Presentation
             </button>
           </div>
 
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-20 gap-4">
-               <ActivityIndicator size="large" color="#c69a53" />
-               <p className="text-white/60 font-['Handjet'] text-xl tracking-widest">Loading Posters...</p>
+               <ActivityIndicator size="large" color="#0B70B8" />
+               <p className="text-[#5C5B5D] text-lg font-semibold">Loading Posters...</p>
             </div>
           ) : posters.length === 0 ? (
-            <div className="text-center py-20 bg-white/5 rounded-3xl border border-white/10">
-               <span className="material-symbols-outlined text-6xl text-white/20 mb-4">image_not_supported</span>
-               <h3 className="text-xl text-white/60">No posters generated yet</h3>
+            <div className="text-center py-20 bg-white/75 rounded-3xl border border-[#1D1E20]/10">
+               <span className="material-symbols-outlined text-6xl text-[#5C5B5D]/40 mb-4">image_not_supported</span>
+               <h3 className="text-xl text-[#5C5B5D] font-semibold">No posters generated yet</h3>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
@@ -208,24 +208,24 @@ export default function PublicMediaCenter() {
                 const thumbUrl = poster.resolutions.thumb || poster.resolutions.hd || poster.resolutions.standard || poster.resolutions.share || (Object.values(poster.resolutions)[0] as string);
                 const fullUrl = poster.download_url || poster.resolutions.hd || poster.resolutions.standard || thumbUrl;
                 return (
-                  <div key={idx} className="bg-[#121212]/70 backdrop-blur-md border border-[#333] rounded-[2rem] overflow-hidden shadow-xl group hover:border-[#555] transition-colors flex flex-col">
-                    <div className="aspect-square w-full relative bg-black/50">
+                  <div key={idx} className="bg-white/85 backdrop-blur-md border border-[#1D1E20]/10 rounded-[24px] overflow-hidden shadow-sm group hover:border-[#0B70B8] transition-all flex flex-col">
+                    <div className="aspect-square w-full relative bg-[#1D1E20]">
                       {thumbUrl ? (
                         <img src={thumbUrl} alt={poster.event_name} className="w-full h-full object-cover" />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center text-white/20">
+                        <div className="w-full h-full flex items-center justify-center text-[#F4F0F0]/40">
                           No Image
                         </div>
                       )}
                     </div>
                     <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                      <h4 className="text-white font-bold line-clamp-2 leading-tight">{poster.event_name}</h4>
+                      <h4 className="text-[#1D1E20] font-bold line-clamp-2 leading-tight">{poster.event_name}</h4>
                       <button 
                         onClick={() => handleDownload(fullUrl, `${poster.event_name}_media.webp`)}
-                        className="w-full bg-white/10 hover:bg-white/20 text-white py-2 rounded-xl flex items-center justify-center gap-2 transition-colors border border-white/5"
+                        className="w-full bg-[#ECE7E8] hover:bg-[#1D1E20] text-[#1D1E20] hover:text-[#F4F0F0] py-2.5 rounded-full flex items-center justify-center gap-2 transition-colors border border-[#1D1E20]/10 font-bold text-sm"
                       >
-                        <Download size={16} color="white" />
-                        <span className="font-bold text-sm">Download</span>
+                        <Download size={16} />
+                        <span>Download</span>
                       </button>
                     </div>
                   </div>

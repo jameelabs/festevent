@@ -67,14 +67,14 @@ export function SearchableCombobox<T extends { id: string; name: string }>({
       <Label>{label}</Label>
       {isOpen && Platform.OS === 'web' && (
         <TouchableOpacity
-          style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 }}
+          style={{ position: 'fixed' as any, top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 }}
           activeOpacity={1}
           onPress={handleClose}
         />
       )}
       <View
         onLayout={handleFieldLayout}
-        className={`relative border rounded-md h-10 px-3 flex-row items-center bg-background ${
+        className={`relative border rounded-xl h-10 px-3 flex-row items-center bg-background ${
           isOpen ? 'border-primary' : 'border-input'
         }`}
         style={{ zIndex: isOpen ? 60 : 1 }}

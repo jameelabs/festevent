@@ -1,15 +1,13 @@
-/* Campus uses modern frosted glass cards aligned with Festevent's subpage system. */
+/* Campus standings styled in Warm Paper #ECE7E8 + Matte Charcoal #1D1E20 + Apple Liquid Glass */
 body.campus-festival-page[data-page="standings"] .sub-hero,
 body.campus-festival-page[data-page="standings"] .campus-category h2 {
-  background:
-    radial-gradient(90% 95% at 100% 0%, rgba(16, 185, 129, 0.16) 0%, transparent 62%),
-    rgba(16, 24, 54, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(29, 30, 32, 0.1);
   border-radius: 26px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 18px 44px -20px rgba(3, 7, 22, 0.72);
-  -webkit-backdrop-filter: blur(18px) saturate(1.4);
-  backdrop-filter: blur(18px) saturate(1.4);
-  color: #f8fafc;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 18px 40px -24px rgba(29, 30, 32, 0.18);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  color: #1D1E20;
 }
 
 body.campus-festival-page[data-page="standings"] .sub-hero {
@@ -17,15 +15,21 @@ body.campus-festival-page[data-page="standings"] .sub-hero {
   padding: clamp(20px, 3vw, 34px) clamp(20px, 3.2vw, 38px);
 }
 
-body.campus-festival-page[data-page="standings"] .sub-hero h1 { color: #ffffff; }
-body.campus-festival-page[data-page="standings"] .sub-hero .sub-eyebrow { color: #93c5fd; }
+body.campus-festival-page[data-page="standings"] .sub-hero h1 { color: #1D1E20; }
+body.campus-festival-page[data-page="standings"] .sub-hero .sub-eyebrow {
+  color: #1D1E20;
+  background: #F3B5C2;
+  border-color: rgba(29, 30, 32, 0.08);
+}
 body.campus-festival-page[data-page="standings"] .sub-hero .meta-pill {
-  color: #e2e8f0;
-  border-color: rgba(255, 255, 255, 0.2);
+  color: #5C5B5D;
+  background: #ECE7E8;
+  border-color: rgba(29, 30, 32, 0.12);
 }
 body.campus-festival-page[data-page="standings"] .sub-hero .glass-btn {
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.24);
+  color: #1D1E20;
+  background: #fff;
+  border-color: rgba(29, 30, 32, 0.16);
 }
 
 .campus-category { margin-top: clamp(28px, 4.5vw, 52px); }
@@ -48,16 +52,16 @@ body.campus-festival-page[data-page="standings"] .campus-category h2 {
   min-width: 0;
   padding: clamp(16px, 2.2vw, 22px);
   border-radius: 22px;
-  background: rgba(15, 23, 52, 0.66);
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 16px 36px -22px rgba(2, 6, 20, 0.7);
-  -webkit-backdrop-filter: blur(16px) saturate(1.35);
-  backdrop-filter: blur(16px) saturate(1.35);
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(29, 30, 32, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 16px 34px -22px rgba(29, 30, 32, 0.16);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
 }
 
 .campus-category__card h3 {
   margin: 0 0 14px;
-  color: #ffffff;
+  color: #1D1E20;
   font-size: clamp(1.06rem, 1.4vw, 1.32rem);
   letter-spacing: -0.02em;
 }
@@ -78,7 +82,7 @@ body.campus-festival-page[data-page="standings"] .campus-category__rows .home-le
   font-size: 0.84rem;
 }
 
-.campus-category__status { color: #cbd5e1; }
+.campus-category__status { color: #5C5B5D; }
 .campus-category__retry { min-height: 44px; margin-top: 10px; }
 
 @media (max-width: 700px) {

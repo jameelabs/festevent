@@ -6,10 +6,10 @@
     <script>if (location.pathname === "/campus.html") history.replaceState(null, "", "/campus" + location.search + location.hash);</script>
     <title>Campus Hub &middot; Festevent 2k26</title>
     <meta name="description" content="Explore Campus competition results, unit & category standings, and candidate profiles for Festevent 2k26." />
-    <meta name="theme-color" content="#081509" />
+    <meta name="theme-color" content="#ECE7E8" />
     <link rel="icon" href="/brand/favicon.ico" />
-    <script src="/festival-curtain.js?v=20261130b"></script>
-    <link rel="stylesheet" href="/festival-pages.css?v=20261130c" />
+    <script src="/festival-curtain.js?v=20261212a"></script>
+    <link rel="stylesheet" href="/festival-pages.css?v=20261212a" />
     <style>
       .campus-hub {
         width: min(1100px, 100%);
@@ -40,20 +40,20 @@
         min-height: 40px;
         padding: 0 15px;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        color: #f8fafc;
+        background: rgba(255, 255, 255, 0.78);
+        border: 1px solid rgba(29, 30, 32, 0.12);
+        color: #1D1E20;
         font-size: 0.84rem;
-        font-weight: 600;
-        -webkit-backdrop-filter: blur(14px) saturate(1.4);
-        backdrop-filter: blur(14px) saturate(1.4);
+        font-weight: 700;
+        -webkit-backdrop-filter: blur(18px) saturate(160%);
+        backdrop-filter: blur(18px) saturate(160%);
         transition: transform 0.25s var(--ease-out), background-color 0.25s, border-color 0.25s;
       }
 
       .campus-nav-pill:hover {
         transform: translateY(-1px);
-        background: rgba(255, 255, 255, 0.15);
-        border-color: rgba(255, 255, 255, 0.3);
+        background: #fff;
+        border-color: #1D1E20;
       }
 
       .campus-live-badge {
@@ -63,11 +63,11 @@
         min-height: 36px;
         padding: 0 14px;
         border-radius: 999px;
-        background: rgba(16, 185, 129, 0.14);
-        border: 1px solid rgba(16, 185, 129, 0.36);
-        color: #a7f3d0;
+        background: rgba(12, 139, 105, 0.14);
+        border: 1px solid rgba(12, 139, 105, 0.35);
+        color: #065F46;
         font-size: 0.74rem;
-        font-weight: 700;
+        font-weight: 800;
         letter-spacing: 0.11em;
         text-transform: uppercase;
       }
@@ -76,25 +76,22 @@
         width: 7px;
         height: 7px;
         border-radius: 50%;
-        background: #10b981;
-        box-shadow: 0 0 10px rgba(16, 185, 129, 0.85);
+        background: #0C8B69;
       }
 
       .campus-hero {
         position: relative;
         overflow: hidden;
-        padding: clamp(22px, 3.6vw, 38px) clamp(20px, 3.6vw, 38px);
+        padding: clamp(24px, 3.6vw, 40px) clamp(22px, 3.6vw, 40px);
         border-radius: 28px;
-        background:
-          radial-gradient(85% 95% at 100% 0%, rgba(37, 99, 235, 0.22) 0%, transparent 62%),
-          radial-gradient(75% 95% at 0% 100%, rgba(109, 40, 217, 0.2) 0%, transparent 60%),
-          rgba(14, 21, 48, 0.74);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        box-shadow:
-          inset 0 1px 0 rgba(255, 255, 255, 0.18),
-          0 28px 64px -26px rgba(3, 7, 22, 0.78);
-        -webkit-backdrop-filter: blur(22px) saturate(1.45);
-        backdrop-filter: blur(22px) saturate(1.45);
+        background-color: #1D1E20;
+        background-image:
+          linear-gradient(90deg, #2A2B2E 1px, transparent 1px),
+          linear-gradient(#2A2B2E 1px, transparent 1px);
+        background-size: 40px 40px;
+        border: 1px solid rgba(29, 30, 32, 0.18);
+        box-shadow: 0 28px 64px -28px rgba(29, 30, 32, 0.35);
+        color: #F4F0F0;
       }
 
       .campus-hero__bars {
@@ -102,16 +99,16 @@
         top: 0;
         left: 0;
         right: 0;
-        height: 5px;
+        height: 6px;
         display: grid;
         grid-template-columns: repeat(5, 1fr);
       }
 
-      .campus-hero__bars i:nth-child(1) { background: #6d28d9; }
-      .campus-hero__bars i:nth-child(2) { background: #e11d48; }
-      .campus-hero__bars i:nth-child(3) { background: #2563eb; }
-      .campus-hero__bars i:nth-child(4) { background: #10b981; }
-      .campus-hero__bars i:nth-child(5) { background: #f59e0b; }
+      .campus-hero__bars i:nth-child(1) { background: #0B70B8; }
+      .campus-hero__bars i:nth-child(2) { background: #0C8B69; }
+      .campus-hero__bars i:nth-child(3) { background: #F2A723; }
+      .campus-hero__bars i:nth-child(4) { background: #E85A28; }
+      .campus-hero__bars i:nth-child(5) { background: #F3B5C2; }
 
       .campus-hero__eyebrow {
         display: inline-flex;
@@ -119,11 +116,10 @@
         gap: 7px;
         padding: 5px 12px;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.08);
-        border: 1px solid rgba(255, 255, 255, 0.15);
-        color: #dbeafe;
+        background: #F3B5C2;
+        color: #1D1E20;
         font-size: 0.72rem;
-        font-weight: 700;
+        font-weight: 800;
         letter-spacing: 0.14em;
         text-transform: uppercase;
       }
@@ -133,13 +129,13 @@
         font-size: clamp(2rem, 1.3rem + 2.6vw, 3.25rem);
         line-height: 1.04;
         letter-spacing: -0.04em;
-        color: #ffffff;
+        color: #F4F0F0;
       }
 
       .campus-hero__lede {
         margin: 0;
         max-width: 62ch;
-        color: #cbd5e1;
+        color: rgba(244, 240, 240, 0.74);
         font-size: clamp(0.95rem, 0.9rem + 0.28vw, 1.08rem);
         line-height: 1.58;
       }
@@ -157,9 +153,9 @@
         gap: 7px;
         padding: 6px 12px;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        color: #e2e8f0;
+        background: rgba(244, 240, 240, 0.08);
+        border: 1px solid rgba(244, 240, 240, 0.14);
+        color: #F4F0F0;
         font-size: 0.8rem;
         font-weight: 600;
       }
@@ -168,7 +164,7 @@
         width: 7px;
         height: 7px;
         border-radius: 50%;
-        background: var(--dot, #60a5fa);
+        background: var(--dot, #0B70B8);
       }
 
       .campus-grid {
@@ -187,26 +183,20 @@
         min-height: 214px;
         padding: clamp(18px, 2.4vw, 24px);
         border-radius: 24px;
-        background:
-          radial-gradient(90% 85% at 100% 0%, var(--card-glow, rgba(37, 99, 235, 0.18)) 0%, transparent 65%),
-          rgba(16, 24, 54, 0.72);
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        box-shadow:
-          inset 0 1px 0 rgba(255, 255, 255, 0.15),
-          0 18px 42px -22px rgba(2, 6, 20, 0.75);
-        -webkit-backdrop-filter: blur(18px) saturate(1.4);
-        backdrop-filter: blur(18px) saturate(1.4);
+        background: rgba(255, 255, 255, 0.8);
+        border: 1px solid rgba(29, 30, 32, 0.1);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 18px 40px -24px rgba(29, 30, 32, 0.16);
+        -webkit-backdrop-filter: blur(20px) saturate(160%);
+        backdrop-filter: blur(20px) saturate(160%);
         transition: transform 0.3s var(--ease-out), border-color 0.28s, box-shadow 0.3s var(--ease-out), background-color 0.28s;
       }
 
       .campus-card:hover,
       .campus-card:focus-visible {
         transform: translateY(-4px);
-        border-color: var(--card-border, rgba(255, 255, 255, 0.34));
-        background-color: rgba(22, 33, 70, 0.86);
-        box-shadow:
-          inset 0 1px 0 rgba(255, 255, 255, 0.24),
-          0 24px 52px -20px var(--card-shadow, rgba(37, 99, 235, 0.35));
+        border-color: var(--card-border, #1D1E20);
+        background-color: #fff;
+        box-shadow: 0 24px 52px -22px var(--card-shadow, rgba(29, 30, 32, 0.24));
       }
 
       .campus-card__head {
@@ -223,9 +213,9 @@
         border-radius: 15px;
         display: grid;
         place-items: center;
-        background: var(--icon-bg, rgba(37, 99, 235, 0.18));
-        border: 1px solid var(--icon-border, rgba(96, 165, 250, 0.36));
-        color: var(--icon-color, #93c5fd);
+        background: var(--icon-bg, rgba(11, 112, 184, 0.14));
+        border: 1px solid var(--icon-border, rgba(11, 112, 184, 0.3));
+        color: var(--icon-color, #0B70B8);
       }
 
       .campus-card__icon svg {
@@ -236,25 +226,26 @@
       .campus-card__tag {
         padding: 4px 10px;
         border-radius: 999px;
-        background: rgba(255, 255, 255, 0.07);
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        color: #cbd5e1;
+        background: #ECE7E8;
+        border: 1px solid rgba(29, 30, 32, 0.1);
+        color: #5C5B5D;
         font-size: 0.7rem;
-        font-weight: 700;
+        font-weight: 800;
         letter-spacing: 0.08em;
         text-transform: uppercase;
       }
 
       .campus-card__body h2 {
         margin: 0 0 6px;
+        font-family: var(--font-display);
         font-size: clamp(1.22rem, 1.1rem + 0.65vw, 1.48rem);
         letter-spacing: -0.025em;
-        color: #ffffff;
+        color: #1D1E20;
       }
 
       .campus-card__body p {
         margin: 0;
-        color: #94a3b8;
+        color: #5C5B5D;
         font-size: 0.9rem;
         line-height: 1.5;
       }
@@ -265,10 +256,10 @@
         justify-content: space-between;
         gap: 10px;
         padding-top: 12px;
-        border-top: 1px solid rgba(255, 255, 255, 0.09);
-        color: #f8fafc;
+        border-top: 1px solid rgba(29, 30, 32, 0.08);
+        color: #1D1E20;
         font-size: 0.85rem;
-        font-weight: 600;
+        font-weight: 700;
       }
 
       .campus-card__arrow {
@@ -278,52 +269,47 @@
         border-radius: 999px;
         display: grid;
         place-items: center;
-        background: rgba(255, 255, 255, 0.1);
-        border: 1px solid rgba(255, 255, 255, 0.16);
-        color: #ffffff;
-        transition: transform 0.28s var(--ease-out), background-color 0.25s;
+        background: #ECE7E8;
+        color: #1D1E20;
+        transition: transform 0.28s var(--ease-out), background-color 0.25s, color 0.25s;
       }
 
       .campus-card:hover .campus-card__arrow {
         transform: translateX(3px);
-        background: #ffffff;
-        color: #0f172a;
+        background: #1D1E20;
+        color: #F4F0F0;
       }
 
       .campus-card--results {
-        --card-glow: rgba(225, 29, 72, 0.2);
-        --card-border: rgba(251, 113, 133, 0.48);
-        --card-shadow: rgba(225, 29, 72, 0.34);
-        --icon-bg: rgba(225, 29, 72, 0.18);
-        --icon-border: rgba(251, 113, 133, 0.4);
-        --icon-color: #fda4af;
+        --card-border: #E85A28;
+        --card-shadow: rgba(232, 90, 40, 0.25);
+        --icon-bg: rgba(232, 90, 40, 0.14);
+        --icon-border: rgba(232, 90, 40, 0.34);
+        --icon-color: #E85A28;
       }
 
       .campus-card--standings {
-        --card-glow: rgba(16, 185, 129, 0.2);
-        --card-border: rgba(52, 211, 153, 0.48);
-        --card-shadow: rgba(16, 185, 129, 0.32);
-        --icon-bg: rgba(16, 185, 129, 0.18);
-        --icon-border: rgba(52, 211, 153, 0.4);
-        --icon-color: #6ee7b7;
+        --card-border: #0C8B69;
+        --card-shadow: rgba(12, 139, 105, 0.25);
+        --icon-bg: rgba(12, 139, 105, 0.14);
+        --icon-border: rgba(12, 139, 105, 0.34);
+        --icon-color: #0C8B69;
       }
 
       .campus-card--findme {
-        --card-glow: rgba(37, 99, 235, 0.22);
-        --card-border: rgba(96, 165, 250, 0.5);
-        --card-shadow: rgba(37, 99, 235, 0.34);
-        --icon-bg: rgba(37, 99, 235, 0.2);
-        --icon-border: rgba(96, 165, 250, 0.42);
-        --icon-color: #93c5fd;
+        --card-border: #0B70B8;
+        --card-shadow: rgba(11, 112, 184, 0.25);
+        --icon-bg: rgba(11, 112, 184, 0.14);
+        --icon-border: rgba(11, 112, 184, 0.34);
+        --icon-color: #0B70B8;
       }
 
       .campus-card--individual {
-        --card-glow: rgba(139, 92, 246, 0.22);
-        --card-border: rgba(167, 139, 250, 0.5);
-        --card-shadow: rgba(109, 40, 217, 0.34);
-        --icon-bg: rgba(139, 92, 246, 0.18);
-        --icon-border: rgba(167, 139, 250, 0.42);
-        --icon-color: #c4b5fd;
+        --card-border: #F2A723;
+        --card-shadow: rgba(242, 167, 35, 0.25);
+        --icon-bg: rgba(242, 167, 35, 0.18);
+        --icon-border: rgba(242, 167, 35, 0.42);
+        --icon-color: #B45309;
       }
 
       .campus-card[hidden] {
@@ -440,10 +426,10 @@
             Follow published competition results, live team &amp; category standings, and individual candidate profiles across Campus events.
           </p>
           <div class="campus-hero__chips" aria-hidden="true">
-            <span class="campus-chip"><i style="--dot:#E11D48"></i>Item Results</span>
-            <span class="campus-chip"><i style="--dot:#10B981"></i>Team &amp; Category Standings</span>
-            <span class="campus-chip"><i style="--dot:#8B5CF6"></i>Individual Top 3</span>
-            <span class="campus-chip"><i style="--dot:#2563EB"></i>Candidate Lookup</span>
+            <span class="campus-chip"><i style="--dot:#E85A28"></i>Item Results</span>
+            <span class="campus-chip"><i style="--dot:#0C8B69"></i>Team &amp; Category Standings</span>
+            <span class="campus-chip"><i style="--dot:#F2A723"></i>Individual Top 3</span>
+            <span class="campus-chip"><i style="--dot:#0B70B8"></i>Candidate Lookup</span>
           </div>
         </section>
 
@@ -550,7 +536,7 @@
         }).catch(() => {});
       })();
     </script>
-    <script src="/festival-subpage-shell.js?v=20261130b" defer></script>
+    <script src="/festival-subpage-shell.js?v=20261212a" defer></script>
     <script src="/festival-cursor.js?v=20261127d" defer></script>
   </body>
 </html>

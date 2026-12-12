@@ -1,6 +1,5 @@
 import React from 'react';
 import { Platform, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { Megaphone, Trophy } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
@@ -34,33 +33,29 @@ export function HeroSection() {
         </Animated.View>
 
         <Animated.View entering={FadeInUp.duration(820).delay(170).springify()}>
-          <Text
-            className="font-poppins-black uppercase"
-            style={{ color: '#FFE76A', fontSize: isTablet ? 17 : 15, letterSpacing: 3.5 }}
-          >
-            Festevent
+          <Text style={{ color: '#0B70B8', fontSize: isTablet ? 14 : 13, letterSpacing: 2.8, fontWeight: '800', textTransform: 'uppercase' }}>
+            FESTEVENT 2K26 · WORK OS
           </Text>
           <Text
-            className="mt-3 font-cooper"
             style={{
-              color: '#FFFFFF',
-              fontFamily: "Outfit_700Bold",
-              fontSize: isDesktop ? 82 : isTablet ? 76 : 52,
-              lineHeight: isDesktop ? 84 : isTablet ? 80 : 56,
-              textShadowColor: 'rgba(255,79,184,0.35)',
-              textShadowOffset: { width: 0, height: 0 },
-              textShadowRadius: 18,
+              marginTop: 8,
+              color: '#1D1E20',
+              fontSize: isDesktop ? 82 : isTablet ? 72 : 52,
+              lineHeight: isDesktop ? 82 : isTablet ? 74 : 54,
+              fontWeight: '800',
+              letterSpacing: -2.4,
             }}
           >
-            Festevent
+            festevent
           </Text>
           <Text
-            className="mt-3 font-poppins-black uppercase"
             style={{
-              color: '#FFFFFF',
-              fontSize: isDesktop ? 40 : isTablet ? 38 : 28,
-              lineHeight: isDesktop ? 46 : isTablet ? 44 : 34,
-              letterSpacing: 1,
+              marginTop: 10,
+              color: '#1D1E20',
+              fontSize: isDesktop ? 34 : isTablet ? 32 : 24,
+              lineHeight: isDesktop ? 40 : isTablet ? 38 : 30,
+              fontWeight: '800',
+              letterSpacing: -0.6,
             }}
           >
             Live Results Portal
@@ -68,70 +63,51 @@ export function HeroSection() {
         </Animated.View>
 
         <Animated.View entering={FadeInUp.duration(850).delay(260).springify()}>
-          <Text
-            className="mt-6 max-w-[620px] font-poppins"
-            style={{ color: 'rgba(255,255,255,0.78)', fontSize: isTablet ? 22 : 18, lineHeight: isTablet ? 32 : 28 }}
-          >
+          <Text style={{ marginTop: 18, maxWidth: 620, color: '#5C5B5D', fontSize: isTablet ? 20 : 17, lineHeight: isTablet ? 30 : 26, fontWeight: '600' }}>
             Celebrating Talent. Inspiring Excellence.
           </Text>
-          <Text
-            className="mt-3 max-w-[620px] font-poppins"
-            style={{ color: 'rgba(255,255,255,0.54)', fontSize: isTablet ? 16 : 14, lineHeight: 24 }}
-          >
-            A vibrant public gateway to live scores, published results, and the pulse of the 2026 festival.
+          <Text style={{ marginTop: 10, maxWidth: 620, color: '#5C5B5D', fontSize: isTablet ? 15 : 14, lineHeight: 23 }}>
+            A calm Swiss-Bauhaus gateway to live scores, published results, and the pulse of the 2026 festival.
           </Text>
         </Animated.View>
 
-        <Animated.View entering={FadeInUp.duration(880).delay(340).springify()} className="mt-9 flex-row flex-wrap gap-4">
+        <Animated.View entering={FadeInUp.duration(880).delay(340).springify()} className="mt-8 flex-row flex-wrap gap-3">
           <TouchableOpacity
             onPress={() => router.replace('/(public)/leaderboard' as never)}
             activeOpacity={0.84}
-            className="overflow-hidden rounded-full p-[1.5px]"
+            className="flex-row items-center rounded-full px-7 py-4"
             style={{
-              alignSelf: 'flex-start',
+              backgroundColor: '#1D1E20',
+              minWidth: isTablet ? 230 : 200,
               ...Platform.select({
-                web: { boxShadow: '0 20px 60px rgba(255,82,112,0.32)' },
+                web: { boxShadow: '0 16px 32px -14px rgba(29,30,32,0.45)' } as any,
                 default: {},
               }),
             }}
           >
-            <LinearGradient colors={['#FFE76A', '#FF6A2B', '#FF4FB8', '#23D5FF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} className="rounded-full p-[1.5px]">
-              <LinearGradient
-                colors={['#FFB62E', '#FF4B74', '#B51DFF']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                className="flex-row items-center rounded-full px-7 py-4"
-                style={{ minWidth: isTablet ? 250 : 220 }}
-              >
-                <Trophy color="#FFFFFF" size={21} strokeWidth={2.3} />
-                <Text
-                  className="ml-3 font-poppins-black uppercase"
-                  style={{ color: '#FFFFFF', fontSize: isTablet ? 15 : 14, letterSpacing: 1.2 }}
-                >
-                  View Leaderboard
-                </Text>
-              </LinearGradient>
-            </LinearGradient>
+            <Trophy color="#F3B5C2" size={20} strokeWidth={2.3} />
+            <Text style={{ marginLeft: 10, color: '#F4F0F0', fontSize: 14, letterSpacing: 0.6, fontWeight: '800' }}>
+              View Leaderboard
+            </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
             onPress={() => router.replace('/(public)/leaderboard' as never)}
             activeOpacity={0.82}
-            className="flex-row items-center rounded-full border border-white/15 bg-white/10 px-6 py-4"
+            className="flex-row items-center rounded-full border px-6 py-4"
             style={{
-              alignSelf: 'flex-start',
-              borderColor: 'rgba(255,255,255,0.15)',
+              backgroundColor: 'rgba(255,255,255,0.75)',
+              borderColor: 'rgba(29,30,32,0.16)',
               ...Platform.select({
                 web: {
-                  backdropFilter: 'blur(16px)',
-                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.16)',
-                },
+                  backdropFilter: 'blur(18px) saturate(160%)',
+                } as any,
                 default: {},
               }),
             }}
           >
-            <Megaphone color="#FFE76A" size={20} strokeWidth={2.2} />
-            <Text className="ml-3 font-poppins-bold uppercase" style={{ color: 'rgba(255,255,255,0.88)', fontSize: 14, letterSpacing: 1.2 }}>
+            <Megaphone color="#0B70B8" size={20} strokeWidth={2.2} />
+            <Text style={{ marginLeft: 10, color: '#1D1E20', fontSize: 14, letterSpacing: 0.6, fontWeight: '700' }}>
               Live Updates
             </Text>
           </TouchableOpacity>

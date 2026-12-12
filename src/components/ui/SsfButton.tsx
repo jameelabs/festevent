@@ -24,18 +24,18 @@ export const SsfButton: React.FC<SsfButtonProps> = ({
  accessibilityState,
  ...props
 }) => {
- const baseClasses = 'items-center justify-center rounded-lg flex-row active:opacity-85';
+ const baseClasses = 'items-center justify-center rounded-xl flex-row active:opacity-85 active:scale-[0.985] transition-transform duration-150';
  
  const variantClasses = {
- primary: 'bg-button-primary',
+ primary: 'bg-button-primary shadow-sm',
  outline: 'border border-ui-border bg-ui-surface',
  ghost: 'bg-transparent',
  };
 
  const sizeClasses = {
- sm: 'h-9 px-3.5',
- md: 'h-10 px-4',
- lg: 'h-12 px-6',
+ sm: 'h-9 px-3.5 rounded-full',
+ md: 'h-10 px-4 rounded-xl',
+ lg: 'h-12 px-6 rounded-2xl',
  };
 
  const textVariantClasses = {
@@ -45,9 +45,9 @@ export const SsfButton: React.FC<SsfButtonProps> = ({
  };
 
  const textSizeClasses = {
- sm: 'text-sm',
- md: 'text-base',
- lg: 'text-lg',
+ sm: 'text-[13px]',
+ md: 'text-[14px]',
+ lg: 'text-[16px]',
  };
 
  const isDisabled = disabled || isLoading;

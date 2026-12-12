@@ -35,24 +35,24 @@ import { usePublicLeaderboard } from '../../core/hooks/useLeaderboard';
 import { generateUnitReport } from '../../utils/pdfGenerator';
 
 const palette = {
-  bg: '#030E21',
-  surface: 'rgba(255, 255, 255, 0.03)',
-  surfaceLight: 'rgba(255, 255, 255, 0.05)',
-  text: '#FFFFFF',
-  muted: 'rgba(255, 255, 255, 0.6)',
-  line: 'rgba(255, 255, 255, 0.08)',
-  green: '#10B981',      // Emerald Green
-  softGreen: 'rgba(16, 185, 129, 0.12)',
-  borderGreen: 'rgba(16, 185, 129, 0.25)',
-  yellow: '#FFDF00',     // Amber Gold
-  softYellow: 'rgba(255, 223, 0, 0.12)',
-  borderYellow: 'rgba(255, 223, 0, 0.25)',
-  blue: '#3B82F6',       // Blue
-  softBlue: 'rgba(59, 130, 246, 0.12)',
-  borderBlue: 'rgba(59, 130, 246, 0.25)',
-  red: '#EF4444',
-  softRed: 'rgba(239, 68, 68, 0.12)',
-  borderRed: 'rgba(239, 68, 68, 0.25)',
+  bg: '#ECE7E8',
+  surface: '#FFFFFF',
+  surfaceLight: '#F2EDEE',
+  text: '#1D1E20',
+  muted: '#5C5B5D',
+  line: 'rgba(29, 30, 32, 0.1)',
+  green: '#0C8B69',
+  softGreen: 'rgba(12, 139, 105, 0.12)',
+  borderGreen: 'rgba(12, 139, 105, 0.28)',
+  yellow: '#F2A723',
+  softYellow: 'rgba(242, 167, 35, 0.16)',
+  borderYellow: 'rgba(242, 167, 35, 0.36)',
+  blue: '#0B70B8',
+  softBlue: 'rgba(11, 112, 184, 0.12)',
+  borderBlue: 'rgba(11, 112, 184, 0.28)',
+  red: '#E85A28',
+  softRed: 'rgba(232, 90, 40, 0.12)',
+  borderRed: 'rgba(232, 90, 40, 0.28)',
 };
 
 export default function PublicUnitProfileScreen() {
@@ -98,7 +98,7 @@ export default function PublicUnitProfileScreen() {
         tone: palette.blue,
         bg: palette.softBlue,
         border: palette.borderBlue,
-        glow: 'rgba(59, 130, 246, 0.18)',
+        glow: 'rgba(11, 112, 184, 0.14)',
       },
       {
         id: 'points',
@@ -108,7 +108,7 @@ export default function PublicUnitProfileScreen() {
         tone: palette.yellow,
         bg: palette.softYellow,
         border: palette.borderYellow,
-        glow: 'rgba(255, 223, 0, 0.18)',
+        glow: 'rgba(242, 167, 35, 0.16)',
       },
       {
         id: 'rank',
@@ -118,7 +118,7 @@ export default function PublicUnitProfileScreen() {
         tone: palette.green,
         bg: palette.softGreen,
         border: palette.borderGreen,
-        glow: 'rgba(16, 185, 129, 0.18)',
+        glow: 'rgba(12, 139, 105, 0.14)',
       },
       {
         id: 'absent',
@@ -128,7 +128,7 @@ export default function PublicUnitProfileScreen() {
         tone: palette.red,
         bg: palette.softRed,
         border: palette.borderRed,
-        glow: 'rgba(239, 68, 68, 0.18)',
+        glow: 'rgba(232, 90, 40, 0.14)',
         onPress: () => router.push(`/unit-profile/${unitData.id}/missing-items`)
       },
     ];
@@ -138,7 +138,7 @@ export default function PublicUnitProfileScreen() {
     return (
       <View style={styles.screen}>
         <LinearGradient
-          colors={['#030F26', '#021E1B', '#02241F']}
+          colors={['#ECE7E8', '#F2EDEE', '#ECE7E8']}
           start={{ x: 0.1, y: 0.1 }}
           end={{ x: 0.9, y: 0.9 }}
           style={styles.gradientBgCenter}
@@ -154,7 +154,7 @@ export default function PublicUnitProfileScreen() {
     return (
       <View style={styles.screen}>
         <LinearGradient
-          colors={['#030F26', '#021E1B', '#02241F']}
+          colors={['#ECE7E8', '#F2EDEE', '#ECE7E8']}
           start={{ x: 0.1, y: 0.1 }}
           end={{ x: 0.9, y: 0.9 }}
           style={styles.gradientBgCenter}
@@ -250,7 +250,7 @@ export default function PublicUnitProfileScreen() {
   return (
     <View style={styles.screen}>
       <LinearGradient
-        colors={['#030F26', '#011536', '#011C40']}
+        colors={['#ECE7E8', '#F2EDEE', '#ECE7E8']}
         start={{ x: 0.1, y: 0.1 }}
         end={{ x: 0.9, y: 0.9 }}
         style={styles.gradientBg}
@@ -563,7 +563,7 @@ export default function PublicUnitProfileScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#030E21',
+    backgroundColor: '#ECE7E8',
   },
   gradientBg: {
     flex: 1,
@@ -593,7 +593,7 @@ const styles = StyleSheet.create({
   },
   centerText: {
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: '#5C5B5D',
     fontSize: 13,
     marginTop: 12,
   },
@@ -608,13 +608,13 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 22,
     textAlign: 'center',
   },
   emptyMessage: {
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: '#5C5B5D',
     fontSize: 13.5,
     lineHeight: 22,
     textAlign: 'center',
@@ -623,10 +623,10 @@ const styles = StyleSheet.create({
   },
   backButton: {
     height: 38,
-    borderRadius: 11,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderColor: 'rgba(29, 30, 32, 0.12)',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -635,16 +635,16 @@ const styles = StyleSheet.create({
   },
   backButtonText: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 12.5,
   },
   topBack: {
     height: 38,
-    borderRadius: 11,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    paddingHorizontal: 12,
+    borderColor: 'rgba(29, 30, 32, 0.12)',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
@@ -653,14 +653,14 @@ const styles = StyleSheet.create({
   },
   topBackText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255,255,255,0.76)',
+    color: '#1D1E20',
     fontSize: 12.5,
   },
   hero: {
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 24,
+    backgroundColor: '#FFFFFF',
     padding: 24,
     gap: 18,
   },
@@ -674,11 +674,10 @@ const styles = StyleSheet.create({
     height: 132,
     borderRadius: 66,
     borderWidth: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: '#F2EDEE',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    boxShadow: '0 0 25px rgba(59, 130, 246, 0.25)',
   },
   avatarMobile: {
     width: 104,
@@ -692,12 +691,10 @@ const styles = StyleSheet.create({
   pdfButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(59, 130, 246, 0.2)',
-    borderWidth: 1,
-    borderColor: '#3B82F6',
-    borderRadius: 20,
+    backgroundColor: '#1D1E20',
+    borderRadius: 999,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 9,
     marginTop: 12,
     alignSelf: 'flex-start',
     gap: 8,
@@ -705,7 +702,7 @@ const styles = StyleSheet.create({
   pdfButtonText: {
     fontFamily: "Outfit_700Bold",
     fontSize: 12,
-    color: '#FFFFFF',
+    color: '#F4F0F0',
   },
   publicPill: {
     alignSelf: 'flex-start',
@@ -725,7 +722,7 @@ const styles = StyleSheet.create({
   },
   name: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 34,
     lineHeight: 40,
     letterSpacing: -0.5,
@@ -743,9 +740,9 @@ const styles = StyleSheet.create({
   metaPillGreen: {
     height: 28,
     borderRadius: 14,
-    backgroundColor: 'rgba(255, 223, 0, 0.12)',
+    backgroundColor: 'rgba(242, 167, 35, 0.16)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 223, 0, 0.25)',
+    borderColor: 'rgba(242, 167, 35, 0.36)',
     paddingHorizontal: 10,
     flexDirection: 'row',
     alignItems: 'center',
@@ -754,7 +751,7 @@ const styles = StyleSheet.create({
   },
   metaPillGreenText: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFDF00',
+    color: '#92400E',
     fontSize: 10,
     textTransform: 'uppercase',
     flexShrink: 1,
@@ -772,9 +769,9 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 110,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
     padding: 16,
   },
   statIcon: {
@@ -788,35 +785,35 @@ const styles = StyleSheet.create({
   },
   statValue: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 22,
     lineHeight: 26,
   },
   statLabel: {
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: '#5C5B5D',
     fontSize: 11.5,
     marginTop: 2,
   },
   sectionCard: {
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 22,
+    backgroundColor: '#FFFFFF',
     overflow: 'hidden',
   },
   sectionHeader: {
     minHeight: 56,
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
+    backgroundColor: '#F2EDEE',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+    borderBottomColor: 'rgba(29, 30, 32, 0.08)',
     justifyContent: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
   sectionTitle: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 15,
   },
   heroChartContainer: {
@@ -826,7 +823,7 @@ const styles = StyleSheet.create({
   },
   emptySectionText: {
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: '#5C5B5D',
     fontSize: 12.5,
     padding: 18,
     lineHeight: 20,
@@ -834,7 +831,7 @@ const styles = StyleSheet.create({
   participantRow: {
     minHeight: 74,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+    borderBottomColor: 'rgba(29, 30, 32, 0.06)',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -846,8 +843,8 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 22,
     borderWidth: 2,
-    borderColor: 'rgba(59, 130, 246, 0.3)',
-    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+    borderColor: 'rgba(11, 112, 184, 0.3)',
+    backgroundColor: 'rgba(11, 112, 184, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -862,7 +859,7 @@ const styles = StyleSheet.create({
   },
   partName: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 14,
   },
   partMetaRow: {
@@ -873,25 +870,25 @@ const styles = StyleSheet.create({
   },
   partMetaText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255, 255, 255, 0.4)',
+    color: '#5C5B5D',
     fontSize: 11,
     textTransform: 'uppercase',
   },
   partDot: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255, 255, 255, 0.2)',
+    color: 'rgba(29, 30, 32, 0.28)',
     fontSize: 11,
   },
   partStatus: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: '#ECE7E8',
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 12,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(29, 30, 32, 0.08)',
   },
   partStatusText: {
     fontFamily: "Outfit_700Bold",
@@ -905,11 +902,11 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: '#F2EDEE',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 8,
-    paddingHorizontal: 14,
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 999,
+    paddingHorizontal: 16,
     height: 44,
   },
   searchInput: {
@@ -917,7 +914,7 @@ const styles = StyleSheet.create({
     marginLeft: 10,
     fontFamily: "Outfit_400Regular",
     fontSize: 13,
-    color: '#FFFFFF',
+    color: '#1D1E20',
     outlineStyle: 'none',
   } as any,
   categoryScroll: {
@@ -926,22 +923,22 @@ const styles = StyleSheet.create({
   categoryPill: {
     paddingHorizontal: 16,
     paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderRadius: 999,
+    backgroundColor: '#F2EDEE',
     borderWidth: 1,
-    borderColor: 'transparent',
+    borderColor: 'rgba(29, 30, 32, 0.08)',
   },
   categoryPillActive: {
-    backgroundColor: 'rgba(59, 130, 246, 0.1)',
-    borderColor: '#3B82F6',
+    backgroundColor: '#1D1E20',
+    borderColor: '#1D1E20',
   },
   categoryPillText: {
     fontFamily: "Outfit_500Medium",
     fontSize: 12,
-    color: 'rgba(255,255,255,0.6)',
+    color: '#5C5B5D',
   },
   categoryPillTextActive: {
-    color: '#3B82F6',
+    color: '#F4F0F0',
     fontFamily: "Outfit_700Bold",
   }
 });

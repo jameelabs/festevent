@@ -38,7 +38,7 @@ import { ButtonThemeSurface } from '@/components/ui/ButtonThemeSurface';
 
 // Removed top-level preventAutoHideAsync, moving it inside component
 
-const LOADING_BG = "#F6F7FB";
+const LOADING_BG = "#F5F5F7";
 
 function AppLoadingScreen() {
   const pathname = usePathname();
@@ -55,12 +55,12 @@ function AppLoadingScreen() {
   if (teamRoute && teamSessionStatus === 'error') {
     return (
       <View style={{ flex: 1, backgroundColor: teamUi.colors.background, justifyContent: 'center', alignItems: 'center', padding: 24 }}>
-        <View style={{ width: '100%', maxWidth: 420, padding: 20, borderRadius: 14, borderWidth: 1, borderColor: teamUi.colors.border, backgroundColor: teamUi.colors.surface }}>
+        <View style={{ width: '100%', maxWidth: 420, padding: 20, borderRadius: 16, borderWidth: 1, borderColor: teamUi.colors.border, backgroundColor: teamUi.colors.surface }}>
           <Text style={{ color: teamUi.colors.text, fontSize: 17, fontWeight: '800' }}>Team Leader session</Text>
           <Text accessibilityRole="alert" style={{ color: teamUi.colors.textMuted, fontSize: 13, lineHeight: 20, marginTop: 8 }}>{teamSessionError}</Text>
           {logoutError ? <Text accessibilityRole="alert" style={{ color: teamUi.colors.danger, fontSize: 12, marginTop: 8 }}>{logoutError}</Text> : null}
           <Pressable accessibilityRole="button" onPress={() => checkSession({ teamLeaderRoute: true })}
-            style={{ minHeight: 44, marginTop: 18, borderRadius: 9, backgroundColor: teamUi.colors.primary, alignItems: 'center', justifyContent: 'center' }}>
+            style={{ minHeight: 44, marginTop: 18, borderRadius: 999, backgroundColor: teamUi.colors.primary, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ color: teamUi.colors.onPrimary, fontSize: 13, fontWeight: '700' }}>Retry</Text>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={async () => {
@@ -71,7 +71,7 @@ function AppLoadingScreen() {
             } catch (error: any) {
               setLogoutError(error?.message || 'Could not sign out. Please try again.');
             }
-          }} style={{ minHeight: 44, marginTop: 8, borderRadius: 9, borderWidth: 1, borderColor: teamUi.colors.border, alignItems: 'center', justifyContent: 'center' }}>
+          }} style={{ minHeight: 44, marginTop: 8, borderRadius: 999, borderWidth: 1, borderColor: teamUi.colors.border, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ color: teamUi.colors.text, fontSize: 13, fontWeight: '700' }}>Sign out on this device</Text>
           </Pressable>
         </View>
@@ -84,7 +84,7 @@ function AppLoadingScreen() {
   // Keep the public portal's existing loader separate from the admin portal loader.
   return (
     <View style={{ flex: 1, backgroundColor: LOADING_BG, justifyContent: "center", alignItems: "center" }}>
-      <ActivityIndicator size="large" color="#0073EA" />
+      <ActivityIndicator size="large" color="#007AFF" />
     </View>
   );
 }

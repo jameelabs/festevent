@@ -722,7 +722,7 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
       judgeIdsBySchedule.set(assignment.schedule_id, current);
     }
 
-    const schedulesWithPanels = data.map((schedule) => ({
+    const schedulesWithPanels = data.map((schedule: any) => ({
       ...schedule,
       assigned_judge_ids: judgeIdsBySchedule.get(schedule.id) ?? [],
     }));
@@ -814,7 +814,7 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
 
       if (err2) throw err2;
 
-      const itemIds = Array.from(new Set((otherRegs || []).map(r => r.item_id)));
+      const itemIds = Array.from(new Set((otherRegs || []).map((r: any) => r.item_id)));
       if (!itemIds.length) return { data: {}, error: null };
 
       // 3. Fetch schedules for these items
@@ -835,7 +835,7 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
       const cEnd = new Date(currentSchedule.end_time).getTime();
 
       const itemSchedulesMap: Record<string, any[]> = {};
-      (schedules || []).forEach(s => {
+      (schedules || []).forEach((s: any) => {
         if (!itemSchedulesMap[s.item_id]) itemSchedulesMap[s.item_id] = [];
         itemSchedulesMap[s.item_id].push(s);
       });
@@ -1270,7 +1270,7 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
       return { data: [], error: normalizeError(assignmentsError) };
     }
 
-    const activeJudgeIds = (assignments ?? []).map((assignment) => assignment.judge_id);
+    const activeJudgeIds = (assignments ?? []).map((assignment: any) => assignment.judge_id);
     if (activeJudgeIds.length === 0) {
       return { data: [], error: null };
     }
@@ -1599,7 +1599,7 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
         .select('id, item_code')
         .in('id', chunk);
       if (itemsData) {
-        itemsData.forEach((itm) => {
+        itemsData.forEach((itm: any) => {
           itemCodeMap[itm.id] = itm.item_code;
         });
       }

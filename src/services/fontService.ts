@@ -67,13 +67,13 @@ export const fontService = {
     if (error) throw new Error(error.message);
 
     // Filter to either tenant scoped OR festival scoped matching this festival
-    return data.filter(doc => {
+    return (data ?? []).filter((doc: any) => {
       const scope = doc.metadata?.scope || 'tenant';
       if (scope === 'festival' && festivalId) {
         return doc.festival_id === festivalId;
       }
       return true;
-    });
+    }) as any[];
   },
   
   /**

@@ -141,7 +141,7 @@ export default function ImportScheduleJson() {
 
       // 2. Validate row by row
       scheduleData.forEach((s, idx) => {
-        const item = items.find(i => i.item_code === s.item_code);
+        const item = items.find((i: any) => i.item_code === s.item_code);
         if (!item) {
           errors.push(`Row ${idx + 1}: Item code [${s.item_code}] not found in festival.`);
           return;
@@ -152,13 +152,13 @@ export default function ImportScheduleJson() {
         }
 
         const catCodes = Array.isArray(item.category_codes) ? item.category_codes : [item.category_codes];
-        const isValidCategory = catCodes.some(c => c === s.category || c === 'GENERAL' || s.category === 'GENERAL' || c === 'GN');
+        const isValidCategory = catCodes.some((c: any) => c === s.category || c === 'GENERAL' || s.category === 'GENERAL' || c === 'GN');
         if (!isValidCategory) {
           errors.push(`Row ${idx + 1}: Category "${s.category}" mismatch for item [${s.item_code}] (Supports: ${catCodes.join(', ')})`);
         }
 
         const venueName = String(s.venue ?? '').trim();
-        const venue = venueName ? venues.find(v => v.name.toLowerCase().trim() === venueName.toLowerCase()) : null;
+        const venue = venueName ? venues.find((v: any) => v.name.toLowerCase().trim() === venueName.toLowerCase()) : null;
         if (venueName && !venue) {
           errors.push(`Row ${idx + 1}: Venue "${s.venue}" does not exist. Create venue "${s.venue}" first.`);
           return;
@@ -253,7 +253,7 @@ export default function ImportScheduleJson() {
       if (venuesRes.error) throw venuesRes.error;
       if (itemsRes.error) throw itemsRes.error;
       const venueByName = new Map((venuesRes.data ?? []).map((v: any) => [String(v.name).trim().toLowerCase(), v.id]));
-      const itemByCode = new Map((itemsRes.data ?? []).map((i: any) => [String(i.item_code).trim().toLowerCase(), i]));
+      const itemByCode = new Map<string, any>((itemsRes.data ?? []).map((i: any) => [String(i.item_code).trim().toLowerCase(), i]));
       const toIso = (date: string, time: string) => {
         const match = String(time).trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
         if (!match) throw new Error(`Invalid time "${time}". Use 12-hour time with AM/PM.`);

@@ -1,21 +1,12 @@
-// Live public standings from /api/public-version & /api/public-snapshot without changing the home scene.
-import { m as getLenis, v as smoothScrollTo } from '/assets/RouteLink-fest26v2.js';
-
+// Live public standings from /api/public-version & /api/public-snapshot
 if (typeof window !== 'undefined') {
   window.__festeventSmoothScrollTo = (target, offset = 0) => {
     document.documentElement.classList.remove('is-locked');
-    const lenis = typeof getLenis === 'function' ? getLenis() : null;
-    if (lenis && typeof lenis.scrollTo === 'function') {
-      lenis.start?.();
-      lenis.scrollTo(target, {
-        offset,
-        duration: 1.15,
-        easing: (t) => 1 - Math.pow(1 - t, 4),
-        force: true,
-      });
-      return;
-    }
-    smoothScrollTo(target, offset);
+    const el = typeof target === 'string' ? document.querySelector(target) : target;
+    if (!el) return;
+    const top = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY + offset));
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top, behavior: reduced ? 'instant' : 'smooth' });
   };
 }
 
@@ -139,13 +130,13 @@ async function fetchStandings(force = false) {
   return normalizedData;
 }
 
-const TEAM_PALETTE = ['#6D28D9', '#E11D48', '#2563EB', '#10B981', '#F59E0B'];
+const TEAM_PALETTE = ['#0B70B8', '#0C8B69', '#F2A723', '#E85A28', '#F3B5C2'];
 const TEAM_COLOR_RULES = [
-  ['cosmix', '#6D28D9'],
-  ['cognix', '#E11D48'],
-  ['clarix', '#2563EB'],
-  ['glifix', '#10B981'],
-  ['zenix', '#F59E0B'],
+  ['cosmix', '#0B70B8'],
+  ['cognix', '#E85A28'],
+  ['clarix', '#0C8B69'],
+  ['glifix', '#F2A723'],
+  ['zenix', '#F3B5C2'],
 ];
 
 function resolveTeamColor(team, stableIndex) {
@@ -161,22 +152,14 @@ async function install(section) {
   if (section.classList.contains('home-leaderboard')) return;
   section.classList.add('home-leaderboard');
 
-  section.querySelector('.register__head')?.remove();
-
-  const mega = section.querySelector('.mega');
-  mega?.removeAttribute('href');
-  mega?.removeAttribute('target');
-  mega?.removeAttribute('rel');
-  mega?.removeAttribute('data-cursor');
-  mega?.setAttribute('role', 'presentation');
-  mega?.setAttribute('aria-hidden', 'true');
-  mega?.setAttribute('tabindex', '-1');
-  mega?.querySelectorAll('.mega__label').forEach((label) => label.replaceChildren('Leaderboard'));
-
-  const list = document.createElement('ol');
-  list.className = 'home-leaderboard__list';
-  list.setAttribute('aria-label', 'Team points');
-  section.querySelector('.register__action')?.append(list);
+  const actionHost = section.querySelector('.register__action') || section;
+  let list = actionHost.querySelector('.home-leaderboard__list');
+  if (!list) {
+    list = document.createElement('ol');
+    list.className = 'home-leaderboard__list';
+    list.setAttribute('aria-label', 'Team points');
+    actionHost.append(list);
+  }
 
   const views = [];
   function node(tag, cls, text) {
@@ -189,93 +172,62 @@ async function install(section) {
     views.push({ kind, content, limit: 5 });
   }
   addView('standings', list);
-  const block = node('section', 'public-section');
-  block.id = 'public-results';
-  block.tabIndex = -1;
-  block.setAttribute('aria-label', 'Festival sections');
-  const navList = node('div', 'public-section__nav-list');
-  let individualNavBtn = null;
-  if (mega) {
-    for (const labelText of ['Results', 'Schedule', 'Standings', 'Individual', 'Media']) {
-      const btn = node('button', 'mega public-section__banner public-section__nav-btn');
+
+  let block = section.querySelector('#public-results');
+  if (!block) {
+    block = node('section', 'public-section');
+    block.id = 'public-results';
+    block.tabIndex = -1;
+    block.setAttribute('aria-label', 'Festival sections');
+    section.append(block);
+  }
+
+  let navList = block.querySelector('.public-section__nav-list');
+  if (!navList) {
+    navList = node('div', 'public-section__nav-list');
+    block.append(navList);
+  }
+
+  let individualNavBtn = navList.querySelector('[data-individual-nav="1"]');
+  if (!navList.children.length) {
+    const NAV_META = [
+      { label: 'Results', path: '/results', sub: 'Published winners & scores', accent: '#0B70B8' },
+      { label: 'Schedule', path: '/schedules', sub: 'Stages, times & live status', accent: '#0C8B69' },
+      { label: 'Standings', path: '/standings', sub: 'Full house points & trophies', accent: '#F2A723' },
+      { label: 'Individual', path: '/individual', sub: 'Top 3 category champions', accent: '#E85A28', isIndividual: true },
+      { label: 'Media', path: '/media', sub: 'Posters & visual moments', accent: '#F3B5C2' },
+    ];
+    NAV_META.forEach((item, idx) => {
+      const btn = node('button', 'public-section__nav-btn bauhaus-nav-pill');
       btn.type = 'button';
-      if (labelText === 'Individual') {
+      btn.style.setProperty('--pill-c', item.accent);
+      if (item.isIndividual) {
         btn.hidden = true;
         btn.dataset.individualNav = '1';
         individualNavBtn = btn;
       }
-      for (const child of mega.children) {
-        if (!child.classList.contains('mega__arrow')) btn.append(child.cloneNode(true));
-      }
-      btn.querySelectorAll('.mega__label').forEach((label) => { label.textContent = labelText; });
-      btn.querySelectorAll('.mega__orbit').forEach((orbit) => {
-        orbit.removeAttribute('style');
-      });
+      btn.innerHTML = `
+        <span class="bauhaus-nav-pill__idx">${String(idx + 1).padStart(2, '0')}</span>
+        <span class="bauhaus-nav-pill__body">
+          <strong>${item.label}</strong>
+          <small>${item.sub}</small>
+        </span>
+        <span class="bauhaus-nav-pill__arrow" aria-hidden="true">→</span>
+      `;
       btn.addEventListener('click', (event) => {
         event.preventDefault();
-        const routePath = labelText === 'Schedule' ? '/schedules' : '/' + labelText.toLowerCase();
-        const url = new URL(routePath, location.origin);
+        const url = new URL(item.path, location.origin);
         const { customTenant, festivalId } = getScope();
         if (customTenant) url.searchParams.set('tenant_id', customTenant);
         if (festivalId) url.searchParams.set('festival_id', festivalId);
         const nextUrl = url.pathname + url.search;
-        if (window.__festeventTransition) window.__festeventTransition.go(nextUrl, labelText);
+        if (window.__festeventTransition) window.__festeventTransition.go(nextUrl, item.label);
         else location.assign(nextUrl);
       });
       navList.append(btn);
-    }
+    });
   }
-  block.append(navList);
-  section.append(block);
-  const resultsSection = section.querySelector('#public-results');
-  if (resultsSection && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    let revealFrame = 0;
-    let listening = false;
-    const updateReveal = () => {
-      revealFrame = 0;
-      if (!resultsSection.isConnected) {
-        window.removeEventListener('scroll', scheduleReveal);
-        window.removeEventListener('resize', scheduleReveal);
-        listening = false;
-        return;
-      }
-      const viewport = window.innerHeight;
-      const top = resultsSection.getBoundingClientRect().top;
-      const progress = Math.max(0, Math.min(1, (viewport - top) / (viewport * 1.2)));
-      const eased = progress * progress * (3 - 2 * progress);
-      resultsSection.style.setProperty('--result-opacity', eased.toFixed(3));
-      resultsSection.style.setProperty('--result-fade', `${45 * (1 - eased)}vh`);
-    };
-    const scheduleReveal = () => {
-      if (!revealFrame) revealFrame = requestAnimationFrame(updateReveal);
-    };
-    const attach = () => {
-      if (listening) return;
-      listening = true;
-      window.addEventListener('scroll', scheduleReveal, { passive: true });
-      window.addEventListener('resize', scheduleReveal, { passive: true });
-      scheduleReveal();
-    };
-    const detach = () => {
-      if (!listening) return;
-      listening = false;
-      window.removeEventListener('scroll', scheduleReveal);
-      window.removeEventListener('resize', scheduleReveal);
-      if (revealFrame) {
-        cancelAnimationFrame(revealFrame);
-        revealFrame = 0;
-      }
-    };
-    if (typeof IntersectionObserver === 'function') {
-      const revealObserver = new IntersectionObserver(([entry]) => {
-        if (entry?.isIntersecting) attach();
-        else detach();
-      }, { rootMargin: '250px 0px' });
-      revealObserver.observe(resultsSection);
-    } else {
-      attach();
-    }
-  }
+
   let snapshot = null;
   let loadError = false;
   let pending = false;
@@ -309,14 +261,29 @@ async function install(section) {
   }
 
   function render(onlyView, animateFlip = false) {
+    const showIndividualNav = snapshot?.features?.public_page === true
+      && snapshot?.features?.public_leaderboard === true
+      && snapshot?.features?.sections?.results === true
+      && snapshot?.settings?.is_public_visible === true
+      && (snapshot?.settings?.show_individual_rankings === true || snapshot?.settings?.show_category_top_scorers === true);
+
     if (individualNavBtn) {
-      const showIndividualNav = snapshot?.features?.public_page === true
-        && snapshot?.features?.public_leaderboard === true
-        && snapshot?.features?.sections?.results === true
-        && snapshot?.settings?.is_public_visible === true
-        && (snapshot?.settings?.show_individual_rankings === true || snapshot?.settings?.show_category_top_scorers === true);
       individualNavBtn.hidden = !showIndividualNav;
     }
+    document.querySelectorAll('[data-individual-nav]').forEach((el) => {
+      el.hidden = !showIndividualNav;
+    });
+
+    const metaEl = section.querySelector('#standings-updated');
+    if (metaEl && snapshot?.generated_at) {
+      try {
+        metaEl.textContent = 'LIVE · ' + new Intl.DateTimeFormat('en-IN', {
+          hour: 'numeric',
+          minute: '2-digit',
+        }).format(new Date(snapshot.generated_at));
+      } catch {}
+    }
+
     for (const view of onlyView ? [onlyView] : views) {
       const { kind, content } = view;
       if (loadError || !snapshot) {
@@ -365,9 +332,9 @@ async function install(section) {
 
       content.replaceChildren(...nodes);
       if (sorted.length > view.limit) {
-        const more = node('button', 'public-section__more', 'Show more');
+        const more = node('button', 'public-section__more', 'Show all houses');
         more.type = 'button';
-        more.addEventListener('click', () => { view.limit += 5; render(view); });
+        more.addEventListener('click', () => { view.limit += 10; render(view); });
         content.append(more);
       }
 
@@ -433,7 +400,6 @@ async function install(section) {
     }
   }
   await refresh();
-
 }
 
 const initialSection = document.querySelector('section#register');

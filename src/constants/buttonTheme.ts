@@ -1,7 +1,7 @@
 /** Action colours are separate from navigation, charts and lifecycle colours. */
 export const legacyButtonColors = {
-  buttonPrimary: '#0073EA', buttonHover: '#0060B9', buttonForeground: '#FFFFFF',
-  buttonSoft: '#E5F1FD', buttonBorder: '#D0D4E4', buttonText: '#0073EA',
+  buttonPrimary: '#007AFF', buttonHover: '#0062CC', buttonForeground: '#FFFFFF',
+  buttonSoft: '#E8F2FF', buttonBorder: '#D1D1D6', buttonText: '#007AFF',
 };
 
 export function resolveButtonColors(colors: { primary: string; primaryHover: string; primarySoft: string; onPrimary: string; primaryText?: string }, _reference = false) {

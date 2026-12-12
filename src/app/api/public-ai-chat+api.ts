@@ -18,8 +18,8 @@ export async function POST(request: Request) {
     } else {
       // Fallback to environment variables if no DB keys exist
       const envKeyString = process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEYS || '';
-      const envKeys = envKeyString.split(',').map(k => k.trim()).filter(k => k.length > 0);
-      apiKeys = envKeys.map(key => ({ provider: 'gemini', key }));
+      const envKeys = envKeyString.split(',').map((k: string) => k.trim()).filter((k: string) => k.length > 0);
+      apiKeys = envKeys.map((key: string) => ({ provider: 'gemini', key }));
     }
 
     if (apiKeys.length === 0) {

@@ -98,22 +98,22 @@ export const NotificationToast = () => {
         themeStyle,
         styles.container,
         {
-          ...(isTeamPortal ? { backgroundColor: coreColor('#FFFEF8', 'surface'), borderColor: coreColor('#EADBCB', 'border'), borderWidth: 1 } : {}),
+          ...(isTeamPortal ? { backgroundColor: coreColor('#FFFFFF', 'surface'), borderColor: coreColor('rgba(0,0,0,0.08)', 'border'), borderWidth: 1 } : {}),
           opacity: fadeAnim,
           transform: [{ translateY }],
         },
       ]}
-      className={`absolute top-12 left-4 right-4 z-50 flex-row items-center p-4 rounded-xl border shadow-lg ${isTeamPortal ? '' : getBgColor()}`}
+      className={`absolute top-12 left-4 right-4 sm:left-auto sm:right-6 sm:w-96 z-50 flex-row items-center p-4 rounded-2xl border shadow-xl ${isTeamPortal ? '' : getBgColor()}`}
     >
-      <View className="mr-3">
+      <View className="mr-3 w-10 h-10 rounded-xl bg-black/[0.04] items-center justify-center">
         {getIcon()}
       </View>
       <View className="flex-1">
-        <Text className={isTeamPortal ? "font-bold text-base" : "font-bold text-core-text-gray-900 text-base"} style={isTeamPortal ? { color: coreColor('#2D1C14', 'text') } : undefined}>{currentNotif.title}</Text>
-        <Text className={isTeamPortal ? "mt-1" : "text-core-text-gray-700 mt-1"} style={isTeamPortal ? { color: coreColor('#796252', 'text') } : undefined}>{currentNotif.body}</Text>
+        <Text className={isTeamPortal ? "font-bold text-sm" : "font-bold text-core-text-gray-900 text-sm"} style={isTeamPortal ? { color: coreColor('#1D1D1F', 'text') } : undefined}>{currentNotif.title}</Text>
+        <Text className={isTeamPortal ? "mt-0.5 text-xs" : "text-core-text-gray-700 mt-0.5 text-xs"} style={isTeamPortal ? { color: coreColor('#6E6E73', 'textMuted') } : undefined}>{currentNotif.body}</Text>
       </View>
-      <TouchableOpacity onPress={hideToast} className="p-2 ml-2">
-        <X size={20} color={isTeamPortal ? coreColor("#796252", 'text') : coreColor("#6B7280", 'text')} />
+      <TouchableOpacity onPress={hideToast} className="w-7 h-7 rounded-full bg-black/[0.06] items-center justify-center ml-2">
+        <X size={15} color={isTeamPortal ? coreColor("#1D1D1F", 'text') : coreColor("#6E6E73", 'text')} />
       </TouchableOpacity>
     </Animated.View>
   );

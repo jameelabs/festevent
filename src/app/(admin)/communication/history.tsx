@@ -33,7 +33,7 @@ export default function CommunicationHistory() {
       if (error) throw error;
 
       // Process stats for each notification
-      const processed = data?.map(notif => {
+      const processed = data?.map((notif: any) => {
         const logs = notif.notification_logs || [];
         const delivered = logs.filter((l: any) => l.status === 'delivered' || l.status === 'sent').length;
         const failed = logs.filter((l: any) => l.status === 'failed').length;

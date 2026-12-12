@@ -1,6 +1,5 @@
 import React from 'react';
 import { Platform, Text, useWindowDimensions, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { Activity, CalendarDays, Mic2, UsersRound } from 'lucide-react-native';
 import type { IconComponent } from './types';
@@ -8,13 +7,13 @@ import type { IconComponent } from './types';
 const stats: Array<{
   value: string;
   label: string;
-  colors: readonly [string, string, ...string[]];
+  color: string;
   Icon: IconComponent;
 }> = [
-  { value: '120+', label: 'Events', colors: ['#FFB72E', '#FF4B74'], Icon: Mic2 },
-  { value: '40+', label: 'Stages', colors: ['#23D5FF', '#2B6DFF'], Icon: CalendarDays },
-  { value: '2000+', label: 'Participants', colors: ['#23E186', '#00B77A'], Icon: UsersRound },
-  { value: 'LIVE', label: 'Updates', colors: ['#FF4FB8', '#B51DFF'], Icon: Activity },
+  { value: '120+', label: 'Events', color: '#0B70B8', Icon: Mic2 },
+  { value: '40+', label: 'Stages', color: '#0C8B69', Icon: CalendarDays },
+  { value: '2000+', label: 'Participants', color: '#F2A723', Icon: UsersRound },
+  { value: 'LIVE', label: 'Updates', color: '#E85A28', Icon: Activity },
 ];
 
 export function StatsSection() {
@@ -39,32 +38,33 @@ export function StatsSection() {
           <Animated.View
             key={stat.label}
             entering={FadeInUp.duration(760).delay(120 + index * 80).springify()}
-            className="overflow-hidden rounded-xl border bg-white/10 p-5"
+            className="overflow-hidden rounded-3xl border p-5"
             style={[
               {
                 width: isDesktop ? undefined : isTablet ? '48%' : '100%',
                 flex: isDesktop ? 1 : undefined,
-                borderColor: 'rgba(255,255,255,0.15)',
+                backgroundColor: 'rgba(255,255,255,0.78)',
+                borderColor: 'rgba(29,30,32,0.1)',
               },
               Platform.select({
                 web: {
-                  backdropFilter: 'blur(22px)',
-                  boxShadow: '0 20px 70px rgba(0,0,0,0.22), inset 0 1px 0 rgba(255,255,255,0.16)',
-                },
+                  backdropFilter: 'blur(20px) saturate(160%)',
+                  boxShadow: '0 18px 40px -24px rgba(29,30,32,0.18), inset 0 1px 0 rgba(255,255,255,0.95)',
+                } as any,
                 default: {},
               }),
             ]}
           >
             <View className="flex-row items-center justify-between">
-              <LinearGradient colors={stat.colors} className="h-12 w-12 items-center justify-center rounded-2xl">
+              <View className="h-12 w-12 items-center justify-center rounded-2xl" style={{ backgroundColor: stat.color }}>
                 <stat.Icon color="#FFFFFF" size={23} strokeWidth={2.2} />
-              </LinearGradient>
-              <View className="h-10 w-10 rounded-full" style={{ backgroundColor: stat.colors[0], opacity: 0.18 }} />
+              </View>
+              <View className="h-8 w-8 rounded-full" style={{ backgroundColor: '#F3B5C2', opacity: 0.7 }} />
             </View>
-            <Text className="mt-5 font-poppins-black" style={{ color: '#FFFFFF', fontSize: 34, lineHeight: 38 }}>
+            <Text style={{ color: '#1D1E20', fontSize: 34, lineHeight: 38, fontWeight: '800', marginTop: 18, fontVariant: ['tabular-nums'] }}>
               {stat.value}
             </Text>
-            <Text className="mt-1 font-poppins-bold uppercase" style={{ color: 'rgba(255,255,255,0.58)', fontSize: 13, letterSpacing: 1.8 }}>
+            <Text style={{ color: '#5C5B5D', fontSize: 12, letterSpacing: 1.6, fontWeight: '700', textTransform: 'uppercase', marginTop: 4 }}>
               {stat.label}
             </Text>
           </Animated.View>

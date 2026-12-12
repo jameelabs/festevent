@@ -188,7 +188,7 @@ export default function ParticipantsList() {
       if (tenantId) query = query.eq('tenant_id', tenantId);
       const { data, error } = await query;
       if (error) throw error;
-      return (data ?? []).filter((result) => result.result_status == null || result.result_status === 'published');
+      return (data ?? []).filter((result: any) => result.result_status == null || result.result_status === 'published');
     },
   });
   const [selectedStatusById, setSelectedStatusById] = useState<Map<string, string>>(new Map());
@@ -461,9 +461,9 @@ export default function ParticipantsList() {
   const rejectedParticipants = filteredParticipants.filter((p: any) => (p.status || 'pending').toLowerCase() === 'rejected');
 
   const summarySegments = [
-    { label: 'Approved', count: approvedParticipants.length, color: '#00C875' },
-    { label: 'Pending', count: pendingParticipants.length, color: '#FDAB3D' },
-    { label: 'Rejected', count: rejectedParticipants.length, color: '#E2445C' },
+    { label: 'Approved', count: approvedParticipants.length, color: '#0C8B69' },
+    { label: 'Pending', count: pendingParticipants.length, color: '#F2A723' },
+    { label: 'Rejected', count: rejectedParticipants.length, color: '#E85A28' },
   ];
 
   const renderTableGroup = (title: string, accentColor: string, groupItems: any[], groupId: string) => (
@@ -502,51 +502,59 @@ export default function ParticipantsList() {
             style={{
               flexDirection: width >= 768 ? 'row' : 'column',
               alignItems: width >= 768 ? 'center' : 'flex-start',
-              paddingHorizontal: 14,
-              paddingVertical: 10,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              minHeight: 56,
               borderTopWidth: idx === 0 ? 0 : 1,
-              borderTopColor: '#E6E9EF',
-              backgroundColor: isSelected ? '#E5F1FD' : '#FFFFFF',
+              borderTopColor: 'rgba(0, 0, 0, 0.06)',
+              backgroundColor: isSelected ? '#E8F2FF' : '#FFFFFF',
               gap: width >= 768 ? 0 : 8,
             }}
           >
-            <View style={{ flex: 2.1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: width >= 768 ? 6 : 0, minWidth: 0 }}>
+            <View style={{ flex: 2.1, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: width >= 768 ? 6 : 0, minWidth: 0 }}>
               {selectMode && (
                 <View>
-                  {isSelected ? <CheckSquare size={18} color="#0073EA" /> : <Square size={18} color="#9699A6" />}
+                  {isSelected ? <CheckSquare size={18} color="#007AFF" /> : <Square size={18} color="#86868B" />}
                 </View>
               )}
-              <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: '#E5F1FD', alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#0073EA' }}>
+              <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#E8F2FF', alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#007AFF' }}>
                   {(p.name || 'P').slice(0, 2).toUpperCase()}
                 </Text>
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={1} style={{ fontFamily: 'Outfit_700Bold', fontSize: 13.5, color: '#181B34' }}>
+                <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 14, color: '#1D1D1F' }}>
                   {p.name || 'Participant'}
                 </Text>
-                <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11, color: '#676879' }}>
+                <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11.5, color: '#6E6E73' }}>
                   {p.gender ? (p.gender === 'boys' ? 'Boys' : p.gender === 'girls' ? 'Girls' : p.gender) : '—'}
                 </Text>
               </View>
             </View>
 
             <View style={{ width: width >= 768 ? 100 : undefined, paddingHorizontal: width >= 768 ? 6 : 0 }}>
-              <View style={{ alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, backgroundColor: '#ECEDF5' }}>
-                <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11.5, color: '#181B34' }}>
+              <View style={{ alignSelf: 'flex-start', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: '#EFEFF4' }}>
+                <Text
+                  style={{
+                    fontFamily: 'Outfit_600SemiBold',
+                    fontSize: 12,
+                    color: '#1D1D1F',
+                    ...(Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : {}),
+                  }}
+                >
                   {p.chest_number ? `#${p.chest_number}` : '—'}
                 </Text>
               </View>
             </View>
 
             <View style={{ width: width >= 768 ? 92 : undefined, paddingHorizontal: width >= 768 ? 6 : 0 }}>
-              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#323338' }}>
+              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_500Medium', fontSize: 12.5, color: '#1D1D1F' }}>
                 {p.category_code || '—'}
               </Text>
             </View>
 
             <View style={{ flex: 1.3, paddingHorizontal: width >= 768 ? 6 : 0, minWidth: 0 }}>
-              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_500Medium', fontSize: 12.5, color: '#323338' }}>
+              <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 12.5, color: '#6E6E73' }}>
                 {p.organisations?.name || '—'}
               </Text>
             </View>
@@ -565,17 +573,17 @@ export default function ParticipantsList() {
                   accessibilityRole="button"
                   accessibilityLabel={`Programs for ${p.name}`}
                   onPress={(e) => { e.stopPropagation(); setProgramsTarget({ id: p.id, name: p.name }); }}
-                  style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, backgroundColor: '#0073EA' }}
+                  style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: '#007AFF' }}
                 >
-                  <Text style={{ color: '#FFFFFF', fontFamily: 'Outfit_700Bold', fontSize: 11 }}>Programs</Text>
+                  <Text style={{ color: '#FFFFFF', fontFamily: 'Outfit_600SemiBold', fontSize: 11.5 }}>Programs</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={`Delete ${p.name}`}
                   onPress={(e) => { e.stopPropagation(); setDeleteError(null); setDeleteTarget({ id: p.id, name: p.name }); }}
-                  style={{ width: 30, height: 28, borderRadius: 6, backgroundColor: '#FCE8EB', alignItems: 'center', justifyContent: 'center' }}
+                  style={{ width: 30, height: 28, borderRadius: 999, backgroundColor: '#FDECE6', alignItems: 'center', justifyContent: 'center' }}
                 >
-                  <Trash2 size={13} color="#E2445C" />
+                  <Trash2 size={13} color="#C83E14" />
                 </TouchableOpacity>
               </View>
             )}
@@ -589,18 +597,18 @@ export default function ParticipantsList() {
     <ScrollView className="flex-1 bg-ssf-bg" contentContainerStyle={{ paddingBottom: 32 }}>
       <WorkOsBoardHeader
         boardId="participants-board"
-        title="Participants Board"
+        title="Participants"
         description={listError ? 'Participants unavailable' : `${resultCount.toLocaleString()} participants across teams and categories`}
         views={[
-          { id: 'table', label: 'Main Table', icon: 'table' },
-          { id: 'kanban', label: 'Kanban Status', icon: 'kanban' },
+          { id: 'table', label: 'Table', icon: 'table' },
+          { id: 'kanban', label: 'Status Board', icon: 'kanban' },
           { id: 'cards', label: 'Cards', icon: 'cards' },
         ]}
         activeView={viewMode}
         onViewChange={(v) => setViewMode(v as any)}
         searchQuery={searchQuery}
         onSearchChange={(value) => { setPage(0); setSearchQuery(value); }}
-        searchPlaceholder="Search by participant name or chest number..."
+        searchPlaceholder="Search by name or chest number..."
         searchInputId="participants-search-input"
         primaryActionLabel="Add Participant"
         primaryActionId="participants-add-btn"
@@ -612,10 +620,10 @@ export default function ParticipantsList() {
                 testID="participants-select-multiple-btn"
                 onPress={toggleSelectMode}
                 disabled={!!listError || !selectionScopeIsCurrent}
-                style={{ height: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
               >
-                <CheckSquare size={14} color="#0073EA" />
-                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>Select</Text>
+                <CheckSquare size={14} color="#007AFF" />
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#1D1D1F' }}>Select</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity
@@ -623,37 +631,37 @@ export default function ParticipantsList() {
               accessibilityRole="button"
               accessibilityLabel="Manage chest numbers"
               onPress={() => router.push('/(admin)/participants/chest-numbers')}
-              style={{ height: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', justifyContent: 'center' }}
+              style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', justifyContent: 'center' }}
             >
-              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>Chest Numbers</Text>
+              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#1D1D1F' }}>Chest Numbers</Text>
             </TouchableOpacity>
             <TouchableOpacity
               testID="participants-cards-btn"
               accessibilityRole="button"
               accessibilityLabel="Print participant cards"
               onPress={() => router.push('/(admin)/participants/chest-cards' as any)}
-              style={{ height: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', justifyContent: 'center' }}
+              style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', justifyContent: 'center' }}
             >
-              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>ID Cards</Text>
+              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#1D1D1F' }}>ID Cards</Text>
             </TouchableOpacity>
             <TouchableOpacity
               testID="participants-bulk-add-btn"
               accessibilityRole="button"
               accessibilityLabel="Add multiple participants"
               onPress={() => setIsBulkAddOpen(true)}
-              style={{ height: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
+              style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
             >
-              <UserPlus size={14} color="#0073EA" />
-              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>Bulk Add</Text>
+              <UserPlus size={14} color="#007AFF" />
+              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#1D1D1F' }}>Bulk Add</Text>
             </TouchableOpacity>
             <TouchableOpacity
               testID="participants-import-btn"
               accessibilityRole="button"
               accessibilityLabel="Import participants"
               onPress={() => router.push('/(admin)/participants/import')}
-              style={{ height: 36, width: 36, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}
+              style={{ height: 34, width: 34, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}
             >
-              <Upload size={15} color="#0073EA" />
+              <Upload size={14.5} color="#007AFF" />
             </TouchableOpacity>
             <TouchableOpacity
               testID="participants-export-btn"
@@ -661,10 +669,10 @@ export default function ParticipantsList() {
               disabled={isExporting || isLoadingList || isLoadingItems || !!listError}
               accessibilityRole="button"
               accessibilityLabel="Export participants"
-              style={{ height: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5, opacity: isLoadingList || isLoadingItems || listError ? 0.6 : 1 }}
+              style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5, opacity: isLoadingList || isLoadingItems || listError ? 0.6 : 1 }}
             >
-              <FileDown size={14} color="#0073EA" />
-              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>Export</Text>
+              <FileDown size={14} color="#007AFF" />
+              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#1D1D1F' }}>Export</Text>
             </TouchableOpacity>
           </View>
         }
@@ -679,7 +687,7 @@ export default function ParticipantsList() {
               searchable={false}
             />
             {!isCollegeFest && categoryQuery.isLoading && (
-              <View accessibilityLabel="Loading categories" className="h-9 px-2 rounded-lg border border-ui-border bg-core-surface-white items-center justify-center">
+              <View accessibilityLabel="Loading categories" className="h-9 px-2 rounded-xl border border-ui-border bg-core-surface-white items-center justify-center">
                 <ActivityIndicator size="small" color={ui.colors.primary} />
               </View>
             )}
@@ -689,7 +697,7 @@ export default function ParticipantsList() {
                 accessibilityLabel="Retry loading categories"
                 disabled={categoryQuery.isFetching}
                 onPress={() => { void retryCategories(); }}
-                className="h-9 px-2 rounded-lg border border-ui-border bg-core-surface-white items-center justify-center"
+                className="h-9 px-2 rounded-xl border border-ui-border bg-core-surface-white items-center justify-center"
               >
                 <Text className="font-poppins-bold text-[10px] text-ui-text-muted">Retry categories</Text>
               </TouchableOpacity>
@@ -711,37 +719,37 @@ export default function ParticipantsList() {
             {hasActiveFilters && (
               <TouchableOpacity
                 onPress={clearFilters}
-                style={{ height: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
               >
-                <RotateCcw size={13} color="#676879" />
-                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#676879' }}>Reset</Text>
+                <RotateCcw size={13} color="#6E6E73" />
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#6E6E73' }}>Reset</Text>
               </TouchableOpacity>
             )}
           </View>
         }
       />
 
-      <View style={{ paddingHorizontal: width < 640 ? 12 : 24, paddingTop: 16, maxWidth: 1620, width: '100%', alignSelf: 'center' }}>
+      <View style={{ paddingHorizontal: width < 640 ? 12 : 24, paddingTop: 20, maxWidth: 1580, width: '100%', alignSelf: 'center' }}>
         {/* Bulk action bar */}
         {selectMode && (
-          <View style={{ marginBottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: '#0073EA', borderRadius: 8 }}>
+          <View style={{ marginBottom: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', paddingHorizontal: 16, paddingVertical: 11, borderWidth: 1, borderColor: '#007AFF', borderRadius: 16 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <TouchableOpacity onPress={toggleSelectMode} style={{ padding: 4 }}>
-                <X size={18} color="#676879" />
+                <X size={18} color="#6E6E73" />
               </TouchableOpacity>
-              <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 13, color: '#181B34' }}>{selected.size} selected</Text>
+              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 13.5, color: '#1D1D1F' }}>{selected.size} selected</Text>
               <TouchableOpacity onPress={selectAll} disabled={processingBulk || isLoadingList || pageQuery.isFetching || !!listError || !selectionScopeIsCurrent}>
-                <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 12, color: '#0073EA' }}>Select All</Text>
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12.5, color: '#007AFF' }}>Select All</Text>
               </TouchableOpacity>
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TouchableOpacity onPress={() => confirmBulkAction('delete')} disabled={processingBulk || selected.size === 0 || !!listError || !selectionScopeIsCurrent} style={{ padding: 8, borderRadius: 6, backgroundColor: selected.size > 0 ? '#FCE8EB' : '#ECEDF5' }}>
-                <Trash2 size={16} color={selected.size > 0 ? '#E2445C' : '#9699A6'} />
+              <TouchableOpacity onPress={() => confirmBulkAction('delete')} disabled={processingBulk || selected.size === 0 || !!listError || !selectionScopeIsCurrent} style={{ padding: 8, borderRadius: 999, backgroundColor: selected.size > 0 ? '#FDECE6' : '#EFEFF4' }}>
+                <Trash2 size={16} color={selected.size > 0 ? '#C83E14' : '#86868B'} />
               </TouchableOpacity>
               {approvableSelectedIds.length > 0 && (
-                <TouchableOpacity onPress={() => confirmBulkAction('approve')} disabled={processingBulk || !!listError || !selectionScopeIsCurrent} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 6, backgroundColor: '#00C875', paddingHorizontal: 12, paddingVertical: 7 }}>
+                <TouchableOpacity onPress={() => confirmBulkAction('approve')} disabled={processingBulk || !!listError || !selectionScopeIsCurrent} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, backgroundColor: '#0C8B69', paddingHorizontal: 14, paddingVertical: 7 }}>
                   {processingBulk ? <ActivityIndicator color="#FFFFFF" size="small" /> : <CheckCircle size={15} color="#FFFFFF" />}
-                  <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 12, color: '#FFFFFF' }}>
+                  <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#FFFFFF' }}>
                     Approve{approvableSelectedIds.length < selected.size ? ` (${approvableSelectedIds.length})` : ''}
                   </Text>
                 </TouchableOpacity>
@@ -752,52 +760,53 @@ export default function ParticipantsList() {
 
         {/* Board Content */}
         {isLoadingList || isLoadingItems ? (
-          <View className="p-4 bg-white rounded-lg border border-ui-border">
+          <View className="p-4 bg-white rounded-2xl border border-ui-border">
             <SsfTableSkeleton rows={7} columns={6} compact={width < 1200} />
           </View>
         ) : listError ? (
-          <View className="items-center justify-center py-12 px-4 bg-white rounded-lg border border-ui-border">
+          <View className="items-center justify-center py-12 px-4 bg-white rounded-2xl border border-ui-border">
             <Text className="text-core-danger-red-700 font-poppins mb-3">Could not load participants. The list may be incomplete.</Text>
-            <TouchableOpacity accessibilityRole="button" onPress={() => { void retryList(); }} className="rounded-lg border border-ui-border px-3 py-2">
+            <TouchableOpacity accessibilityRole="button" onPress={() => { void retryList(); }} className="rounded-full border border-ui-border px-4 py-2">
               <Text className="font-poppins-bold text-xs text-ui-text">Retry participants</Text>
             </TouchableOpacity>
           </View>
         ) : filteredParticipants.length === 0 ? (
-          <View className="items-center justify-center py-12 bg-white rounded-lg border border-ui-border">
+          <View className="items-center justify-center py-12 bg-white rounded-2xl border border-ui-border">
             <Text className="text-ssf-text-muted font-poppins mb-2">No participants match the current filters.</Text>
           </View>
         ) : viewMode === 'table' ? (
           <>
-            {approvedParticipants.length > 0 && renderTableGroup('Approved Participants', '#00C875', approvedParticipants, 'group-participants-approved')}
-            {pendingParticipants.length > 0 && renderTableGroup('Pending Review', '#FDAB3D', pendingParticipants, 'group-participants-pending')}
-            {rejectedParticipants.length > 0 && renderTableGroup('Rejected / Needs Attention', '#E2445C', rejectedParticipants, 'group-participants-rejected')}
-            <View style={{ backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6E9EF', overflow: 'hidden', marginBottom: 16 }}>
+            {approvedParticipants.length > 0 && renderTableGroup('Approved Participants', '#0C8B69', approvedParticipants, 'group-participants-approved')}
+            {pendingParticipants.length > 0 && renderTableGroup('Pending Review', '#F2A723', pendingParticipants, 'group-participants-pending')}
+            {rejectedParticipants.length > 0 && renderTableGroup('Rejected / Needs Attention', '#E85A28', rejectedParticipants, 'group-participants-rejected')}
+            <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(0, 0, 0, 0.06)', overflow: 'hidden', marginBottom: 16 }}>
               <WorkOsSummaryBar segments={summarySegments} total={filteredParticipants.length} />
             </View>
           </>
         ) : viewMode === 'kanban' ? (
           <View style={{ flexDirection: width >= 900 ? 'row' : 'column', gap: 14, alignItems: 'flex-start' }}>
             {[
-              { key: 'pending', title: 'Pending Review', color: '#FDAB3D', items: pendingParticipants },
-              { key: 'approved', title: 'Approved', color: '#00C875', items: approvedParticipants },
-              { key: 'rejected', title: 'Rejected', color: '#E2445C', items: rejectedParticipants },
+              { key: 'pending', title: 'Pending Review', color: '#F2A723', items: pendingParticipants },
+              { key: 'approved', title: 'Approved', color: '#0C8B69', items: approvedParticipants },
+              { key: 'rejected', title: 'Rejected', color: '#E85A28', items: rejectedParticipants },
             ].map((col) => (
               <View
                 key={col.key}
                 style={{
                   flex: 1,
                   width: width >= 900 ? undefined : '100%',
-                  backgroundColor: '#ECEDF5',
-                  borderRadius: 10,
-                  borderTopWidth: 4,
-                  borderTopColor: col.color,
-                  padding: 10,
+                  backgroundColor: 'rgba(118, 118, 128, 0.09)',
+                  borderRadius: 16,
+                  padding: 12,
                 }}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, paddingHorizontal: 4 }}>
-                  <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 14, color: '#181B34' }}>{col.title}</Text>
-                  <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: '#FFFFFF' }}>
-                    <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#323338' }}>{col.items.length}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: col.color }} />
+                    <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 14, color: '#1D1D1F' }}>{col.title}</Text>
+                  </View>
+                  <View style={{ paddingHorizontal: 9, paddingVertical: 2, borderRadius: 999, backgroundColor: '#FFFFFF' }}>
+                    <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#6E6E73' }}>{col.items.length}</Text>
                   </View>
                 </View>
                 <View style={{ gap: 8 }}>
@@ -806,10 +815,10 @@ export default function ParticipantsList() {
                       key={p.id}
                       accessibilityRole="button"
                       onPress={() => router.push(`/(admin)/participants/${p.id}`)}
-                      style={{ backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6E9EF', padding: 12 }}
+                      style={{ backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)', padding: 13 }}
                     >
-                      <Text numberOfLines={1} style={{ fontFamily: 'Outfit_700Bold', fontSize: 13.5, color: '#181B34' }}>{p.name || 'Participant'}</Text>
-                      <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11.5, color: '#676879', marginTop: 2 }}>
+                      <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 13.5, color: '#1D1D1F' }}>{p.name || 'Participant'}</Text>
+                      <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: '#6E6E73', marginTop: 2 }}>
                         {p.chest_number ? `#${p.chest_number}` : 'No chest no'} · {p.category_code || '—'} · {p.organisations?.name || '—'}
                       </Text>
                       <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
@@ -817,23 +826,23 @@ export default function ParticipantsList() {
                           <TouchableOpacity
                             accessibilityRole="button"
                             onPress={(e) => { e.stopPropagation(); void updateSingleStatus(p.id, 'approved'); }}
-                            style={{ flex: 1, height: 28, borderRadius: 5, backgroundColor: '#E3F9EE', alignItems: 'center', justifyContent: 'center' }}
+                            style={{ flex: 1, height: 28, borderRadius: 999, backgroundColor: '#E4F6F0', alignItems: 'center', justifyContent: 'center' }}
                           >
-                            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#00A862' }}>Approve</Text>
+                            <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11, color: '#086B50' }}>Approve</Text>
                           </TouchableOpacity>
                         )}
                         <TouchableOpacity
                           accessibilityRole="button"
                           onPress={(e) => { e.stopPropagation(); setProgramsTarget({ id: p.id, name: p.name }); }}
-                          style={{ flex: 1, height: 28, borderRadius: 5, backgroundColor: '#E5F1FD', alignItems: 'center', justifyContent: 'center' }}
+                          style={{ flex: 1, height: 28, borderRadius: 999, backgroundColor: '#E8F2FF', alignItems: 'center', justifyContent: 'center' }}
                         >
-                          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#0073EA' }}>Programs</Text>
+                          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11, color: '#007AFF' }}>Programs</Text>
                         </TouchableOpacity>
                       </View>
                     </TouchableOpacity>
                   ))}
                   {col.items.length === 0 && (
-                    <Text style={{ textAlign: 'center', paddingVertical: 16, fontFamily: 'Outfit_400Regular', fontSize: 12, color: '#676879' }}>
+                    <Text style={{ textAlign: 'center', paddingVertical: 16, fontFamily: 'Outfit_400Regular', fontSize: 12, color: '#6E6E73' }}>
                       No items
                     </Text>
                   )}
@@ -855,57 +864,58 @@ export default function ParticipantsList() {
                     activeOpacity={0.86}
                     onPress={() => selectMode ? toggleSelect(p.id, p.status) : router.push(`/(admin)/participants/${p.id}`)}
                     onLongPress={() => { if (!selectMode) setSelectMode(true); toggleSelect(p.id, p.status); }}
-                    style={isSelected ? { borderColor: '#0073EA', backgroundColor: '#E5F1FD' } : { borderColor: '#E6E9EF', borderLeftWidth: 4, borderLeftColor: accent.borderColor }}
-                    className="rounded-lg border bg-core-surface-white p-3"
+                    style={isSelected ? { borderColor: '#007AFF', backgroundColor: '#E8F2FF' } : { borderColor: 'rgba(0,0,0,0.06)' }}
+                    className="rounded-2xl border bg-core-surface-white p-4"
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
-                      {selectMode && <View style={{ paddingTop: 2 }}>{isSelected ? <CheckSquare size={18} color="#0073EA" /> : <Square size={18} color="#9699A6" />}</View>}
+                      {selectMode && <View style={{ paddingTop: 2 }}>{isSelected ? <CheckSquare size={18} color="#007AFF" /> : <Square size={18} color="#86868B" />}</View>}
+                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: accent.icon, marginTop: 6 }} />
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text numberOfLines={2} style={{ color: '#181B34', fontSize: 13.5, fontWeight: '700' }}>{p.name || 'Participant'}</Text>
-                        <Text numberOfLines={1} style={{ color: '#676879', fontSize: 11.5, marginTop: 2 }}>{p.chest_number ? `#${p.chest_number}` : 'No chest number'}</Text>
+                        <Text numberOfLines={2} style={{ color: '#1D1D1F', fontSize: 14, fontWeight: '600' }}>{p.name || 'Participant'}</Text>
+                        <Text numberOfLines={1} style={{ color: '#6E6E73', fontSize: 12, marginTop: 2 }}>{p.chest_number ? `#${p.chest_number}` : 'No chest number'}</Text>
                       </View>
-                      {!selectMode && <ChevronRight size={17} color="#9699A6" />}
+                      {!selectMode && <ChevronRight size={17} color="#86868B" />}
                     </View>
                     <View style={{ marginTop: 8, gap: 2 }}>
-                      <Text numberOfLines={1} style={{ color: '#676879', fontSize: 11.5 }}>Category <Text style={{ color: '#181B34', fontWeight: '600' }}>{p.category_code || '—'}</Text> · Gender <Text style={{ color: '#181B34', fontWeight: '600' }}>{p.gender || '—'}</Text></Text>
-                      <Text numberOfLines={1} style={{ color: '#676879', fontSize: 11.5 }}>Team <Text style={{ color: '#181B34', fontWeight: '600' }}>{p.organisations?.name || '—'}</Text></Text>
+                      <Text numberOfLines={1} style={{ color: '#6E6E73', fontSize: 12 }}>Category <Text style={{ color: '#1D1D1F', fontWeight: '600' }}>{p.category_code || '—'}</Text> · Gender <Text style={{ color: '#1D1D1F', fontWeight: '600' }}>{p.gender || '—'}</Text></Text>
+                      <Text numberOfLines={1} style={{ color: '#6E6E73', fontSize: 12 }}>Team <Text style={{ color: '#1D1D1F', fontWeight: '600' }}>{p.organisations?.name || '—'}</Text></Text>
                     </View>
-                    <View style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Change status for ${p.name}`} disabled={selectMode} onPress={(event) => { event.stopPropagation(); promptStatusChange(p); }} style={{ maxWidth: '60%' }} className={`px-2.5 py-1 rounded border ${statColor.bg} ${statColor.border}`}>
+                    <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Change status for ${p.name}`} disabled={selectMode} onPress={(event) => { event.stopPropagation(); promptStatusChange(p); }} style={{ maxWidth: '60%' }} className={`px-3 py-1 rounded-full border ${statColor.bg} ${statColor.border}`}>
                         <Text numberOfLines={1} className={`font-poppins-bold text-[10px] uppercase ${statColor.text}`}>{p.status || 'Pending'}</Text>
                       </TouchableOpacity>
-                      {!selectMode && p.profile_slug && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open public profile for ${p.name}`} onPress={(event) => { event.stopPropagation(); router.push(`/candidate/${p.profile_slug}` as any); }} className="rounded border border-core-success-soft-emerald-200 bg-core-success-soft-emerald-50 px-2.5 py-1">
+                      {!selectMode && p.profile_slug && <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open public profile for ${p.name}`} onPress={(event) => { event.stopPropagation(); router.push(`/candidate/${p.profile_slug}` as any); }} className="rounded-full border border-core-success-soft-emerald-200 bg-core-success-soft-emerald-50 px-3 py-1">
                         <Text className="font-poppins-bold text-[10px] text-core-success-emerald-700">Public profile</Text>
                       </TouchableOpacity>}
                     </View>
-                    {!selectMode && <View style={{ marginTop: 8, flexDirection: 'row', gap: 4 }}>
+                    {!selectMode && <View style={{ marginTop: 10, flexDirection: 'row', gap: 6 }}>
                       <TouchableOpacity
                         accessibilityRole="button"
                         accessibilityLabel={`Edit ${p.name}`}
                         disabled={!!p.is_locked}
                         onPress={(event) => { event.stopPropagation(); router.push({ pathname: '/(admin)/participants/[id]', params: { id: p.id, open: 'edit' } } as any); }}
                         style={{ flex: 1, minHeight: 32, opacity: p.is_locked ? 0.45 : 1 }}
-                        className="items-center justify-center rounded border border-ui-border bg-core-surface-white px-1"
+                        className="items-center justify-center rounded-full border border-ui-border bg-core-surface-white px-2"
                       >
-                        <Text numberOfLines={1} style={{ color: '#181B34', fontSize: 10, fontWeight: '700' }}>{p.is_locked ? 'Locked' : 'Edit'}</Text>
+                        <Text numberOfLines={1} style={{ color: '#1D1D1F', fontSize: 11, fontWeight: '600' }}>{p.is_locked ? 'Locked' : 'Edit'}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         accessibilityRole="button"
                         accessibilityLabel={`Delete ${p.name}`}
                         onPress={(event) => { event.stopPropagation(); setDeleteError(null); setDeleteTarget({ id: p.id, name: p.name }); }}
                         style={{ flex: 1, minHeight: 32 }}
-                        className="items-center justify-center rounded border border-core-danger-soft-red-200 bg-core-danger-soft-red-50 px-1"
+                        className="items-center justify-center rounded-full border border-core-danger-soft-red-200 bg-core-danger-soft-red-50 px-2"
                       >
-                        <Text numberOfLines={1} className="font-poppins-bold text-[10px] text-core-danger-red-700">Delete</Text>
+                        <Text numberOfLines={1} className="font-poppins-bold text-[11px] text-core-danger-red-700">Delete</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         accessibilityRole="button"
                         accessibilityLabel={`Programs for ${p.name}`}
                         onPress={(event) => { event.stopPropagation(); setProgramsTarget({ id: p.id, name: p.name }); }}
                         style={{ flex: 1, minHeight: 32 }}
-                        className="items-center justify-center rounded border border-button-border bg-button-primary px-1"
+                        className="items-center justify-center rounded-full border border-button-border bg-button-primary px-2"
                       >
-                        <Text numberOfLines={1} className="font-poppins-bold text-[10px] text-button-foreground">Programs</Text>
+                        <Text numberOfLines={1} className="font-poppins-bold text-[11px] text-button-foreground">Programs</Text>
                       </TouchableOpacity>
                     </View>}
                   </TouchableOpacity>
@@ -916,25 +926,25 @@ export default function ParticipantsList() {
         )}
 
         {!isLoadingList && !listError && resultCount > 0 && (
-          <View className="flex-row items-center justify-center gap-x-4 mt-4 mb-6">
-            <TouchableOpacity accessibilityRole="button" disabled={page === 0 || pageQuery.isFetching} onPress={() => setPage(page - 1)} className="px-3.5 py-2 border border-ui-border bg-white rounded-md"><Text className="font-poppins-bold text-xs text-ui-text">Previous</Text></TouchableOpacity>
-            <Text className="font-poppins text-xs text-ui-text">Page {page + 1} of {Math.max(1, Math.ceil(resultCount / 50))}</Text>
-            <TouchableOpacity accessibilityRole="button" disabled={(page + 1) * 50 >= resultCount || pageQuery.isFetching} onPress={() => setPage(page + 1)} className="px-3.5 py-2 border border-ui-border bg-white rounded-md"><Text className="font-poppins-bold text-xs text-ui-text">Next</Text></TouchableOpacity>
+          <View className="flex-row items-center justify-center gap-x-4 mt-5 mb-6">
+            <TouchableOpacity accessibilityRole="button" disabled={page === 0 || pageQuery.isFetching} onPress={() => setPage(page - 1)} className="px-4 py-2 border border-ui-border bg-white rounded-full"><Text className="font-poppins-bold text-xs text-ui-text">Previous</Text></TouchableOpacity>
+            <Text className="font-poppins text-xs text-ui-text tabular-nums">Page {page + 1} of {Math.max(1, Math.ceil(resultCount / 50))}</Text>
+            <TouchableOpacity accessibilityRole="button" disabled={(page + 1) * 50 >= resultCount || pageQuery.isFetching} onPress={() => setPage(page + 1)} className="px-4 py-2 border border-ui-border bg-white rounded-full"><Text className="font-poppins-bold text-xs text-ui-text">Next</Text></TouchableOpacity>
           </View>
         )}
       </View>
 
       <Modal visible={!!deleteTarget} transparent animationType="fade" onRequestClose={() => { if (!isDeleting) setDeleteTarget(null); }}>
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 16, backgroundColor: 'rgba(24,27,52,0.55)' }}>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 16, backgroundColor: 'rgba(0,0,0,0.32)' }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Close delete confirmation" disabled={isDeleting} onPress={() => setDeleteTarget(null)} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
-          <View style={{ width: '100%', maxWidth: 380, borderRadius: 12, padding: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E6E9EF', shadowColor: '#181B34', shadowOpacity: 0.14, shadowRadius: 20, elevation: 18 }}>
-            <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: '#FCE8EB', alignItems: 'center', justifyContent: 'center' }}><Trash2 size={19} color="#E2445C" /></View>
-            <Text style={{ color: '#181B34', fontSize: 17, fontWeight: '800', marginTop: 11 }}>Delete participant?</Text>
-            <Text style={{ color: '#676879', fontSize: 12, lineHeight: 18, marginTop: 6 }}>{deleteTarget?.name} will be permanently deleted. Participants with competition registrations cannot be deleted.</Text>
-            {!!deleteError && <Text accessibilityRole="alert" style={{ color: '#C9324A', fontSize: 12, marginTop: 10 }}>{deleteError}</Text>}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-              <TouchableOpacity accessibilityRole="button" disabled={isDeleting} onPress={() => setDeleteTarget(null)} style={{ flex: 1, minHeight: 42, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#181B34', fontWeight: '700' }}>Cancel</Text></TouchableOpacity>
-              <TouchableOpacity accessibilityRole="button" disabled={isDeleting} onPress={async () => { if (!deleteTarget) return; try { setDeleteError(null); await deleteParticipant(deleteTarget.id); setDeleteTarget(null); } catch (error: any) { setDeleteError(error?.message || 'Could not delete this participant.'); } }} style={{ flex: 1, minHeight: 42, borderRadius: 6, backgroundColor: '#E2445C', alignItems: 'center', justifyContent: 'center', opacity: isDeleting ? 0.65 : 1 }}><Text style={{ color: '#FFFFFF', fontWeight: '800' }}>{isDeleting ? 'Deleting…' : 'Delete'}</Text></TouchableOpacity>
+          <View style={{ width: '100%', maxWidth: 360, borderRadius: 20, padding: 22, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)', shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 24, elevation: 18 }}>
+            <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: '#FDECE6', alignItems: 'center', justifyContent: 'center' }}><Trash2 size={19} color="#C83E14" /></View>
+            <Text style={{ color: '#1D1D1F', fontSize: 18, fontWeight: '700', marginTop: 12 }}>Delete participant?</Text>
+            <Text style={{ color: '#6E6E73', fontSize: 13, lineHeight: 19, marginTop: 6 }}>{deleteTarget?.name} will be permanently deleted. Participants with competition registrations cannot be deleted.</Text>
+            {!!deleteError && <Text accessibilityRole="alert" style={{ color: '#C83E14', fontSize: 12, marginTop: 10 }}>{deleteError}</Text>}
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 18 }}>
+              <TouchableOpacity accessibilityRole="button" disabled={isDeleting} onPress={() => setDeleteTarget(null)} style={{ flex: 1, minHeight: 40, borderRadius: 999, backgroundColor: '#EFEFF4', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#1D1D1F', fontWeight: '600' }}>Cancel</Text></TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" disabled={isDeleting} onPress={async () => { if (!deleteTarget) return; try { setDeleteError(null); await deleteParticipant(deleteTarget.id); setDeleteTarget(null); } catch (error: any) { setDeleteError(error?.message || 'Could not delete this participant.'); } }} style={{ flex: 1, minHeight: 40, borderRadius: 999, backgroundColor: '#C83E14', alignItems: 'center', justifyContent: 'center', opacity: isDeleting ? 0.65 : 1 }}><Text style={{ color: '#FFFFFF', fontWeight: '600' }}>{isDeleting ? 'Deleting…' : 'Delete'}</Text></TouchableOpacity>
             </View>
           </View>
         </View>
@@ -948,45 +958,45 @@ export default function ParticipantsList() {
       >
         <View style={{ gap: 10 }}>
           {programsQuery.isLoading ? (
-            <ActivityIndicator color="#0073EA" />
+            <ActivityIndicator color="#007AFF" />
           ) : programsQuery.isError ? (
             <View>
-              <Text accessibilityRole="alert" style={{ color: '#E2445C', fontSize: 13 }}>Could not load programs.</Text>
+              <Text accessibilityRole="alert" style={{ color: '#C83E14', fontSize: 13 }}>Could not load programs.</Text>
               <TouchableOpacity accessibilityRole="button" onPress={() => void programsQuery.refetch()} style={{ minHeight: 40, justifyContent: 'center' }}>
-                <Text style={{ color: '#0073EA', fontWeight: '700' }}>Retry</Text>
+                <Text style={{ color: '#007AFF', fontWeight: '600' }}>Retry</Text>
               </TouchableOpacity>
             </View>
           ) : programsQuery.data?.length ? (
             programsQuery.data.map((registration: any) => {
-              const result = (publishedResultsQuery.data ?? []).find((row) => row.registration_id === registration.id);
+              const result = (publishedResultsQuery.data ?? []).find((row: any) => row.registration_id === registration.id);
               return (
-                <View key={registration.id} style={{ padding: 13, borderRadius: 8, borderWidth: 1, borderColor: '#E6E9EF', borderLeftWidth: 4, borderLeftColor: '#0073EA', backgroundColor: '#FAFBFD' }}>
-                  <Text style={{ color: '#181B34', fontSize: 13.5, fontWeight: '700' }}>
+                <View key={registration.id} style={{ padding: 14, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)', backgroundColor: '#F5F5F7' }}>
+                  <Text style={{ color: '#1D1D1F', fontSize: 14, fontWeight: '600' }}>
                     {registration.items?.item_name_en || registration.items?.item_name_ml || 'Program'}
                   </Text>
-                  <Text style={{ color: '#676879', fontSize: 11.5, marginTop: 3 }}>
+                  <Text style={{ color: '#6E6E73', fontSize: 12, marginTop: 3 }}>
                     {[registration.items?.item_code, registration.status].filter(Boolean).join(' · ')}
                   </Text>
                   {publishedResultsQuery.isLoading ? (
-                    <Text style={{ color: '#676879', fontSize: 11, marginTop: 5 }}>Loading result…</Text>
+                    <Text style={{ color: '#6E6E73', fontSize: 11.5, marginTop: 5 }}>Loading result…</Text>
                   ) : publishedResultsQuery.isError ? (
-                    <Text style={{ color: '#E2445C', fontSize: 11, marginTop: 5 }}>Result unavailable. Retry below.</Text>
+                    <Text style={{ color: '#C83E14', fontSize: 11.5, marginTop: 5 }}>Result unavailable. Retry below.</Text>
                   ) : result ? (
-                    <Text style={{ color: '#00A862', fontSize: 12, fontWeight: '700', marginTop: 5 }}>
+                    <Text style={{ color: '#0C8B69', fontSize: 12.5, fontWeight: '600', marginTop: 5 }}>
                       {[result.rank != null ? `Rank ${result.rank}` : null, result.grade ? `Grade ${result.grade}` : null, result.points_awarded != null ? `${result.points_awarded} points` : null].filter(Boolean).join(' · ') || 'Result published'}
                     </Text>
                   ) : (
-                    <Text style={{ color: '#676879', fontSize: 11, marginTop: 5 }}>No published result yet</Text>
+                    <Text style={{ color: '#6E6E73', fontSize: 11.5, marginTop: 5 }}>No published result yet</Text>
                   )}
                 </View>
               );
             })
           ) : (
-            <Text style={{ color: '#676879', fontSize: 13, textAlign: 'center', paddingVertical: 24 }}>No programs assigned yet</Text>
+            <Text style={{ color: '#6E6E73', fontSize: 13, textAlign: 'center', paddingVertical: 24 }}>No programs assigned yet</Text>
           )}
           {publishedResultsQuery.isError && (
             <TouchableOpacity accessibilityRole="button" onPress={() => void publishedResultsQuery.refetch()} style={{ minHeight: 40, justifyContent: 'center', alignItems: 'center' }}>
-              <Text style={{ color: '#0073EA', fontWeight: '700' }}>Retry results</Text>
+              <Text style={{ color: '#007AFF', fontWeight: '600' }}>Retry results</Text>
             </TouchableOpacity>
           )}
         </View>

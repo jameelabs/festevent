@@ -120,7 +120,7 @@ export async function loadAdminTeamExportRegistrations(festivalId: string, teamI
       const { data, error } = await query;
       if (error) throw error;
       if (!data?.length) return;
-      data.forEach(row => registrations.set(row.id, row));
+      data.forEach((row: any) => registrations.set(row.id, row));
       const nextId = data[data.length - 1].id;
       if (!nextId || nextId === lastId) throw new Error('Registration pagination did not advance.');
       lastId = nextId;
@@ -144,7 +144,7 @@ export async function loadAdminTeamExportRegistrations(festivalId: string, teamI
       const { data, error } = await query;
       if (error) throw error;
       if (!data?.length) break;
-      data.forEach(row => { if (row.registration_id) groupRegistrationIds.add(row.registration_id); });
+      data.forEach((row: any) => { if (row.registration_id) groupRegistrationIds.add(row.registration_id); });
       const nextId = data[data.length - 1].id;
       if (!nextId || nextId === lastId) throw new Error('Group member pagination did not advance.');
       lastId = nextId;

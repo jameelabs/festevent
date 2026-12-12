@@ -23,7 +23,7 @@ export default function ImportSeniorDataset() {
   
   const { useActiveFestival } = useFestival();
   const { data: activeFestival } = useActiveFestival();
-  const festivalId = activeFestival?.id;
+  const festivalId = activeFestival?.id || '';
   const isCollegeFest = activeFestival?.festival_template === 'college_fest';
 
   const [rawText, setRawText] = useState<string>('');

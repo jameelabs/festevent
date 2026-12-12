@@ -22,39 +22,39 @@ const LEGACY_TENANT_ALIAS = 'f87172d1-ed27-4db4-842c-cc00d3d56de2';
 
 const CARD_ACCENTS = [
   {
-    bg: PUBLIC_GLASS_THEME.purpleSoft,
-    avatarBg: 'rgba(109, 40, 217, 0.16)',
-    border: PUBLIC_GLASS_THEME.purpleBorder,
-    text: PUBLIC_GLASS_THEME.purpleText,
-    gradient: 'linear-gradient(135deg, rgba(109, 40, 217, 0.13), rgba(255, 255, 255, 0.80))',
-  },
-  {
-    bg: PUBLIC_GLASS_THEME.redSoft,
-    avatarBg: 'rgba(225, 29, 72, 0.15)',
-    border: PUBLIC_GLASS_THEME.redBorder,
-    text: PUBLIC_GLASS_THEME.redText,
-    gradient: 'linear-gradient(135deg, rgba(225, 29, 72, 0.12), rgba(255, 255, 255, 0.80))',
-  },
-  {
     bg: PUBLIC_GLASS_THEME.blueSoft,
-    avatarBg: 'rgba(37, 99, 235, 0.16)',
+    avatarBg: 'rgba(11, 112, 184, 0.16)',
     border: PUBLIC_GLASS_THEME.blueBorder,
     text: PUBLIC_GLASS_THEME.blueText,
-    gradient: 'linear-gradient(135deg, rgba(37, 99, 235, 0.13), rgba(255, 255, 255, 0.80))',
+    gradient: 'linear-gradient(135deg, rgba(11, 112, 184, 0.12), rgba(255, 255, 255, 0.86))',
   },
   {
     bg: PUBLIC_GLASS_THEME.greenSoft,
-    avatarBg: 'rgba(16, 185, 129, 0.16)',
+    avatarBg: 'rgba(12, 139, 105, 0.16)',
     border: PUBLIC_GLASS_THEME.greenBorder,
     text: PUBLIC_GLASS_THEME.greenText,
-    gradient: 'linear-gradient(135deg, rgba(16, 185, 129, 0.13), rgba(255, 255, 255, 0.80))',
+    gradient: 'linear-gradient(135deg, rgba(12, 139, 105, 0.12), rgba(255, 255, 255, 0.86))',
   },
   {
     bg: PUBLIC_GLASS_THEME.amberSoft,
-    avatarBg: 'rgba(245, 158, 11, 0.18)',
+    avatarBg: 'rgba(242, 167, 35, 0.2)',
     border: PUBLIC_GLASS_THEME.amberBorder,
     text: PUBLIC_GLASS_THEME.amberText,
-    gradient: 'linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(255, 255, 255, 0.80))',
+    gradient: 'linear-gradient(135deg, rgba(242, 167, 35, 0.14), rgba(255, 255, 255, 0.86))',
+  },
+  {
+    bg: PUBLIC_GLASS_THEME.redSoft,
+    avatarBg: 'rgba(232, 90, 40, 0.16)',
+    border: PUBLIC_GLASS_THEME.redBorder,
+    text: PUBLIC_GLASS_THEME.redText,
+    gradient: 'linear-gradient(135deg, rgba(232, 90, 40, 0.12), rgba(255, 255, 255, 0.86))',
+  },
+  {
+    bg: PUBLIC_GLASS_THEME.purpleSoft,
+    avatarBg: 'rgba(243, 181, 194, 0.55)',
+    border: PUBLIC_GLASS_THEME.purpleBorder,
+    text: PUBLIC_GLASS_THEME.purpleText,
+    gradient: 'linear-gradient(135deg, rgba(243, 181, 194, 0.34), rgba(255, 255, 255, 0.88))',
   },
 ];
 

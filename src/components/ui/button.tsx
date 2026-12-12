@@ -5,19 +5,19 @@ import { Slot } from "radix-ui"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-2xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-xl border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none select-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-[#007AFF]/20 active:scale-[0.985] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-button-primary text-button-foreground [&_svg]:text-button-foreground hover:bg-[var(--core-button-hover,#0B5F59)]",
+        default: "bg-button-primary text-button-foreground shadow-sm [&_svg]:text-button-foreground hover:bg-[var(--core-button-hover,#0062CC)]",
         outline:
-          "border-[color:var(--core-button-border,#B7D9D3)] bg-button-soft text-[#0F172A] hover:bg-[#D4EEE9] hover:text-button-text aria-expanded:bg-[#D4EEE9] aria-expanded:text-button-text",
+          "border-black/[0.08] bg-card text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:bg-muted/70 dark:border-white/10 aria-expanded:bg-muted",
         secondary:
-          "bg-button-soft text-button-text hover:bg-[#D4EEE9] aria-expanded:bg-[#D4EEE9] aria-expanded:text-button-text",
+          "bg-button-soft text-button-text hover:opacity-90 aria-expanded:opacity-90",
         ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+          "hover:bg-black/[0.04] hover:text-foreground aria-expanded:bg-black/[0.04] dark:hover:bg-white/[0.06]",
         destructive:
-          "bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FECACA] focus-visible:border-[#FCA5A5] focus-visible:ring-[#FCA5A5]/20",
+          "bg-[#FDECE6] text-[#C83E14] hover:bg-[#FAD8CD] focus-visible:border-[#E85A28] focus-visible:ring-[#E85A28]/20",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

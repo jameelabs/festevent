@@ -21,18 +21,18 @@ import { useUnitProfile } from '../../../core/hooks/useUnitProfile';
 import { useFestival } from '../../../core/hooks/useFestival';
 
 const palette = {
-  bg: '#030E21',
-  text: '#FFFFFF',
-  muted: 'rgba(255, 255, 255, 0.6)',
-  blue: '#3B82F6',
-  softBlue: 'rgba(59, 130, 246, 0.12)',
-  borderBlue: 'rgba(59, 130, 246, 0.25)',
-  red: '#EF4444',
-  softRed: 'rgba(239, 68, 68, 0.12)',
-  borderRed: 'rgba(239, 68, 68, 0.25)',
-  orange: '#F97316',
-  softOrange: 'rgba(249, 115, 22, 0.12)',
-  borderOrange: 'rgba(249, 115, 22, 0.25)',
+  bg: '#ECE7E8',
+  text: '#1D1E20',
+  muted: '#5C5B5D',
+  blue: '#0B70B8',
+  softBlue: 'rgba(11, 112, 184, 0.12)',
+  borderBlue: 'rgba(11, 112, 184, 0.28)',
+  red: '#E85A28',
+  softRed: 'rgba(232, 90, 40, 0.12)',
+  borderRed: 'rgba(232, 90, 40, 0.28)',
+  orange: '#F2A723',
+  softOrange: 'rgba(242, 167, 35, 0.16)',
+  borderOrange: 'rgba(242, 167, 35, 0.36)',
 };
 
 export default function MissingItemsScreen() {
@@ -91,7 +91,7 @@ export default function MissingItemsScreen() {
     return (
       <View style={styles.screen}>
         <LinearGradient
-          colors={['#030F26', '#021E1B', '#02241F']}
+          colors={['#ECE7E8', '#F2EDEE', '#ECE7E8']}
           start={{ x: 0.1, y: 0.1 }}
           end={{ x: 0.9, y: 0.9 }}
           style={styles.gradientBgCenter}
@@ -106,7 +106,7 @@ export default function MissingItemsScreen() {
   return (
     <View style={styles.screen}>
       <LinearGradient
-        colors={['#030F26', '#011536', '#011C40']}
+        colors={['#ECE7E8', '#F2EDEE', '#ECE7E8']}
         start={{ x: 0.1, y: 0.1 }}
         end={{ x: 0.9, y: 0.9 }}
         style={styles.gradientBg}
@@ -122,7 +122,7 @@ export default function MissingItemsScreen() {
           ]}
         >
           <TouchableOpacity onPress={() => router.back()} style={styles.topBack}>
-            <ArrowLeft size={16} color="rgba(255,255,255,0.76)" />
+            <ArrowLeft size={16} color="#1D1E20" />
             <Text style={styles.topBackText}>Back to Unit Profile</Text>
           </TouchableOpacity>
 
@@ -243,7 +243,7 @@ export default function MissingItemsScreen() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#030E21',
+    backgroundColor: '#ECE7E8',
   },
   gradientBg: {
     flex: 1,
@@ -273,17 +273,17 @@ const styles = StyleSheet.create({
   },
   centerText: {
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: '#5C5B5D',
     fontSize: 13,
     marginTop: 12,
   },
   topBack: {
     height: 38,
-    borderRadius: 11,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    paddingHorizontal: 12,
+    borderColor: 'rgba(29, 30, 32, 0.12)',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
@@ -292,14 +292,14 @@ const styles = StyleSheet.create({
   },
   topBackText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255,255,255,0.76)',
+    color: '#1D1E20',
     fontSize: 12.5,
   },
   header: {
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 22,
+    backgroundColor: '#FFFFFF',
     padding: 24,
     marginBottom: 20,
   },
@@ -311,7 +311,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 28,
   },
   titleMobile: {
@@ -319,18 +319,18 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontFamily: "Outfit_500Medium",
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: '#5C5B5D',
     fontSize: 14,
   },
   tabsContainer: {
     flexDirection: 'row',
     gap: 12,
     marginBottom: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
     padding: 6,
-    borderRadius: 10,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.05)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
   },
   tab: {
     flex: 1,
@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 12,
     gap: 8,
-    borderRadius: 10,
+    borderRadius: 999,
   },
   activeTabMissed: {
     backgroundColor: palette.softRed,
@@ -357,10 +357,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   listContainer: {
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.06)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
     overflow: 'hidden',
   },
   list: {
@@ -371,7 +371,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+    borderBottomColor: 'rgba(29, 30, 32, 0.06)',
     gap: 16,
   },
   iconContainer: {
@@ -387,7 +387,7 @@ const styles = StyleSheet.create({
   },
   itemName: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 15,
   },
   itemMeta: {
@@ -398,11 +398,11 @@ const styles = StyleSheet.create({
   },
   itemMetaText: {
     fontFamily: "Outfit_500Medium",
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: '#5C5B5D',
     fontSize: 12,
   },
   itemMetaDot: {
-    color: 'rgba(255, 255, 255, 0.3)',
+    color: 'rgba(29, 30, 32, 0.3)',
     fontSize: 12,
   },
   statusBadge: {
@@ -424,12 +424,12 @@ const styles = StyleSheet.create({
   },
   emptyStateText: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 18,
   },
   emptyStateSub: {
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: '#5C5B5D',
     fontSize: 13,
     textAlign: 'center',
   },
@@ -438,9 +438,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     padding: 16,
-    backgroundColor: 'rgba(59, 130, 246, 0.08)',
+    backgroundColor: 'rgba(11, 112, 184, 0.08)',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(59, 130, 246, 0.15)',
+    borderBottomColor: 'rgba(11, 112, 184, 0.15)',
   },
   infoBannerText: {
     fontFamily: "Outfit_500Medium",

@@ -227,15 +227,15 @@ export default function SubOrganisationsManager() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: coreColor('#F6F7FB', 'background') }}>
+    <View style={{ flex: 1, backgroundColor: coreColor('#F5F5F7', 'background') }}>
       <Animated.View entering={FadeInDown.duration(350)} style={{ flex: 1 }}>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 100 }}>
           <WorkOsBoardHeader
             boardId="teams-organisations-board"
-            title="Teams & Organisations Board"
+            title="Teams & Organisations"
             description={`${listedOrgs.length} ${showArchived ? 'archived' : 'active'} units · Hierarchy & team portal access`}
             views={[
-              { id: 'table', label: 'Main Table', icon: 'table' },
+              { id: 'table', label: 'Table', icon: 'table' },
               { id: 'cards', label: 'Cards', icon: 'cards' },
             ]}
             activeView={orgViewMode}
@@ -248,21 +248,29 @@ export default function SubOrganisationsManager() {
             primaryActionId="teams-add-btn"
             onPrimaryAction={FEATURE_FLAGS.ENABLE_ONBOARDING ? openCreateModal : undefined}
             secondaryActions={
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  backgroundColor: 'rgba(118, 118, 128, 0.12)',
+                  borderRadius: 11,
+                  padding: 3,
+                  gap: 2,
+                }}
+              >
                 <TouchableOpacity
                   testID="teams-filter-active"
                   onPress={() => setShowArchived(false)}
                   style={{
-                    height: 36,
-                    paddingHorizontal: 12,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: !showArchived ? '#0073EA' : '#D0D4E4',
-                    backgroundColor: !showArchived ? '#E5F1FD' : '#FFFFFF',
+                    height: 30,
+                    paddingHorizontal: 13,
+                    borderRadius: 8.5,
+                    backgroundColor: !showArchived ? '#FFFFFF' : 'transparent',
                     justifyContent: 'center',
+                    ...(!showArchived && Platform.OS === 'web' ? ({ boxShadow: '0 1px 4px rgba(0, 0, 0, 0.12)' } as any) : {}),
                   }}
                 >
-                  <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 12, color: !showArchived ? '#0073EA' : '#676879' }}>
+                  <Text style={{ fontFamily: !showArchived ? 'Outfit_600SemiBold' : 'Outfit_500Medium', fontSize: 12, color: !showArchived ? '#1D1D1F' : '#6E6E73' }}>
                     Active ({orgs.length})
                   </Text>
                 </TouchableOpacity>
@@ -270,16 +278,15 @@ export default function SubOrganisationsManager() {
                   testID="teams-filter-archived"
                   onPress={() => setShowArchived(true)}
                   style={{
-                    height: 36,
-                    paddingHorizontal: 12,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: showArchived ? '#FDAB3D' : '#D0D4E4',
-                    backgroundColor: showArchived ? '#FFF4E5' : '#FFFFFF',
+                    height: 30,
+                    paddingHorizontal: 13,
+                    borderRadius: 8.5,
+                    backgroundColor: showArchived ? '#FFFFFF' : 'transparent',
                     justifyContent: 'center',
+                    ...(showArchived && Platform.OS === 'web' ? ({ boxShadow: '0 1px 4px rgba(0, 0, 0, 0.12)' } as any) : {}),
                   }}
                 >
-                  <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 12, color: showArchived ? '#E8951F' : '#676879' }}>
+                  <Text style={{ fontFamily: showArchived ? 'Outfit_600SemiBold' : 'Outfit_500Medium', fontSize: 12, color: showArchived ? '#1D1D1F' : '#6E6E73' }}>
                     Archived ({archivedOrgs.length})
                   </Text>
                 </TouchableOpacity>
@@ -287,42 +294,42 @@ export default function SubOrganisationsManager() {
             }
           />
 
-          <View style={{ paddingHorizontal: width < 640 ? 12 : 24, paddingTop: 18, maxWidth: 1620, width: '100%', alignSelf: 'center' }}>
+          <View style={{ paddingHorizontal: width < 640 ? 12 : 24, paddingTop: 20, maxWidth: 1580, width: '100%', alignSelf: 'center' }}>
             {(showArchived ? isLoadingArchivedChildren : loading) ? (
               <SsfTableSkeleton rows={6} columns={3} compact />
             ) : (showArchived ? archivedChildOrganisationsError : childOrganisationsError) ? (
-              <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 60, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6E9EF' }}>
-                <Building2 size={44} color="#E2445C" />
-                <Text style={{ fontFamily: "Outfit_400Regular", color: '#C9324A', marginTop: 14, textAlign: 'center' }}>
+              <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 60, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' }}>
+                <Building2 size={44} color="#E85A28" />
+                <Text style={{ fontFamily: "Outfit_400Regular", color: '#C83E14', marginTop: 14, textAlign: 'center' }}>
                   Unable to load teams. Check your connection and try again.
                 </Text>
                 <TouchableOpacity
                   onPress={() => showArchived ? refetchArchivedChildOrganisations() : refetchChildOrganisations()}
-                  style={{ marginTop: 14, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 6, backgroundColor: '#0073EA' }}
+                  style={{ marginTop: 14, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999, backgroundColor: '#007AFF' }}
                 >
-                  <Text style={{ fontFamily: "Outfit_700Bold", color: '#FFFFFF' }}>Retry</Text>
+                  <Text style={{ fontFamily: "Outfit_600SemiBold", color: '#FFFFFF' }}>Retry</Text>
                 </TouchableOpacity>
               </View>
             ) : listedOrgs.length === 0 ? (
-              <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 60, backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6E9EF' }}>
-                <Building2 size={44} color="#9699A6" />
-                <Text style={{ fontFamily: "Outfit_500Medium", color: '#676879', marginTop: 14 }}>{showArchived ? 'No archived teams.' : 'No teams found.'}</Text>
+              <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 60, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' }}>
+                <Building2 size={44} color="#86868B" />
+                <Text style={{ fontFamily: "Outfit_500Medium", color: '#6E6E73', marginTop: 14 }}>{showArchived ? 'No archived teams.' : 'No teams found.'}</Text>
               </View>
             ) : orgViewMode === 'table' ? (
               <WorkOsGroup
                 groupId={showArchived ? 'group-teams-archived' : 'group-teams-active'}
                 title={showArchived ? 'Archived Teams' : 'Active Festival Teams'}
-                accentColor={showArchived ? '#FDAB3D' : '#0073EA'}
+                accentColor={showArchived ? '#F2A723' : '#007AFF'}
                 count={listedOrgs.length}
                 columns={width >= 768 ? [
                   { label: 'Team / Organisation', flex: 2 },
                   { label: 'Type', width: 100 },
                   { label: 'Admin Account', flex: 1.5 },
                   { label: 'Status', width: 118, align: 'center' },
-                  { label: 'Actions', width: 220, align: 'right' },
+                  { label: 'Actions', width: 230, align: 'right' },
                 ] : undefined}
                 summarySegments={[
-                  { label: showArchived ? 'Archived' : 'Active', count: listedOrgs.length, color: showArchived ? '#FDAB3D' : '#00C875' },
+                  { label: showArchived ? 'Archived' : 'Active', count: listedOrgs.length, color: showArchived ? '#F2A723' : '#0C8B69' },
                 ]}
               >
                 {listedOrgs.map((org: any, idx: number) => (
@@ -332,41 +339,42 @@ export default function SubOrganisationsManager() {
                     style={{
                       flexDirection: width >= 768 ? 'row' : 'column',
                       alignItems: width >= 768 ? 'center' : 'flex-start',
-                      paddingHorizontal: 14,
-                      paddingVertical: 11,
+                      paddingHorizontal: 16,
+                      paddingVertical: 13,
+                      minHeight: 56,
                       borderTopWidth: idx === 0 ? 0 : 1,
-                      borderTopColor: '#E6E9EF',
+                      borderTopColor: 'rgba(0, 0, 0, 0.06)',
                       backgroundColor: '#FFFFFF',
                       gap: width >= 768 ? 0 : 8,
                     }}
                   >
-                    <View style={{ flex: 2, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: width >= 768 ? 6 : 0, minWidth: 0 }}>
-                      <View style={{ width: 32, height: 32, borderRadius: 6, backgroundColor: '#E5F1FD', alignItems: 'center', justifyContent: 'center' }}>
-                        <Building2 size={16} color="#0073EA" />
+                    <View style={{ flex: 2, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: width >= 768 ? 6 : 0, minWidth: 0 }}>
+                      <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: '#E8F2FF', alignItems: 'center', justifyContent: 'center' }}>
+                        <Building2 size={16} color="#007AFF" />
                       </View>
-                      <Text numberOfLines={1} style={{ flex: 1, fontFamily: 'Outfit_700Bold', fontSize: 13.5, color: '#181B34' }}>{org.name}</Text>
+                      <Text numberOfLines={1} style={{ flex: 1, fontFamily: 'Outfit_600SemiBold', fontSize: 14, color: '#1D1D1F' }}>{org.name}</Text>
                     </View>
                     <View style={{ width: width >= 768 ? 100 : undefined, paddingHorizontal: width >= 768 ? 6 : 0 }}>
-                      <View style={{ alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, backgroundColor: '#ECEDF5' }}>
-                        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 10.5, color: '#323338', textTransform: 'uppercase' }}>{org.org_type || 'UNIT'}</Text>
+                      <View style={{ alignSelf: 'flex-start', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: '#EFEFF4' }}>
+                        <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 10.5, color: '#6E6E73', textTransform: 'uppercase' }}>{org.org_type || 'UNIT'}</Text>
                       </View>
                     </View>
                     <View style={{ flex: 1.5, paddingHorizontal: width >= 768 ? 6 : 0, minWidth: 0 }}>
-                      <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 12.5, color: '#676879' }}>{org.admin_email || '—'}</Text>
+                      <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 13, color: '#6E6E73' }}>{org.admin_email || '—'}</Text>
                     </View>
                     <View style={{ width: width >= 768 ? 118 : undefined, paddingHorizontal: width >= 768 ? 6 : 0, alignItems: width >= 768 ? 'center' : 'flex-start' }}>
-                      <WorkOsStatusCell label={showArchived ? 'Archived' : 'Active'} color={showArchived ? 'amber' : 'green'} minWidth={96} style={{ height: 30 }} />
+                      <WorkOsStatusCell label={showArchived ? 'Archived' : 'Active'} color={showArchived ? 'amber' : 'green'} minWidth={96} style={{ height: 28 }} />
                     </View>
-                    <View style={{ width: width >= 768 ? 220 : undefined, paddingHorizontal: width >= 768 ? 6 : 0, flexDirection: 'row', justifyContent: 'flex-end', gap: 6 }}>
+                    <View style={{ width: width >= 768 ? 230 : undefined, paddingHorizontal: width >= 768 ? 6 : 0, flexDirection: 'row', justifyContent: 'flex-end', gap: 6 }}>
                       {!showArchived && (
                         <TouchableOpacity
                           onPress={() => router.push(`/unit-profile/${org.id}`)}
                           accessibilityRole="button"
                           accessibilityLabel={`Open ${org.name}`}
-                          style={{ height: 30, paddingHorizontal: 10, borderRadius: 6, backgroundColor: '#0073EA', flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                          style={{ height: 30, paddingHorizontal: 12, borderRadius: 999, backgroundColor: '#007AFF', flexDirection: 'row', alignItems: 'center', gap: 4 }}
                         >
                           <ExternalLink size={12} color="#FFFFFF" />
-                          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#FFFFFF' }}>Open</Text>
+                          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#FFFFFF' }}>Open</Text>
                         </TouchableOpacity>
                       )}
                       {!showArchived && FEATURE_FLAGS.ENABLE_ONBOARDING && (
@@ -375,10 +383,10 @@ export default function SubOrganisationsManager() {
                           accessibilityRole="button"
                           accessibilityLabel={`Reset Password for ${org.name}`}
                           disabled={isResettingCredential}
-                          style={{ height: 30, paddingHorizontal: 9, borderRadius: 6, backgroundColor: '#FCE8EB', flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                          style={{ height: 30, paddingHorizontal: 10, borderRadius: 999, backgroundColor: '#FDECE6', flexDirection: 'row', alignItems: 'center', gap: 4 }}
                         >
-                          <RefreshCw size={12} color="#E2445C" />
-                          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#C9324A' }}>Reset</Text>
+                          <RefreshCw size={12} color="#C83E14" />
+                          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#C83E14' }}>Reset</Text>
                         </TouchableOpacity>
                       )}
                       {!showArchived && (
@@ -387,22 +395,22 @@ export default function SubOrganisationsManager() {
                           accessibilityRole="button"
                           accessibilityLabel={`Archive ${org.name}`}
                           disabled={isArchiving}
-                          style={{ height: 30, paddingHorizontal: 9, borderRadius: 6, backgroundColor: '#FFF4E5', flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                          style={{ height: 30, paddingHorizontal: 10, borderRadius: 999, backgroundColor: '#FEF4DF', flexDirection: 'row', alignItems: 'center', gap: 4 }}
                         >
-                          <Archive size={12} color="#E8951F" />
-                          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#B45309' }}>Archive</Text>
+                          <Archive size={12} color="#945B00" />
+                          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#945B00' }}>Archive</Text>
                         </TouchableOpacity>
                       )}
                       {showArchived && (
-                        <TouchableOpacity onPress={() => handleRestoreOrg(org)} accessibilityRole="button" accessibilityLabel={`Reactivate ${org.name}`} disabled={isRestoring || isDeletingArchived} style={{ height: 30, paddingHorizontal: 10, borderRadius: 6, backgroundColor: '#E3F9EE', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <RotateCcw size={12} color="#00A862" />
-                          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#00A862' }}>Restore</Text>
+                        <TouchableOpacity onPress={() => handleRestoreOrg(org)} accessibilityRole="button" accessibilityLabel={`Reactivate ${org.name}`} disabled={isRestoring || isDeletingArchived} style={{ height: 30, paddingHorizontal: 11, borderRadius: 999, backgroundColor: '#E4F6F0', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <RotateCcw size={12} color="#086B50" />
+                          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#086B50' }}>Restore</Text>
                         </TouchableOpacity>
                       )}
                       {showArchived && (
-                        <TouchableOpacity onPress={() => handleDeleteArchivedOrg(org)} accessibilityRole="button" accessibilityLabel={`Permanently delete ${org.name}`} disabled={isRestoring || isDeletingArchived} style={{ height: 30, paddingHorizontal: 10, borderRadius: 6, backgroundColor: '#FCE8EB', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                          <Trash2 size={12} color="#E2445C" />
-                          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#C9324A' }}>Delete</Text>
+                        <TouchableOpacity onPress={() => handleDeleteArchivedOrg(org)} accessibilityRole="button" accessibilityLabel={`Permanently delete ${org.name}`} disabled={isRestoring || isDeletingArchived} style={{ height: 30, paddingHorizontal: 11, borderRadius: 999, backgroundColor: '#FDECE6', flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                          <Trash2 size={12} color="#C83E14" />
+                          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#C83E14' }}>Delete</Text>
                         </TouchableOpacity>
                       )}
                     </View>
@@ -416,14 +424,14 @@ export default function SubOrganisationsManager() {
                   const actionStyle = (backgroundColor: string, borderColor: string) => ({
                     flex: 1,
                     minWidth: 70,
-                    height: 38,
-                    paddingHorizontal: 7,
+                    height: 36,
+                    paddingHorizontal: 8,
                     backgroundColor,
                     alignItems: 'center' as const,
                     justifyContent: 'center' as const,
                     flexDirection: 'row' as const,
                     gap: 5,
-                    borderRadius: 6,
+                    borderRadius: 999,
                     borderWidth: 1,
                     borderColor,
                   });
@@ -431,27 +439,28 @@ export default function SubOrganisationsManager() {
                   return (
                     <SsfCard key={org.id} style={{
                       width: cardWidth,
-                      padding: 14,
+                      padding: 16,
                       backgroundColor: '#FFFFFF',
-                      borderColor: '#E6E9EF',
-                      borderLeftWidth: 4,
-                      borderLeftColor: accent.icon,
+                      borderColor: 'rgba(0, 0, 0, 0.06)',
                     }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-                        <View style={{ width: 36, height: 36, borderRadius: 8, backgroundColor: '#E5F1FD', alignItems: 'center', justifyContent: 'center' }}>
-                          <Building2 size={17} color="#0073EA" />
+                      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 11 }}>
+                        <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: '#E8F2FF', alignItems: 'center', justifyContent: 'center' }}>
+                          <Building2 size={18} color="#007AFF" />
                         </View>
-                        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-                          <Text numberOfLines={2} style={{ fontFamily: 'Outfit_700Bold', fontSize: 14, lineHeight: 19, color: '#181B34' }}>{org.name}</Text>
-                          <View style={{ alignSelf: 'flex-start', backgroundColor: '#ECEDF5', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 }}>
-                            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 9.5, color: '#323338', textTransform: 'uppercase' }}>{org.org_type || 'UNIT'}</Text>
+                        <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: accent.icon }} />
+                            <Text numberOfLines={2} style={{ flex: 1, fontFamily: 'Outfit_600SemiBold', fontSize: 14.5, lineHeight: 19, color: '#1D1D1F' }}>{org.name}</Text>
+                          </View>
+                          <View style={{ alignSelf: 'flex-start', backgroundColor: '#EFEFF4', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999 }}>
+                            <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 10, color: '#6E6E73', textTransform: 'uppercase' }}>{org.org_type || 'UNIT'}</Text>
                           </View>
                         </View>
                       </View>
 
-                      <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E6E9EF', flexDirection: 'row', alignItems: 'center', minWidth: 0 }}>
-                        <User size={14} color="#0073EA" />
-                        <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, marginLeft: 7, fontFamily: 'Outfit_400Regular', fontSize: 11.5, color: '#676879' }}>{org.admin_email || '—'}</Text>
+                      <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: 'rgba(0, 0, 0, 0.06)', flexDirection: 'row', alignItems: 'center', minWidth: 0 }}>
+                        <User size={14} color="#007AFF" />
+                        <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, marginLeft: 7, fontFamily: 'Outfit_400Regular', fontSize: 12, color: '#6E6E73' }}>{org.admin_email || '—'}</Text>
                       </View>
 
                       <View style={{ marginTop: 12, flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
@@ -461,38 +470,38 @@ export default function SubOrganisationsManager() {
                             accessibilityRole="button"
                             accessibilityLabel={`Reset Password for ${org.name}`}
                             disabled={isResettingCredential}
-                            style={actionStyle('#FCE8EB', '#F7C2CA')}
+                            style={actionStyle('#FDECE6', 'rgba(200, 62, 20, 0.15)')}
                           >
-                            <RefreshCw size={14} color="#E2445C" />
-                            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#C9324A' }}>Reset</Text>
+                            <RefreshCw size={13} color="#C83E14" />
+                            <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#C83E14' }}>Reset</Text>
                           </TouchableOpacity>
                         )}
                         {!showArchived && <TouchableOpacity
                           onPress={() => router.push(`/unit-profile/${org.id}`)}
                           accessibilityRole="button"
                           accessibilityLabel={`Open ${org.name}`}
-                          style={actionStyle('#0073EA', '#0073EA')}
+                          style={actionStyle('#007AFF', '#007AFF')}
                         >
-                          <ExternalLink size={14} color="#FFFFFF" />
-                          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#FFFFFF' }}>Open</Text>
+                          <ExternalLink size={13} color="#FFFFFF" />
+                          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#FFFFFF' }}>Open</Text>
                         </TouchableOpacity>}
                         {!showArchived && <TouchableOpacity
                           onPress={() => handleArchiveOrg(org)}
                           accessibilityRole="button"
                           accessibilityLabel={`Archive ${org.name}`}
                           disabled={isArchiving}
-                          style={actionStyle('#FFF4E5', '#FCD9A4')}
+                          style={actionStyle('#FEF4DF', 'rgba(148, 91, 0, 0.15)')}
                         >
-                          <Archive size={14} color="#E8951F" />
-                          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#B45309' }}>Archive</Text>
+                          <Archive size={13} color="#945B00" />
+                          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#945B00' }}>Archive</Text>
                         </TouchableOpacity>}
-                        {showArchived && <TouchableOpacity onPress={() => handleRestoreOrg(org)} accessibilityRole="button" accessibilityLabel={`Reactivate ${org.name}`} disabled={isRestoring || isDeletingArchived} style={actionStyle('#E3F9EE', '#A3EAC4')}>
-                          <RotateCcw size={14} color="#00A862" />
-                          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#00A862' }}>Restore</Text>
+                        {showArchived && <TouchableOpacity onPress={() => handleRestoreOrg(org)} accessibilityRole="button" accessibilityLabel={`Reactivate ${org.name}`} disabled={isRestoring || isDeletingArchived} style={actionStyle('#E4F6F0', 'rgba(8, 107, 80, 0.15)')}>
+                          <RotateCcw size={13} color="#086B50" />
+                          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#086B50' }}>Restore</Text>
                         </TouchableOpacity>}
-                        {showArchived && <TouchableOpacity onPress={() => handleDeleteArchivedOrg(org)} accessibilityRole="button" accessibilityLabel={`Permanently delete ${org.name}`} disabled={isRestoring || isDeletingArchived} style={actionStyle('#FCE8EB', '#F7C2CA')}>
-                          <Trash2 size={14} color="#E2445C" />
-                          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#C9324A' }}>Delete</Text>
+                        {showArchived && <TouchableOpacity onPress={() => handleDeleteArchivedOrg(org)} accessibilityRole="button" accessibilityLabel={`Permanently delete ${org.name}`} disabled={isRestoring || isDeletingArchived} style={actionStyle('#FDECE6', 'rgba(200, 62, 20, 0.15)')}>
+                          <Trash2 size={13} color="#C83E14" />
+                          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#C83E14' }}>Delete</Text>
                         </TouchableOpacity>}
                       </View>
                     </SsfCard>

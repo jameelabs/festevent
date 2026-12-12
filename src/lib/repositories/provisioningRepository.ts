@@ -44,7 +44,7 @@ export interface ProvisioningResponse {
 export const provisioningRepository = {
   async provision(payload: ProvisioningRequest): Promise<ProvisioningResponse> {
     const { data, error } = await apiClient.functions.invoke('provision-admin', {
-      body: payload,
+      body: payload as unknown as Record<string, unknown>,
     });
     if (error) {
       // FunctionsHttpError carries the parsed Edge Function response body in

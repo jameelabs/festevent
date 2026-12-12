@@ -20,20 +20,20 @@ export function LiveBadge() {
   }, [pulse]);
 
   const glowStyle = useAnimatedStyle(() => ({
-    opacity: 0.3 + pulse.value * 0.45,
+    opacity: 0.35 + pulse.value * 0.45,
     transform: [{ scale: 1 + pulse.value * 0.18 }],
   }));
 
   return (
     <View
-      className="mb-5 flex-row items-center self-start overflow-hidden rounded-full border bg-white/10 px-4 py-2"
-      style={{ borderColor: 'rgba(255,231,106,0.4)' }}
+      className="mb-5 flex-row items-center self-start overflow-hidden rounded-full px-4 py-2"
+      style={{ backgroundColor: '#F3B5C2', borderWidth: 1, borderColor: 'rgba(29,30,32,0.1)' }}
     >
-      <View className="mr-3 h-3 w-3 items-center justify-center">
-        <Animated.View className="absolute h-3 w-3 rounded-full bg-[#FFE76A]" style={glowStyle} />
-        <View className="h-2 w-2 rounded-full bg-[#FFE76A]" />
+      <View className="mr-2.5 h-3 w-3 items-center justify-center">
+        <Animated.View className="absolute h-3 w-3 rounded-full bg-[#0C8B69]" style={glowStyle} />
+        <View className="h-2 w-2 rounded-full bg-[#0C8B69]" />
       </View>
-      <Text className="font-poppins-bold uppercase" style={{ color: '#FFE76A', fontSize: 12, letterSpacing: 2 }}>
+      <Text style={{ color: '#1D1E20', fontSize: 11, letterSpacing: 1.6, fontWeight: '800', textTransform: 'uppercase' }}>
         Live results are open
       </Text>
     </View>

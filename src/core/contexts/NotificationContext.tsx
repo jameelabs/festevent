@@ -94,10 +94,10 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
         .limit(5); // Limit to latest 5 to avoid overwhelming the screen
 
       if (data && data.length > 0) {
-        const unreadToasts = data.map(log => {
+        const unreadToasts = data.map((log: any) => {
           const notif = Array.isArray(log.notifications) ? log.notifications[0] : log.notifications;
           return { title: notif?.title || 'Notification', message: notif?.message || '' };
-        }).filter(t => t.message !== '');
+        }).filter((t: { title: string; message: string }) => t.message !== '');
         
         if (isMounted) {
           setToastQueue(prev => [...prev, ...unreadToasts]);

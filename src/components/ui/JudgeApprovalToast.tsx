@@ -125,10 +125,10 @@ export const JudgeApprovalToast = () => {
   return (
     <Animated.View
       style={[styles.container, { opacity: fadeAnim, transform: [{ translateY }] }]}
-      className={`absolute top-4 left-4 right-4 sm:top-6 sm:right-6 sm:left-auto sm:w-96 z-[9999] flex-row items-center p-4 rounded-xl border shadow-lg ${isAuto ? 'bg-core-success-soft-green-50 border-core-success-soft-green-200' : 'bg-core-info-soft-blue-50 border-core-info-soft-blue-200'}`}
+      className={`absolute top-4 left-4 right-4 sm:top-6 sm:right-6 sm:left-auto sm:w-96 z-[9999] flex-row items-center p-4 rounded-2xl border shadow-xl ${isAuto ? 'bg-core-success-soft-green-50 border-core-success-soft-green-200' : 'bg-core-info-soft-blue-50 border-core-info-soft-blue-200'}`}
     >
-      <View className={`mr-3 p-2 rounded-full ${isAuto ? 'bg-core-success-soft-green-100' : 'bg-core-info-soft-blue-100'}`}>
-        {isAuto ? <CheckCircle2 size={24} color={coreColor("#16A34A", 'success')} /> : <ShieldCheck size={24} color={ui.colors.info} />}
+      <View className={`mr-3 p-2.5 rounded-xl ${isAuto ? 'bg-core-success-soft-green-100' : 'bg-core-info-soft-blue-100'}`}>
+        {isAuto ? <CheckCircle2 size={22} color={coreColor("#0C8B69", 'success')} /> : <ShieldCheck size={22} color={ui.colors.info} />}
       </View>
       <View className="flex-1">
         <Text className={`font-poppins-bold text-sm ${isAuto ? 'text-core-success-green-900' : 'text-core-info-blue-900'}`}>{currentNotif.title}</Text>
@@ -141,14 +141,14 @@ export const JudgeApprovalToast = () => {
             hideToast();
             router.push('/(admin)/judges');
           }} 
-          className="bg-button-primary px-3 py-1.5 rounded-lg ml-2"
+          className="bg-button-primary px-3.5 py-1.5 rounded-full ml-2"
         >
           <Text className="font-poppins-semibold text-button-foreground text-xs">View</Text>
         </TouchableOpacity>
       )}
 
-      <TouchableOpacity onPress={hideToast} className="p-2 ml-1">
-        <X size={18} color={isAuto ? coreColor("#166534", 'success') : ui.colors.info} />
+      <TouchableOpacity onPress={hideToast} className="w-7 h-7 rounded-full bg-black/[0.06] items-center justify-center ml-1.5">
+        <X size={15} color={isAuto ? coreColor("#0C8B69", 'success') : ui.colors.info} />
       </TouchableOpacity>
     </Animated.View>
   );

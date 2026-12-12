@@ -3,28 +3,27 @@
   const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const UNITS = [
     {
-      c: '#6D28D9',
-      svg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#6D28D9"/><polygon points="50,14 61,39 86,50 61,61 50,86 39,61 14,50 39,39" fill="#fff"/><circle cx="50" cy="50" r="10" fill="#6D28D9"/></svg>',
+      c: '#0B70B8',
+      svg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#0B70B8"/><polygon points="50,14 61,39 86,50 61,61 50,86 39,61 14,50 39,39" fill="#ECE7E8"/><circle cx="50" cy="50" r="10" fill="#0B70B8"/></svg>',
     },
     {
-      c: '#E11D48',
-      svg: '<svg viewBox="0 0 100 100"><rect x="4.4" y="41.34" width="91.2" height="17.33" rx="8.66" fill="#E11D48"/><rect x="4.4" y="41.34" width="91.2" height="17.33" rx="8.66" fill="#E11D48" transform="rotate(60 50 50)"/><rect x="4.4" y="41.34" width="91.2" height="17.33" rx="8.66" fill="#E11D48" transform="rotate(120 50 50)"/></svg>',
+      c: '#0C8B69',
+      svg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="41.76" fill="#ECE7E8" stroke="#0C8B69" stroke-width="12.48"/><path d="M2 50A48 48 0 0 0 98 50Z" fill="#0C8B69"/></svg>',
     },
     {
-      c: '#2563EB',
-      svg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48" fill="#2563EB"/><path d="M50 20.24C55.36 44.64 55.36 44.64 79.76 50 55.36 55.36 55.36 55.36 50 79.76 44.64 55.36 44.64 55.36 20.24 50 44.64 44.64 44.64 44.64 50 20.24Z" fill="#fff"/></svg>',
+      c: '#F2A723',
+      svg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="30" fill="#F2A723"/><circle cx="50" cy="18" r="14" fill="#F2A723"/><circle cx="82" cy="50" r="14" fill="#F2A723"/><circle cx="50" cy="82" r="14" fill="#F2A723"/><circle cx="18" cy="50" r="14" fill="#F2A723"/><circle cx="72.6" cy="27.4" r="14" fill="#F2A723"/><circle cx="72.6" cy="72.6" r="14" fill="#F2A723"/><circle cx="27.4" cy="72.6" r="14" fill="#F2A723"/><circle cx="27.4" cy="27.4" r="14" fill="#F2A723"/><circle cx="50" cy="50" r="14" fill="#ECE7E8"/></svg>',
     },
     {
-      c: '#10B981',
-      svg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="41.76" fill="#fff" stroke="#10B981" stroke-width="12.48"/><path d="M2 50A48 48 0 0 0 98 50Z" fill="#10B981"/></svg>',
+      c: '#E85A28',
+      svg: '<svg viewBox="0 0 100 100"><rect x="4.4" y="41.34" width="91.2" height="17.33" rx="8.66" fill="#E85A28"/><rect x="4.4" y="41.34" width="91.2" height="17.33" rx="8.66" fill="#E85A28" transform="rotate(60 50 50)"/><rect x="4.4" y="41.34" width="91.2" height="17.33" rx="8.66" fill="#E85A28" transform="rotate(120 50 50)"/></svg>',
     },
     {
-      c: '#F59E0B',
-      svg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="30" fill="#F59E0B"/><circle cx="50" cy="18" r="14" fill="#F59E0B"/><circle cx="82" cy="50" r="14" fill="#F59E0B"/><circle cx="50" cy="82" r="14" fill="#F59E0B"/><circle cx="18" cy="50" r="14" fill="#F59E0B"/><circle cx="72.6" cy="27.4" r="14" fill="#F59E0B"/><circle cx="72.6" cy="72.6" r="14" fill="#F59E0B"/><circle cx="27.4" cy="72.6" r="14" fill="#F59E0B"/><circle cx="27.4" cy="27.4" r="14" fill="#F59E0B"/><circle cx="50" cy="50" r="14" fill="#fff"/></svg>',
+      c: '#F3B5C2',
+      svg: '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="#F3B5C2"/><circle cx="50" cy="50" r="22" fill="#1D1E20"/></svg>',
     },
   ];
 
-  // Check synchronously in <head> before paint if arriving via an internal curtain sweep
   let pendingEnter = null;
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
@@ -77,10 +76,10 @@
       max-height: 22vw;
       transform: translate(-2%, -50%);
       border-radius: 50%;
-      background: #fff;
+      background: #ECE7E8;
       display: grid;
       place-items: center;
-      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+      box-shadow: 0 8px 28px rgba(29, 30, 32, 0.28);
     }
     .festevent-curtain__head svg {
       width: 84%;
@@ -115,7 +114,6 @@
   let loaderGuard = null;
   if (pendingEnter) {
     document.documentElement.classList.add('is-curtain-covered', 'no-loader');
-    // Mount curtain synchronously in <head> onto <html> so frame 0 is already 100% covered (no initial blink!)
     ensureDOM(document.documentElement);
     rootEl.classList.add('is-active');
     loaderGuard = new MutationObserver(() => {
@@ -148,7 +146,7 @@
         return;
       }
 
-      const heroWait = location.pathname.includes('explore') && !document.querySelector('.festevent-3d-scene')
+      const heroWait = location.pathname.startsWith('/candidate') && !document.querySelector('[data-public-portal-ready="1"]')
         ? new Promise((resolve) => {
             let settled = false;
             let obs = null;
@@ -159,28 +157,12 @@
               resolve();
             };
             obs = new MutationObserver(() => {
-              if (document.querySelector('.festevent-3d-scene')) finish();
+              if (document.querySelector('[data-public-portal-ready="1"]')) finish();
             });
             obs.observe(document.documentElement, { childList: true, subtree: true });
-            setTimeout(finish, 350);
+            setTimeout(finish, 1800);
           })
-        : location.pathname.startsWith('/candidate') && !document.querySelector('[data-public-portal-ready="1"]')
-          ? new Promise((resolve) => {
-              let settled = false;
-              let obs = null;
-              const finish = () => {
-                if (settled) return;
-                settled = true;
-                obs?.disconnect();
-                resolve();
-              };
-              obs = new MutationObserver(() => {
-                if (document.querySelector('[data-public-portal-ready="1"]')) finish();
-              });
-              obs.observe(document.documentElement, { childList: true, subtree: true });
-              setTimeout(finish, 1800);
-            })
-          : Promise.resolve();
+        : Promise.resolve();
 
       Promise.resolve(heroWait).then(() => {
         requestAnimationFrame(() => {
@@ -192,9 +174,9 @@
                 { transform: 'translate3d(110vw, 0, 0)' },
               ],
               {
-                duration: 740,
-                delay: 20 + i * 50,
-                easing: 'cubic-bezier(0.645, 0.045, 0.355, 1)',
+                duration: 620,
+                delay: 16 + i * 42,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
                 fill: 'both',
               },
             ));
@@ -253,9 +235,9 @@
         { transform: 'translate3d(-70vw, 0, 0)' },
       ],
       {
-        duration: 580,
-        delay: i * 48,
-        easing: 'cubic-bezier(0.645, 0.045, 0.355, 1)',
+        duration: 460,
+        delay: i * 40,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
         fill: 'both',
       },
     ));
@@ -264,7 +246,6 @@
       .finally(() => location.assign(url));
   }
 
-  // Handle browser bfcache restore cleanly so curtain never stays stuck
   window.addEventListener('pageshow', (e) => {
     navigating = false;
     if (e.persisted && rootEl) {
@@ -274,19 +255,4 @@
   });
 
   window.__festeventTransition = { go };
-
-  const POPUP_EXPIRES_AT_MS = Date.parse('2026-11-30T02:55:00Z');
-  const POPUP_PATH_RE = /^\/(festevent|fest|explore|home|results|scores|standings|live|schedule|schedules|events|media|gallery|photos|posters|news|brochure|festival-(results|standings|schedule|media|news|brochure))(\.html)?$/;
-  if (Date.now() < POPUP_EXPIRES_AT_MS && POPUP_PATH_RE.test(location.pathname)) {
-    const injectPopup = () => {
-      if (document.getElementById('festevent-findme-popup-loader')) return;
-      const s = document.createElement('script');
-      s.id = 'festevent-findme-popup-loader';
-      s.src = '/festival-findme-popup.js?v=20261130a';
-      s.defer = true;
-      document.head.appendChild(s);
-    };
-    if (document.head) injectPopup();
-    else document.addEventListener('DOMContentLoaded', injectPopup, { once: true });
-  }
 })();

@@ -88,23 +88,23 @@ type ItemResultSection = {
 const PAGE_SIZE = 8;
 
 const palette = {
-  ink: '#120E2D',
-  deep: '#0B1F33',
+  ink: '#1D1E20',
+  deep: '#17181A',
   surface: '#FFFFFF',
-  page: '#030E21', // Dark background base
-  line: 'rgba(255, 255, 255, 0.08)', // Translucent border
-  text: '#FFFFFF', // White text
-  muted: 'rgba(255, 255, 255, 0.6)', // Muted text
-  pink: '#0F766E',
-  magenta: '#375A7F',
-  yellow: '#FFDF00',
-  orange: '#D97706',
-  cyan: '#06B6D4',
-  green: '#10B981',
-  blue: '#3B82F6',
-  gold: '#FBBF24',
-  silver: '#9CA3AF',
-  bronze: '#D97706',
+  page: '#ECE7E8',
+  line: 'rgba(29, 30, 32, 0.1)',
+  text: '#1D1E20',
+  muted: '#5C5B5D',
+  pink: '#F3B5C2',
+  magenta: '#E85A28',
+  yellow: '#F2A723',
+  orange: '#E85A28',
+  cyan: '#0B70B8',
+  green: '#0C8B69',
+  blue: '#0B70B8',
+  gold: '#F2A723',
+  silver: '#0B70B8',
+  bronze: '#E85A28',
 };
 
 const titleCase = (value: string | null | undefined) => {
@@ -402,7 +402,7 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
         codes.add(isGeneralCategoryCode(result.participant_category_code) ? 'GENERAL' : result.participant_category_code);
       }
     });
-    schedules.forEach((schedule) => {
+    schedules.forEach((schedule: any) => {
       (schedule.items?.category_codes ?? []).forEach((code: string) => codes.add(isGeneralCategoryCode(code) ? 'GENERAL' : code));
     });
     return ['All', ...Array.from(codes).sort((a, b) => a.localeCompare(b))];
@@ -487,7 +487,7 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
   }, [organisationRows]);
 
   const filteredSchedules = useMemo(() => {
-    return schedules.filter(s => {
+    return schedules.filter((s: any) => {
       if (!s.start_time || Number.isNaN(Date.parse(s.start_time))) return false;
       const localDay = new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -510,8 +510,8 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
   }, [schedules, searchQuery, categoryFilter]);
 
   const groupedSchedules = useMemo(() => {
-    const groups: Record<string, typeof filteredSchedules> = {};
-    filteredSchedules.forEach(item => {
+    const groups: Record<string, any[]> = {};
+    filteredSchedules.forEach((item: any) => {
       if (!item.start_time) {
         const key = 'Time TBA';
         groups[key] = groups[key] || [];
@@ -584,18 +584,18 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
   };
 
   const liveResultsCount = publishedResults.length;
-  const runningStagesCount = schedules.filter(s => ['live', 'ongoing', 'in_progress'].includes(String(s.status || '').toLowerCase())).length;
+  const runningStagesCount = schedules.filter((s: any) => ['live', 'ongoing', 'in_progress'].includes(String(s.status || '').toLowerCase())).length;
   const publishedItemsCount = itemSections.length;
-  const activeVenuesCount = [...new Set(schedules.map(s => s.venue_id))].filter(Boolean).length;
+  const activeVenuesCount = [...new Set(schedules.map((s: any) => s.venue_id))].filter(Boolean).length;
 
   const renderNav = () => (
     <View style={styles.navBarGlass}>
       <Text style={styles.navBarText}>{publicFestivalName}</Text>
       <TouchableOpacity
         onPress={() => router.push('/notifications' as any)}
-        style={{ padding: 8, backgroundColor: 'rgba(255,255,255,0.1)', borderRadius: 20 }}
+        style={{ padding: 8, backgroundColor: 'rgba(29,30,32,0.08)', borderRadius: 20 }}
       >
-        <Bell size={18} color="#FFF" />
+        <Bell size={18} color="#1D1E20" />
       </TouchableOpacity>
     </View>
   );
@@ -1063,11 +1063,11 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
           {visibleGroupedSchedules.map((group) => (
             <View key={group.date} style={styles.timelineGroup}>
               <View style={styles.timelineHeader}>
-                <Calendar size={16} color="#A78BFA" />
+                <Calendar size={16} color="#0B70B8" />
                 <Text style={styles.timelineDateText}>{group.date}</Text>
               </View>
               <View style={styles.timelineItemsList}>
-                {group.items.map((item) => {
+                {group.items.map((item: any) => {
                   let normalizedStatus = String(item.status || '').toLowerCase();
                   let isLive = ['live', 'ongoing', 'in_progress'].includes(normalizedStatus);
                   let isCompleted = ['completed', 'complete', 'finished'].includes(normalizedStatus);
@@ -1181,12 +1181,12 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
     return (
       <View style={styles.screen}>
         <LinearGradient
-          colors={['#030F26', '#021E1B', '#02241F']}
+          colors={['#ECE7E8', '#F2EDEE', '#ECE7E8']}
           start={{ x: 0.1, y: 0.1 }}
           end={{ x: 0.9, y: 0.9 }}
           style={[styles.gradientBg, { justifyContent: 'center', alignItems: 'center', padding: 24 }]}
         >
-          <View style={{ maxWidth: 520, width: '100%', backgroundColor: 'rgba(15, 31, 51, 0.92)', borderRadius: 20, padding: 28, borderWidth: 1, borderColor: palette.line }}>
+          <View style={{ maxWidth: 520, width: '100%', backgroundColor: '#FFFFFF', borderRadius: 24, padding: 28, borderWidth: 1, borderColor: palette.line }}>
             <Text style={[styles.heroTitle, { fontSize: isMobile ? 28 : 36, textAlign: 'center' }]}>Tenant-specific public results</Text>
             <Text style={[styles.kickerText, { textAlign: 'center', marginTop: 14 }]}>
               Open the public leaderboard from a tenant-specific link, or sign in to view that tenant&apos;s festival.
@@ -1200,7 +1200,7 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
   return (
     <View style={styles.screen}>
       <LinearGradient
-        colors={['#030F26', '#021E1B', '#02241F']}
+        colors={['#ECE7E8', '#F2EDEE', '#ECE7E8']}
         start={{ x: 0.1, y: 0.1 }}
         end={{ x: 0.9, y: 0.9 }}
         style={styles.gradientBg}
@@ -1208,7 +1208,7 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
         <ScrollView
           style={styles.scroll}
           contentContainerStyle={styles.scrollContent}
-          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refreshAll} tintColor="#10B981" />}
+          refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={refreshAll} tintColor="#0B70B8" />}
         >
           <View style={[styles.contentShell, isMobile && styles.contentShellMobile]}>
             {isLandingPage ? (
@@ -1274,7 +1274,7 @@ export function PublicLeaderboardExperience({ page = 'landing' }: { page?: Publi
   const tenantId = (Array.isArray(queryTenantId) ? queryTenantId[0] : queryTenantId) || authTenantId || '45a0c1a0-bda0-4806-8477-f3fd3d6dfbbe';
   const { settings: publicFeatures, isLoading: publicFeaturesLoading } = useTenantFeatures(tenantId, true);
 
-  if (publicFeaturesLoading) return <View style={{ flex: 1, backgroundColor: '#071426', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color="#7DD3C7" /></View>;
+  if (publicFeaturesLoading) return <View style={{ flex: 1, backgroundColor: '#ECE7E8', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color="#0B70B8" /></View>;
 
   if (!publicFeatures.modules.public_page) {
     return <PublicUnavailableScreen title="Public page unavailable." message="The festival administrator has disabled the public page." />;
@@ -1294,11 +1294,11 @@ export function PublicLeaderboardExperience({ page = 'landing' }: { page?: Publi
       if (typeof window !== 'undefined') {
         window.location.replace('/explore');
       }
-      return <View style={{flex: 1, backgroundColor: '#262626'}} />;
+      return <View style={{flex: 1, backgroundColor: '#ECE7E8'}} />;
     }
 
     return (
-      <CustomRendererErrorBoundary fallback={<View style={{ flex: 1, backgroundColor: '#030E21', justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: 'white' }}>Something went wrong. Please reload.</Text></View>}>
+      <CustomRendererErrorBoundary fallback={<View style={{ flex: 1, backgroundColor: '#ECE7E8', justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: '#1D1E20' }}>Something went wrong. Please reload.</Text></View>}>
         <SahithyolsavLandingPage page={page as any} />
       </CustomRendererErrorBoundary>
     );
@@ -1314,7 +1314,7 @@ export default function PublicLeaderboard() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#030E21',
+    backgroundColor: '#ECE7E8',
   },
   gradientBg: {
     flex: 1,
@@ -1346,22 +1346,22 @@ const styles = StyleSheet.create({
   navBarGlass: {
     height: 52,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     marginBottom: 28,
     ...Platform.select({
-      web: { backdropFilter: 'blur(12px)' },
+      web: { backdropFilter: 'blur(20px) saturate(180%)' },
       default: {},
     }),
   },
   navBarText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255, 255, 255, 0.8)',
+    color: '#1D1E20',
     fontSize: 14,
   },
   heroContent: {
@@ -1373,28 +1373,28 @@ const styles = StyleSheet.create({
   landingCard: {
     width: '100%',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 10,
-    backgroundColor: 'rgba(3, 15, 38, 0.45)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 28,
+    backgroundColor: 'rgba(255, 255, 255, 0.75)',
     padding: 32,
-    shadowColor: '#000000',
+    shadowColor: '#1D1E20',
     shadowOffset: { width: 0, height: 12 },
-    shadowRadius: 40,
-    shadowOpacity: 0.5,
+    shadowRadius: 36,
+    shadowOpacity: 0.08,
     ...Platform.select({
       web: {
-        backdropFilter: 'blur(24px)',
+        backdropFilter: 'blur(22px) saturate(160%)',
       },
       default: {},
     }),
   },
   landingCardMobile: {
     padding: 16,
-    borderRadius: 10,
+    borderRadius: 22,
   },
   heroTitle: {
     fontFamily: Platform.OS === 'web' ? "Outfit_400Regular" : "Outfit_400Regular",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 40,
     lineHeight: 48,
     fontWeight: 'bold',
@@ -1408,7 +1408,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     minHeight: 34,
     borderRadius: 17,
-    backgroundColor: 'rgba(154, 107, 36, 0.22)',
+    backgroundColor: '#F3B5C2',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,
@@ -1416,15 +1416,15 @@ const styles = StyleSheet.create({
   },
   kickerText: {
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255, 255, 255, 0.85)',
+    color: '#1D1E20',
     fontSize: 12.5,
   },
   liveStatusCardGlass: {
     minHeight: 52,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
@@ -1432,10 +1432,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     gap: 16,
     marginBottom: 32,
-    ...Platform.select({
-      web: { backdropFilter: 'blur(12px)' },
-      default: {},
-    }),
   },
   liveStatusCardGlassMobile: {
     justifyContent: 'center',
@@ -1444,14 +1440,14 @@ const styles = StyleSheet.create({
   },
   liveStatusTitle: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 14.5,
     marginRight: 6,
   },
   liveStatusDivider: {
     width: 1,
     height: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    backgroundColor: 'rgba(29, 30, 32, 0.12)',
   },
   liveStatusStatItem: {
     flexDirection: 'row',
@@ -1460,31 +1456,25 @@ const styles = StyleSheet.create({
   },
   liveStatusLabelText: {
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: '#5C5B5D',
     fontSize: 13,
   },
   liveStatusValueText: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 13,
   },
   pulseGreenDot: {
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: '#10B981',
-    shadowColor: '#10B981',
-    shadowRadius: 6,
-    shadowOpacity: 0.6,
+    backgroundColor: '#0C8B69',
   },
   pulseGoldDot: {
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: '#F59E0B',
-    shadowColor: '#F59E0B',
-    shadowRadius: 6,
-    shadowOpacity: 0.6,
+    backgroundColor: '#F2A723',
   },
   mainSectionRow: {
     flexDirection: 'row',
@@ -1502,7 +1492,7 @@ const styles = StyleSheet.create({
   },
   sectionTitleLabel: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255,255,255,0.9)',
+    color: '#1D1E20',
     fontSize: 16,
     marginBottom: 16,
   },
@@ -1515,25 +1505,21 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 120,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
     paddingVertical: 14,
     paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    ...Platform.select({
-      web: { backdropFilter: 'blur(16px)' },
-      default: {},
-    }),
   },
   quickNavCardGlassMobile: {
     minHeight: 90,
     paddingVertical: 10,
     paddingHorizontal: 4,
     gap: 6,
-    borderRadius: 10,
+    borderRadius: 14,
   },
   quickNavIconBox: {
     width: 44,
@@ -1549,26 +1535,26 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   cardGlowGreen: {
-    shadowColor: '#10B981',
+    shadowColor: '#0C8B69',
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
   },
   cardGlowGold: {
-    shadowColor: '#FBBF24',
+    shadowColor: '#F2A723',
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
   },
   cardGlowPurple: {
-    shadowColor: '#A78BFA',
+    shadowColor: '#0B70B8',
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
   },
   quickNavTitleText: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 12,
     textAlign: 'center',
     lineHeight: 16,
@@ -1590,15 +1576,15 @@ const styles = StyleSheet.create({
     width: 240,
     height: 240,
     borderRadius: 120,
-    backgroundColor: '#0F5448',
-    opacity: 0.28,
+    backgroundColor: '#F3B5C2',
+    opacity: 0.32,
     zIndex: 0,
     ...Platform.select({
       web: {
         filter: 'blur(50px)' as any,
       },
       default: {
-        shadowColor: '#10B981',
+        shadowColor: '#F3B5C2',
         shadowRadius: 40,
         shadowOpacity: 0.4,
       },
@@ -1637,7 +1623,7 @@ const styles = StyleSheet.create({
   },
   podiumNameText: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 12,
     textAlign: 'center',
     width: '100%',
@@ -1647,12 +1633,9 @@ const styles = StyleSheet.create({
   },
   podiumPointsText: {
     fontFamily: "Outfit_700Bold",
-    color: '#FBBF24',
+    color: '#0B70B8',
     fontSize: 14,
     marginTop: 2,
-    textShadowColor: 'rgba(251, 191, 36, 0.4)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 8,
   },
   podiumPointsTextMobile: {
     fontSize: 11.5,
@@ -1906,28 +1889,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 8,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    borderColor: 'rgba(29, 30, 32, 0.12)',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     marginBottom: 8,
   },
   backButtonText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255,255,255,0.85)',
-    fontSize: 11,
+    color: '#1D1E20',
+    fontSize: 12,
   },
   compactHeaderTitle: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
-    fontSize: 26,
+    color: '#1D1E20',
+    fontSize: 28,
   },
   compactHeaderSubtitle: {
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255,255,255,0.5)',
-    fontSize: 12.5,
+    color: '#5C5B5D',
+    fontSize: 13,
   },
   footerContainer: {
     alignItems: 'center',
@@ -1937,13 +1920,15 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   staffLoginButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(29,30,32,0.06)',
   },
   staffLoginText: {
-    fontFamily: "Outfit_400Regular",
-    color: 'rgba(255, 255, 255, 0.3)',
-    fontSize: 11.5,
+    fontFamily: "Outfit_600SemiBold",
+    color: '#5C5B5D',
+    fontSize: 12,
   },
   controls: {
     flexDirection: 'row',
@@ -1958,20 +1943,20 @@ const styles = StyleSheet.create({
   searchBox: {
     flex: 1,
     minHeight: 46,
-    borderRadius: 11,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderColor: 'rgba(29, 30, 32, 0.12)',
+    backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     gap: 10,
   },
   searchInput: {
     flex: 1,
     fontFamily: "Outfit_400Regular",
-    color: '#FFFFFF',
-    fontSize: 13.5,
+    color: '#1D1E20',
+    fontSize: 14,
     ...Platform.select({
       web: { outlineStyle: 'none' as any },
       default: {},
@@ -1982,25 +1967,25 @@ const styles = StyleSheet.create({
   },
   categoryChip: {
     height: 38,
-    borderRadius: 10,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    paddingHorizontal: 13,
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    backgroundColor: 'rgba(255, 255, 255, 0.78)',
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   categoryChipActive: {
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
-    borderColor: 'rgba(16, 185, 129, 0.35)',
+    backgroundColor: '#1D1E20',
+    borderColor: '#1D1E20',
   },
   categoryText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255, 255, 255, 0.7)',
-    fontSize: 11,
+    color: '#5C5B5D',
+    fontSize: 11.5,
   },
   categoryTextActive: {
-    color: '#10B981',
+    color: '#F4F0F0',
   },
   tabs: {
     flexDirection: 'row',
@@ -2011,44 +1996,40 @@ const styles = StyleSheet.create({
   tabButton: {
     minHeight: 40,
     minWidth: 104,
-    borderRadius: 10,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    backgroundColor: 'rgba(255, 255, 255, 0.72)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     gap: 7,
   },
   tabButtonActive: {
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    borderColor: 'rgba(255, 255, 255, 0.18)',
+    backgroundColor: '#1D1E20',
+    borderColor: '#1D1E20',
   },
   tabText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255,255,255,0.6)',
-    fontSize: 11.5,
+    color: '#5C5B5D',
+    fontSize: 12,
   },
   tabTextActive: {
-    color: '#FFFFFF',
+    color: '#F4F0F0',
   },
   listCard: {
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 22,
+    backgroundColor: '#FFFFFF',
     overflow: 'hidden',
-    ...Platform.select({
-      web: { backdropFilter: 'blur(16px)' },
-      default: {},
-    }),
   },
   listHeader: {
     minHeight: 46,
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
+    backgroundColor: '#F2EDEE',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+    borderBottomColor: 'rgba(29, 30, 32, 0.08)',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
@@ -2057,7 +2038,7 @@ const styles = StyleSheet.create({
   listHeaderText: {
     width: 58,
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255, 255, 255, 0.4)',
+    color: '#5C5B5D',
     fontSize: 10.5,
     textTransform: 'uppercase',
   },
@@ -2068,7 +2049,7 @@ const styles = StyleSheet.create({
   rankRow: {
     minHeight: 70,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+    borderBottomColor: 'rgba(29, 30, 32, 0.06)',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
@@ -2077,7 +2058,7 @@ const styles = StyleSheet.create({
   rankNumber: {
     width: 36,
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 18,
   },
   rowIcon: {
@@ -2093,13 +2074,13 @@ const styles = StyleSheet.create({
   },
   rowName: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 14,
   },
   rowSub: {
     marginTop: 2,
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: '#5C5B5D',
     fontSize: 11.5,
   },
   rowPoints: {
@@ -2108,13 +2089,13 @@ const styles = StyleSheet.create({
   },
   rowPointsValue: {
     fontFamily: "Outfit_700Bold",
-    color: '#10B981',
+    color: '#0C8B69',
     fontSize: 18,
     lineHeight: 20,
   },
   rowPointsLabel: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255, 255, 255, 0.3)',
+    color: '#5C5B5D',
     fontSize: 9,
     textTransform: 'uppercase',
   },
@@ -2123,20 +2104,16 @@ const styles = StyleSheet.create({
   },
   itemSectionCard: {
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
     overflow: 'hidden',
-    ...Platform.select({
-      web: { backdropFilter: 'blur(16px)' },
-      default: {},
-    }),
   },
   itemSectionHeader: {
     minHeight: 72,
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
+    backgroundColor: '#F2EDEE',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+    borderBottomColor: 'rgba(29, 30, 32, 0.08)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -2154,22 +2131,22 @@ const styles = StyleSheet.create({
   },
   itemSectionTitle: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 15,
     lineHeight: 20,
   },
   itemSectionMeta: {
     marginTop: 3,
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255,255,255,0.5)',
+    color: '#5C5B5D',
     fontSize: 11.5,
   },
   publishedPill: {
     height: 28,
     borderRadius: 14,
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    backgroundColor: 'rgba(12, 139, 105, 0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.25)',
+    borderColor: 'rgba(12, 139, 105, 0.32)',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
@@ -2177,14 +2154,14 @@ const styles = StyleSheet.create({
   },
   publishedPillText: {
     fontFamily: "Outfit_700Bold",
-    color: '#10B981',
+    color: '#065F46',
     fontSize: 9.5,
     textTransform: 'uppercase',
   },
   itemRow: {
     minHeight: 68,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255, 255, 255, 0.05)',
+    borderBottomColor: 'rgba(29, 30, 32, 0.06)',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
@@ -2209,56 +2186,57 @@ const styles = StyleSheet.create({
   },
   itemName: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 13.5,
   },
   itemSub: {
     marginTop: 2,
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: '#5C5B5D',
     fontSize: 11.5,
   },
   gradePill: {
     minWidth: 32,
     height: 26,
     borderRadius: 13,
-    backgroundColor: 'rgba(59, 130, 246, 0.12)',
+    backgroundColor: 'rgba(11, 112, 184, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(59, 130, 246, 0.25)',
+    borderColor: 'rgba(11, 112, 184, 0.25)',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 6,
   },
   gradeText: {
     fontFamily: "Outfit_700Bold",
-    color: '#3B82F6',
+    color: '#0B70B8',
     fontSize: 10.5,
   },
   viewMoreButton: {
     minWidth: 138,
     height: 42,
     alignSelf: 'center',
-    borderRadius: 11,
+    borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderColor: 'rgba(29, 30, 32, 0.12)',
+    backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     marginTop: 20,
+    paddingHorizontal: 18,
   },
   viewMoreText: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 12.5,
   },
   stateCard: {
     minHeight: 168,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 22,
@@ -2267,53 +2245,51 @@ const styles = StyleSheet.create({
   stateTitle: {
     marginTop: 12,
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 16,
   },
   stateMessage: {
     marginTop: 8,
     maxWidth: 380,
     fontFamily: "Outfit_400Regular",
-    color: 'rgba(255,255,255,0.5)',
+    color: '#5C5B5D',
     fontSize: 12.5,
     lineHeight: 20,
     textAlign: 'center',
   },
   errorCard: {
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.25)',
-    borderRadius: 10,
-    backgroundColor: 'rgba(239, 68, 68, 0.04)',
+    borderColor: 'rgba(232, 90, 40, 0.35)',
+    borderRadius: 20,
+    backgroundColor: 'rgba(232, 90, 40, 0.08)',
     padding: 20,
     marginBottom: 16,
   },
   errorTitle: {
     fontFamily: "Outfit_700Bold",
-    color: '#EF4444',
+    color: '#B83D12',
     fontSize: 15,
   },
   errorMessage: {
     marginTop: 6,
     fontFamily: "Outfit_400Regular",
-    color: '#FCA5A5',
+    color: '#5C5B5D',
     fontSize: 12.5,
   },
   retryButton: {
     marginTop: 14,
     height: 36,
     alignSelf: 'flex-start',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: '#1D1E20',
+    paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
   },
   retryText: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#F4F0F0',
     fontSize: 11.5,
   },
   timelineWrapper: {
@@ -2330,7 +2306,7 @@ const styles = StyleSheet.create({
   },
   timelineDateText: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 14.5,
   },
   timelineItemsList: {
@@ -2339,21 +2315,17 @@ const styles = StyleSheet.create({
   timelineCard: {
     minHeight: 110,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-    borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
     overflow: 'hidden',
-    ...Platform.select({
-      web: { backdropFilter: 'blur(16px)' },
-      default: {},
-    }),
   },
   timelineCardLive: {
-    borderColor: '#10B981',
+    borderColor: '#0C8B69',
   },
   timelineCardLiveIndicator: {
     height: 4,
-    backgroundColor: '#10B981',
+    backgroundColor: '#0C8B69',
   },
   timelineCardMain: {
     paddingHorizontal: 16,
@@ -2367,52 +2339,52 @@ const styles = StyleSheet.create({
   },
   timelineCardTimeText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: '#5C5B5D',
     fontSize: 11.5,
     flex: 1,
   },
   statusBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 999,
+    backgroundColor: '#ECE7E8',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
   statusBadgeLive: {
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    backgroundColor: 'rgba(12, 139, 105, 0.14)',
   },
   statusBadgeCompleted: {
-    backgroundColor: 'rgba(59, 130, 246, 0.12)',
+    backgroundColor: 'rgba(11, 112, 184, 0.14)',
   },
   statusBadgeReporting: {
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    backgroundColor: 'rgba(242, 167, 35, 0.2)',
   },
   statusBadgeShuffled: {
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: 'rgba(243, 181, 194, 0.5)',
   },
   statusBadgeText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: '#5C5B5D',
     fontSize: 9,
     textTransform: 'uppercase',
   },
   statusBadgeTextLive: {
-    color: '#10B981',
+    color: '#065F46',
   },
   statusBadgeTextCompleted: {
-    color: '#3B82F6',
+    color: '#08538A',
   },
   statusBadgeTextReporting: {
-    color: '#F59E0B',
+    color: '#92400E',
   },
   statusBadgeTextShuffled: {
-    color: '#A78BFA',
+    color: '#1D1E20',
   },
   timelineCardEventName: {
     fontFamily: "Outfit_700Bold",
-    color: '#FFFFFF',
+    color: '#1D1E20',
     fontSize: 15,
     lineHeight: 21,
   },
@@ -2426,12 +2398,12 @@ const styles = StyleSheet.create({
   timelineCardMetaBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    borderRadius: 6,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderRadius: 999,
+    backgroundColor: '#ECE7E8',
   },
   timelineCardMetaBadgeText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255,255,255,0.5)',
+    color: '#5C5B5D',
     fontSize: 9.5,
   },
   timelineCardVenue: {
@@ -2442,16 +2414,17 @@ const styles = StyleSheet.create({
   },
   timelineCardVenueText: {
     fontFamily: "Outfit_700Bold",
-    color: '#FBBF24',
+    color: '#E85A28',
     fontSize: 11,
   },
   teamPointBannerContainer: {
     marginHorizontal: 16,
     marginTop: 0,
     marginBottom: 20,
-    borderRadius: 10,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(251, 191, 36, 0.2)',
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    backgroundColor: '#1D1E20',
     overflow: 'hidden',
     position: 'relative',
   },
@@ -2468,9 +2441,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: 'rgba(251, 191, 36, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(251, 191, 36, 0.25)',
+    backgroundColor: '#F3B5C2',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -2478,14 +2449,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   teamPointBannerTitle: {
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: 'rgba(244, 240, 240, 0.65)',
     fontFamily: "Outfit_700Bold",
     fontSize: 11,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   teamPointBannerValue: {
-    color: '#FBBF24',
+    color: '#F4F0F0',
     fontFamily: "Outfit_700Bold",
     fontSize: 16,
     marginTop: 2,

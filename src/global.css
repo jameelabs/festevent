@@ -1,10 +1,23 @@
-/* Festevent Work OS Typography: Figtree + Poppins via Google Fonts + bundled fallback faces */
-@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Poppins:wght@500;600;700;800&display=swap');
+/* Festevent Apple HIG Typography: SF Pro system stack + Plus Jakarta Sans & Inter fallback */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --apple-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --apple-canvas: #F5F5F7;
+    --apple-paper: #ECE7E8;
+    --apple-ink: #1D1D1F;
+    --apple-muted: #6E6E73;
+    --apple-blue: #007AFF;
+    --bauhaus-blue: #0B70B8;
+    --bauhaus-teal: #0C8B69;
+    --bauhaus-amber: #F2A723;
+    --bauhaus-coral: #E85A28;
+    --bauhaus-pink: #F3B5C2;
+  }
 }
 
 /* Bundled UI typography; legacy faces remain available to exports/designs. */
@@ -30,7 +43,9 @@
 @font-face { font-family: 'Outfit_700Bold'; font-style: normal; font-weight: 700 900; font-display: swap; src: url('/fonts/Outfit_700Bold.ttf') format('truetype'); }
 
 /* React Native Web otherwise gives unstyled Text its own system font. */
-[class*="css-text-"]:not([class*="font-"]), [class*="css-textinput-"]:not([class*="font-"]) { font-family: 'Figtree', 'Outfit', 'Noto Sans Malayalam', sans-serif; }
+[class*="css-text-"]:not([class*="font-"]), [class*="css-textinput-"]:not([class*="font-"]) {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Plus Jakarta Sans", "Inter Variable", "Noto Sans Malayalam", sans-serif;
+}
 
 @font-face {
   font-family: 'Inter Variable';
@@ -124,9 +139,9 @@ html, body, #root, #__next {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background-color: #F6F7FB;
-  color: #181B34;
-  font-family: 'Figtree', 'Outfit', 'Noto Sans Malayalam', sans-serif;
+  background-color: #F5F5F7;
+  color: #1D1D1F;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Plus Jakarta Sans", "Inter Variable", "Noto Sans Malayalam", sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -137,7 +152,7 @@ html, body, #root, #__next {
   outline-offset: 2px;
 }
 
-/* Custom Scrollbars for Web */
+/* Custom Scrollbars for Web — subtle Apple macOS overlay style */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -146,11 +161,11 @@ html, body, #root, #__next {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(103, 104, 121, 0.28);
+  background: rgba(110, 110, 115, 0.24);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 115, 234, 0.65);
+  background: rgba(0, 122, 255, 0.55);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -161,41 +176,76 @@ html, body, #root, #__next {
   scrollbar-width: none !important;
 }
 
-/* Work OS interactive row & focus polish */
+/* Apple HIG Interaction Psychology & Materials */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.apple-glass {
+  background-color: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.dark .apple-glass,
+[data-core-theme-scope="dark"] .apple-glass {
+  background-color: rgba(28, 28, 30, 0.78);
+  border-color: rgba(255, 255, 255, 0.10);
+}
+
+.apple-pressable {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, box-shadow 0.22s ease, opacity 0.18s ease;
+}
+
+.apple-pressable:active {
+  transform: scale(0.985);
+}
+
+/* Quiet hover washes on inset-grouped rows */
+.workos-row {
+  transition: background-color 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
 .workos-row:hover {
-  background-color: #F5F6FA !important;
+  background-color: rgba(0, 0, 0, 0.028) !important;
+}
+[data-core-theme-scope="dark"] .workos-row:hover {
+  background-color: rgba(255, 255, 255, 0.04) !important;
 }
 .workos-status-cell {
-  transition: filter 0.14s ease, transform 0.14s ease;
+  transition: filter 0.16s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .workos-status-cell:hover {
-  filter: brightness(0.95);
+  filter: brightness(0.96);
+}
+.workos-status-cell:active {
+  transform: scale(0.975);
 }
 :focus-visible {
-  outline: 2px solid #0073EA;
-  outline-offset: 1px;
+  outline: 2px solid #007AFF;
+  outline-offset: 2px;
 }
 
 .welcome-card, .metric-card, .action-card {
-  backdrop-filter: blur(6px) !important;
-  -webkit-backdrop-filter: blur(6px) !important;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.015) !important;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  backdrop-filter: blur(22px) saturate(180%) !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04) !important;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease !important;
 }
 
 .panel-card {
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.015) !important;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04) !important;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease !important;
 }
 
 .action-card:hover {
   transform: translateY(-1px) !important;
-  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.025) !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06) !important;
 }
 
 .metric-card:hover, .welcome-card:hover, .panel-card:hover {
   transform: none !important;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.015) !important;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04) !important;
 }
 
 @font-face {
@@ -205,25 +255,23 @@ html, body, #root, #__next {
   font-style: normal;
 }
 
-
-
 /* Team Leader portal scrollbars follow the active team accent. */
 html:has(#team-leader-portal, #team-leader-portal-active) ::-webkit-scrollbar-thumb {
-  background: var(--team-portal-scrollbar-color, rgba(236, 94, 39, 0.30)) !important;
+  background: var(--team-portal-scrollbar-color, rgba(232, 90, 40, 0.30)) !important;
 }
 html:has(#team-leader-portal, #team-leader-portal-active) ::-webkit-scrollbar-thumb:hover {
-  background: var(--team-portal-scrollbar-hover, #B84015) !important;
+  background: var(--team-portal-scrollbar-hover, #C83E14) !important;
 }
 
 /* Keep portal navigation visible; animate only the changing page content. */
 @keyframes team-portal-page-enter {
-  from { opacity: 0.98; transform: translate3d(0, 4px, 0); }
+  from { opacity: 0.96; transform: translate3d(0, 5px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   #team-portal-page-active {
-    animation: team-portal-page-enter 160ms ease-out both;
+    animation: team-portal-page-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
 
@@ -243,22 +291,29 @@ html:has(#team-leader-portal, #team-leader-portal-active) ::-webkit-scrollbar-th
 [data-core-theme-scope] .metric-card,
 [data-core-theme-scope] .action-card,
 [data-core-theme-scope] .panel-card {
-  box-shadow: 0 2px 8px rgb(var(--core-overlay-rgb) / 0.045) !important;
+  box-shadow: 0 2px 12px rgb(var(--core-overlay-rgb) / 0.045) !important;
   -webkit-backdrop-filter: var(--core-blur, none) !important;
   backdrop-filter: var(--core-blur, none) !important;
 }
 [data-core-theme-scope] [data-core-glass] {
   -webkit-backdrop-filter: var(--core-blur, none);
   backdrop-filter: var(--core-blur, none);
-  box-shadow: inset 0 1px 0 rgb(var(--core-on-primary-rgb) / 0.05), 0 3px 12px rgb(var(--core-overlay-rgb) / 0.045) !important;
+  box-shadow: inset 0 1px 0 rgb(var(--core-on-primary-rgb) / 0.08), 0 4px 16px rgb(var(--core-overlay-rgb) / 0.05) !important;
 }
-[data-core-theme-scope] [data-core-glass="surface"],
-[data-core-theme-scope] [data-core-glass="sheet"],
+[data-core-theme-scope] [data-core-glass="surface"] {
+  background-color: rgb(var(--core-surface-rgb) / 0.96) !important;
+}
+[data-core-theme-scope] [data-core-glass="sheet"] {
+  background-color: rgb(var(--core-surface-rgb) / 0.90) !important;
+}
 [data-core-theme-scope] [data-core-glass="navigation"] {
-  background-color: rgb(var(--core-surface-rgb) / 0.97) !important;
+  background-color: rgb(var(--core-surface-rgb) / 0.78) !important;
 }
 [data-core-theme-scope="dark"] [data-core-glass="navigation"] {
-  background-color: rgb(var(--core-sidebar-rgb) / 0.97) !important;
+  background-color: rgb(var(--core-sidebar-rgb) / 0.80) !important;
+}
+[data-core-theme-scope="dark"] [data-core-glass="sheet"] {
+  background-color: rgb(var(--core-surface-rgb) / 0.88) !important;
 }
 [data-core-theme-scope] [data-core-glass] [data-core-glass] {
   -webkit-backdrop-filter: none;
@@ -267,13 +322,13 @@ html:has(#team-leader-portal, #team-leader-portal-active) ::-webkit-scrollbar-th
 [data-core-theme-scope] input,
 [data-core-theme-scope] select,
 [data-core-theme-scope] textarea {
-  caret-color: var(--core-text);
+  caret-color: var(--core-primary, #007AFF);
 }
 [data-core-theme-scope] ::-webkit-scrollbar-thumb {
-  background: rgb(var(--core-text-muted-rgb) / 0.32);
+  background: rgb(var(--core-text-muted-rgb) / 0.28);
 }
 [data-core-theme-scope] ::-webkit-scrollbar-thumb:hover {
-  background: rgb(var(--core-primary-text-rgb) / 0.60);
+  background: rgb(var(--core-primary-text-rgb) / 0.55);
 }
 @media (prefers-reduced-transparency: reduce) {
   [data-core-theme-scope] { --core-blur: none !important; }
@@ -361,16 +416,16 @@ html:has(#team-leader-portal, #team-leader-portal-active) ::-webkit-scrollbar-th
 
 /* Pointer focus should not draw a black browser outline on tablet submenu links. */
 [data-tablet-submenu-link="true"]:focus:not(:focus-visible) { outline: none; }
-[data-tablet-submenu-link="true"]:focus-visible { outline: 2px solid var(--core-primary, #0073EA); outline-offset: -2px; }
+[data-tablet-submenu-link="true"]:focus-visible { outline: 2px solid var(--core-primary, #007AFF); outline-offset: -2px; }
 
 /* Fade in only the tablet menu backdrop blur; keep the page free of a dark tint. */
 @keyframes tablet-menu-backdrop-blur-in {
   from { backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); }
-  to { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  to { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 }
 [data-tablet-menu-scrim="true"] {
   background: transparent !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  animation: tablet-menu-backdrop-blur-in 180ms ease-out both;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: tablet-menu-backdrop-blur-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

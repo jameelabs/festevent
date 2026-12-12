@@ -42,7 +42,7 @@ export default function FontSelect({ label, value, onChange, script = 'both' }: 
     if (!tenant_id) return;
     try {
       const fonts = await fontService.getFonts(tenant_id, festivalId);
-      const resolvedList = fonts.flatMap((f) => {
+      const resolvedList = fonts.flatMap((f: any) => {
         const meta = f.metadata as FontMetadata | null;
         if (!meta?.family || !f.file_url) return [];
 

@@ -5,7 +5,7 @@
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
     <title>%WEB_TITLE%</title>
-    <meta name="theme-color" content="#FFFFFF" />
+    <meta name="theme-color" content="#ECE7E8" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Festevent" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -15,51 +15,74 @@
     <link rel="apple-touch-icon" sizes="152x152" href="/brand/apple-touch-icon-152.png" />
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
-      /* These styles make the body full-height */
       html,
       body {
         height: 100%;
       }
-      /* These styles disable body scrolling if you are using <ScrollView> */
       body {
         overflow: hidden;
       }
-      /* These styles make the root element full-height */
       #root {
         display: flex;
         height: 100%;
         flex: 1;
       }
     </style>
-    <script src="/festival-curtain.js?v=20261130b"></script>
+    <script src="/festival-curtain.js?v=20261212a"></script>
     <style>
       #portal-bootstrap-loader { display: none; }
       html[data-public-candidate],
-      html[data-public-candidate] body { background: #FAFBFD !important; }
+      html[data-public-candidate] body { background: #ECE7E8 !important; }
       html[data-public-candidate] #portal-bootstrap-loader { display: none !important; }
-      html[data-private-loading] body { background: #FFFEF9 !important; }
+      html[data-private-loading] body { background: #ECE7E8 !important; }
       html[data-private-loading] #portal-bootstrap-loader {
         display: flex;
+        flex-direction: column;
+        gap: 14px;
         position: fixed;
         inset: 0;
         z-index: 99999;
         align-items: center;
         justify-content: center;
-        background: #FFFEF9;
+        background: #ECE7E8;
       }
-      .bootstrap-logo { position: relative; width: 134px; height: 133px; }
-      .bootstrap-logo img {
-        position: absolute;
-        opacity: 0;
-        animation: portal-wave 2s linear infinite;
+      .bootstrap-mark {
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
+        overflow: hidden;
+        border: 1px solid rgba(29, 30, 32, 0.12);
+        box-shadow: 0 12px 28px -10px rgba(29, 30, 32, 0.18);
       }
-      @keyframes portal-wave {
-        0% { opacity: 0; transform: translateY(9px); }
-        11%, 75% { opacity: 1; transform: translateY(0); }
-        97%, 100% { opacity: 0; transform: translateY(0); }
+      .bootstrap-mark img {
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: cover;
+      }
+      .bootstrap-spectrum {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .bootstrap-spectrum i {
+        display: block;
+        width: 18px;
+        height: 5px;
+        border-radius: 999px;
+        animation: bauhaus-pulse 1.3s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+      }
+      .bootstrap-spectrum i:nth-child(1) { background: #0B70B8; animation-delay: 0ms; }
+      .bootstrap-spectrum i:nth-child(2) { background: #0C8B69; animation-delay: 110ms; }
+      .bootstrap-spectrum i:nth-child(3) { background: #F2A723; animation-delay: 220ms; }
+      .bootstrap-spectrum i:nth-child(4) { background: #E85A28; animation-delay: 330ms; }
+      .bootstrap-spectrum i:nth-child(5) { background: #F3B5C2; animation-delay: 440ms; }
+      @keyframes bauhaus-pulse {
+        0%, 100% { opacity: 0.35; transform: scaleY(0.85); }
+        50% { opacity: 1; transform: scaleY(1.25); }
       }
       @media (prefers-reduced-motion: reduce) {
-        .bootstrap-logo img { animation: none; opacity: 1; }
+        .bootstrap-spectrum i { animation: none; opacity: 1; }
       }
     </style>
     <script>
@@ -165,7 +188,7 @@
           viewport.dataset.teamPortalBootstrap = 'true';
         }
         document.documentElement.dataset.teamPortalPreviousBackground = document.documentElement.style.backgroundColor;
-        document.documentElement.style.backgroundColor = '#F4F5F6';
+        document.documentElement.style.backgroundColor = '#ECE7E8';
         document.documentElement.dataset.teamPortalBootstrap = 'true';
 
         var applyTeamThemeColor = function () {
@@ -181,7 +204,7 @@
             if (!Object.prototype.hasOwnProperty.call(themeColor.dataset, 'teamPortalPreviousColor')) {
               themeColor.dataset.teamPortalPreviousColor = themeColor.content;
             }
-            themeColor.content = '#1D1B19';
+            themeColor.content = '#ECE7E8';
             themeColor.dataset.teamPortalBootstrap = 'true';
           });
         };
@@ -197,29 +220,25 @@
     </script>
   </head>
 
-  <body style="background-color: #050505;">
+  <body style="background-color: #ECE7E8;">
     <div id="portal-bootstrap-loader" role="status" aria-label="Loading">
-      <div class="bootstrap-logo">
-        <img alt="" src="/festevent-loader/wave-1.webp" style="left:0%;top:7.669173%;width:34.776119%;height:92.330827%;animation-delay:0ms" />
-        <img alt="" src="/festevent-loader/wave-2.webp" style="left:18.059701%;top:0.150376%;width:31.641791%;height:99.849624%;animation-delay:220ms" />
-        <img alt="" src="/festevent-loader/wave-3.webp" style="left:34.776119%;top:0%;width:37.462687%;height:99.849624%;animation-delay:440ms" />
-        <img alt="" src="/festevent-loader/wave-4.webp" style="left:51.343284%;top:5.714286%;width:40.746269%;height:94.135338%;animation-delay:660ms" />
-        <img alt="" src="/festevent-loader/wave-5.webp" style="left:66.119403%;top:24.210526%;width:33.880597%;height:75.789474%;animation-delay:880ms" />
+      <div class="bootstrap-mark">
+        <img src="/brand/festevent-icon-192.png" alt="Festevent" width="64" height="64" />
+      </div>
+      <div class="bootstrap-spectrum" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i>
       </div>
     </div>
     <script>
       if (location.pathname === '/team' || location.pathname.indexOf('/team/') === 0) {
         document.body.dataset.teamPortalPreviousBackground = document.body.style.backgroundColor;
-        document.body.style.backgroundColor = '#F4F5F6';
+        document.body.style.backgroundColor = '#ECE7E8';
         document.body.dataset.teamPortalBootstrap = 'true';
       }
     </script>
-    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
     <noscript>
       You need to enable JavaScript to run this app.
     </noscript>
-    <!-- The root element for your Expo app. -->
     <div id="root"></div>
   </body>
 </html>
-

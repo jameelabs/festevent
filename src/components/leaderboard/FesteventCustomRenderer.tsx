@@ -309,7 +309,7 @@ export function FesteventCustomRenderer({ page = 'landing' }: { page?: PublicLea
       result.item_category_codes.forEach((code) => codes.add(code));
       if (result.participant_category_code) codes.add(result.participant_category_code);
     });
-    schedules.forEach((schedule) => {
+    schedules.forEach((schedule: any) => {
       (schedule.items?.category_codes ?? []).forEach((code: string) => codes.add(code));
     });
     return ['All', ...Array.from(codes).sort((a, b) => a.localeCompare(b))];
@@ -383,7 +383,7 @@ export function FesteventCustomRenderer({ page = 'landing' }: { page?: PublicLea
   }, [organisationRows]);
 
   const filteredSchedules = useMemo(() => {
-    return schedules.filter(s => {
+    return schedules.filter((s: any) => {
       const itemName = s.items?.item_name_ml || s.items?.item_name_en || s.items?.item_code || 'Scheduled Event';
       const venueName = s.venues?.name || 'Stage';
       const matchesSearch = searchQuery ? (
@@ -401,8 +401,8 @@ export function FesteventCustomRenderer({ page = 'landing' }: { page?: PublicLea
   }, [schedules, searchQuery, categoryFilter]);
 
   const groupedSchedules = useMemo(() => {
-    const groups: Record<string, typeof filteredSchedules> = {};
-    filteredSchedules.forEach(item => {
+    const groups: Record<string, any[]> = {};
+    filteredSchedules.forEach((item: any) => {
       if (!item.start_time) {
         const key = 'Time TBA';
         groups[key] = groups[key] || [];
@@ -475,9 +475,9 @@ export function FesteventCustomRenderer({ page = 'landing' }: { page?: PublicLea
   };
 
   const liveResultsCount = publishedResults.length;
-  const runningStagesCount = schedules.filter(s => ['live', 'ongoing', 'in_progress'].includes(String(s.status || '').toLowerCase())).length;
+  const runningStagesCount = schedules.filter((s: any) => ['live', 'ongoing', 'in_progress'].includes(String(s.status || '').toLowerCase())).length;
   const publishedItemsCount = itemSections.length;
-  const activeVenuesCount = [...new Set(schedules.map(s => s.venue_id))].filter(Boolean).length;
+  const activeVenuesCount = [...new Set(schedules.map((s: any) => s.venue_id))].filter(Boolean).length;
 
   const renderNav = () => (
     <View style={styles.navBarGlass}>

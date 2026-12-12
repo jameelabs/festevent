@@ -967,31 +967,31 @@ export default function ScheduleDashboard() {
             onPress={() => action.path === 'judges'
               ? openJudgePanel(schedule)
               : router.push(`/(admin)/schedule/${schedule.id}/${action.path}` as any)}
-            className={`h-8 px-2.5 rounded-md border items-center justify-center ${action.path === 'results' ? 'bg-button-primary border-button-border' : 'bg-core-surface-white border-ui-border'}`}
+            className={`h-8 px-3 rounded-full border items-center justify-center ${action.path === 'results' ? 'bg-button-primary border-button-border' : 'bg-core-surface-white border-ui-border'}`}
           >
-            <Text className={`font-poppins-bold text-[10px] ${action.path === 'results' ? 'text-button-foreground' : 'text-ui-text'}`}>{action.label}</Text>
+            <Text className={`font-poppins-bold text-[10.5px] ${action.path === 'results' ? 'text-button-foreground' : 'text-ui-text'}`}>{action.label}</Text>
           </TouchableOpacity>
         ))}
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={`Share stage details for ${schedule.items?.item_name_en || 'event'}`}
           onPress={() => void openScheduleShare(schedule)}
-          className="h-8 w-8 rounded-md border border-ui-border bg-core-surface-white items-center justify-center"
+          className="h-8 w-8 rounded-full border border-ui-border bg-core-surface-white items-center justify-center"
         >
-          <Share2 size={14} color="#0073EA" />
+          <Share2 size={14} color="#007AFF" />
         </TouchableOpacity>
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={`Configure topic draw for ${schedule.items?.item_name_en || 'event'}`}
           onPress={() => { void openScheduleTopics(schedule); }}
           disabled={!!topicActionLoadingId}
-          className={`h-8 flex-row items-center gap-1 rounded-md border border-ui-border bg-core-surface-white px-2 ${topicActionLoadingId ? 'opacity-50' : ''}`}
+          className={`h-8 flex-row items-center gap-1 rounded-full border border-ui-border bg-core-surface-white px-2.5 ${topicActionLoadingId ? 'opacity-50' : ''}`}
         >
-          <ListChecks size={13} color="#0073EA" />
-          <Text className="font-poppins-bold text-[10px] text-ui-text">{topicActionLoadingId === schedule.id ? 'Loading…' : 'Topics'}</Text>
+          <ListChecks size={13} color="#007AFF" />
+          <Text className="font-poppins-bold text-[10.5px] text-ui-text">{topicActionLoadingId === schedule.id ? 'Loading…' : 'Topics'}</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          className={`h-8 w-8 rounded-md border border-ui-border bg-core-surface-white items-center justify-center ${schedule.is_shuffle_locked ? 'opacity-50' : ''}`}
+          className={`h-8 w-8 rounded-full border border-ui-border bg-core-surface-white items-center justify-center ${schedule.is_shuffle_locked ? 'opacity-50' : ''}`}
           onPress={() => {
             if (schedule.is_shuffle_locked) {
               if (Platform.OS === 'web') window.alert('Cannot edit schedule after event is locked.');
@@ -1004,10 +1004,10 @@ export default function ScheduleDashboard() {
           <Edit size={13} color={ui.colors.textMuted} />
         </TouchableOpacity>
         <TouchableOpacity
-          className="h-8 w-8 rounded-md border border-core-danger-soft-red-200 bg-core-surface-white items-center justify-center"
+          className="h-8 w-8 rounded-full border border-core-danger-soft-red-200 bg-core-surface-white items-center justify-center"
           onPress={() => handleDelete(schedule.id, schedule.items?.item_name_en || 'Unknown Event')}
         >
-          <Trash2 size={13} color="#E2445C" />
+          <Trash2 size={13} color="#C83E14" />
         </TouchableOpacity>
         <View style={{ width: 34, height: 34, flexShrink: 0 }}>
           <ScheduleLifecycleActions
@@ -1016,7 +1016,7 @@ export default function ScheduleDashboard() {
             isPostponed={schedule.is_postponed === true}
             additionalItems={[{
               label: 'Manage judges',
-              icon: <UserCheck size={15} color="#0073EA" />,
+              icon: <UserCheck size={15} color="#007AFF" />,
               onPress: () => openJudgePanel(schedule),
             }, {
               label: updatingVisibilityId === schedule.id
@@ -1038,11 +1038,11 @@ export default function ScheduleDashboard() {
       <ScrollView className="flex-1 bg-ssf-bg" contentContainerStyle={{ paddingBottom: 32 }}>
         <WorkOsBoardHeader
           boardId="schedules-board"
-          title="Schedules & Stage Board"
+          title="Schedules & Stage"
           description={`${isSearchDebouncing ? 'Updating results…' : totalFilteredSchedules === 0 ? '0 schedules' : `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, totalFilteredSchedules)} of ${totalFilteredSchedules}`} · ${venues.length} venues · ${totalSchedules} scheduled events`}
           views={[
-            { id: 'table', label: 'Main Table', icon: 'table' },
-            { id: 'kanban', label: 'Kanban Status', icon: 'kanban' },
+            { id: 'table', label: 'Table', icon: 'table' },
+            { id: 'kanban', label: 'Status Board', icon: 'kanban' },
           ]}
           activeView={scheduleViewMode}
           onViewChange={(v) => setScheduleViewMode(v as any)}
@@ -1060,26 +1060,26 @@ export default function ScheduleDashboard() {
                 onPress={() => router.push('/(admin)/schedule/venues')}
                 accessibilityRole="button"
                 accessibilityLabel="Manage venues"
-                style={{ height: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
               >
-                <MapPin size={14} color="#0073EA" />
-                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>Venues</Text>
+                <MapPin size={14} color="#007AFF" />
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#1D1D1F' }}>Venues</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="schedule-import-json-btn"
                 onPress={() => router.push('/(admin)/schedule/import-json' as any)}
-                style={{ height: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', justifyContent: 'center' }}
+                style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', justifyContent: 'center' }}
               >
-                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>Import JSON</Text>
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#1D1D1F' }}>Import JSON</Text>
               </TouchableOpacity>
               {!isMobile && Platform.OS === 'web' && (
                 <TouchableOpacity
                   testID="schedule-bulk-create-btn"
                   onPress={() => router.push('/(admin)/schedule/bulk-create' as any)}
-                  style={{ height: 36, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                  style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
                 >
-                  <Plus size={14} color="#0073EA" />
-                  <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>Bulk Create</Text>
+                  <Plus size={14} color="#007AFF" />
+                  <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#1D1D1F' }}>Bulk Create</Text>
                 </TouchableOpacity>
               )}
               <TouchableOpacity
@@ -1089,10 +1089,10 @@ export default function ScheduleDashboard() {
                 accessibilityRole="button"
                 accessibilityLabel="Export schedule PDF"
                 accessibilityState={{ disabled: isExportingSchedule, busy: isExportingSchedule }}
-                style={{ height: 36, paddingHorizontal: 12, borderRadius: 6, borderWidth: 1, borderColor: '#D0D4E4', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5, opacity: isExportingSchedule ? 0.65 : 1 }}
+                style={{ height: 34, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5, opacity: isExportingSchedule ? 0.65 : 1 }}
               >
-                {isExportingSchedule ? <Clock size={14} color="#0073EA" /> : <Download size={14} color="#0073EA" />}
-                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#181B34' }}>{isExportingSchedule ? 'Preparing…' : 'Export PDF'}</Text>
+                {isExportingSchedule ? <Clock size={14} color="#007AFF" /> : <Download size={14} color="#007AFF" />}
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#1D1D1F' }}>{isExportingSchedule ? 'Preparing…' : 'Export PDF'}</Text>
               </TouchableOpacity>
             </View>
           }
@@ -1155,9 +1155,9 @@ export default function ScheduleDashboard() {
                 accessibilityRole="button"
                 accessibilityLabel={selectedDate ? `Date filter: ${selectedDate}` : 'Filter by schedule date'}
                 onPress={() => setCalendarOpen(true)}
-                className={`h-9 px-3 rounded-md border flex-row items-center justify-center ${selectedDate ? 'border-button-border bg-core-info-soft-blue-50' : 'border-ui-border bg-core-surface-white'}`}
+                className={`h-9 px-3 rounded-full border flex-row items-center justify-center ${selectedDate ? 'border-button-border bg-core-info-soft-blue-50' : 'border-ui-border bg-core-surface-white'}`}
               >
-                <Calendar size={13} color={selectedDate ? '#0073EA' : ui.colors.textMuted} />
+                <Calendar size={13} color={selectedDate ? '#007AFF' : ui.colors.textMuted} />
                 <Text className="ml-1.5 font-poppins-bold text-[11px] text-ui-text">{selectedDate || 'Date: All'}</Text>
               </TouchableOpacity>
               {(selectedItem !== 'All' || selectedCategory !== 'All' || selectedVenue !== 'All' || selectedStatus !== 'All' || !!selectedDate) && (
@@ -1171,7 +1171,7 @@ export default function ScheduleDashboard() {
                     setSearchQuery('');
                     setPage(1);
                   }}
-                  className="h-9 px-3 rounded-md border border-ui-border bg-core-surface-white flex-row items-center justify-center"
+                  className="h-9 px-3 rounded-full border border-ui-border bg-core-surface-white flex-row items-center justify-center"
                 >
                   <RotateCcw size={13} color={ui.colors.textMuted} />
                   <Text className="ml-1.5 font-poppins-bold text-[11px] text-ui-text-muted">Reset</Text>
@@ -1181,7 +1181,7 @@ export default function ScheduleDashboard() {
           }
         />
 
-      <View style={{ paddingHorizontal: width < 640 ? 12 : 24, paddingTop: 16, maxWidth: 1620, width: '100%', alignSelf: 'center' }}>
+      <View style={{ paddingHorizontal: width < 640 ? 12 : 24, paddingTop: 20, maxWidth: 1580, width: '100%', alignSelf: 'center' }}>
       {isErrorSchedules && <View className="mb-2"><Text className="font-poppins text-xs text-core-danger-red-700">Schedules could not be loaded.</Text><SsfButton label="Retry schedules" size="sm" variant="outline" onPress={()=>{void refetchSchedules();}} /></View>}
       {availableDatesQuery.isError && <View className="mb-2"><Text className="font-poppins text-xs text-core-danger-red-700">Available schedule dates could not be loaded.</Text><SsfButton label="Retry dates" size="sm" variant="outline" onPress={()=>{void availableDatesQuery.refetch();}} /></View>}
 
@@ -1225,65 +1225,66 @@ export default function ScheduleDashboard() {
       ) : scheduleViewMode === 'kanban' ? (
         <View style={{ flexDirection: width >= 960 ? 'row' : 'column', gap: 14, alignItems: 'flex-start', marginBottom: 16 }}>
           {[
-            { key: 'ongoing', title: 'Ongoing / Live', color: '#00C875', items: ongoingSchedules },
-            { key: 'scheduled', title: 'Scheduled', color: '#0073EA', items: scheduledUpcoming },
-            { key: 'completed', title: 'Completed', color: '#579BFC', items: completedSchedules },
-            { key: 'postponed', title: 'Postponed', color: '#FDAB3D', items: postponedSchedules },
+            { key: 'ongoing', title: 'Ongoing / Live', color: '#0C8B69', items: ongoingSchedules },
+            { key: 'scheduled', title: 'Scheduled', color: '#007AFF', items: scheduledUpcoming },
+            { key: 'completed', title: 'Completed', color: '#0B70B8', items: completedSchedules },
+            { key: 'postponed', title: 'Postponed', color: '#F2A723', items: postponedSchedules },
           ].map((col) => (
             <View
               key={col.key}
               style={{
                 flex: 1,
                 width: width >= 960 ? undefined : '100%',
-                backgroundColor: '#ECEDF5',
-                borderRadius: 10,
-                borderTopWidth: 4,
-                borderTopColor: col.color,
-                padding: 10,
+                backgroundColor: 'rgba(118, 118, 128, 0.09)',
+                borderRadius: 16,
+                padding: 12,
               }}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, paddingHorizontal: 4 }}>
-                <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 13.5, color: '#181B34' }}>{col.title}</Text>
-                <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: '#FFFFFF' }}>
-                  <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 11, color: '#323338' }}>{col.items.length}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: col.color }} />
+                  <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 13.5, color: '#1D1D1F' }}>{col.title}</Text>
+                </View>
+                <View style={{ paddingHorizontal: 9, paddingVertical: 2, borderRadius: 999, backgroundColor: '#FFFFFF' }}>
+                  <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#6E6E73' }}>{col.items.length}</Text>
                 </View>
               </View>
               <View style={{ gap: 8 }}>
                 {col.items.map((schedule: any) => (
-                  <View key={schedule.id} style={{ backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E6E9EF', padding: 11 }}>
-                    <Text numberOfLines={2} style={{ fontFamily: 'Outfit_700Bold', fontSize: 13, color: '#181B34' }}>
+                  <View key={schedule.id} style={{ backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)', padding: 13 }}>
+                    <Text numberOfLines={2} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 13.5, color: '#1D1D1F' }}>
                       {schedule.items?.item_name_en || 'Unknown Event'}
                     </Text>
-                    <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11, color: '#676879', marginTop: 2 }}>
+                    <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11.5, color: '#6E6E73', marginTop: 2 }}>
                       {schedule.venues?.name || 'No venue'} · {formatScheduleTime(schedule.start_time)}
                     </Text>
-                    <View style={{ flexDirection: 'row', gap: 5, marginTop: 9 }}>
+                    <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
                       <TouchableOpacity
                         accessibilityRole="button"
                         onPress={() => router.push(`/(admin)/schedule/${schedule.id}/checkin` as any)}
-                        style={{ flex: 1, height: 28, borderRadius: 5, backgroundColor: '#E5F1FD', alignItems: 'center', justifyContent: 'center' }}
+                        style={{ flex: 1, height: 28, borderRadius: 999, backgroundColor: '#E8F2FF', alignItems: 'center', justifyContent: 'center' }}
                       >
-                        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 10.5, color: '#0073EA' }}>Check-in</Text>
+                        <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11, color: '#007AFF' }}>Check-in</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         accessibilityRole="button"
                         onPress={() => router.push(`/(admin)/schedule/${schedule.id}/marks` as any)}
-                        style={{ flex: 1, height: 28, borderRadius: 5, backgroundColor: '#ECEDF5', alignItems: 'center', justifyContent: 'center' }}
+                        style={{ flex: 1, height: 28, borderRadius: 999, backgroundColor: '#EFEFF4', alignItems: 'center', justifyContent: 'center' }}
                       >
-                        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 10.5, color: '#323338' }}>Marks</Text>
+                        <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11, color: '#1D1D1F' }}>Marks</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         accessibilityRole="button"
                         onPress={() => router.push(`/(admin)/schedule/${schedule.id}/results` as any)}
-                        style={{ flex: 1, height: 28, borderRadius: 5, backgroundColor: '#0073EA', alignItems: 'center', justifyContent: 'center' }}
+                        style={{ flex: 1, height: 28, borderRadius: 999, backgroundColor: '#007AFF', alignItems: 'center', justifyContent: 'center' }}
                       >
-                        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 10.5, color: '#FFFFFF' }}>Results</Text>
+                        <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11, color: '#FFFFFF' }}>Results</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
                 ))}
                 {col.items.length === 0 && (
-                  <Text style={{ textAlign: 'center', paddingVertical: 14, fontFamily: 'Outfit_400Regular', fontSize: 12, color: '#676879' }}>No schedules</Text>
+                  <Text style={{ textAlign: 'center', paddingVertical: 14, fontFamily: 'Outfit_400Regular', fontSize: 12, color: '#6E6E73' }}>No schedules</Text>
                 )}
               </View>
             </View>
@@ -1296,7 +1297,7 @@ export default function ScheduleDashboard() {
               <WorkOsGroup
                 groupId="group-schedules-ongoing"
                 title="Ongoing / Live on Stage"
-                accentColor="#00C875"
+                accentColor="#0C8B69"
                 count={ongoingSchedules.length}
                 columns={[
                   { label: 'Competition', flex: 1.25 },
@@ -1305,7 +1306,7 @@ export default function ScheduleDashboard() {
                   { label: 'Status', flex: 1.05 },
                   { label: 'Workflow Actions', flex: 2.35, align: 'right' },
                 ]}
-                summarySegments={[{ label: 'Live', count: ongoingSchedules.length, color: '#00C875' }]}
+                summarySegments={[{ label: 'Live', count: ongoingSchedules.length, color: '#0C8B69' }]}
               >
                 {ongoingSchedules.map(renderScheduleRow)}
               </WorkOsGroup>
@@ -1314,7 +1315,7 @@ export default function ScheduleDashboard() {
               <WorkOsGroup
                 groupId="group-schedules-upcoming"
                 title="Upcoming Scheduled"
-                accentColor="#0073EA"
+                accentColor="#007AFF"
                 count={scheduledUpcoming.length}
                 columns={[
                   { label: 'Competition', flex: 1.25 },
@@ -1323,7 +1324,7 @@ export default function ScheduleDashboard() {
                   { label: 'Status', flex: 1.05 },
                   { label: 'Workflow Actions', flex: 2.35, align: 'right' },
                 ]}
-                summarySegments={[{ label: 'Scheduled', count: scheduledUpcoming.length, color: '#0073EA' }]}
+                summarySegments={[{ label: 'Scheduled', count: scheduledUpcoming.length, color: '#007AFF' }]}
               >
                 {scheduledUpcoming.map(renderScheduleRow)}
               </WorkOsGroup>
@@ -1332,7 +1333,7 @@ export default function ScheduleDashboard() {
               <WorkOsGroup
                 groupId="group-schedules-completed"
                 title="Completed Competitions"
-                accentColor="#579BFC"
+                accentColor="#0B70B8"
                 count={completedSchedules.length}
                 columns={[
                   { label: 'Competition', flex: 1.25 },
@@ -1341,7 +1342,7 @@ export default function ScheduleDashboard() {
                   { label: 'Status', flex: 1.05 },
                   { label: 'Workflow Actions', flex: 2.35, align: 'right' },
                 ]}
-                summarySegments={[{ label: 'Completed', count: completedSchedules.length, color: '#579BFC' }]}
+                summarySegments={[{ label: 'Completed', count: completedSchedules.length, color: '#0B70B8' }]}
               >
                 {completedSchedules.map(renderScheduleRow)}
               </WorkOsGroup>

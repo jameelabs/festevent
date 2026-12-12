@@ -75,14 +75,14 @@
           width: min(100%, 380px);
           padding: 28px 24px 24px;
           border-radius: 24px;
-          background: #ffffff;
-          color: #151824;
-          border: 1.5px solid rgba(32, 33, 36, 0.12);
-          box-shadow: 0 24px 60px -16px rgba(15, 20, 36, 0.38);
+          background: #ECE7E8;
+          color: #1D1E20;
+          border: 1.5px solid rgba(29, 30, 32, 0.14);
+          box-shadow: 0 24px 60px -16px rgba(29, 30, 32, 0.32);
           text-align: center;
-          font-family: "Google Sans Flex", "Google Sans", system-ui, -apple-system, sans-serif;
+          font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", sans-serif;
           transform: translateY(10px) scale(0.97);
-          transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+          transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
           overflow: hidden;
         }
         .festevent-coming-soon-backdrop.is-open .festevent-coming-soon-dialog {
@@ -97,19 +97,19 @@
           display: grid;
           grid-template-columns: repeat(5, 1fr);
         }
-        .festevent-coming-soon-bars i:nth-child(1) { background: #6D28D9; }
-        .festevent-coming-soon-bars i:nth-child(2) { background: #E11D48; }
-        .festevent-coming-soon-bars i:nth-child(3) { background: #2563EB; }
-        .festevent-coming-soon-bars i:nth-child(4) { background: #10B981; }
-        .festevent-coming-soon-bars i:nth-child(5) { background: #F59E0B; }
+        .festevent-coming-soon-bars i:nth-child(1) { background: #0B70B8; }
+        .festevent-coming-soon-bars i:nth-child(2) { background: #0C8B69; }
+        .festevent-coming-soon-bars i:nth-child(3) { background: #F2A723; }
+        .festevent-coming-soon-bars i:nth-child(4) { background: #E85A28; }
+        .festevent-coming-soon-bars i:nth-child(5) { background: #F3B5C2; }
         .festevent-coming-soon-badge {
           display: inline-flex;
           align-items: center;
           gap: 6px;
           padding: 5px 12px;
           border-radius: 999px;
-          background: rgba(37, 99, 235, 0.1);
-          color: #2563EB;
+          background: #F3B5C2;
+          color: #1D1E20;
           font-size: 11px;
           font-weight: 700;
           letter-spacing: 0.12em;
@@ -119,29 +119,29 @@
         .festevent-coming-soon-title {
           margin: 0 0 8px;
           font-size: 24px;
-          font-weight: 700;
+          font-weight: 800;
           letter-spacing: -0.025em;
-          color: #10142F;
+          color: #1D1E20;
         }
         .festevent-coming-soon-desc {
           margin: 0 0 20px;
           font-size: 14.5px;
           line-height: 1.5;
-          color: #5f6368;
+          color: #5C5B5D;
         }
         .festevent-coming-soon-btn {
           appearance: none;
           border: 0;
           border-radius: 999px;
-          background: #202124;
-          color: #ffffff;
-          font: 600 14px/1 "Google Sans Flex", "Google Sans", system-ui, sans-serif;
+          background: #1D1E20;
+          color: #F4F0F0;
+          font: 600 14px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", sans-serif;
           padding: 13px 28px;
           cursor: pointer;
-          transition: background-color 0.2s ease, transform 0.2s ease;
+          transition: background-color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
         }
         .festevent-coming-soon-btn:hover {
-          background: #10142F;
+          background: #0B70B8;
           transform: translateY(-1px);
         }
       `;

@@ -34,9 +34,9 @@ export default function StageTopicDisplay() {
   const presentation = state?.on_screen;
   const compact = width < 620;
 
-  const background = '#F6F7FB';
-  const ink = '#181B34';
-  const teal = '#0073EA';
+  const background = '#ECE7E8';
+  const ink = '#1D1E20';
+  const teal = '#0B70B8';
   const idle = state?.paused || !presentation;
   const topicSize = Math.max(26, Math.min(
     compact ? 42 : 72, width * 0.058, height * 0.09,

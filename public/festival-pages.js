@@ -49,18 +49,18 @@
     return url.pathname + url.search;
   }
 
-  const TEAM_PALETTE = ['#6D28D9', '#E11D48', '#2563EB', '#10B981', '#F59E0B'];
+  const TEAM_PALETTE = ['#0B70B8', '#0C8B69', '#F2A723', '#E85A28', '#F3B5C2'];
   const TEAM_COLOR_RULES = [
-    ['cosmix', '#6D28D9'],
-    ['cognix', '#E11D48'],
-    ['clarix', '#2563EB'],
-    ['glifix', '#10B981'],
-    ['zenix', '#F59E0B'],
-    ['unit a', '#6D28D9'],
-    ['unit b', '#E11D48'],
-    ['unit c', '#2563EB'],
-    ['unit d', '#10B981'],
-    ['unit e', '#F59E0B'],
+    ['cosmix', '#0B70B8'],
+    ['cognix', '#E85A28'],
+    ['clarix', '#0C8B69'],
+    ['glifix', '#F2A723'],
+    ['zenix', '#F3B5C2'],
+    ['unit a', '#0B70B8'],
+    ['unit b', '#E85A28'],
+    ['unit c', '#0C8B69'],
+    ['unit d', '#F2A723'],
+    ['unit e', '#F3B5C2'],
   ];
 
   function resolveTeamColor(team, stableIndex) {

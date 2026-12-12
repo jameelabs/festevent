@@ -562,7 +562,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
       try {
         const fonts = await fontService.getFonts(tenantId, festivalId);
         if (cancelled) return;
-        setPosterCustomFontReferences(fonts.flatMap((font) => {
+        setPosterCustomFontReferences(fonts.flatMap((font: any) => {
           const metadata = font.metadata as FontMetadata | null;
           const reference = stablePosterAssetReference(font.file_url);
           return metadata?.family && reference

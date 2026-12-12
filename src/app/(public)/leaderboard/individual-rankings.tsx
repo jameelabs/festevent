@@ -20,22 +20,21 @@ import { usePublicPublishedResults } from '../../../core/hooks/useLeaderboard';
 import { useTenantFeatures } from '../../../core/hooks/useTenantFeatures';
 import { PublicUnavailableScreen } from '../../../components/publicLanding/PublicUnavailableScreen';
 
-// ── Palette (same tokens as leaderboard.tsx) ─────────────────────────────────
 const P = {
-  page:    '#030E21',
-  line:    'rgba(255,255,255,0.08)',
-  text:    '#FFFFFF',
-  muted:   'rgba(255,255,255,0.5)',
-  muted2:  'rgba(255,255,255,0.3)',
-  gold:    '#FBBF24',
-  silver:  '#9CA3AF',
-  bronze:  '#D97706',
-  green:   '#10B981',
-  blue:    '#3B82F6',
-  cyan:    '#06B6D4',
-  magenta: '#8B5CF6',
-  glass:   'rgba(255,255,255,0.04)',
-  glassBorder: 'rgba(255,255,255,0.08)',
+  page:    '#ECE7E8',
+  line:    'rgba(29,30,32,0.1)',
+  text:    '#1D1E20',
+  muted:   '#5C5B5D',
+  muted2:  'rgba(29,30,32,0.45)',
+  gold:    '#F2A723',
+  silver:  '#0B70B8',
+  bronze:  '#E85A28',
+  green:   '#0C8B69',
+  blue:    '#0B70B8',
+  cyan:    '#0C8B69',
+  magenta: '#F3B5C2',
+  glass:   'rgba(255,255,255,0.82)',
+  glassBorder: 'rgba(29,30,32,0.1)',
 };
 
 const PAGE_SIZE = 10;
@@ -338,13 +337,13 @@ export default function IndividualRankingsPublicPage() {
             style={styles.backBtn}
             activeOpacity={0.8}
           >
-            <ArrowLeft size={14} color="rgba(255,255,255,0.75)" />
+            <ArrowLeft size={14} color="#1D1E20" />
             <Text style={styles.backBtnText}>Back to Portal</Text>
           </TouchableOpacity>
 
           <View style={[styles.headerTitleRow, isDesktop && styles.headerTitleRowDesktop]}>
             <View style={styles.headerIconBox}>
-              <Trophy size={isMobile ? 20 : 26} color={P.gold} />
+              <Trophy size={isMobile ? 20 : 26} color="#1D1E20" />
             </View>
             <View>
               <Text style={[styles.pageTitle, isMobile && styles.pageTitleMobile]}>
@@ -358,17 +357,17 @@ export default function IndividualRankingsPublicPage() {
         {/* ── Search + Category ── */}
         <View style={[styles.controls, isMobile && styles.controlsMobile]}>
           <View style={styles.searchBox}>
-            <Search size={16} color="rgba(255,255,255,0.4)" />
+            <Search size={16} color="#5C5B5D" />
             <TextInput
               value={search}
               onChangeText={setSearch}
               placeholder="Search name, chest no. or unit…"
-              placeholderTextColor="rgba(255,255,255,0.35)"
+              placeholderTextColor="#5C5B5D"
               style={styles.searchInput}
             />
             {search.length > 0 && (
               <TouchableOpacity onPress={() => setSearch('')}>
-                <X size={15} color="rgba(255,255,255,0.4)" />
+                <X size={15} color="#5C5B5D" />
               </TouchableOpacity>
             )}
           </View>
@@ -391,19 +390,18 @@ export default function IndividualRankingsPublicPage() {
         {/* ── Content ── */}
         {isLoading ? (
           <View style={styles.stateBox}>
-            <ActivityIndicator color={P.green} size="large" />
+            <ActivityIndicator color={P.blue} size="large" />
             <Text style={styles.stateText}>Loading rankings…</Text>
           </View>
         ) : allRows.length === 0 ? (
           <View style={styles.stateBox}>
-            <Medal size={42} color="rgba(255,255,255,0.15)" />
+            <Medal size={42} color="rgba(29,30,32,0.22)" />
             <Text style={styles.stateTitle}>No rankings yet</Text>
             <Text style={styles.stateText}>Individual rankings will appear here once results are published.</Text>
           </View>
         ) : isMobile ? (
           /* ── MOBILE LAYOUT ── */
           <View style={styles.mobileList}>
-            {/* Summary strip */}
             <View style={styles.mobileSummaryStrip}>
               <View style={styles.mobileStat}>
                 <Text style={styles.mobileStatVal}>{allRows.length}</Text>
@@ -412,7 +410,7 @@ export default function IndividualRankingsPublicPage() {
               <View style={styles.mobileStatDivider} />
               <View style={[styles.mobileStat, { flex: 2 }]}>
                 <Text 
-                  style={[styles.mobileStatVal, { color: P.gold, paddingHorizontal: 4, fontSize: 14, textAlign: 'center' }]} 
+                  style={[styles.mobileStatVal, { color: P.blue, paddingHorizontal: 4, fontSize: 14, textAlign: 'center' }]} 
                 >
                   {allRows[0]?.name || '—'}
                 </Text>
@@ -425,7 +423,6 @@ export default function IndividualRankingsPublicPage() {
               </View>
             </View>
 
-            {/* Card list */}
             {visibleRows.map((row) => (
               <MobileRow
                 key={row.id}
@@ -437,7 +434,6 @@ export default function IndividualRankingsPublicPage() {
         ) : (
           /* ── DESKTOP LAYOUT ── */
           <View style={styles.desktopCard}>
-            {/* Table header */}
             <View style={styles.desktopTableHead}>
               <View style={styles.desktopRankCol}>
                 <Text style={styles.desktopHeadText}>Rank</Text>
@@ -457,14 +453,12 @@ export default function IndividualRankingsPublicPage() {
               </View>
             </View>
 
-            {/* Rows */}
             {visibleRows.map((row) => (
               <DesktopRow key={row.id} row={row} onPress={() => openProfile(row)} />
             ))}
           </View>
         )}
 
-        {/* Load More */}
         {hasMore && (
           <TouchableOpacity
             onPress={() => setVisible((v) => v + PAGE_SIZE)}
@@ -478,14 +472,12 @@ export default function IndividualRankingsPublicPage() {
           </TouchableOpacity>
         )}
 
-        {/* Footer spacer */}
         <View style={{ height: 48 }} />
       </ScrollView>
     </View>
   );
 }
 
-// ── Styles ────────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -506,7 +498,6 @@ const styles = StyleSheet.create({
     width: '100%',
   },
 
-  // ── Header ──
   header: {
     marginBottom: 24,
     gap: 12,
@@ -519,17 +510,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: P.glassBorder,
-    borderRadius: 8,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
   },
   backBtnText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255,255,255,0.8)',
-    fontSize: 11,
+    color: '#1D1E20',
+    fontSize: 12,
   },
   headerTitleRow: {
     flexDirection: 'row',
@@ -543,29 +534,28 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 14,
-    backgroundColor: 'rgba(251,191,36,0.12)',
+    backgroundColor: '#F3B5C2',
     borderWidth: 1,
-    borderColor: 'rgba(251,191,36,0.25)',
+    borderColor: 'rgba(29,30,32,0.1)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   pageTitle: {
     fontFamily: "Outfit_700Bold",
     color: P.text,
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 26,
+    lineHeight: 32,
   },
   pageTitleMobile: {
-    fontSize: 20,
-    lineHeight: 26,
+    fontSize: 22,
+    lineHeight: 28,
   },
   pageSubtitle: {
     fontFamily: "Outfit_400Regular",
     color: P.muted,
-    fontSize: 12,
+    fontSize: 13,
   },
 
-  // ── Controls ──
   controls: {
     flexDirection: 'row',
     gap: 12,
@@ -578,21 +568,21 @@ const styles = StyleSheet.create({
   },
   searchBox: {
     flex: 1,
-    minHeight: 46,
-    borderRadius: 11,
+    minHeight: 48,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: P.glassBorder,
-    backgroundColor: P.glass,
+    backgroundColor: '#FFFFFF',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     gap: 10,
   },
   searchInput: {
     flex: 1,
     fontFamily: "Outfit_400Regular",
     color: P.text,
-    fontSize: 13.5,
+    fontSize: 14,
     ...Platform.select({ web: { outlineStyle: 'none' as any }, default: {} }),
   },
   catRow: {
@@ -600,28 +590,27 @@ const styles = StyleSheet.create({
   },
   catChip: {
     height: 38,
-    borderRadius: 10,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: P.glassBorder,
-    backgroundColor: P.glass,
-    paddingHorizontal: 13,
+    backgroundColor: 'rgba(255,255,255,0.75)',
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   catChipActive: {
-    backgroundColor: 'rgba(16,185,129,0.15)',
-    borderColor: 'rgba(16,185,129,0.35)',
+    backgroundColor: '#1D1E20',
+    borderColor: '#1D1E20',
   },
   catChipText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255,255,255,0.7)',
-    fontSize: 11,
+    color: '#5C5B5D',
+    fontSize: 11.5,
   },
   catChipTextActive: {
-    color: P.green,
+    color: '#F4F0F0',
   },
 
-  // ── State boxes ──
   stateBox: {
     minHeight: 180,
     alignItems: 'center',
@@ -629,7 +618,7 @@ const styles = StyleSheet.create({
     gap: 12,
     borderWidth: 1,
     borderColor: P.glassBorder,
-    borderRadius: 12,
+    borderRadius: 20,
     backgroundColor: P.glass,
     padding: 24,
   },
@@ -645,17 +634,16 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  // ── Mobile layout ──
   mobileList: {
     gap: 8,
   },
   mobileSummaryStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: P.glassBorder,
-    borderRadius: 12,
+    borderRadius: 18,
     paddingVertical: 14,
     paddingHorizontal: 16,
     marginBottom: 4,
@@ -683,7 +671,6 @@ const styles = StyleSheet.create({
     backgroundColor: P.glassBorder,
   },
 
-  // Mobile row card
   mobileRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -691,7 +678,7 @@ const styles = StyleSheet.create({
     backgroundColor: P.glass,
     borderWidth: 1,
     borderColor: P.glassBorder,
-    borderRadius: 14,
+    borderRadius: 18,
     paddingHorizontal: 14,
     paddingVertical: 12,
     ...Platform.select({ web: { backdropFilter: 'blur(16px)' }, default: {} }),
@@ -717,14 +704,14 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   mobileChip: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: '#ECE7E8',
     borderRadius: 6,
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
   mobileChipText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255,255,255,0.6)',
+    color: '#1D1E20',
     fontSize: 9,
   },
   mobileRowSub: {
@@ -735,7 +722,7 @@ const styles = StyleSheet.create({
   },
   openProfileText: {
     fontFamily: "Outfit_700Bold",
-    color: P.green,
+    color: P.blue,
     fontSize: 10,
     marginTop: 2,
     marginBottom: 4,
@@ -771,14 +758,13 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
 
-  // ── Desktop layout ──
   desktopCard: {
     borderWidth: 1,
     borderColor: P.glassBorder,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderRadius: 22,
+    backgroundColor: P.glass,
     overflow: 'hidden',
-    ...Platform.select({ web: { backdropFilter: 'blur(16px)' }, default: {} }),
+    ...Platform.select({ web: { backdropFilter: 'blur(18px)' }, default: {} }),
   },
   desktopTableHead: {
     flexDirection: 'row',
@@ -787,12 +773,12 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: P.glassBorder,
-    backgroundColor: 'rgba(255,255,255,0.02)',
+    backgroundColor: '#F2EDEE',
     gap: 12,
   },
   desktopHeadText: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255,255,255,0.4)',
+    color: '#5C5B5D',
     fontSize: 10.5,
     textTransform: 'uppercase',
   },
@@ -802,7 +788,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomColor: 'rgba(29,30,32,0.06)',
     gap: 12,
     borderLeftWidth: 0,
     borderLeftColor: 'transparent',
@@ -843,7 +829,7 @@ const styles = StyleSheet.create({
   },
   desktopChest: {
     fontFamily: "Outfit_700Bold",
-    color: 'rgba(255,255,255,0.5)',
+    color: '#5C5B5D',
     fontSize: 12,
   },
   desktopWinsCol: {
@@ -876,17 +862,16 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
 
-  // ── Load more ──
   loadMoreBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     height: 44,
-    borderRadius: 11,
+    borderRadius: 999,
     borderWidth: 1,
     borderColor: P.glassBorder,
-    backgroundColor: P.glass,
+    backgroundColor: '#FFFFFF',
     marginTop: 16,
   },
   loadMoreText: {

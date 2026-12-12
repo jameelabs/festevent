@@ -65,7 +65,7 @@ export default function BackgroundExportEngine() {
     return () => clearInterval(intervalId);
   }, [currentJob?.id, isProcessingLocal]);
 
-  const handleRendererReady = useCallback(async (captureFunc: (ratio: number) => string) => {
+  const handleRendererReady = useCallback(async (captureFunc: (ratio?: number) => Promise<Blob>) => {
     if (!currentJob) {
       console.warn('[BGExport] handleRendererReady called but no currentJob');
       return;
@@ -78,8 +78,7 @@ export default function BackgroundExportEngine() {
       const payload = currentJob.payload;
 
       for (const res of RESOLUTIONS) {
-        const dataUrl = captureFunc(res.ratio);
-        const blob = dataURLtoBlob(dataUrl);
+        const blob = await captureFunc(res.ratio);
         console.info(`[BGExport] Uploading ${res.name} blob:`, blob.size, 'bytes');
 
         // Compress / Optimize 'share' explicitly if needed (we rely on WEBP/PNG size here)

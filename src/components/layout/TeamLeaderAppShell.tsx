@@ -153,19 +153,19 @@ export function TeamLeaderAppShell({
   const showSidebar = width >= TEAM_DESKTOP_MIN_WIDTH;
   const sidebarWidth = width < 900 ? 232 : 264;
   const glassSurface = Platform.OS === 'web' ? {
-    backdropFilter: 'blur(6px)',
-    WebkitBackdropFilter: 'blur(6px)',
+    backdropFilter: 'blur(22px) saturate(180%)',
+    WebkitBackdropFilter: 'blur(22px) saturate(180%)',
   } as any : {};
   const iconGlassSurface = Platform.OS === 'web' ? {
-    backdropFilter: 'blur(3px)',
-    WebkitBackdropFilter: 'blur(3px)',
+    backdropFilter: 'blur(16px) saturate(180%)',
+    WebkitBackdropFilter: 'blur(16px) saturate(180%)',
   } as any : {};
   const activeNavGlass = Platform.OS === 'web' ? {
-    backdropFilter: 'blur(3px)',
-    WebkitBackdropFilter: 'blur(3px)',
-    transition: 'flex 180ms ease, background-color 180ms ease, border-color 180ms ease',
+    backdropFilter: 'blur(16px) saturate(180%)',
+    WebkitBackdropFilter: 'blur(16px) saturate(180%)',
+    transition: 'flex 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, border-color 180ms ease',
   } as any : {};
-  const bottomNavBackground = mode === 'dark' ? 'rgba(35,35,35,0.82)' : 'rgba(255,255,255,0.82)';
+  const bottomNavBackground = mode === 'dark' ? 'rgba(28,28,30,0.78)' : 'rgba(255,255,255,0.78)';
   const ThemeIcon = mode === 'dark' ? Sun : Moon;
   const themeActionLabel = mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
 
@@ -175,7 +175,7 @@ export function TeamLeaderAppShell({
         style={{ flex: 1, backgroundColor: ui.colors.background }}
         showsVerticalScrollIndicator={showSidebar || !mobileEdgeToEdge}
         contentContainerStyle={showSidebar
-          ? { padding: width < 900 ? 14 : 20 }
+          ? { padding: width < 900 ? 14 : 22 }
           : { paddingHorizontal: mobileEdgeToEdge ? 0 : 16, paddingTop: mobileEdgeToEdge ? 0 : 4, paddingBottom: 112 }}
       >
         <View nativeID={Platform.OS === 'web' && isFocused ? 'team-portal-page-active' : undefined}>
@@ -195,24 +195,25 @@ export function TeamLeaderAppShell({
     setMoreOpen(false);
   };
 
-  // Desktop sidebar
+  // Desktop sidebar (macOS Sequoia translucent sidebar)
   if (showSidebar) {
     return (
       <View nativeID={portalRootId} style={{ flex: 1, flexDirection: "row", backgroundColor: ui.colors.background }}>
         {/* Sidebar */}
         <View
           style={{
-            width: sidebarOpen ? sidebarWidth : 68,
+            width: sidebarOpen ? sidebarWidth : 70,
             ...glassSurface,
             backgroundColor: ui.colors.sidebar,
             borderRightWidth: 1,
             borderRightColor: ui.colors.border,
             paddingTop: 18,
             paddingBottom: 14,
+            ...(Platform.OS === 'web' ? ({ transition: 'width 220ms cubic-bezier(0.22, 1, 0.36, 1)' } as any) : {}),
           }}
         >
           {/* Header */}
-          <View style={{ paddingHorizontal: 12, marginBottom: 24 }}>
+          <View style={{ paddingHorizontal: 14, marginBottom: 22 }}>
             {sidebarOpen ? (
               <View>
                 <View
@@ -226,16 +227,17 @@ export function TeamLeaderAppShell({
                     style={{
                       flexDirection: "row",
                       alignItems: "center",
-                      gap: 9,
+                      gap: 10,
                     }}
                   >
-                    <FesteventLogo size={42} borderRadius={13} />
+                    <FesteventLogo size={40} borderRadius={11} />
                     <View>
                       <Text
                         style={{
                           color: ui.colors.text,
-                          fontSize: 16,
+                          fontSize: 15.5,
                           fontWeight: "700",
+                          letterSpacing: -0.3,
                         }}
                         numberOfLines={1}
                       >
@@ -244,7 +246,7 @@ export function TeamLeaderAppShell({
                       <Text
                         style={{
                           color: ui.colors.textMuted,
-                          fontSize: 10,
+                          fontSize: 11,
                           marginTop: 1,
                         }}
                       >
@@ -255,9 +257,9 @@ export function TeamLeaderAppShell({
                   <TouchableOpacity
                     onPress={() => setSidebarOpen(false)}
                     hitSlop={8}
-                    style={{ width: 32, height: 32, borderRadius: 9, borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface, alignItems: 'center', justifyContent: 'center' }}
+                    style={{ width: 30, height: 30, borderRadius: 9, borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface, alignItems: 'center', justifyContent: 'center' }}
                   >
-                    <PanelLeftClose size={16} color={ui.colors.textMuted} />
+                    <PanelLeftClose size={15} color={ui.colors.textMuted} />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -267,19 +269,19 @@ export function TeamLeaderAppShell({
                 hitSlop={8}
                 style={{ alignItems: "center" }}
               >
-                <FesteventLogo size={32} borderRadius={10} />
+                <FesteventLogo size={34} borderRadius={10} />
                 <PanelLeftOpen
                   size={15}
                   color={ui.colors.textMuted}
-                  style={{ marginTop: 8 }}
+                  style={{ marginTop: 10 }}
                 />
               </TouchableOpacity>
             )}
           </View>
 
           {/* Nav items */}
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 4, paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
-            {sidebarOpen && <Text style={{ color: ui.colors.textMuted, fontSize: 9, fontWeight: '700', paddingHorizontal: 12, marginBottom: 9 }}>PLATFORM</Text>}
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 20 }} showsVerticalScrollIndicator={false}>
+            {sidebarOpen && <Text style={{ color: ui.colors.textMuted, fontSize: 10.5, fontWeight: '600', letterSpacing: 0.7, paddingHorizontal: 10, marginBottom: 8 }}>WORKSPACE</Text>}
             {visibleNavItems.map((item) => {
               const active = item.match(pathname);
               const Icon = item.icon;
@@ -290,29 +292,28 @@ export function TeamLeaderAppShell({
                   style={{
                     flexDirection: "row",
                     alignItems: "center",
-                    minHeight: 40,
+                    minHeight: 38,
                     paddingVertical: 7,
                     paddingHorizontal: sidebarOpen ? 12 : 0,
                     justifyContent: sidebarOpen ? "flex-start" : "center",
                     backgroundColor: active ? ui.colors.primarySoft : "transparent",
                     marginHorizontal: sidebarOpen ? 0 : 4,
-                    borderRadius: 9,
+                    borderRadius: 10,
                     marginBottom: 2,
-                    borderWidth: active ? 1 : 0,
-                    borderColor: active ? ui.colors.primary : "transparent",
                   }}
                 >
                   <Icon
-                    size={18}
+                    size={17}
                     color={active ? ui.colors.primary : ui.colors.textMuted}
+                    strokeWidth={active ? 2.2 : 1.85}
                   />
                   {sidebarOpen && (
                     <Text
                       style={{
                         marginLeft: 10,
                         color: active ? ui.colors.primary : ui.colors.text,
-                        fontSize: 12,
-                        fontWeight: active ? "700" : "400",
+                        fontSize: 13,
+                        fontWeight: active ? "600" : "500",
                       }}
                     >
                       {item.label}
@@ -330,27 +331,26 @@ export function TeamLeaderAppShell({
               flexDirection: "row",
               alignItems: "center",
               paddingVertical: 10,
-              paddingHorizontal: sidebarOpen ? 12 : 0,
+              paddingHorizontal: sidebarOpen ? 14 : 0,
               justifyContent: sidebarOpen ? "flex-start" : "center",
-              marginHorizontal: sidebarOpen ? 12 : 8,
-              borderRadius: 15,
+              marginHorizontal: sidebarOpen ? 12 : 10,
+              borderRadius: 12,
               marginTop: 8,
-              minHeight: 52,
-              backgroundColor: ui.colors.surface,
-              borderWidth: 1,
-              borderColor: ui.colors.border,
+              minHeight: 44,
+              backgroundColor: ui.colors.surfaceMuted,
             }}
           >
-            <LogOut size={18} color={ui.colors.textMuted} />
+            <LogOut size={17} color={ui.colors.textMuted} />
             {sidebarOpen && (
               <Text
                 style={{
                   marginLeft: 10,
                   color: ui.colors.text,
-                  fontSize: 12,
+                  fontSize: 13,
+                  fontWeight: '500',
                 }}
               >
-                Logout
+                Sign out
               </Text>
             )}
           </TouchableOpacity>
@@ -358,22 +358,27 @@ export function TeamLeaderAppShell({
 
         {/* Main content */}
         <View style={{ flex: 1, minWidth: 0, backgroundColor: ui.colors.background }}>
-          {/* Top bar */}
+          {/* Sticky Frosted Glass Top Bar */}
           <View
             style={{
-              minHeight: 76,
-              backgroundColor: 'transparent',
+              minHeight: 72,
+              ...glassSurface,
+              backgroundColor: ui.colors.surfaceGlass,
+              borderBottomWidth: 1,
+              borderBottomColor: ui.colors.border,
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "space-between",
               paddingHorizontal: width < 900 ? 16 : 28,
+              zIndex: 15,
+              ...(Platform.OS === 'web' ? ({ position: 'sticky', top: 0 } as any) : {}),
             }}
           >
             <View>
-              <Text style={{ fontSize: 9, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: ui.colors.primary }}>
+              <Text style={{ fontSize: 10.5, fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase', color: ui.colors.primary }}>
                 {context?.team_name || 'Team workspace'}
               </Text>
-              <Text style={{ fontSize: 20, lineHeight: 26, fontWeight: '700', color: ui.colors.text }}>
+              <Text style={{ fontSize: 22, lineHeight: 28, fontWeight: '700', letterSpacing: -0.5, color: ui.colors.text }}>
                 {visibleNavItems.find((item) => item.match(pathname))?.label || 'Team Portal'}
               </Text>
             </View>
@@ -384,7 +389,7 @@ export function TeamLeaderAppShell({
                 onPress={toggleMode}
                 accessibilityRole="button"
                 accessibilityLabel={themeActionLabel}
-                style={{ ...iconGlassSurface, width: 40, height: 40, borderRadius: 20, backgroundColor: ui.colors.surfaceGlass, borderWidth: 1, borderColor: ui.colors.border, alignItems: "center", justifyContent: "center" }}
+                style={{ ...iconGlassSurface, width: 38, height: 38, borderRadius: 19, backgroundColor: ui.colors.surface, borderWidth: 1, borderColor: ui.colors.border, alignItems: "center", justifyContent: "center" }}
               >
                 <ThemeIcon size={17} color={ui.colors.textMuted} />
               </TouchableOpacity>
@@ -402,7 +407,7 @@ export function TeamLeaderAppShell({
                   justifyContent: "center",
                 }}
               >
-                <FesteventLogo size={30} borderRadius={10} />
+                <FesteventLogo size={30} borderRadius={9} />
               </TouchableOpacity>
             </View>
           </View>

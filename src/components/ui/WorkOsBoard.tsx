@@ -20,27 +20,28 @@ import {
   X,
 } from 'lucide-react-native';
 import { Modal } from '@/components/ui/CoreModal';
-import { coreColor } from '@/constants/coreTheme';
+import { coreAlpha, coreColor } from '@/constants/coreTheme';
+import { useCoreAppearance } from '@/core/contexts/CoreAppearanceContext';
 
 export const WORKOS = {
-  canvas: coreColor('#F6F7FB', 'background'),
+  canvas: coreColor('#F5F5F7', 'background'),
   surface: coreColor('#FFFFFF', 'surface'),
-  surfaceMuted: coreColor('#ECEDF5', 'surfaceMuted'),
-  border: coreColor('#E6E9EF', 'border'),
-  borderStrong: coreColor('#D0D4E4', 'borderStrong'),
-  ink: coreColor('#181B34', 'text'),
-  text: '#323338',
-  muted: coreColor('#676879', 'textMuted'),
-  subtle: coreColor('#9699A6', 'textSubtle'),
-  blue: coreColor('#0073EA', 'primary'),
-  blueHover: coreColor('#0060B9', 'primaryHover'),
-  blueSoft: coreColor('#E5F1FD', 'primarySoft'),
-  green: '#00C875',
-  amber: '#FDAB3D',
-  red: '#E2445C',
-  sky: '#579BFC',
-  purple: '#A25DDC',
-  slate: '#C4C4C4',
+  surfaceMuted: coreColor('#EFEFF4', 'surfaceMuted'),
+  border: coreColor('#E5E5EA', 'border'),
+  borderStrong: coreColor('#D1D1D6', 'borderStrong'),
+  ink: coreColor('#1D1D1F', 'text'),
+  text: coreColor('#1D1D1F', 'text'),
+  muted: coreColor('#6E6E73', 'textMuted'),
+  subtle: coreColor('#86868B', 'textSubtle'),
+  blue: coreColor('#007AFF', 'primary'),
+  blueHover: coreColor('#0062CC', 'primaryHover'),
+  blueSoft: coreColor('#E8F2FF', 'primarySoft'),
+  green: '#0C8B69',
+  amber: '#F2A723',
+  red: '#E85A28',
+  sky: '#0B70B8',
+  purple: '#6E38B8',
+  slate: '#8E8E93',
 } as const;
 
 export type WorkOsStatusColor = 'green' | 'amber' | 'red' | 'blue' | 'sky' | 'purple' | 'slate';
@@ -55,30 +56,78 @@ export function getStatusBg(color: WorkOsStatusColor | string): string {
     case 'ongoing':
     case 'published':
     case 'complete':
-      return '#00C875';
+      return '#0C8B69';
     case 'amber':
     case 'pending':
     case 'working':
     case 'postponed':
     case 'open':
-      return '#FDAB3D';
+      return '#F2A723';
     case 'red':
     case 'rejected':
     case 'stuck':
     case 'urgent':
     case 'cancelled':
     case 'canceled':
-      return '#E2445C';
+      return '#E85A28';
     case 'blue':
     case 'scheduled':
-      return '#0073EA';
+      return '#007AFF';
     case 'sky':
-      return '#579BFC';
+      return '#0B70B8';
     case 'purple':
     case 'review':
-      return '#A25DDC';
+      return '#6E38B8';
     default:
-      return '#C4C4C4';
+      return '#8E8E93';
+  }
+}
+
+function getStatusPillTokens(color: WorkOsStatusColor | string, isDark: boolean) {
+  const dot = getStatusBg(color);
+  switch (dot) {
+    case '#0C8B69':
+      return {
+        dot: isDark ? '#30D158' : '#0C8B69',
+        bg: isDark ? 'rgba(48, 209, 88, 0.16)' : 'rgba(12, 139, 105, 0.11)',
+        text: isDark ? '#5CE682' : '#086B50',
+      };
+    case '#F2A723':
+      return {
+        dot: isDark ? '#FFD60A' : '#D98A0C',
+        bg: isDark ? 'rgba(255, 214, 10, 0.16)' : 'rgba(242, 167, 35, 0.15)',
+        text: isDark ? '#FFE259' : '#945B00',
+      };
+    case '#E85A28':
+      return {
+        dot: isDark ? '#FF6961' : '#E85A28',
+        bg: isDark ? 'rgba(255, 105, 97, 0.16)' : 'rgba(232, 90, 40, 0.12)',
+        text: isDark ? '#FF8B84' : '#B83D12',
+      };
+    case '#007AFF':
+      return {
+        dot: isDark ? '#0A84FF' : '#007AFF',
+        bg: isDark ? 'rgba(10, 132, 255, 0.18)' : 'rgba(0, 122, 255, 0.11)',
+        text: isDark ? '#64B5FF' : '#0062CC',
+      };
+    case '#0B70B8':
+      return {
+        dot: isDark ? '#64D2FF' : '#0B70B8',
+        bg: isDark ? 'rgba(100, 210, 255, 0.16)' : 'rgba(11, 112, 184, 0.11)',
+        text: isDark ? '#8AE0FF' : '#085790',
+      };
+    case '#6E38B8':
+      return {
+        dot: isDark ? '#BF5AF2' : '#6E38B8',
+        bg: isDark ? 'rgba(191, 90, 242, 0.16)' : 'rgba(110, 56, 184, 0.11)',
+        text: isDark ? '#DA8FFF' : '#572996',
+      };
+    default:
+      return {
+        dot: isDark ? '#98989D' : '#8E8E93',
+        bg: isDark ? 'rgba(142, 142, 147, 0.18)' : 'rgba(142, 142, 147, 0.13)',
+        text: isDark ? '#C7C7CC' : '#58585D',
+      };
   }
 }
 
@@ -125,27 +174,38 @@ export function WorkOsBoardHeader({
   filterBar?: React.ReactNode;
   statusPill?: React.ReactNode;
 }) {
-  const avatarColors = ['#0073EA', '#00C875', '#FDAB3D', '#A25DDC'];
+  const appearance = useCoreAppearance();
+  const isDark = appearance?.isDark ?? false;
+  const avatarColors = ['#007AFF', '#0C8B69', '#F2A723', '#E85A28'];
 
   return (
     <View
       nativeID={boardId}
+      {...(Platform.OS === 'web' ? ({ dataSet: { coreGlass: 'navigation' } } as any) : {})}
       style={[
         {
-          backgroundColor: WORKOS.surface,
+          backgroundColor: isDark ? 'rgba(28, 28, 30, 0.80)' : 'rgba(255, 255, 255, 0.78)',
           borderBottomWidth: 1,
-          borderBottomColor: WORKOS.border,
+          borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.06)',
           paddingHorizontal: 24,
           paddingTop: 18,
-          paddingBottom: 12,
+          paddingBottom: 14,
           zIndex: 15,
         },
         Platform.OS === 'web'
-          ? ({ position: 'sticky', top: 0, boxShadow: '0 2px 10px rgba(24, 27, 52, 0.04)' } as any)
+          ? ({
+              position: 'sticky',
+              top: 0,
+              backdropFilter: 'blur(22px) saturate(180%)',
+              WebkitBackdropFilter: 'blur(22px) saturate(180%)',
+              boxShadow: isDark
+                ? '0 1px 0 rgba(255, 255, 255, 0.06)'
+                : '0 2px 14px rgba(0, 0, 0, 0.03)',
+            } as any)
           : undefined,
       ]}
     >
-      {/* Top Row: H1 Title + Member Avatars + Actions */}
+      {/* Top Row: Apple Large Title + Avatar Stack + Actions */}
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <View style={{ flex: 1, minWidth: 220 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -153,12 +213,12 @@ export function WorkOsBoardHeader({
               <h1
                 style={{
                   margin: 0,
-                  fontFamily: "'Poppins', 'Figtree', sans-serif",
-                  fontSize: 24,
+                  fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Plus Jakarta Sans", sans-serif',
+                  fontSize: 26,
                   fontWeight: 700,
-                  letterSpacing: -0.4,
-                  color: '#181B34',
-                  lineHeight: '30px',
+                  letterSpacing: '-0.028em',
+                  color: isDark ? '#F5F5F7' : '#1D1D1F',
+                  lineHeight: '32px',
                 }}
               >
                 {title}
@@ -168,7 +228,8 @@ export function WorkOsBoardHeader({
                 accessibilityRole="header"
                 style={{
                   fontFamily: 'Outfit_700Bold',
-                  fontSize: 22,
+                  fontSize: 24,
+                  letterSpacing: -0.6,
                   color: WORKOS.ink,
                 }}
               >
@@ -194,7 +255,7 @@ export function WorkOsBoardHeader({
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {/* Member Avatar Stack */}
           {members.length > 0 && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 4 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 2 }}>
               {members.slice(0, 4).map((initials, idx) => (
                 <View
                   key={`${initials}-${idx}`}
@@ -204,7 +265,7 @@ export function WorkOsBoardHeader({
                     borderRadius: 14,
                     backgroundColor: avatarColors[idx % avatarColors.length],
                     borderWidth: 2,
-                    borderColor: '#FFFFFF',
+                    borderColor: isDark ? '#1C1C1E' : '#FFFFFF',
                     alignItems: 'center',
                     justifyContent: 'center',
                     marginLeft: idx === 0 ? 0 : -8,
@@ -225,18 +286,22 @@ export function WorkOsBoardHeader({
               accessibilityLabel={primaryActionLabel}
               onPress={onPrimaryAction}
               activeOpacity={0.86}
+              {...(Platform.OS === 'web' ? ({ className: 'apple-pressable' } as any) : {})}
               style={{
-                height: 38,
-                paddingHorizontal: 14,
-                borderRadius: 6,
+                height: 36,
+                paddingHorizontal: 15,
+                borderRadius: 999,
                 backgroundColor: WORKOS.blue,
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 6,
+                ...(Platform.OS === 'web'
+                  ? ({ boxShadow: '0 2px 8px rgba(0, 122, 255, 0.24)' } as any)
+                  : {}),
               }}
             >
-              <Plus size={16} color="#FFFFFF" strokeWidth={2.5} />
-              <Text style={{ color: '#FFFFFF', fontFamily: 'Outfit_700Bold', fontSize: 13 }}>
+              <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
+              <Text style={{ color: '#FFFFFF', fontFamily: 'Outfit_600SemiBold', fontSize: 13 }}>
                 {primaryActionLabel}
               </Text>
             </TouchableOpacity>
@@ -244,110 +309,163 @@ export function WorkOsBoardHeader({
         </View>
       </View>
 
-      {/* View Switcher Tabs */}
-      {views && views.length > 0 && onViewChange ? (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 4,
-            marginTop: 14,
-            borderBottomWidth: 1,
-            borderBottomColor: WORKOS.border,
-          }}
-        >
-          {views.map((view) => {
-            const active = activeView === view.id;
-            const Icon =
-              view.icon === 'kanban' ? Columns3 : view.icon === 'cards' ? LayoutGrid : Table2;
-            return (
-              <TouchableOpacity
-                key={view.id}
-                testID={`view-tab-${view.id}`}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                onPress={() => onViewChange(view.id)}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 6,
-                  paddingHorizontal: 12,
-                  paddingVertical: 9,
-                  borderBottomWidth: 2,
-                  borderBottomColor: active ? '#0073EA' : 'transparent',
-                }}
-              >
-                <Icon size={14} color={active ? '#0073EA' : '#676879'} />
-                <Text
-                  style={{
-                    fontFamily: active ? 'Outfit_700Bold' : 'Outfit_500Medium',
-                    fontSize: 13,
-                    color: active ? '#0073EA' : '#676879',
-                  }}
-                >
-                  {view.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      ) : null}
-
-      {/* Search + Filter Controls Toolbar */}
-      {(onSearchChange || filterBar) ? (
+      {/* Toolbar Row: iOS Segmented Control + Search Pill + Filters */}
+      {((views && views.length > 0 && onViewChange) || onSearchChange || filterBar) ? (
         <View
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             flexWrap: 'wrap',
-            gap: 8,
-            marginTop: 12,
+            justifyContent: 'space-between',
+            gap: 10,
+            marginTop: 14,
           }}
         >
-          {onSearchChange ? (
+          {/* iOS Segmented Control */}
+          {views && views.length > 0 && onViewChange ? (
             <View
+              accessibilityRole="tablist"
               style={{
-                height: 36,
-                minWidth: 210,
-                flex: 1,
-                maxWidth: 320,
-                borderRadius: 6,
-                borderWidth: 1,
-                borderColor: WORKOS.borderStrong,
-                backgroundColor: WORKOS.surface,
                 flexDirection: 'row',
                 alignItems: 'center',
-                paddingHorizontal: 10,
-                gap: 7,
+                backgroundColor: isDark ? 'rgba(118, 118, 128, 0.24)' : 'rgba(118, 118, 128, 0.12)',
+                borderRadius: 12,
+                padding: 3,
+                gap: 2,
               }}
             >
-              <Search size={15} color="#676879" />
-              <TextInput
-                nativeID={searchInputId}
-                value={searchQuery}
-                onChangeText={onSearchChange}
-                placeholder={searchPlaceholder}
-                placeholderTextColor="#9699A6"
-                style={{
-                  flex: 1,
-                  height: 34,
-                  fontSize: 13,
-                  color: '#181B34',
-                  outlineStyle: 'none' as any,
-                }}
-              />
-              {searchQuery ? (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear search"
-                  onPress={() => onSearchChange('')}
-                >
-                  <X size={14} color="#676879" />
-                </TouchableOpacity>
-              ) : null}
+              {views.map((view) => {
+                const active = activeView === view.id;
+                const Icon =
+                  view.icon === 'kanban' ? Columns3 : view.icon === 'cards' ? LayoutGrid : Table2;
+                return (
+                  <TouchableOpacity
+                    key={view.id}
+                    testID={`view-tab-${view.id}`}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => onViewChange(view.id)}
+                    activeOpacity={0.85}
+                    style={[
+                      {
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        paddingHorizontal: 13,
+                        height: 30,
+                        borderRadius: 9,
+                        backgroundColor: active ? (isDark ? '#3A3A3C' : '#FFFFFF') : 'transparent',
+                      },
+                      active && Platform.OS === 'web'
+                        ? ({
+                            boxShadow: isDark
+                              ? '0 1px 4px rgba(0, 0, 0, 0.45)'
+                              : '0 1px 4px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.04)',
+                            transition: 'all 0.2s cubic-bezier(0.22, 1, 0.36, 1)',
+                          } as any)
+                        : active
+                          ? { shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 1 }, elevation: 2 }
+                          : undefined,
+                    ]}
+                  >
+                    <Icon size={13.5} color={active ? (isDark ? '#F5F5F7' : '#1D1D1F') : (isDark ? '#AEAEB2' : '#6E6E73')} />
+                    <Text
+                      style={{
+                        fontFamily: active ? 'Outfit_600SemiBold' : 'Outfit_500Medium',
+                        fontSize: 12.5,
+                        color: active ? (isDark ? '#F5F5F7' : '#1D1D1F') : (isDark ? '#AEAEB2' : '#6E6E73'),
+                      }}
+                    >
+                      {view.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           ) : null}
-          {filterBar}
+
+          {/* Search + Filter Controls */}
+          {(onSearchChange || filterBar) ? (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
+                flex: 1,
+                justifyContent: views?.length ? 'flex-end' : 'flex-start',
+                minWidth: 220,
+              }}
+            >
+              {onSearchChange ? (
+                <View
+                  style={{
+                    height: 36,
+                    minWidth: 200,
+                    flex: 1,
+                    maxWidth: 320,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.06)',
+                    backgroundColor: isDark ? 'rgba(118, 118, 128, 0.18)' : 'rgba(118, 118, 128, 0.09)',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingHorizontal: 11,
+                    gap: 7,
+                  }}
+                >
+                  <Search size={14.5} color={isDark ? '#AEAEB2' : '#6E6E73'} />
+                  <TextInput
+                    nativeID={searchInputId}
+                    value={searchQuery}
+                    onChangeText={onSearchChange}
+                    placeholder={searchPlaceholder}
+                    placeholderTextColor={isDark ? '#8E8E93' : '#86868B'}
+                    style={{
+                      flex: 1,
+                      height: 34,
+                      fontSize: 13,
+                      color: isDark ? '#F5F5F7' : '#1D1D1F',
+                      outlineStyle: 'none' as any,
+                    }}
+                  />
+                  {searchQuery ? (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear search"
+                      onPress={() => onSearchChange('')}
+                      style={{
+                        width: 18,
+                        height: 18,
+                        borderRadius: 9,
+                        backgroundColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.12)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <X size={11} color={isDark ? '#F5F5F7' : '#1D1D1F'} />
+                    </TouchableOpacity>
+                  ) : Platform.OS === 'web' ? (
+                    <View
+                      style={{
+                        paddingHorizontal: 6,
+                        paddingVertical: 2,
+                        borderRadius: 6,
+                        backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.75)',
+                        borderWidth: 1,
+                        borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontFamily: 'Outfit_600SemiBold', color: isDark ? '#AEAEB2' : '#6E6E73' }}>
+                        ⌘K
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+              {filterBar}
+            </View>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -359,7 +477,7 @@ export function WorkOsStatusCell({
   color,
   onPress,
   id,
-  minWidth = 116,
+  minWidth = 104,
   style,
 }: {
   label: string;
@@ -369,7 +487,10 @@ export function WorkOsStatusCell({
   minWidth?: number;
   style?: ViewStyle;
 }) {
-  const bg = getStatusBg(color);
+  const appearance = useCoreAppearance();
+  const isDark = appearance?.isDark ?? false;
+  const pill = getStatusPillTokens(color, isDark);
+
   const content = (
     <View
       nativeID={id}
@@ -377,23 +498,26 @@ export function WorkOsStatusCell({
       style={[
         {
           minWidth,
-          height: 34,
-          paddingHorizontal: 10,
-          backgroundColor: bg,
+          height: 30,
+          paddingHorizontal: 11,
+          backgroundColor: pill.bg,
+          flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
-          borderRadius: 4,
+          gap: 6,
+          borderRadius: 999,
         },
         style,
       ]}
     >
+      <View style={{ width: 6.5, height: 6.5, borderRadius: 4, backgroundColor: pill.dot }} />
       <Text
         numberOfLines={1}
         style={{
-          color: '#FFFFFF',
-          fontFamily: 'Outfit_700Bold',
+          color: pill.text,
+          fontFamily: 'Outfit_600SemiBold',
           fontSize: 12,
-          letterSpacing: 0.2,
+          letterSpacing: 0.1,
           textAlign: 'center',
         }}
       >
@@ -408,7 +532,7 @@ export function WorkOsStatusCell({
         accessibilityRole="button"
         accessibilityLabel={`Status ${label}`}
         onPress={onPress}
-        activeOpacity={0.85}
+        activeOpacity={0.82}
       >
         {content}
       </TouchableOpacity>
@@ -430,6 +554,8 @@ export function WorkOsSummaryBar({
   segments: StatusDistributionSegment[];
   total: number;
 }) {
+  const appearance = useCoreAppearance();
+  const isDark = appearance?.isDark ?? false;
   if (total <= 0) return null;
   const nonZero = segments.filter((s) => s.count > 0);
   return (
@@ -437,23 +563,24 @@ export function WorkOsSummaryBar({
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 10,
-        paddingHorizontal: 14,
-        paddingVertical: 10,
-        backgroundColor: '#FAFBFD',
+        gap: 12,
+        paddingHorizontal: 16,
+        paddingVertical: 11,
+        backgroundColor: isDark ? 'rgba(255, 255, 255, 0.025)' : 'rgba(245, 245, 247, 0.65)',
         borderTopWidth: 1,
-        borderTopColor: '#E6E9EF',
+        borderTopColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
       }}
     >
       <View
         accessibilityRole="progressbar"
         style={{
           flex: 1,
-          height: 10,
-          borderRadius: 5,
+          height: 7,
+          borderRadius: 999,
           overflow: 'hidden',
           flexDirection: 'row',
-          backgroundColor: '#ECEDF5',
+          backgroundColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
+          gap: 1.5,
         }}
       >
         {nonZero.map((seg) => (
@@ -463,16 +590,24 @@ export function WorkOsSummaryBar({
               flex: seg.count / total,
               backgroundColor: seg.color,
               height: '100%',
+              borderRadius: 999,
             }}
           />
         ))}
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         {nonZero.map((seg) => (
-          <View key={seg.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: seg.color }} />
-            <Text style={{ fontSize: 11, color: '#676879', fontFamily: 'Outfit_600SemiBold' }}>
-              {seg.label} {seg.count}
+          <View key={seg.label} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: seg.color }} />
+            <Text
+              style={{
+                fontSize: 11.5,
+                color: WORKOS.muted,
+                fontFamily: 'Outfit_500Medium',
+                ...(Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : {}),
+              }}
+            >
+              {seg.label} <Text style={{ fontFamily: 'Outfit_700Bold', color: WORKOS.ink }}>{seg.count}</Text>
             </Text>
           </View>
         ))}
@@ -483,7 +618,7 @@ export function WorkOsSummaryBar({
 
 export function WorkOsGroup({
   title,
-  accentColor = '#0073EA',
+  accentColor = '#007AFF',
   count,
   columns,
   children,
@@ -500,35 +635,41 @@ export function WorkOsGroup({
   defaultCollapsed?: boolean;
   groupId?: string;
 }) {
+  const appearance = useCoreAppearance();
+  const isDark = appearance?.isDark ?? false;
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const totalCount =
     summarySegments?.reduce((acc, s) => acc + s.count, 0) ?? count ?? 0;
 
   return (
-    <View nativeID={groupId} style={{ marginBottom: 22 }}>
-      {/* Group Title Header */}
+    <View nativeID={groupId} style={{ marginBottom: 24 }}>
+      {/* Apple Section Disclosure Header */}
       <TouchableOpacity
         accessibilityRole="button"
         accessibilityState={{ expanded: !collapsed }}
         onPress={() => setCollapsed((c) => !c)}
+        activeOpacity={0.75}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           gap: 8,
           paddingVertical: 8,
           paddingHorizontal: 4,
+          marginBottom: 4,
         }}
       >
         {collapsed ? (
-          <ChevronRight size={17} color={accentColor} strokeWidth={2.5} />
+          <ChevronRight size={16} color={WORKOS.muted} strokeWidth={2.3} />
         ) : (
-          <ChevronDown size={17} color={accentColor} strokeWidth={2.5} />
+          <ChevronDown size={16} color={WORKOS.muted} strokeWidth={2.3} />
         )}
+        <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: accentColor }} />
         <Text
           style={{
-            fontFamily: 'Outfit_700Bold',
+            fontFamily: 'Outfit_600SemiBold',
             fontSize: 16,
-            color: accentColor,
+            letterSpacing: -0.2,
+            color: WORKOS.ink,
           }}
         >
           {title}
@@ -539,39 +680,58 @@ export function WorkOsGroup({
               paddingHorizontal: 8,
               paddingVertical: 2,
               borderRadius: 999,
-              backgroundColor: '#ECEDF5',
+              backgroundColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(118, 118, 128, 0.12)',
             }}
           >
-            <Text style={{ fontSize: 11, fontFamily: 'Outfit_700Bold', color: '#676879' }}>
+            <Text
+              style={{
+                fontSize: 11,
+                fontFamily: 'Outfit_600SemiBold',
+                color: WORKOS.muted,
+                ...(Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : {}),
+              }}
+            >
               {count}
             </Text>
           </View>
         ) : null}
       </TouchableOpacity>
 
+      {/* Inset Grouped Card Container */}
       {!collapsed && (
         <View
           style={{
             backgroundColor: WORKOS.surface,
-            borderRadius: 8,
+            borderRadius: 16,
             borderWidth: 1,
-            borderColor: WORKOS.border,
-            borderLeftWidth: 5,
-            borderLeftColor: accentColor,
+            borderColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.06)',
             overflow: 'hidden',
+            ...(Platform.OS === 'web'
+              ? ({
+                  boxShadow: isDark
+                    ? '0 4px 20px rgba(0, 0, 0, 0.35)'
+                    : '0 2px 12px rgba(0, 0, 0, 0.04)',
+                } as any)
+              : {
+                  shadowColor: '#000',
+                  shadowOpacity: 0.04,
+                  shadowRadius: 12,
+                  shadowOffset: { width: 0, height: 2 },
+                  elevation: 2,
+                }),
           }}
         >
-          {/* Sticky Table Column Header */}
+          {/* Quiet Muted Uppercase Column Header */}
           {columns && columns.length > 0 && (
             <View
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                backgroundColor: '#FAFBFD',
+                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.02)' : 'rgba(245, 245, 247, 0.55)',
                 borderBottomWidth: 1,
-                borderBottomColor: WORKOS.border,
-                paddingHorizontal: 14,
-                minHeight: 38,
+                borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
+                paddingHorizontal: 16,
+                minHeight: 36,
               }}
             >
               {columns.map((col, idx) => (
@@ -592,11 +752,11 @@ export function WorkOsGroup({
                   <Text
                     numberOfLines={1}
                     style={{
-                      fontSize: 11.5,
-                      fontFamily: 'Outfit_700Bold',
-                      color: '#676879',
+                      fontSize: 11,
+                      fontFamily: 'Outfit_600SemiBold',
+                      color: WORKOS.muted,
                       textTransform: 'uppercase',
-                      letterSpacing: 0.4,
+                      letterSpacing: 0.6,
                     }}
                   >
                     {col.label}
@@ -632,6 +792,9 @@ export function WorkOsSlideOverDrawer({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const appearance = useCoreAppearance();
+  const isDark = appearance?.isDark ?? false;
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end' }}>
@@ -645,29 +808,40 @@ export function WorkOsSlideOverDrawer({
             right: 0,
             bottom: 0,
             left: 0,
-            backgroundColor: 'rgba(24, 27, 52, 0.36)',
+            backgroundColor: 'rgba(0, 0, 0, 0.28)',
+            ...(Platform.OS === 'web'
+              ? ({ backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' } as any)
+              : {}),
           }}
         />
         <View
           accessibilityViewIsModal
+          {...(Platform.OS === 'web' ? ({ dataSet: { coreGlass: 'sheet' } } as any) : {})}
           style={{
             width: '100%',
             maxWidth: 480,
             height: '100%',
-            backgroundColor: '#FFFFFF',
+            backgroundColor: isDark ? 'rgba(28, 28, 30, 0.92)' : 'rgba(255, 255, 255, 0.92)',
             borderLeftWidth: 1,
-            borderLeftColor: '#E6E9EF',
+            borderLeftColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
+            borderTopLeftRadius: 20,
+            borderBottomLeftRadius: 20,
+            overflow: 'hidden',
             ...(Platform.OS === 'web'
-              ? ({ boxShadow: '-8px 0 32px rgba(24, 27, 52, 0.14)' } as any)
+              ? ({
+                  backdropFilter: 'blur(24px) saturate(180%)',
+                  WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+                  boxShadow: '-12px 0 40px rgba(0, 0, 0, 0.16)',
+                } as any)
               : {}),
           }}
         >
           <View
             style={{
-              paddingHorizontal: 20,
-              paddingVertical: 16,
+              paddingHorizontal: 22,
+              paddingVertical: 18,
               borderBottomWidth: 1,
-              borderBottomColor: '#E6E9EF',
+              borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'space-between',
@@ -677,14 +851,19 @@ export function WorkOsSlideOverDrawer({
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text
                 numberOfLines={1}
-                style={{ fontFamily: 'Outfit_700Bold', fontSize: 18, color: '#181B34' }}
+                style={{
+                  fontFamily: 'Outfit_700Bold',
+                  fontSize: 18,
+                  letterSpacing: -0.3,
+                  color: WORKOS.ink,
+                }}
               >
                 {title}
               </Text>
               {subtitle ? (
                 <Text
                   numberOfLines={1}
-                  style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: '#676879', marginTop: 2 }}
+                  style={{ fontFamily: 'Outfit_400Regular', fontSize: 12.5, color: WORKOS.muted, marginTop: 2 }}
                 >
                   {subtitle}
                 </Text>
@@ -695,18 +874,18 @@ export function WorkOsSlideOverDrawer({
               accessibilityLabel="Close drawer"
               onPress={onClose}
               style={{
-                width: 34,
-                height: 34,
-                borderRadius: 6,
-                backgroundColor: '#ECEDF5',
+                width: 32,
+                height: 32,
+                borderRadius: 16,
+                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(118, 118, 128, 0.12)',
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
-              <X size={18} color="#323338" />
+              <X size={16} color={WORKOS.ink} />
             </TouchableOpacity>
           </View>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 20 }}>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 22 }}>
             {children}
           </ScrollView>
         </View>

@@ -5,24 +5,24 @@
 
 import { Platform } from 'react-native';
 
-const tintColorLight = '#0073EA';
-const tintColorDark = '#579BFC';
+const tintColorLight = '#007AFF';
+const tintColorDark = '#0A84FF';
 
 export const Colors = {
  light: {
- text: '#181B34',
- background: '#F6F7FB',
+ text: '#1D1D1F',
+ background: '#F5F5F7',
  tint: tintColorLight,
- icon: '#676879',
- tabIconDefault: '#676879',
+ icon: '#6E6E73',
+ tabIconDefault: '#6E6E73',
  tabIconSelected: tintColorLight,
  },
  dark: {
- text: '#F5F6F8',
- background: '#181B34',
+ text: '#F5F5F7',
+ background: '#000000',
  tint: tintColorDark,
- icon: '#C3C6D4',
- tabIconDefault: '#9699A6',
+ icon: '#AEAEB2',
+ tabIconDefault: '#8E8E93',
  tabIconSelected: tintColorDark,
  },
 };
@@ -45,9 +45,9 @@ export const Fonts = Platform.select({
  mono: 'monospace',
  },
  web: {
- sans: "'Figtree', 'Poppins', 'Outfit', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
- serif: "Georgia, 'Times New Roman', serif",
- rounded: "'Figtree', 'SF Pro Rounded', sans-serif",
- mono: "SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace",
+ sans: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif",
+ serif: "New York, Georgia, 'Times New Roman', serif",
+ rounded: "'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', sans-serif",
+ mono: "SFMono-Regular, ui-monospace, Menlo, Monaco, Consolas, monospace",
  },
 });

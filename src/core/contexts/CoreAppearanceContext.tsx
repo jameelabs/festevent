@@ -36,7 +36,7 @@ export function useCoreOverlayScope() {
 /** CSS variables are scoped to Core/Stage, including their modal portal roots. */
 export function CoreThemeSurface({ children, style, ...props }: ViewProps) {
   const theme = useCoreAppearance();
-  const variables = useMemo(() => theme ? vars({ ...coreVariables(theme.colors), '--core-blur': 'blur(4px)' }) : {}, [theme]);
+  const variables = useMemo(() => theme ? vars({ ...coreVariables(theme.colors), '--core-blur': 'blur(22px) saturate(180%)' }) : {}, [theme]);
   return <View {...props} {...(theme ? { dataSet: { coreThemeScope: theme.isDark ? 'dark' : 'light' } } as any : {})} style={[variables, style]}>{children}</View>;
 }
 
@@ -66,7 +66,9 @@ export function CoreAppearanceProvider({ children }: { children: React.ReactNode
     if (Platform.OS !== 'web') return;
     const roots = [document.documentElement, document.body];
     const previous = roots.map((root) => ({ background: root.style.backgroundColor, scheme: root.style.colorScheme }));
+    const hadDark = document.documentElement.classList.contains('dark');
     roots.forEach((root) => { root.style.backgroundColor = colors.background; root.style.colorScheme = isDark ? 'dark' : 'light'; });
+    document.documentElement.classList.toggle('dark', isDark);
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     const oldMeta = meta?.content;
     // Keep the installed PWA's system navigation/safe-area surface neutral;
@@ -74,9 +76,10 @@ export function CoreAppearanceProvider({ children }: { children: React.ReactNode
     if (meta) meta.content = colors.surface;
     return () => {
       roots.forEach((root, index) => { root.style.backgroundColor = previous[index].background; root.style.colorScheme = previous[index].scheme; });
+      document.documentElement.classList.toggle('dark', hadDark);
       if (meta && oldMeta !== undefined) meta.content = oldMeta;
     };
-  }, [colors.background, isDark]);
+  }, [colors.background, colors.surface, isDark]);
 
   const value = useMemo(() => ({ appearance, colors, isDark, setAppearance, saveError }), [appearance, colors, isDark, saveError, setAppearance]);
   const navigation = useMemo(() => ({ ...DefaultTheme, dark: isDark, colors: { ...DefaultTheme.colors, background: colors.background, card: colors.surface, text: colors.text, primary: colors.primary, border: colors.border } }), [colors, isDark]);

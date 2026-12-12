@@ -7,7 +7,7 @@
   const ring = document.createElement('div');
   ring.className = 'festival-cursor-ring';
   cursor.append(ring);
-  const colors = ['#6D28D9', '#E11D48', '#2563EB', '#10B981', '#F59E0B'];
+  const colors = ['#0B70B8', '#0C8B69', '#F2A723', '#E85A28', '#F3B5C2'];
   const dots = colors.map((color, index) => {
     const dot = document.createElement('div');
     dot.className = 'festival-cursor-dot';

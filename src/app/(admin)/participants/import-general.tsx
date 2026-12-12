@@ -36,7 +36,7 @@ export default function ImportUpperPrimaryDataset() {
   
   const { useActiveFestival } = useFestival();
   const { data: activeFestival } = useActiveFestival();
-  const festivalId = activeFestival?.id;
+  const festivalId = activeFestival?.id || '';
   const isCollegeFest = activeFestival?.festival_template === 'college_fest';
 
   const [rawText, setRawText] = useState<string>('');
@@ -171,7 +171,7 @@ export default function ImportUpperPrimaryDataset() {
 
       const chestMap = new Map<string, string>();
       if (allParticipants) {
-        allParticipants.forEach(p => {
+        allParticipants.forEach((p: any) => {
           if (p.chest_number) chestMap.set(p.chest_number.toString(), p.id);
         });
       }
