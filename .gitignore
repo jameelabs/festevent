@@ -51,3 +51,5 @@ app-example
 
 .env*
 !.env.example
+
+.dev.vars

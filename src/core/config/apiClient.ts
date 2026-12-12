@@ -65,6 +65,8 @@ const storageAdapter = {
   },
 };
 
+export const PRODUCTION_API_URL = 'https://festevent-api.rahawebcompany.workers.dev';
+
 export function getApiBaseUrl(): string {
   const configured =
     process.env.EXPO_PUBLIC_API_URL ||
@@ -79,6 +81,10 @@ export function getApiBaseUrl(): string {
     const host = window.location.hostname;
     if (host === 'localhost' || host === '127.0.0.1') {
       return 'http://127.0.0.1:8787';
+    }
+    // Production Pages deployment (incl. preview subdomains) → live Worker API.
+    if (host === 'festevent.pages.dev' || host.endsWith('.festevent.pages.dev')) {
+      return PRODUCTION_API_URL;
     }
     return window.location.origin.replace(/\/+$/, '');
   }
