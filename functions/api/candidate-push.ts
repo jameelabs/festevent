@@ -31,9 +31,11 @@ export async function onRequestGet({ env }: PagesContext): Promise<Response> {
   });
 }
 
+const DEFAULT_API_BASE = 'https://festevent-api.rahawebcompany.workers.dev';
+
 export async function onRequestPost({ request, env }: PagesContext): Promise<Response> {
   const body = (await request.json().catch(() => ({}))) as Record<string, any>;
-  const apiBase = (env.FESTEVENT_API_URL || env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+  const apiBase = (env.FESTEVENT_API_URL || env.EXPO_PUBLIC_API_URL || DEFAULT_API_BASE).trim().replace(/\/+$/, '');
   const action = String(body.action || 'subscribe');
 
   if (action === 'subscribe' && body.subscription?.endpoint) {

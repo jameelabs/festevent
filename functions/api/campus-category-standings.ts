@@ -17,12 +17,14 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+const DEFAULT_API_BASE = 'https://festevent-api.rahawebcompany.workers.dev';
+
 export async function onRequestGet({ request, env }: Context): Promise<Response> {
   const params = new URL(request.url).searchParams;
   const tenantId = params.get('tenant_id') || params.get('tenantId') || '';
   const festivalId = params.get('festival_id') || params.get('festivalId') || '';
 
-  const apiBase = (env.FESTEVENT_API_URL || env.EXPO_PUBLIC_API_URL || '').replace(/\/+$/, '');
+  const apiBase = (env.FESTEVENT_API_URL || env.EXPO_PUBLIC_API_URL || DEFAULT_API_BASE).trim().replace(/\/+$/, '');
   if (!apiBase) {
     return json({ tenant_id: tenantId, festival_id: festivalId, rows: [] }, 200);
   }

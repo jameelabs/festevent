@@ -19,11 +19,13 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+const DEFAULT_API_BASE = 'https://festevent-api.rahawebcompany.workers.dev';
+
 export async function onRequestGet({ request, env }: PagesContext): Promise<Response> {
   const requestUrl = new URL(request.url);
   const tenantId = requestUrl.searchParams.get('tenant_id') || requestUrl.searchParams.get('tenantId') || '';
   const festivalId = requestUrl.searchParams.get('festival_id') || requestUrl.searchParams.get('festivalId') || '';
-  const apiBase = (env.FESTEVENT_API_URL || env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+  const apiBase = (env.FESTEVENT_API_URL || env.EXPO_PUBLIC_API_URL || DEFAULT_API_BASE).trim().replace(/\/+$/, '');
 
   if (!apiBase) {
     return json({ tenant_id: tenantId, festival_id: festivalId, enabled: true, items: [], generated_at: new Date().toISOString() }, 200);

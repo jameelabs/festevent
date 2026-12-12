@@ -2,6 +2,12 @@
 
 **Festevent** (`rahawebcompany-ui/festevent`) is a festival operations & competition management Work OS built with **Expo Router** (React 19 + React Native Web + NativeWind), designed with a crisp **monday.com Work OS** interface, and powered by **Cloudflare Workers + Cloudflare D1** (`festevent-api`) for deployment on **Cloudflare Pages** (`festevent.pages.dev`).
 
+## Live Environments & Auto-Deploy
+
+- **Live Frontend (Cloudflare Pages)**: `https://festevent.pages.dev`
+- **Live Backend (Cloudflare Workers + D1)**: `https://festevent-api.rahawebcompany.workers.dev`
+- **Automatic Deployment on Push**: Configured via [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml), triggered automatically on push to `main` (and manual `workflow_dispatch`), requiring only the `CLOUDFLARE_API_TOKEN` GitHub Actions repository secret.
+
 ---
 
 ## Architecture Overview

@@ -20,8 +20,10 @@ function json(body: unknown, status = 200, cacheStatus = 'BYPASS'): Response {
   });
 }
 
+const DEFAULT_API_BASE = 'https://festevent-api.rahawebcompany.workers.dev';
+
 function getWorkerBase(env: Environment): string {
-  return (env.FESTEVENT_API_URL || env.EXPO_PUBLIC_API_URL || '').trim().replace(/\/+$/, '');
+  return (env.FESTEVENT_API_URL || env.EXPO_PUBLIC_API_URL || DEFAULT_API_BASE).trim().replace(/\/+$/, '');
 }
 
 export async function onRequestGet({ request, env }: PagesContext): Promise<Response> {
