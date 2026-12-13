@@ -51,11 +51,10 @@
 
   const TEAM_PALETTE = ['#0B70B8', '#0C8B69', '#F2A723', '#E85A28', '#F3B5C2'];
   const TEAM_COLOR_RULES = [
-    ['cosmix', '#0B70B8'],
-    ['cognix', '#E85A28'],
-    ['clarix', '#0C8B69'],
-    ['glifix', '#F2A723'],
-    ['zenix', '#F3B5C2'],
+    ['emerald', '#0C8B69'],
+    ['royal', '#0B70B8'],
+    ['amber', '#F2A723'],
+    ['crimson', '#E85A28'],
     ['unit a', '#0B70B8'],
     ['unit b', '#E85A28'],
     ['unit c', '#0C8B69'],
@@ -1722,13 +1721,15 @@
       const cover = el('div', 'brochure-cover');
       const top = el('div');
       top.append(
-        el('span', 'glass-tag glass-tag--accent', b.edition || 'Festevent 2k26 · Festevent Codex'),
-        el('h2', 'brochure-cover__title', b.title || 'Official Prospectus & Guide'),
+        el('span', 'glass-tag glass-tag--accent', b.edition || 'Festevent · A JAMEE Labs Service'),
+        el('h2', 'brochure-cover__title', b.title || 'Official Festival Guide'),
       );
-      const sub = el('p', 'glass-panel__sub', `${b.dates || '26–29 Nov 2026'} · ${b.venue || 'Bukhari Campus, Kondotty'}`);
+      const sub = el('p', 'glass-panel__sub', `${b.dates || 'Festival Season 2026'} · ${b.venue || 'Multi-Stage Festival Venue'}`);
       const actions = el('div', 'brochure-cover__actions');
       const printBtn = el('button', 'glass-btn glass-btn--primary', 'Print / Save PDF');
       printBtn.type = 'button';
+      printBtn.setAttribute('data-tour-title', 'Print or Save PDF');
+      printBtn.setAttribute('data-tour-desc', 'Print this festival prospectus or export a clean PDF handout.');
       printBtn.addEventListener('click', () => window.print());
       actions.append(printBtn);
       if (b.pdfUrl) {
@@ -1743,8 +1744,8 @@
       const quick = el('div', 'glass-panel');
       quick.append(
         el('span', 'glass-tag', 'At a Glance'),
-        el('h2', '', 'Festevent Codex Edition'),
-        el('p', 'glass-panel__sub', 'Explore the theme philosophy, five intellectual houses, scoring protocol, and four-day stage structure at Bukhari Campus.'),
+        el('h2', '', 'Festevent Festival Guide'),
+        el('p', 'glass-panel__sub', 'Explore competition tracks, scoring protocols, team portals, and live multi-stage operations powered by JAMEE Labs.'),
       );
       hero.append(cover, quick);
       featuredHost.replaceChildren(hero);

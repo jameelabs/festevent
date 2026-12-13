@@ -82,11 +82,7 @@ export function getApiBaseUrl(): string {
     if (host === 'localhost' || host === '127.0.0.1') {
       return 'http://127.0.0.1:8787';
     }
-    // Production Pages deployment (incl. preview subdomains) → live Worker API.
-    if (host === 'festevent.pages.dev' || host.endsWith('.festevent.pages.dev')) {
-      return PRODUCTION_API_URL;
-    }
-    return window.location.origin.replace(/\/+$/, '');
+    return PRODUCTION_API_URL;
   }
 
   return 'http://127.0.0.1:8787';

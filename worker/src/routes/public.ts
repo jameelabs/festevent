@@ -4,58 +4,111 @@ import { hydrateRow } from './db';
 
 export const publicRoutes = new Hono<AppContext>();
 
-async function resolveScope(db: D1Database, tenantId?: string | null, festivalId?: string | null) {
-  let tid = tenantId || null;
-  let fid = festivalId || null;
-  if (!tid && fid) {
-    const f = await db.prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`).bind(fid).first<{ tenant_id: string }>();
-    tid = f?.tenant_id ?? null;
+const RESERVED_SUBDOMAINS = new Set([
+  'www',
+  'api',
+  'app',
+  'admin',
+  'portal',
+  'cdn',
+  'static',
+  'main',
+  'festevent',
+]);
+
+export function extractSubdomainFromHost(rawHost?: string | null, baseDomain?: string): string | null {
+  if (!rawHost) return null;
+  const host = String(rawHost).split(':')[0].trim().toLowerCase();
+  if (!host || host === 'localhost' || host === '127.0.0.1' || host === '[::1]') {
+    return null;
   }
-  if (!tid) {
-    const t = await db.prepare(`SELECT id FROM tenants WHERE access_disabled = 0 ORDER BY created_at ASC LIMIT 1`).first<{ id: string }>();
-    tid = t?.id ?? 'fe-tenant-0001';
+  if (host === 'festevent.pages.dev') return null;
+  if (/^[0-9a-f]{8}\.festevent\.pages\.dev$/.test(host)) return null;
+  if (host === 'main.festevent.pages.dev') return null;
+
+  const cleanBase = (baseDomain || 'ourdomain.com').trim().toLowerCase().replace(/^\.+/, '');
+  if (cleanBase && host === cleanBase) return null;
+  if (cleanBase && host.endsWith(`.${cleanBase}`)) {
+    const sub = host.slice(0, -1 * (cleanBase.length + 1)).split('.')[0];
+    return sub && !RESERVED_SUBDOMAINS.has(sub) ? sub : null;
   }
-  if (!fid && tid) {
-    const f = await db.prepare(`SELECT id FROM festival_calendar WHERE tenant_id = ? ORDER BY is_active DESC, created_at DESC LIMIT 1`).bind(tid).first<{ id: string }>();
-    fid = f?.id ?? 'fe-fest-2026';
+  if (host.endsWith('.festevent.pages.dev')) {
+    const sub = host.slice(0, -'.festevent.pages.dev'.length).split('.')[0];
+    return sub && !RESERVED_SUBDOMAINS.has(sub) ? sub : null;
   }
-  return { tenantId: tid, festivalId: fid };
+
+  const parts = host.split('.').filter(Boolean);
+  if (parts.length >= 3) {
+    const sub = parts[0];
+    return sub && !RESERVED_SUBDOMAINS.has(sub) ? sub : null;
+  }
+  return null;
 }
 
-publicRoutes.get('/version', async (c) => {
-  const { tenantId, festivalId } = await resolveScope(c.env.DB, c.req.query('tenantId'), c.req.query('festivalId'));
-  const rev = await c.env.DB.prepare(
-    `SELECT revision, updated_at FROM public_snapshot_revisions WHERE tenant_id = ? AND (festival_id = ? OR festival_id IS NULL) ORDER BY revision DESC LIMIT 1`,
-  )
-    .bind(tenantId, festivalId)
-    .first<{ revision: number; updated_at: string }>();
+type ScopeOptions = {
+  tenantId?: string | null;
+  festivalId?: string | null;
+  slug?: string | null;
+  host?: string | null;
+  baseDomain?: string;
+  allowDefault?: boolean;
+};
 
-  return c.json({
-    ok: true,
-    tenantId,
-    festivalId,
-    revision: Number(rev?.revision ?? 1),
-    updatedAt: rev?.updated_at ?? new Date().toISOString(),
-  });
-});
+async function resolveScope(db: D1Database, opts: ScopeOptions) {
+  let tid = opts.tenantId?.trim() || null;
+  let fid = opts.festivalId?.trim() || null;
+  const cleanHost = opts.host ? String(opts.host).split(':')[0].trim().toLowerCase() : null;
+  const slugCandidate =
+    opts.slug?.trim().toLowerCase() ||
+    extractSubdomainFromHost(cleanHost, opts.baseDomain) ||
+    null;
 
-publicRoutes.get('/snapshot', async (c) => {
-  const { tenantId, festivalId } = await resolveScope(c.env.DB, c.req.query('tenantId'), c.req.query('festivalId'));
+  if (!tid && slugCandidate) {
+    const bySlug = await db
+      .prepare(
+        `SELECT id FROM tenants WHERE access_disabled = 0 AND (LOWER(subdomain) = ? OR LOWER(public_slug) = ?) LIMIT 1`,
+      )
+      .bind(slugCandidate, slugCandidate)
+      .first<{ id: string }>();
+    tid = bySlug?.id ?? null;
+  }
 
-  const [tenant, festival, settings, leaderboardRes, resultsRes, schedulesRes, liveRes, rev] = await Promise.all([
-    c.env.DB.prepare(`SELECT id, name, org_type, public_slug FROM tenants WHERE id = ? LIMIT 1`).bind(tenantId).first<Record<string, unknown>>(),
-    c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId).first<Record<string, unknown>>(),
-    c.env.DB.prepare(`SELECT * FROM festival_leaderboard_settings WHERE festival_id = ? LIMIT 1`).bind(festivalId).first<Record<string, unknown>>(),
-    c.env.DB.prepare(`SELECT * FROM vw_public_leaderboard WHERE tenant_id = ? AND festival_id = ? ORDER BY total_points DESC, first_place_count DESC`).bind(tenantId, festivalId).all<Record<string, unknown>>(),
-    c.env.DB.prepare(`SELECT * FROM vw_public_results WHERE tenant_id = ? AND festival_id = ? ORDER BY published_at DESC, rank ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>(),
-    c.env.DB.prepare(`SELECT * FROM vw_public_schedule WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>(),
-    c.env.DB.prepare(`SELECT * FROM vw_public_live_status WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>(),
-    c.env.DB.prepare(`SELECT revision, updated_at FROM public_snapshot_revisions WHERE tenant_id = ? ORDER BY revision DESC LIMIT 1`).bind(tenantId).first<{ revision: number; updated_at: string }>(),
-  ]);
+  if (!tid && cleanHost) {
+    const byDomain = await db
+      .prepare(`SELECT id FROM tenants WHERE access_disabled = 0 AND LOWER(custom_domain) = ? LIMIT 1`)
+      .bind(cleanHost)
+      .first<{ id: string }>();
+    tid = byDomain?.id ?? null;
+  }
 
-  const results = (resultsRes.results ?? []).map(hydrateRow);
+  if (!tid && fid) {
+    const f = await db
+      .prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`)
+      .bind(fid)
+      .first<{ tenant_id: string }>();
+    tid = f?.tenant_id ?? null;
+  }
 
-  // Compute individual top scorers from published individual results
+  const explicitSlugOrHost = Boolean(opts.slug?.trim() || extractSubdomainFromHost(cleanHost, opts.baseDomain));
+  if (!tid && (opts.allowDefault !== false || !explicitSlugOrHost)) {
+    const t = await db
+      .prepare(`SELECT id FROM tenants WHERE access_disabled = 0 ORDER BY created_at ASC LIMIT 1`)
+      .first<{ id: string }>();
+    tid = t?.id ?? 'fe-tenant-0001';
+  }
+
+  if (!fid && tid) {
+    const f = await db
+      .prepare(`SELECT id FROM festival_calendar WHERE tenant_id = ? ORDER BY is_active DESC, created_at DESC LIMIT 1`)
+      .bind(tid)
+      .first<{ id: string }>();
+    fid = f?.id ?? null;
+  }
+
+  return { tenantId: tid, festivalId: fid, requestedSlug: slugCandidate };
+}
+
+function buildIndividualStandings(results: Record<string, any>[]) {
   const byParticipant = new Map<string, Record<string, any>>();
   for (const r of results) {
     if (r.is_group || !r.participant_id) continue;
@@ -91,9 +144,72 @@ publicRoutes.get('/snapshot', async (c) => {
     byParticipant.set(pid, cur);
   }
 
-  const individualStandings = Array.from(byParticipant.values())
+  return Array.from(byParticipant.values())
     .sort((a, b) => b.total_points - a.total_points || b.first_places - a.first_places)
     .map((row, idx) => ({ ...row, rank: idx + 1 }));
+}
+
+publicRoutes.get('/version', async (c) => {
+  const { tenantId, festivalId } = await resolveScope(c.env.DB, {
+    tenantId: c.req.query('tenantId') || c.req.query('tenant_id'),
+    festivalId: c.req.query('festivalId') || c.req.query('festival_id'),
+    slug: c.req.query('slug') || c.req.query('subdomain'),
+    host: c.req.query('host') || c.req.header('X-Forwarded-Host') || c.req.header('Host'),
+    baseDomain: c.env.BASE_DOMAIN,
+  });
+  const rev = await c.env.DB.prepare(
+    `SELECT revision, updated_at FROM public_snapshot_revisions WHERE tenant_id = ? AND (festival_id = ? OR festival_id IS NULL) ORDER BY revision DESC LIMIT 1`,
+  )
+    .bind(tenantId, festivalId)
+    .first<{ revision: number; updated_at: string }>();
+
+  return c.json({
+    ok: true,
+    tenantId,
+    festivalId,
+    revision: Number(rev?.revision ?? 1),
+    updatedAt: rev?.updated_at ?? new Date().toISOString(),
+  });
+});
+
+publicRoutes.get('/snapshot', async (c) => {
+  const { tenantId, festivalId } = await resolveScope(c.env.DB, {
+    tenantId: c.req.query('tenantId') || c.req.query('tenant_id'),
+    festivalId: c.req.query('festivalId') || c.req.query('festival_id'),
+    slug: c.req.query('slug') || c.req.query('subdomain'),
+    host: c.req.query('host') || c.req.header('X-Forwarded-Host') || c.req.header('Host'),
+    baseDomain: c.env.BASE_DOMAIN,
+  });
+
+  const [tenant, festival, settings, leaderboardRes, resultsRes, schedulesRes, liveRes, rev] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, name, org_type, public_slug, subdomain, custom_domain, template_theme, site_tagline, site_venue, site_accent_color, site_logo_url, site_hero_image_url, site_config_json FROM tenants WHERE id = ? LIMIT 1`,
+    )
+      .bind(tenantId)
+      .first<Record<string, unknown>>(),
+    festivalId
+      ? c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId).first<Record<string, unknown>>()
+      : Promise.resolve(null),
+    festivalId
+      ? c.env.DB.prepare(`SELECT * FROM festival_leaderboard_settings WHERE festival_id = ? LIMIT 1`).bind(festivalId).first<Record<string, unknown>>()
+      : Promise.resolve(null),
+    festivalId
+      ? c.env.DB.prepare(`SELECT * FROM vw_public_leaderboard WHERE tenant_id = ? AND festival_id = ? ORDER BY total_points DESC, first_place_count DESC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
+      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
+    festivalId
+      ? c.env.DB.prepare(`SELECT * FROM vw_public_results WHERE tenant_id = ? AND festival_id = ? ORDER BY published_at DESC, rank ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
+      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
+    festivalId
+      ? c.env.DB.prepare(`SELECT * FROM vw_public_schedule WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
+      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
+    festivalId
+      ? c.env.DB.prepare(`SELECT * FROM vw_public_live_status WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
+      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
+    c.env.DB.prepare(`SELECT revision, updated_at FROM public_snapshot_revisions WHERE tenant_id = ? ORDER BY revision DESC LIMIT 1`).bind(tenantId).first<{ revision: number; updated_at: string }>(),
+  ]);
+
+  const results = (resultsRes.results ?? []).map(hydrateRow);
+  const individualStandings = buildIndividualStandings(results);
 
   return c.json({
     ok: true,
@@ -110,8 +226,182 @@ publicRoutes.get('/snapshot', async (c) => {
   });
 });
 
+publicRoutes.get('/tenants', async (c) => {
+  const baseDomain = c.env.BASE_DOMAIN || 'ourdomain.com';
+  const companyName = c.env.COMPANY_NAME || 'JAMEE Labs';
+
+  const tenantsRes = await c.env.DB.prepare(
+    `SELECT
+       t.id,
+       t.name,
+       t.org_type,
+       COALESCE(NULLIF(t.subdomain, ''), NULLIF(t.public_slug, ''), LOWER(REPLACE(t.id, '_', '-'))) AS subdomain,
+       t.public_slug,
+       t.custom_domain,
+       COALESCE(NULLIF(t.template_theme, ''), 'apple-editorial') AS template_theme,
+       t.site_tagline,
+       t.site_venue,
+       COALESCE(NULLIF(t.site_accent_color, ''), '#007AFF') AS site_accent_color,
+       t.site_logo_url,
+       fc.id AS festival_id,
+       fc.custom_name AS festival_name,
+       fc.festival_year,
+       fc.start_date,
+       fc.end_date,
+       (SELECT COUNT(*) FROM results r WHERE r.tenant_id = t.id AND r.published = 1 AND r.public_visible = 1) AS published_results_count,
+       (SELECT COUNT(*) FROM organisations o WHERE o.tenant_id = t.id AND o.archived_at IS NULL) AS teams_count,
+       (SELECT COUNT(*) FROM schedules s WHERE s.tenant_id = t.id) AS schedules_count,
+       (SELECT COUNT(*) FROM participants p WHERE p.tenant_id = t.id) AS participants_count
+     FROM tenants t
+     LEFT JOIN festival_calendar fc ON fc.id = (
+       SELECT id FROM festival_calendar fc2
+       WHERE fc2.tenant_id = t.id
+       ORDER BY fc2.is_active DESC, fc2.created_at DESC
+       LIMIT 1
+     )
+     WHERE t.access_disabled = 0
+     ORDER BY t.created_at ASC`,
+  ).all<Record<string, unknown>>();
+
+  const tenants = (tenantsRes.results ?? []).map((row) => {
+    const item = hydrateRow(row);
+    const sub = String(item.subdomain || item.public_slug || 'festival').toLowerCase();
+    return {
+      ...item,
+      subdomain: sub,
+      subdomain_url: `https://${sub}.${baseDomain}`,
+      preview_path: `/t/${encodeURIComponent(sub)}`,
+    };
+  });
+
+  return c.json({
+    ok: true,
+    baseDomain,
+    companyName,
+    tenants,
+  });
+});
+
+publicRoutes.get('/tenant-site', async (c) => {
+  const baseDomain = c.env.BASE_DOMAIN || 'ourdomain.com';
+  const companyName = c.env.COMPANY_NAME || 'JAMEE Labs';
+
+  const { tenantId, festivalId, requestedSlug } = await resolveScope(c.env.DB, {
+    tenantId: c.req.query('tenantId') || c.req.query('tenant_id'),
+    festivalId: c.req.query('festivalId') || c.req.query('festival_id'),
+    slug: c.req.query('slug') || c.req.query('subdomain'),
+    host: c.req.query('host') || c.req.header('X-Forwarded-Host') || c.req.header('Host'),
+    baseDomain,
+    allowDefault: false,
+  });
+
+  if (!tenantId) {
+    return c.json(
+      {
+        ok: false,
+        error: 'TENANT_NOT_FOUND',
+        requestedSlug,
+        baseDomain,
+        companyName,
+        message: 'No festival workspace is mapped to this subdomain yet.',
+      },
+      404,
+    );
+  }
+
+  const [tenantRaw, festivalRaw, settingsRaw, leaderboardRes, resultsRes, schedulesRes, liveRes, mediaRes, orgCount, partCount, rev] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT id, name, org_type, public_slug, subdomain, custom_domain, template_theme, site_tagline, site_venue, site_accent_color, site_logo_url, site_hero_image_url, site_config_json FROM tenants WHERE id = ? AND access_disabled = 0 LIMIT 1`,
+    )
+      .bind(tenantId)
+      .first<Record<string, unknown>>(),
+    festivalId
+      ? c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId).first<Record<string, unknown>>()
+      : Promise.resolve(null),
+    festivalId
+      ? c.env.DB.prepare(`SELECT * FROM festival_leaderboard_settings WHERE festival_id = ? LIMIT 1`).bind(festivalId).first<Record<string, unknown>>()
+      : Promise.resolve(null),
+    festivalId
+      ? c.env.DB.prepare(`SELECT * FROM vw_public_leaderboard WHERE tenant_id = ? AND festival_id = ? ORDER BY total_points DESC, first_place_count DESC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
+      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
+    festivalId
+      ? c.env.DB.prepare(`SELECT * FROM vw_public_results WHERE tenant_id = ? AND festival_id = ? ORDER BY published_at DESC, rank ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
+      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
+    festivalId
+      ? c.env.DB.prepare(`SELECT * FROM vw_public_schedule WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
+      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
+    festivalId
+      ? c.env.DB.prepare(`SELECT * FROM vw_public_live_status WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
+      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
+    c.env.DB.prepare(
+      `SELECT * FROM generated_assets WHERE tenant_id = ? AND (festival_id = ? OR festival_id IS NULL) AND public_visible = 1 ORDER BY created_at DESC LIMIT 60`,
+    )
+      .bind(tenantId, festivalId)
+      .all<Record<string, unknown>>(),
+    c.env.DB.prepare(`SELECT COUNT(*) AS count FROM organisations WHERE tenant_id = ? AND archived_at IS NULL`).bind(tenantId).first<{ count: number }>(),
+    c.env.DB.prepare(`SELECT COUNT(*) AS count FROM participants WHERE tenant_id = ?`).bind(tenantId).first<{ count: number }>(),
+    c.env.DB.prepare(`SELECT revision, updated_at FROM public_snapshot_revisions WHERE tenant_id = ? ORDER BY revision DESC LIMIT 1`).bind(tenantId).first<{ revision: number; updated_at: string }>(),
+  ]);
+
+  if (!tenantRaw) {
+    return c.json(
+      {
+        ok: false,
+        error: 'TENANT_NOT_FOUND',
+        requestedSlug,
+        baseDomain,
+        companyName,
+      },
+      404,
+    );
+  }
+
+  const tenant = hydrateRow(tenantRaw);
+  const slug = String(tenant.subdomain || tenant.public_slug || requestedSlug || 'festival').toLowerCase();
+  const results = (resultsRes.results ?? []).map(hydrateRow);
+  const schedules = (schedulesRes.results ?? []).map(hydrateRow);
+  const leaderboard = (leaderboardRes.results ?? []).map(hydrateRow);
+  const individualStandings = buildIndividualStandings(results);
+  const liveStatus = (liveRes.results ?? []).map(hydrateRow);
+
+  return c.json({
+    ok: true,
+    baseDomain,
+    companyName,
+    subdomainUrl: `https://${slug}.${baseDomain}`,
+    previewPath: `/t/${encodeURIComponent(slug)}`,
+    revision: Number(rev?.revision ?? 1),
+    generatedAt: rev?.updated_at ?? new Date().toISOString(),
+    tenant: {
+      ...tenant,
+      subdomain: slug,
+    },
+    festival: festivalRaw ? hydrateRow(festivalRaw) : null,
+    settings: settingsRaw ? hydrateRow(settingsRaw) : { public_enabled: true, ranking_mode: 'points' },
+    stats: {
+      teams: Number(orgCount?.count ?? leaderboard.length ?? 0),
+      participants: Number(partCount?.count ?? 0),
+      publishedResults: results.length,
+      schedules: schedules.length,
+      liveSessions: schedules.filter((s) => String(s.status || '').toLowerCase() === 'ongoing').length,
+    },
+    leaderboard,
+    publishedResults: results,
+    individualStandings,
+    schedules,
+    liveStatus,
+    media: (mediaRes.results ?? []).map(hydrateRow),
+  });
+});
+
 publicRoutes.get('/media', async (c) => {
-  const { tenantId, festivalId } = await resolveScope(c.env.DB, c.req.query('tenantId'), c.req.query('festivalId'));
+  const { tenantId, festivalId } = await resolveScope(c.env.DB, {
+    tenantId: c.req.query('tenantId') || c.req.query('tenant_id'),
+    festivalId: c.req.query('festivalId') || c.req.query('festival_id'),
+    slug: c.req.query('slug') || c.req.query('subdomain'),
+    host: c.req.query('host') || c.req.header('X-Forwarded-Host') || c.req.header('Host'),
+    baseDomain: c.env.BASE_DOMAIN,
+  });
   const res = await c.env.DB.prepare(
     `SELECT * FROM generated_assets WHERE tenant_id = ? AND (festival_id = ? OR festival_id IS NULL) AND public_visible = 1 ORDER BY created_at DESC LIMIT 100`,
   )
@@ -124,7 +414,13 @@ publicRoutes.get('/media', async (c) => {
 });
 
 publicRoutes.get('/campus-category-standings', async (c) => {
-  const { tenantId, festivalId } = await resolveScope(c.env.DB, c.req.query('tenantId'), c.req.query('festivalId'));
+  const { tenantId, festivalId } = await resolveScope(c.env.DB, {
+    tenantId: c.req.query('tenantId') || c.req.query('tenant_id'),
+    festivalId: c.req.query('festivalId') || c.req.query('festival_id'),
+    slug: c.req.query('slug') || c.req.query('subdomain'),
+    host: c.req.query('host') || c.req.header('X-Forwarded-Host') || c.req.header('Host'),
+    baseDomain: c.env.BASE_DOMAIN,
+  });
   const res = await c.env.DB.prepare(
     `SELECT p.category_code, COALESCE(reg.organisation_id, p.organisation_id) AS organisation_id,
             COALESCE(o.name, p.org_name, 'Independent') AS organisation_name,

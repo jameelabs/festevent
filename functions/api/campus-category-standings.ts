@@ -23,6 +23,8 @@ export async function onRequestGet({ request, env }: Context): Promise<Response>
   const params = new URL(request.url).searchParams;
   const tenantId = params.get('tenant_id') || params.get('tenantId') || '';
   const festivalId = params.get('festival_id') || params.get('festivalId') || '';
+  const slug = params.get('slug') || params.get('subdomain') || '';
+  const host = params.get('host') || request.headers.get('X-Forwarded-Host') || request.headers.get('Host') || '';
 
   const apiBase = (env.FESTEVENT_API_URL || env.EXPO_PUBLIC_API_URL || DEFAULT_API_BASE).trim().replace(/\/+$/, '');
   if (!apiBase) {
@@ -33,6 +35,8 @@ export async function onRequestGet({ request, env }: Context): Promise<Response>
     const qs = new URLSearchParams();
     if (tenantId) qs.set('tenantId', tenantId);
     if (festivalId) qs.set('festivalId', festivalId);
+    if (slug) qs.set('slug', slug);
+    if (host) qs.set('host', host);
     const response = await fetch(`${apiBase}/api/public/campus-category-standings?${qs.toString()}`, {
       signal: AbortSignal.timeout(8000),
       headers: { Accept: 'application/json' },

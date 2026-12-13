@@ -9,31 +9,31 @@ export const TEAM_FONT_FAMILY = Platform.OS === 'web'
 
 /** Team accents follow the team identity returned by the assigned portal context. */
 export const TEAM_ACCENT_PALETTES = {
-  'la-cosmix': {
-    name: 'LA-COSMIX',
-    primary: '#6D28D9', primaryHover: '#5B21B6', primaryStrong: '#5B21B6', primarySoft: '#F3E8FF',
-    darkPrimary: '#C4B5FD', darkPrimaryHover: '#DDD6FE', darkPrimaryStrong: '#C4B5FD', darkPrimarySoft: 'rgba(196,181,253,0.18)',
-  },
-  'al-cognix': {
-    name: 'Al-Cognix',
-    primary: '#B91C3B', primaryHover: '#9F1232', primaryStrong: '#9F1232', primarySoft: '#FCE7EC',
-    darkPrimary: '#FDA4B8', darkPrimaryHover: '#FECDD7', darkPrimaryStrong: '#FDA4B8', darkPrimarySoft: 'rgba(253,164,184,0.18)',
-  },
-  'el-clarix': {
-    name: 'EL-CLARIX',
-    primary: '#0B70B8', primaryHover: '#085790', primaryStrong: '#085790', primarySoft: '#E6F2FB',
-    darkPrimary: '#64B5FF', darkPrimaryHover: '#93CFFF', darkPrimaryStrong: '#64B5FF', darkPrimarySoft: 'rgba(100,181,255,0.18)',
-  },
-  'lo-glifix': {
-    name: 'LO-GLIFIX',
+  'emerald': {
+    name: 'Emerald House',
     primary: '#0C8B69', primaryHover: '#086B50', primaryStrong: '#086B50', primarySoft: '#E4F6F0',
     darkPrimary: '#30D158', darkPrimaryHover: '#6EE7B7', darkPrimaryStrong: '#30D158', darkPrimarySoft: 'rgba(48,209,88,0.18)',
   },
-  'der-zenix': {
-    name: 'DER-ZENIX',
+  'royal-blue': {
+    name: 'Royal Blue House',
+    primary: '#0B70B8', primaryHover: '#085790', primaryStrong: '#085790', primarySoft: '#E6F2FB',
+    darkPrimary: '#64B5FF', darkPrimaryHover: '#93CFFF', darkPrimaryStrong: '#64B5FF', darkPrimarySoft: 'rgba(100,181,255,0.18)',
+  },
+  'amber': {
+    name: 'Amber House',
     primary: '#806000', primaryHover: '#6B5000', primaryStrong: '#6B5000', primarySoft: '#FEF4DF',
     darkPrimary: '#F2A723', darkPrimaryHover: '#FFD60A', darkPrimaryStrong: '#F2A723', darkPrimarySoft: 'rgba(242,167,35,0.18)',
     darkOnPrimary: '#1D1D1F',
+  },
+  'crimson': {
+    name: 'Crimson House',
+    primary: '#B91C3B', primaryHover: '#9F1232', primaryStrong: '#9F1232', primarySoft: '#FCE7EC',
+    darkPrimary: '#FDA4B8', darkPrimaryHover: '#FECDD7', darkPrimaryStrong: '#FDA4B8', darkPrimarySoft: 'rgba(253,164,184,0.18)',
+  },
+  'violet': {
+    name: 'Violet House',
+    primary: '#6D28D9', primaryHover: '#5B21B6', primaryStrong: '#5B21B6', primarySoft: '#F3E8FF',
+    darkPrimary: '#C4B5FD', darkPrimaryHover: '#DDD6FE', darkPrimaryStrong: '#C4B5FD', darkPrimarySoft: 'rgba(196,181,253,0.18)',
   },
 } as const;
 

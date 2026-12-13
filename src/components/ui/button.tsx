@@ -44,10 +44,18 @@ function Button({
   variant = "default",
   size = "default",
   asChild = false,
+  tourTitle,
+  tourDescription,
+  tourCategory,
+  tourShortcut,
   ...props
 }: React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean
+    tourTitle?: string
+    tourDescription?: string
+    tourCategory?: string
+    tourShortcut?: string
   }) {
   const Comp = asChild ? Slot.Root : "button"
 
@@ -56,6 +64,10 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
+      data-tour-title={tourTitle}
+      data-tour-desc={tourDescription}
+      data-tour-category={tourCategory}
+      data-tour-shortcut={tourShortcut}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
     />

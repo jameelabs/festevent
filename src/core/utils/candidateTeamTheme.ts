@@ -8,7 +8,7 @@ export type CandidateTeamTheme = {
 
 const TEAM_THEMES: { needles: string[]; theme: CandidateTeamTheme }[] = [
   {
-    needles: ['cosmix', 'unit a'],
+    needles: ['violet', 'unit a'],
     theme: {
       hex: '#6D28D9',
       rgb: '109, 40, 217',
@@ -18,7 +18,7 @@ const TEAM_THEMES: { needles: string[]; theme: CandidateTeamTheme }[] = [
     },
   },
   {
-    needles: ['cognix', 'unit b'],
+    needles: ['crimson', 'unit b'],
     theme: {
       hex: '#E11D48',
       rgb: '225, 29, 72',
@@ -28,7 +28,7 @@ const TEAM_THEMES: { needles: string[]; theme: CandidateTeamTheme }[] = [
     },
   },
   {
-    needles: ['clarix', 'unit c'],
+    needles: ['royal', 'blue', 'unit c'],
     theme: {
       hex: '#2563EB',
       rgb: '37, 99, 235',
@@ -38,7 +38,7 @@ const TEAM_THEMES: { needles: string[]; theme: CandidateTeamTheme }[] = [
     },
   },
   {
-    needles: ['glifix', 'unit d'],
+    needles: ['emerald', 'teal', 'unit d'],
     theme: {
       hex: '#10B981',
       rgb: '16, 185, 129',
@@ -48,7 +48,7 @@ const TEAM_THEMES: { needles: string[]; theme: CandidateTeamTheme }[] = [
     },
   },
   {
-    needles: ['zenix', 'unit e'],
+    needles: ['amber', 'gold', 'unit e'],
     theme: {
       hex: '#F59E0B',
       rgb: '245, 158, 11',

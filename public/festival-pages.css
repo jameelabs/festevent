@@ -78,7 +78,7 @@ button {
   outline-offset: 3px;
 }
 
-/* ---------- Warm Paper Swiss-Bauhaus Atmospheric Backdrop ---------- */
+/* ---------- Warm Paper Atmospheric Backdrop ---------- */
 .sub-atmosphere {
   position: fixed;
   inset: 0;
@@ -318,7 +318,7 @@ button {
   }
 }
 
-/* ---------- Fullscreen 5-Band Bauhaus Drawer ---------- */
+/* ---------- Fullscreen 5-Band Spectrum Drawer ---------- */
 .sub-drawer {
   position: fixed;
   inset: 0;
@@ -1618,7 +1618,7 @@ body[data-page="standings"] .sub-hero {
   .footer__top-row { flex-direction: column; align-items: flex-start; }
 }
 
-/* Custom pointer cursor (subtle Bauhaus ring if festival-cursor.js loads) */
+/* Custom pointer cursor (subtle ring if festival-cursor.js loads) */
 .festival-cursor { z-index: 9000; pointer-events: none; position: fixed; inset: 0; }
 .festival-cursor-dot, .festival-cursor-ring { will-change: transform; border-radius: 50%; position: absolute; top: 0; left: 0; }
 .festival-cursor-dot { width: 8px; height: 8px; margin: -4px 0 0 -4px; }

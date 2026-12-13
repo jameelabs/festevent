@@ -45,12 +45,12 @@ export function Navbar() {
               <Text style={{ color: '#1D1E20', fontSize: 15, fontWeight: '800', letterSpacing: -0.3 }}>
                 festevent
               </Text>
-              <View style={{ backgroundColor: '#F3B5C2', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 }}>
-                <Text style={{ color: '#1D1E20', fontSize: 10, fontWeight: '800' }}>26</Text>
+              <View style={{ backgroundColor: '#F3B5C2', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 1 }}>
+                <Text style={{ color: '#1D1E20', fontSize: 9.5, fontWeight: '800' }}>JAMEE</Text>
               </View>
             </View>
             <Text style={{ color: '#5C5B5D', fontSize: 10, letterSpacing: 1.2, fontWeight: '700', textTransform: 'uppercase' }}>
-              Work OS · Live
+              A JAMEE Labs Service
             </Text>
           </View>
         </TouchableOpacity>

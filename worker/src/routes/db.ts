@@ -78,6 +78,7 @@ const JSON_COLUMNS = new Set([
   'specialization',
   'device_info',
   'criteria_scores',
+  'site_config_json',
   'criteria_snapshot',
   'criteria_json',
   'thresholds',

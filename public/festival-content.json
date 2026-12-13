@@ -11,7 +11,7 @@
       "height": 1138,
       "thumbWidth": 880,
       "thumbHeight": 626,
-      "alt": "Festevent 2k26 gallery photo 1"
+      "alt": "Festevent gallery highlight"
     },
     {
       "id": "gal-02",
@@ -24,7 +24,7 @@
       "height": 910,
       "thumbWidth": 880,
       "thumbHeight": 626,
-      "alt": "Festevent 2k26 gallery photo 2"
+      "alt": "Festevent gallery highlight 2"
     },
     {
       "id": "gal-03",
@@ -37,7 +37,7 @@
       "height": 910,
       "thumbWidth": 880,
       "thumbHeight": 626,
-      "alt": "Festevent 2k26 gallery photo 3"
+      "alt": "Festevent gallery highlight 3"
     },
     {
       "id": "gal-04",
@@ -50,7 +50,7 @@
       "height": 1600,
       "thumbWidth": 495,
       "thumbHeight": 880,
-      "alt": "Festevent 2k26 gallery photo 4"
+      "alt": "Festevent gallery highlight 4"
     },
     {
       "id": "gal-05",
@@ -63,7 +63,7 @@
       "height": 910,
       "thumbWidth": 880,
       "thumbHeight": 626,
-      "alt": "Festevent 2k26 gallery photo 5"
+      "alt": "Festevent gallery highlight 5"
     },
     {
       "id": "gal-06",
@@ -76,7 +76,7 @@
       "height": 910,
       "thumbWidth": 880,
       "thumbHeight": 626,
-      "alt": "Festevent 2k26 gallery photo 6"
+      "alt": "Festevent gallery highlight 6"
     },
     {
       "id": "gal-07",
@@ -89,7 +89,7 @@
       "height": 910,
       "thumbWidth": 880,
       "thumbHeight": 626,
-      "alt": "Festevent 2k26 gallery photo 7"
+      "alt": "Festevent gallery highlight 7"
     },
     {
       "id": "gal-08",
@@ -102,7 +102,7 @@
       "height": 910,
       "thumbWidth": 880,
       "thumbHeight": 626,
-      "alt": "Festevent 2k26 gallery photo 8"
+      "alt": "Festevent gallery highlight 8"
     },
     {
       "id": "gal-09",
@@ -115,7 +115,7 @@
       "height": 910,
       "thumbWidth": 880,
       "thumbHeight": 626,
-      "alt": "Festevent 2k26 gallery photo 9"
+      "alt": "Festevent gallery highlight 9"
     },
     {
       "id": "gal-10",
@@ -128,7 +128,7 @@
       "height": 910,
       "thumbWidth": 880,
       "thumbHeight": 626,
-      "alt": "Festevent 2k26 gallery photo 10"
+      "alt": "Festevent gallery highlight 10"
     },
     {
       "id": "gal-11",
@@ -141,7 +141,7 @@
       "height": 1600,
       "thumbWidth": 495,
       "thumbHeight": 880,
-      "alt": "Festevent 2k26 gallery photo 11"
+      "alt": "Festevent gallery highlight 11"
     },
     {
       "id": "gal-12",
@@ -154,7 +154,7 @@
       "height": 910,
       "thumbWidth": 880,
       "thumbHeight": 626,
-      "alt": "Festevent 2k26 gallery photo 12"
+      "alt": "Festevent gallery highlight 12"
     },
     {
       "id": "gal-13",
@@ -167,7 +167,7 @@
       "height": 910,
       "thumbWidth": 880,
       "thumbHeight": 626,
-      "alt": "Festevent 2k26 gallery photo 13"
+      "alt": "Festevent gallery highlight 13"
     },
     {
       "id": "gal-14",
@@ -180,147 +180,143 @@
       "height": 910,
       "thumbWidth": 880,
       "thumbHeight": 626,
-      "alt": "Festevent 2k26 gallery photo 14"
+      "alt": "Festevent gallery highlight 14"
     }
   ],
   "news": [
     {
       "id": "news-01",
-      "kicker": "കൺസോളിയം ’26 ആർട്സ് ഫെസ്റ്റിവലിന് തുടക്കമായി",
-      "title": "മത്സരം ശത്രുത വളർത്താനുള്ളതല്ല, സാഹോദര്യം വർധിപ്പിക്കാൻ: ശ്രീചിത്രൻ എം. ജെ",
-      "edition": "Imprint · Feed 01",
-      "category": "Inaugural",
+      "kicker": "Festevent Platform Update",
+      "title": "Welcome to Festevent 2026 — Powered by JAMEE Labs",
+      "edition": "Festevent Bulletin · 01",
+      "category": "Announcement",
       "layout": "featured",
-      "date": "2026-11-26T10:30:00+05:30",
+      "date": "2026-12-10T09:30:00+05:30",
       "featured": true,
-      "accent": "#6D28D9",
+      "accent": "#0B70B8",
       "thumb": "/brand/news/f1-stage-top.jpg",
       "thumbSecondary": "/brand/news/f1-stage-podium.jpg",
       "posterDesktop": "/brand/news/imprint-feed-01-landscape.png",
       "posterMobile": "/brand/news/imprint-feed-01-portrait.jpg",
       "bullets": [
-        "‘ആയാതിക് കോഡെക്സ്’ എന്ന പ്രമേയത്തിൽ നടക്കുന്ന ഫെസ്റ്റിവൽ ഞായറാഴ്ച സമാപിക്കും",
-        "പത്ത് കാമ്പസുകളിൽ നിന്നായി നാനൂറ് മത്സരങ്ങളിൽ അറുനൂറിലേറെ വിദ്യാർത്ഥികൾ പങ്കെടുക്കും"
+        "Real-time competition scoring, clash-free schedules, and instant podium posters",
+        "Dedicated tenant festival websites hosted seamlessly on custom subdomains"
       ],
-      "summary": "‘ആയാതിക് കോഡെക്സ്’ എന്ന പ്രമേയത്തിൽ ബുഖാരി കാമ്പസിൽ ആരംഭിച്ച കൺസോളിയം ’26 ആർട്സ് ഫെസ്റ്റിവലിൽ പത്ത് കാമ്പസുകളിൽ നിന്നായി നാനൂറ് മത്സരങ്ങളിൽ അറുനൂറിലേറെ വിദ്യാർത്ഥികൾ പങ്കെടുക്കും.",
-      "body": "കൺസോളിയം ’26 ആർട്സ് ഫെസ്റ്റിവലിന് ബുഖാരി കാമ്പസിൽ തുടക്കമായി. മത്സരം ശത്രുത വളർത്താനുള്ളതല്ല, സാഹോദര്യം വർധിപ്പിക്കാനാണെന്ന് മുഖ്യാതിഥി ശ്രീചിത്രൻ എം. ജെ ഉദ്ഘാടന പ്രസംഗത്തിൽ വ്യക്തമാക്കി."
+      "summary": "Run multi-stage school, college, and cultural festivals in one unified workspace built by JAMEE Labs — from bulk registration to published standings.",
+      "body": "Festevent by JAMEE Labs brings coordinators, team managers, judges, and participants onto a single synchronized platform with instant live results and custom festival pages."
     },
     {
       "id": "news-02",
-      "title": "വെർച്വൽ നരേഷൻ: സ്വാതന്ത്ര്യസമര ശേഷിപ്പുകൾ തേടി അഞ്ചു യാത്രകൾ",
-      "edition": "Imprint · Feed 02",
-      "category": "Special Feature",
+      "title": "Clash-Free Stage Scheduling & Digital Judge Passes",
+      "edition": "Festevent Bulletin · 02",
+      "category": "Operations",
       "layout": "photo",
-      "date": "2026-11-27T11:00:00+05:30",
+      "date": "2026-12-11T11:00:00+05:30",
       "featured": false,
-      "accent": "#2563EB",
+      "accent": "#0C8B69",
       "thumb": "/brand/news/f2-panel.jpg",
       "posterDesktop": "/brand/news/imprint-feed-02-landscape.png",
       "posterMobile": "/brand/news/imprint-feed-02-portrait.jpg",
       "tags": [
-        "പാലക്കാട് കോട്ട",
-        "ഹജൂർ കച്ചേരി",
-        "തലശ്ശേരി കോട്ട",
-        "പയ്യന്നൂർ",
-        "ഫോർട്ട് കൊച്ചി"
+        "Stage Control",
+        "Judge PINs",
+        "Live Queue",
+        "Code Letters"
       ],
-      "summary": "പാലക്കാട് കോട്ട, ഹജൂർ കച്ചേരി, തലശ്ശേരി കോട്ട, പയ്യന്നൂർ ഉപ്പു സത്യാഗ്രഹ സ്മാരകം, ഫോർട്ട് കൊച്ചി ജയിൽ ഓഫ് ഫ്രീഡം സ്ട്രഗിൾ എന്നിവയിലൂടെ കൊളോണിയൽ കാലഘട്ടത്തിലെ സമരചരിത്രം അടയാളപ്പെടുത്തുന്ന പ്രത്യേക അവതരണം.",
-      "body": "1790-ൽ ബ്രിട്ടീഷ് ഭരണകേന്ദ്രമായി മാറിയ പാലക്കാട് കോട്ട മുതൽ ഫോർട്ട് കൊച്ചിയിലെ ജയിൽ ഓഫ് ഫ്രീഡം സ്ട്രഗിൾ വരെയുള്ള അഞ്ച് ചരിത്ര ശേഷിപ്പുകളിലൂടെയുള്ള വെർച്വൽ നരേഷൻ അവതരണം."
+      "summary": "Stage managers draw anonymous code letters and assign digital judge tokens so every competition is scored cleanly without paper sheets.",
+      "body": "Every venue runs its own live stage check-in queue while judges enter criteria-based scores securely from any phone or tablet."
     },
     {
       "id": "news-03",
-      "title": "“മതപ്രബോധനം അതിർത്തികൾ ഭേദിച്ച് വ്യാപിക്കണം”",
-      "edition": "Imprint · Feed 01",
-      "category": "Keynote",
+      "title": "Instant Result Posters & Verified Student Profiles",
+      "edition": "Festevent Bulletin · 03",
+      "category": "Highlights",
       "layout": "quote",
-      "author": "ശൈഖുന അബൂഹനീഫൽ ഫൈസി തെന്നല",
-      "authorRole": "പ്രിൻസിപ്പൽ, ബുഖാരി ദഅ്‌വ കോളേജ്",
-      "date": "2026-11-26T09:30:00+05:30",
+      "author": "Festevent Product Team",
+      "authorRole": "JAMEE Labs",
+      "date": "2026-12-12T09:30:00+05:30",
       "featured": false,
-      "accent": "#E11D48",
+      "accent": "#E85A28",
       "thumb": "/brand/news/f1-usthad.jpg",
       "posterDesktop": "/brand/news/imprint-feed-01-landscape.png",
       "posterMobile": "/brand/news/imprint-feed-01-portrait.jpg",
-      "summary": "മതപ്രബോധനം അതിർത്തികൾ ഭേദിച്ച് വ്യാപിക്കണം. അതിനാൽ പുതിയകാലത്തെ മതവിദ്യാർത്ഥികൾ മാതൃഭാഷയ്ക്ക് പുറമെ വൈദേശിക ഭാഷകളിലും നിപുണരായിരിക്കണം.",
-      "body": "പ്രിൻസിപ്പൽ ശൈഖുന അബൂഹനീഫൽ ഫൈസി തെന്നല കൺസോളിയം ഉദ്ഘാടന വേദിയിൽ നൽകിയ സന്ദേശം."
+      "summary": "Celebrate every winner the moment marks are verified — with shareable result cards, QR candidate pages, and live house rankings.",
+      "body": "When results are published by an administrator, standings, individual rankings, and media assets update everywhere automatically."
     },
     {
       "id": "news-04",
-      "title": "'നമ്മളെന്ന കവിത ജനിക്കുന്നു': സരണി കവിത പതിപ്പ് പ്രകാശിതമായി",
-      "edition": "Imprint · Feed 01",
-      "category": "Publications",
+      "title": "Every Tenant Gets a Dedicated Festival Microsite",
+      "edition": "Festevent Bulletin · 04",
+      "category": "Templates",
       "layout": "publication",
-      "date": "2026-11-26T16:00:00+05:30",
+      "date": "2026-12-12T16:00:00+05:30",
       "featured": false,
-      "accent": "#10B981",
+      "accent": "#F2A723",
       "thumb": "/brand/news/f1-sarani-cover.jpg",
       "posterDesktop": "/brand/news/imprint-feed-01-landscape.png",
       "posterMobile": "/brand/news/imprint-feed-01-portrait.jpg",
-      "summary": "സാബിക് മുഖപത്രം സരണി കവിത പതിപ്പ് കൺസോളിയം ഉദ്ഘാടന വേദിയിൽ ശൈഖുന തെന്നല ഉസ്താദ് മുഖ്യാതിഥി ശ്രീചിത്രൻ എം. ജെക്ക് നൽകി പ്രകാശനം ചെയ്തു. വിദ്യാർത്ഥികൾ രചിച്ച നാൽപതോളം കവിതകൾ ഉൾക്കൊള്ളിച്ചാണ് മാസിക തയ്യാറാക്കിയത്.",
-      "body": "വിദ്യാർത്ഥികൾ രചിച്ച നാൽപതോളം കവിതകൾ ഉൾക്കൊള്ളിച്ചാണ് സാബിക് മുഖപത്രം സരണി കവിത പതിപ്പ് തയ്യാറാക്കിയത്."
+      "summary": "Organizers can launch a branded public festival portal on their own subdomain with customizable themes, colors, schedules, and live leaderboards.",
+      "body": "Configure your festival subdomain, theme style, and venue details from Festival Viewer settings inside the Festevent workspace."
     }
   ],
   "media": [],
   "brochure": {
-    "title": "Festevent 2k26 Official Prospectus & Codex Guide",
-    "edition": "Festevent 2k26 · Festevent Codex",
-    "dates": "26–29 November 2026",
-    "venue": "Bukhari Campus, Kondotty",
+    "title": "Festevent Official Festival Guide",
+    "edition": "Festevent · A JAMEE Labs Service",
+    "dates": "Live Festival Season 2026",
+    "venue": "Multi-Stage Campus & Cultural Venues",
     "pdfUrl": "",
     "chapters": [
       {
-        "id": "theme",
+        "id": "overview",
         "number": "01",
-        "title": "Theme: Festevent Codex",
-        "accent": "#6D28D9",
-        "subtitle": "Reading Creation’s Signs & Harmonious Order",
-        "body": "Festevent 2026 unveils its theme, Festevent Codex — a four-day convergence of literature, sacred art, debate, and philosophical inquiry. Every stage and discipline invites young scholars to read the intricate signs (Ayat) woven through language, rhythm, and human craft.",
+        "title": "Festival Operating System by JAMEE Labs",
+        "accent": "#0B70B8",
+        "subtitle": "One Unified Desk From Registration to Awards",
+        "body": "Festevent is a JAMEE Labs service crafted for school, college, and community festivals. Coordinators manage bulk entries, multi-stage schedules, digital judging, and public scoreboards without spreadsheets.",
         "highlights": [
-          "Hosted at Bukhari Campus, Kondotty",
-          "100+ literary, stage, linguistic, and creative events",
-          "Multi-lingual competitions across Arabic, English, Urdu & Malayalam"
+          "Instant public results, standings, and candidate lookup",
+          "Dedicated tenant festival site on custom subdomains",
+          "Built-in Poster Studio and verified digital scorecards"
         ]
       },
       {
-        "id": "units",
+        "id": "teams",
         "number": "02",
-        "title": "The Five Intellectual Houses",
-        "accent": "#E11D48",
-        "subtitle": "La-Cosmix · Al-Cognix · El-Clarix · Lo-Glifix · Der-Zenix",
-        "body": "Every competitor represents one of the five signature houses of Festevent 2k26. Each house embodies a classical epistemic pillar reflected in its emblem, color, and philosophical motto.",
+        "title": "Competing Units & Team Portals",
+        "accent": "#0C8B69",
+        "subtitle": "Real-Time Points · Team Leader Access · Fair Play",
+        "body": "Participating houses, colleges, or units receive dedicated Team Leader portals to track registrations, monitor upcoming stage timings, and follow live championship points.",
         "highlights": [
-          "La-Cosmix (Nizam) — Purple · Cosmic order, discipline, and balance",
-          "Al-Cognix (Tafakkur) — Crimson · Deep contemplation & inquiry",
-          "El-Clarix (Basira) — Sapphire · Clarity, vision, and sharp focus",
-          "Lo-Glifix (Ayat) — Emerald · Discerning signs & interpretive depth",
-          "Der-Zenix (Marifa) — Amber · Spiritual knowledge & realization"
+          "Color-coded house & unit standings updated in real time",
+          "Role-scoped Team Leader workspace for effortless roster updates",
+          "Category-wise top scorers and individual champion tracking"
         ]
       },
       {
         "id": "rules",
         "number": "03",
         "title": "Competition Structure & Scoring",
-        "accent": "#2563EB",
-        "subtitle": "Transparent Code-Letter Judging & Real-Time Standings",
-        "body": "Competitions are structured across junior, senior, and general categories. Entries are anonymized with verified code letters before jury evaluation. Grades (A+, A, B) and podium ranks (1st, 2nd, 3rd) contribute directly to each house’s standing.",
+        "accent": "#F2A723",
+        "subtitle": "Code-Letter Anonymity & Instant Points Calculation",
+        "body": "Competitions support individual and group categories across stage and off-stage events. Entries receive randomized code letters prior to evaluation so judges score purely on performance.",
         "highlights": [
           "1st Place: 5 pts · 2nd Place: 3 pts · 3rd Place: 1 pt (+ grade bonuses)",
-          "Group items carry elevated championship weightage",
-          "Instant sync to the public Results & Standings portal upon verification"
+          "Group events carry dedicated championship point weighting",
+          "Automatic leaderboard sync upon administrator approval"
         ]
       },
       {
         "id": "venues",
         "number": "04",
-        "title": "Bukhari Campus Venues & 4-Day Flow",
-        "accent": "#10B981",
-        "subtitle": "Four Days Across Curated Stages",
-        "body": "Stages across Bukhari Campus are organized to minimize clash times and allow guests to follow keynote debates, calligraphy exhibitions, and evening cultural showcases smoothly.",
+        "title": "Stage Flow & Live Announcements",
+        "accent": "#E85A28",
+        "subtitle": "Synchronized Stages, Check-Ins & Smart Announcer",
+        "body": "Each stage operates with its own live check-in queue, PIN-protected stage console, and Smart Announcer board so participants always know when to report backstage.",
         "highlights": [
-          "Day 01 (26 Nov): Inaugural Codex Assembly & Opening Preliminaries",
-          "Day 02 (27 Nov): Stage Eloquence, Qiraat & Off-Stage Pavilions",
-          "Day 03 (28 Nov): Finals Marathons, Group Panels & Live Quiz",
-          "Day 04 (29 Nov): Grand Convocation, Championship Tally & Awards"
+          "Real-time stage status badges (Scheduled, Live, Completed)",
+          "Conflict-checked timetable across auditoriums and halls",
+          "Mobile-friendly public schedule and candidate finder"
         ]
       }
     ]

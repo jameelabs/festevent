@@ -2,7 +2,7 @@
   "id": "/team-management-app",
   "name": "Festevent Team Management",
   "short_name": "Team Management",
-  "description": "Team leader account management for Festevent administrators.",
+  "description": "Team leader account management on Festevent — a JAMEE Labs service.",
   "start_url": "/team-leaders?installedPortal=team-management",
   "scope": "/",
   "display": "standalone",

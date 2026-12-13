@@ -3,6 +3,8 @@ export interface Env {
   ASSETS_BUCKET?: R2Bucket;
   JWT_SECRET: string;
   APP_NAME?: string;
+  COMPANY_NAME?: string;
+  BASE_DOMAIN?: string;
   CORS_ORIGINS?: string;
   STORAGE_BUCKET_NAME?: string;
   R2_PUBLIC_DOMAIN?: string;

@@ -36,8 +36,8 @@ export function PublicLandingPage() {
             <TouchableOpacity onPress={() => setMenuOpen(false)} activeOpacity={0.8} style={styles.brandRow}>
               <View style={styles.logo}><Text style={styles.logoText}>f</Text></View>
               <Text style={styles.brand}>festevent</Text>
-              <View style={{ backgroundColor: '#F3B5C2', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2 }}>
-                <Text style={{ color: '#1D1E20', fontSize: 11, fontWeight: '800' }}>26</Text>
+              <View style={{ backgroundColor: '#F3B5C2', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+                <Text style={{ color: '#1D1E20', fontSize: 10, fontWeight: '800', letterSpacing: 0.4 }}>JAMEE LABS</Text>
               </View>
             </TouchableOpacity>
             {isDesktop ? (
@@ -59,9 +59,9 @@ export function PublicLandingPage() {
 
         <View style={[styles.hero, isDesktop ? styles.heroDesktop : styles.heroMobile]}>
           <View style={styles.heroCopy}>
-            <Text style={styles.eyebrow}>FESTIVAL MANAGEMENT PLATFORM</Text>
-            <Text style={[styles.heroTitle, isDesktop ? styles.heroTitleDesktop : styles.heroTitleMobile]}>One Platform.{"\n"}Every Festival.{"\n"}Fully Managed.</Text>
-            <Text style={styles.heroText}>Manage participants, competitions, schedules, judges, teams, and results from one calm, reliable workspace.</Text>
+            <Text style={styles.eyebrow}>A JAMEE LABS SERVICE · FESTIVAL OS</Text>
+            <Text style={[styles.heroTitle, isDesktop ? styles.heroTitleDesktop : styles.heroTitleMobile]}>Make Your{"\n"}Festival{"\n"}Come Alive.</Text>
+            <Text style={styles.heroText}>Manage participants, competitions, schedules, judges, teams, and dedicated tenant festival sites from one calm Apple-clean desk.</Text>
             <View style={styles.heroActions}>
               <TouchableOpacity onPress={goToLogin} style={styles.primaryButton}><Text style={styles.primaryButtonText}>Create Your Festival</Text><ArrowRight color="#fff" size={18} /></TouchableOpacity>
               <TouchableOpacity onPress={() => setSelectedFestival('College Fest')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Explore Platform</Text></TouchableOpacity>
@@ -90,7 +90,7 @@ export function PublicLandingPage() {
         <View style={styles.securitySection}><View style={styles.securityCopy}><Text style={styles.eyebrow}>SECURITY AND RELIABILITY</Text><Text style={styles.securityTitle}>A dependable foundation for high-stakes coordination.</Text><Text style={styles.heroText}>Keep festival data isolated, permissions clear, and publishing under administrative control.</Text></View><View style={styles.securityList}>{['Tenant-isolated festivals', 'Role-based access', 'Safe result publishing', 'Audit-friendly workflows'].map((item) => <View key={item} style={styles.securityItem}><CheckCircle2 color={COLORS.teal} size={21} /><Text style={styles.securityItemText}>{item}</Text></View>)}</View></View>
 
         <View style={styles.cta}><View style={styles.ctaPattern} /><Text style={[styles.ctaTitle, styles.ctaTitleLight]}>Run your next festival with confidence.</Text><Text style={[styles.ctaText, styles.ctaTextLight]}>Bring registrations, schedules, judging, and results together in one platform.</Text><TouchableOpacity onPress={goToLogin} style={styles.ctaButton}><Text style={styles.ctaButtonText}>Get Started Today</Text></TouchableOpacity></View>
-        <View style={styles.footer}><View><Text style={styles.footerBrand}>festevent</Text><Text style={styles.footerText}>One platform for every festival.</Text></View><View style={styles.footerLinks}>{['Features', 'How It Works', 'Security', 'Sign In'].map((item) => <TouchableOpacity key={item} onPress={item === 'Sign In' ? goToLogin : undefined}><Text style={styles.footerLink}>{item}</Text></TouchableOpacity>)}</View><Text style={styles.footerText}>© 2026 Festevent. All rights reserved.</Text></View>
+        <View style={styles.footer}><View><Text style={styles.footerBrand}>festevent</Text><Text style={styles.footerText}>A JAMEE Labs service for every festival.</Text></View><View style={styles.footerLinks}>{['Features', 'How It Works', 'Security', 'Sign In'].map((item) => <TouchableOpacity key={item} onPress={item === 'Sign In' ? goToLogin : undefined}><Text style={styles.footerLink}>{item}</Text></TouchableOpacity>)}</View><Text style={styles.footerText}>© 2026 JAMEE Labs. All rights reserved.</Text></View>
       </ScrollView>
     </View>
   );

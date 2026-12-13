@@ -32,6 +32,8 @@ app.get('/', (c) =>
       'POST /api/functions/:name',
       'GET /api/public/snapshot',
       'GET /api/public/version',
+      'GET /api/public/tenants',
+      'GET /api/public/tenant-site',
       'GET /api/public/media',
       'GET /api/public/campus-category-standings',
       'POST /api/storage/presign',

@@ -7,7 +7,8 @@
 -- 1. Tenant
 INSERT OR IGNORE INTO tenants (
   id, name, org_type, subscription_status, contact_email, contact_phone,
-  access_disabled, festival_template, public_slug
+  access_disabled, festival_template, public_slug, subdomain, template_theme,
+  site_tagline, site_venue, site_accent_color
 ) VALUES (
   'fe-tenant-0001',
   'Festevent Arts & Cultural Campus 2026',
@@ -17,7 +18,12 @@ INSERT OR IGNORE INTO tenants (
   '+91-9847000100',
   0,
   'festevent',
-  'festevent-2026'
+  'festevent-2026',
+  'festevent-2026',
+  'apple-editorial',
+  'Annual Campus Arts, Literature & Cultural Festival',
+  'Main Campus Auditorium & Halls',
+  '#0B70B8'
 );
 
 INSERT OR IGNORE INTO tenant_feature_settings (

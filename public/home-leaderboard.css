@@ -1,4 +1,4 @@
-/* Swiss-Bauhaus / Matte Charcoal Leaderboard Cards + Apple Spring Physics */
+/* Matte Charcoal Leaderboard Cards + Apple Spring Physics */
 .home-leaderboard .register__action {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -169,7 +169,7 @@ body[data-page="standings"] .home-leaderboard__empty {
   gap: 12px;
 }
 
-.bauhaus-nav-pill {
+.fest-nav-pill {
   appearance: none;
   position: relative;
   display: flex;
@@ -186,17 +186,17 @@ body[data-page="standings"] .home-leaderboard__empty {
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.24s, background-color 0.24s;
 }
 
-.bauhaus-nav-pill[hidden] {
+.fest-nav-pill[hidden] {
   display: none !important;
 }
 
-.bauhaus-nav-pill:hover {
+.fest-nav-pill:hover {
   transform: translateY(-2px);
   background: #232528;
   border-color: var(--pill-c, #F3B5C2);
 }
 
-.bauhaus-nav-pill__idx {
+.fest-nav-pill__idx {
   flex: none;
   width: 34px;
   height: 34px;
@@ -210,25 +210,25 @@ body[data-page="standings"] .home-leaderboard__empty {
   color: #1D1E20;
 }
 
-.bauhaus-nav-pill__body {
+.fest-nav-pill__body {
   min-width: 0;
   flex: 1;
   display: grid;
   gap: 2px;
 }
 
-.bauhaus-nav-pill__body strong {
+.fest-nav-pill__body strong {
   font-size: 1rem;
   font-weight: 700;
   color: #F4F0F0;
 }
 
-.bauhaus-nav-pill__body small {
+.fest-nav-pill__body small {
   font-size: 0.78rem;
   color: rgba(244, 240, 240, 0.62);
 }
 
-.bauhaus-nav-pill__arrow {
+.fest-nav-pill__arrow {
   flex: none;
   width: 28px;
   height: 28px;
@@ -241,7 +241,7 @@ body[data-page="standings"] .home-leaderboard__empty {
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.24s, color 0.24s;
 }
 
-.bauhaus-nav-pill:hover .bauhaus-nav-pill__arrow {
+.fest-nav-pill:hover .fest-nav-pill__arrow {
   transform: translateX(3px);
   background: var(--pill-c, #F3B5C2);
   color: #1D1E20;

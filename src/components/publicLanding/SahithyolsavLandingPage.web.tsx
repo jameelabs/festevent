@@ -617,11 +617,11 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
 
   return (
     <div style={{ flex: 1, width: "100%", height: "100vh", overflowY: "auto", overflowX: "hidden" }} className="bg-[#ECE7E8] text-[#1D1E20] font-body-md antialiased relative">
-      {/* 5-color Bauhaus spectrum top hairline */}
+      {/* 5-color spectrum top hairline */}
       <div className="h-1 w-full" style={{ background: 'linear-gradient(90deg, #0B70B8 0%, #0C8B69 25%, #F2A723 50%, #E85A28 75%, #F3B5C2 100%)' }} />
       <InitialLoader isReady={isAppReady} />
       <Head>
-        <title>{settingsQuery.data?.public_festival_name || 'Festevent 2k26'}</title>
+        <title>{settingsQuery.data?.public_festival_name || 'Festevent · by JAMEE Labs'}</title>
         <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
         <link href="https://fonts.googleapis.com" rel="preconnect"/>
         <link crossOrigin="anonymous" href="https://fonts.gstatic.com" rel="preconnect"/>

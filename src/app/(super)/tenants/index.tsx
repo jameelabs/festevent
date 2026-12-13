@@ -2,7 +2,7 @@ import { coreAlpha } from '@/constants/coreTheme';
 import { superAdminColor as coreColor } from '@/constants/superAdminTheme';
 import { Modal } from '@/components/ui/CoreModal';
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, TextInput, Alert, Platform, ActivityIndicator, Clipboard } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, TextInput, Alert, Platform, ActivityIndicator, Clipboard, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSuperAdmin } from '../../../core/hooks/useSuperAdmin';
 import { buildHierarchyRows, getHierarchyRoots } from '../hierarchySearch';
@@ -13,7 +13,7 @@ import Animated, { FadeInUp, FadeInDown } from 'react-native-reanimated';
 import {
   ArrowLeft, Users, ShieldCheck, ShieldAlert, X, RefreshCw, ChevronDown,
   Building2, Map as MapIcon, GitBranch, Landmark, Flag, Layers,
-  Mail, KeyRound, Info, ChevronRight, Copy, ExternalLink, Search,
+  Mail, KeyRound, Info, ChevronRight, Copy, ExternalLink, Search, Globe,
 } from 'lucide-react-native';
 
 const C = {
@@ -36,6 +36,8 @@ interface Org {
   tenant_name?: string | null;
   admin_email?: string | null;
   access_disabled?: boolean;
+  subdomain?: string | null;
+  public_slug?: string | null;
 }
 
 interface TenantHierarchyNode {
@@ -280,6 +282,23 @@ function DetailModal({ visible, onClose, onComplete, org }: {
     }
   };
 
+  const siteSlug = (
+    org.subdomain
+    || org.public_slug
+    || (org.tenant_id === 'fe-tenant-0001'
+      ? 'festevent-2026'
+      : org.name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'festival')
+  ).toLowerCase();
+
+  const handleOpenFestivalSite = () => {
+    const path = `/t/${siteSlug}`;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(path, '_blank', 'noopener,noreferrer');
+    } else {
+      void Linking.openURL(`https://festevent.pages.dev${path}`);
+    }
+  };
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: coreAlpha('#000000', 0.75), justifyContent: 'flex-end' }}>
@@ -330,11 +349,22 @@ function DetailModal({ visible, onClose, onComplete, org }: {
             <ChevronRight size={17} color={C.accent} />
           </TouchableOpacity>}
 
-          {/* Type badge */}
-          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 20 }}>
+          {/* Type & Subdomain badges */}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 20 }}>
             <View style={{ backgroundColor: cfg.bg, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5, borderWidth: 1, borderColor: cfg.color + '40' }}>
               <Text style={{ color: cfg.color, fontFamily: "Outfit_700Bold", fontSize: 12 }}>{cfg.label}</Text>
             </View>
+            {!!org.tenant_id && (
+              <TouchableOpacity
+                onPress={handleOpenFestivalSite}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.accentBg, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5, borderWidth: 1, borderColor: C.accent + '45' }}
+                {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Tenant Subdomain', tourDesc: `Opens the JAMEE Labs template microsite hosted for ${siteSlug}.ourdomain.com.`, tourCategory: 'Superadmin' } } as any) : {})}
+              >
+                <Globe size={12} color={C.accent} />
+                <Text style={{ color: C.accent, fontFamily: "Outfit_700Bold", fontSize: 12 }}>{siteSlug}.ourdomain.com</Text>
+                <ExternalLink size={11} color={C.accent} />
+              </TouchableOpacity>
+            )}
           </View>
 
           {/* Tenant ID */}
@@ -416,7 +446,7 @@ function DetailModal({ visible, onClose, onComplete, org }: {
           </View>
 
           {/* Action Buttons */}
-          <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
+          <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
             {/* Copy Credentials */}
             <TouchableOpacity
               onPress={handleCopy}
@@ -439,6 +469,20 @@ function DetailModal({ visible, onClose, onComplete, org }: {
               </TouchableOpacity>
             )}
           </View>
+
+          {!!org.tenant_id && (
+            <TouchableOpacity
+              onPress={handleOpenFestivalSite}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: C.accentBg, padding: 13, borderRadius: 12, borderWidth: 1, borderColor: C.accent + '50', marginBottom: 12 }}
+              {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Open Festival Site', tourDesc: `Opens ${siteSlug}.ourdomain.com microsite preview at /t/${siteSlug}.`, tourCategory: 'Superadmin' } } as any) : {})}
+            >
+              <Globe size={16} color={C.accent} />
+              <Text style={{ color: C.accent, fontFamily: "Outfit_700Bold", fontSize: 13 }}>
+                Open Festival Site (/t/{siteSlug})
+              </Text>
+              <ExternalLink size={14} color={C.accent} />
+            </TouchableOpacity>
+          )}
 
           {/* Disable / Re-enable Access Button */}
           <TouchableOpacity

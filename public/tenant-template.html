@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en" data-theme="apple-editorial">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Festival Portal &middot; Festevent by JAMEE Labs</title>
+    <meta name="theme-color" content="#ECE7E8" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/brand/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon-180.png" />
+    <link rel="stylesheet" href="/rich-tooltips.css?v=20261213a" />
+    <link rel="stylesheet" href="/tenant-template.css?v=20261213a" />
+    <script src="/festival-curtain.js?v=20261212a"></script>
+    <script src="/rich-tooltips.js?v=20261213a" defer></script>
+    <script src="/tenant-template.js?v=20261213a" defer></script>
+  </head>
+  <body>
+    <div class="t-spectrum" aria-hidden="true"></div>
+
+    <header class="t-nav">
+      <a class="t-brand" href="/" data-tour-title="Platform Home" data-tour-desc="Visit Festevent by JAMEE Labs to manage or launch festival sites.">
+        <img id="t-logo" src="/brand/festevent-icon-192.png" alt="Festival logo" width="32" height="32" />
+        <strong id="t-nav-title">Loading Festival…</strong>
+        <span class="t-domain-pill" id="t-subdomain-pill">festevent.ourdomain.com</span>
+      </a>
+      <div class="t-nav-actions">
+        <button type="button" class="t-pill-btn" data-tour-toggle="1" data-tour-title="Tool Guide Mode" data-tour-desc="Turn on Photoshop-style descriptions on hover or tap for every button and icon." data-tour-category="Help" aria-pressed="false">?</button>
+        <button type="button" class="t-pill-btn" id="t-refresh" data-tour-title="Refresh Live Feed" data-tour-desc="Reload live standings, results, and schedule updates for this festival." data-tour-category="Tool">Refresh</button>
+        <a class="t-pill-btn t-pill-btn--primary" href="/login" data-tour-title="Portal Login" data-tour-desc="Sign in as Admin, Team Leader, or Judge for this festival." data-tour-category="Portal">Portal Login</a>
+      </div>
+    </header>
+
+    <main class="t-wrap">
+      <section class="t-hero">
+        <div class="t-hero-card" id="t-hero-card">
+          <div class="t-hero-top">
+            <span class="t-live-badge"><i aria-hidden="true"></i><span id="t-live-label">Live Festival Microsite</span></span>
+            <span class="t-meta-chip" id="t-theme-chip">Powered by Festevent · JAMEE Labs</span>
+          </div>
+          <div>
+            <h1 id="t-title">Loading festival…</h1>
+            <p class="t-tagline" id="t-tagline">Fetching live standings, schedules, and published competition results.</p>
+          </div>
+          <div class="t-meta-row" id="t-meta-row"></div>
+          <div class="t-kpis" id="t-kpis">
+            <div class="t-kpi"><strong id="kpi-teams">—</strong><span>Competing Teams</span></div>
+            <div class="t-kpi"><strong id="kpi-results">—</strong><span>Published Results</span></div>
+            <div class="t-kpi"><strong id="kpi-schedules">—</strong><span>Scheduled Programs</span></div>
+            <div class="t-kpi"><strong id="kpi-participants">—</strong><span>Participants</span></div>
+          </div>
+          <div class="t-search-row">
+            <input id="t-filter-input" class="t-search-input" type="search" placeholder="Filter standings, competition results, venues, or participants…" aria-label="Filter festival data" />
+            <a id="t-candidate-link" class="t-pill-btn" href="/candidate-search" data-tour-title="Candidate Finder" data-tour-desc="Search individual participants by chest number or name in this tenant." data-tour-category="Search">Find Candidate →</a>
+          </div>
+        </div>
+      </section>
+
+      <section aria-label="Festival scoreboard and schedule">
+        <div class="t-tabs-wrap">
+          <div class="t-segs" role="tablist" aria-label="Festival sections">
+            <button type="button" class="t-seg is-active" data-tab="standings" role="tab" aria-selected="true" data-tour-title="Standings Tab" data-tour-desc="View live overall team and house championship points." data-tour-category="View">Standings</button>
+            <button type="button" class="t-seg" data-tab="results" role="tab" aria-selected="false" data-tour-title="Results Tab" data-tour-desc="Browse published winners, ranks, grades, and points awarded." data-tour-category="View">Published Results</button>
+            <button type="button" class="t-seg" data-tab="schedules" role="tab" aria-selected="false" data-tour-title="Schedule Tab" data-tour-desc="Inspect competition stage times, halls, and live status." data-tour-category="View">Schedule</button>
+            <button type="button" class="t-seg" data-tab="media" role="tab" aria-selected="false" data-tour-title="Media Tab" data-tour-desc="Browse published posters and media assets for this festival." data-tour-category="View">Media</button>
+          </div>
+          <span class="t-meta-chip" id="t-updated-at">Syncing…</span>
+        </div>
+
+        <div id="t-panel" aria-live="polite">
+          <div class="t-empty">Loading festival data…</div>
+        </div>
+      </section>
+
+      <footer class="t-footer">
+        <span id="t-footer-brand">Powered by Festevent · A JAMEE Labs Service</span>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;">
+          <a href="/" data-tour-title="JAMEE Labs Platform" data-tour-desc="Explore the Festevent SaaS platform homepage.">Festevent Home</a>
+          <a href="/login" data-tour-title="Admin Sign In" data-tour-desc="Manage this festival in the workspace.">Admin Login</a>
+          <a href="/team/login" data-tour-title="Team Leader Login" data-tour-desc="Open the team leader portal.">Team Portal</a>
+        </div>
+      </footer>
+    </main>
+  </body>
+</html>

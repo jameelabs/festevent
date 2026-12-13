@@ -6,7 +6,7 @@ export function Footer() {
   const router = useRouter();
 
   return (
-    <View className="w-full items-center px-5 pb-7">
+    <View className="w-full items-center gap-2 px-5 pb-7">
       <TouchableOpacity
         onPress={() => router.push('/login' as never)}
         activeOpacity={0.72}
@@ -17,6 +17,9 @@ export function Footer() {
           Staff Login →
         </Text>
       </TouchableOpacity>
+      <Text style={{ color: '#5C5B5D', fontSize: 11, fontWeight: '600' }}>
+        Festevent · A JAMEE Labs Service
+      </Text>
     </View>
   );
 }

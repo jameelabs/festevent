@@ -2,7 +2,7 @@
   "id": "/team/",
   "name": "Festevent Team Portal",
   "short_name": "Team Portal",
-  "description": "Team Leader workspace for Festevent festival teams.",
+  "description": "Team Leader workspace on Festevent — a JAMEE Labs service.",
   "start_url": "/team/login?installedPortal=team-leader",
   "scope": "/team/",
   "display": "standalone",

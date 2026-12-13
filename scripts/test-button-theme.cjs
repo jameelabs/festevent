@@ -18,7 +18,7 @@ test('Team identity palettes retain their own action colours in light and dark m
     'react-native': { Platform: { OS: 'web', select: options => options.web } },
     './designSystem': { ui: { radius: {} } }, './buttonTheme': button,
   });
-  for (const name of ['LA-COSMIX', 'Al-Cognix', 'EL-CLARIX', 'LO-GLIFIX', 'DER-ZENIX', 'Unknown team']) {
+  for (const name of ['Emerald House', 'Royal Blue House', 'Amber House', 'Crimson House', 'Violet House', 'Unknown team']) {
     for (const mode of ['light', 'dark']) {
       const { colors } = team.createTeamUi(mode, name);
       assert.equal(colors.buttonPrimary, colors.primaryStrong);

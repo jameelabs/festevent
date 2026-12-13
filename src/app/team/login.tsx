@@ -21,7 +21,7 @@ export default function TeamLeaderLogin() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [useLegacyPassword, setUseLegacyPassword] = useState(false);
+  const [useLegacyPassword, setUseLegacyPassword] = useState(true);
   const [invalidPasswordInput, setInvalidPasswordInput] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -40,7 +40,7 @@ export default function TeamLeaderLogin() {
       return;
     }
     if (!useLegacyPassword && !isSixDigitPassword(password)) {
-      setErrorMsg('Enter your six-digit password.');
+      setErrorMsg('Enter your six-digit PIN password.');
       return;
     }
     setLoading(true);
@@ -153,7 +153,7 @@ export default function TeamLeaderLogin() {
               Festevent Team Portal
             </Text>
             <Text style={{ fontSize: 13.5, color: ui.colors.textMuted, marginTop: 4 }}>
-              Sign in to access your team workspace
+              A JAMEE Labs Service · Sign in to your team workspace
             </Text>
           </View>
 
@@ -238,7 +238,7 @@ export default function TeamLeaderLogin() {
               accessibilityRole="button"
             >
               <Text style={{ fontSize: 12.5, color: ui.colors.primary, fontWeight: '500' }}>
-                {useLegacyPassword ? 'Use six-digit password' : 'Use an older password with letters'}
+                {useLegacyPassword ? 'Switch to 6-digit PIN keypad' : 'Use standard password with letters'}
               </Text>
             </TouchableOpacity>
 
@@ -274,6 +274,9 @@ export default function TeamLeaderLogin() {
                 Admin Workspace Sign In
               </Text>
             </TouchableOpacity>
+            <Text style={{ fontSize: 11, color: ui.colors.textSubtle, marginTop: 4 }}>
+              Festevent · A JAMEE Labs Service
+            </Text>
           </View>
         </Card>
       </ScrollView>

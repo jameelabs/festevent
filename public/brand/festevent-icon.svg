@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <rect width="512" height="512" rx="116" fill="#ECE7E8"/>
   <rect x="10" y="10" width="492" height="492" rx="108" stroke="#1D1E20" stroke-opacity="0.12" stroke-width="10"/>
-  <!-- Blush pink Joyse/Bauhaus circle badge -->
+  <!-- Blush pink circle badge -->
   <circle cx="318" cy="170" r="76" fill="#F3B5C2"/>
-  <!-- Bauhaus floating accents -->
+  <!-- Geometric spectrum accents -->
   <path d="M132 182A52 52 0 0 1 184 130V158A24 24 0 0 0 160 182Z" fill="#0C8B69"/>
   <circle cx="222" cy="116" r="14" fill="#0B70B8"/>
   <circle cx="122" cy="240" r="18" fill="#F2A723"/>

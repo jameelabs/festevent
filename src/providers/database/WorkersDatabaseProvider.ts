@@ -1036,7 +1036,7 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
   async listTenantAccounts<T = any>(): Promise<ListResult<T>> {
     const { data, error } = await apiClient
       .from('organisations')
-      .select('id, name, org_type, parent_id, tenant_id, admin_email, tenants!organisations_tenant_id_fkey(access_disabled,name)')
+      .select('id, name, org_type, parent_id, tenant_id, admin_email, tenants!organisations_tenant_id_fkey(access_disabled,name,subdomain,public_slug)')
       .order('created_at', { ascending: false });
 
     // Ensure query errors are not suppressed and returned as empty arrays.
@@ -1047,11 +1047,12 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
 
     const flattened = (data ?? []).map((o: any) => {
       const embedded = o.tenants;
-      const access_disabled = Array.isArray(embedded)
-        ? embedded[0]?.access_disabled ?? false
-        : embedded?.access_disabled ?? false;
-      const tenant_name = (Array.isArray(embedded) ? embedded[0] : embedded)?.name ?? null;
-      return { ...o, access_disabled, tenant_name, tenants: undefined };
+      const tenantRow = Array.isArray(embedded) ? embedded[0] : embedded;
+      const access_disabled = tenantRow?.access_disabled ?? false;
+      const tenant_name = tenantRow?.name ?? null;
+      const subdomain = tenantRow?.subdomain ?? tenantRow?.public_slug ?? null;
+      const public_slug = tenantRow?.public_slug ?? tenantRow?.subdomain ?? null;
+      return { ...o, access_disabled, tenant_name, subdomain, public_slug, tenants: undefined };
     });
 
     return { data: (flattened as T[]) ?? [], error: null };

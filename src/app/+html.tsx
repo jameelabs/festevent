@@ -15,7 +15,8 @@ export default function Root({ children }: PropsWithChildren) {
         <link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon-180.png" />
         <link rel="apple-touch-icon" sizes="167x167" href="/brand/apple-touch-icon-167.png" />
         <link rel="apple-touch-icon" sizes="152x152" href="/brand/apple-touch-icon-152.png" />
-        <title>Festevent</title>
+        <title>Festevent — Festival OS by JAMEE Labs</title>
+        <meta name="description" content="Festevent is a JAMEE Labs service for running school, college, and cultural festivals — registrations, clash-free schedules, digital judging, live leaderboards, and custom festival sites." />
         <script src="/festival-curtain.js?v=20261212a" />
         <ScrollViewStyleReset />
         <style dangerouslySetInnerHTML={{ __html: `
@@ -26,13 +27,13 @@ export default function Root({ children }: PropsWithChildren) {
           .bootstrap-mark{width:64px;height:64px;border-radius:16px;overflow:hidden;border:1px solid rgba(29,30,32,0.12);box-shadow:0 12px 28px -10px rgba(29,30,32,0.18)}
           .bootstrap-mark img{width:100%;height:100%;display:block;object-fit:cover}
           .bootstrap-spectrum{display:flex;gap:6px;align-items:center}
-          .bootstrap-spectrum i{display:block;width:18px;height:5px;border-radius:999px;animation:bauhaus-pulse 1.3s cubic-bezier(0.22,1,0.36,1) infinite}
+          .bootstrap-spectrum i{display:block;width:18px;height:5px;border-radius:999px;animation:fest-pulse 1.3s cubic-bezier(0.22,1,0.36,1) infinite}
           .bootstrap-spectrum i:nth-child(1){background:#0B70B8;animation-delay:0ms}
           .bootstrap-spectrum i:nth-child(2){background:#0C8B69;animation-delay:110ms}
           .bootstrap-spectrum i:nth-child(3){background:#F2A723;animation-delay:220ms}
           .bootstrap-spectrum i:nth-child(4){background:#E85A28;animation-delay:330ms}
           .bootstrap-spectrum i:nth-child(5){background:#F3B5C2;animation-delay:440ms}
-          @keyframes bauhaus-pulse{0%,100%{opacity:.35;transform:scaleY(.85)}50%{opacity:1;transform:scaleY(1.25)}}
+          @keyframes fest-pulse{0%,100%{opacity:.35;transform:scaleY(.85)}50%{opacity:1;transform:scaleY(1.25)}}
           @media(prefers-reduced-motion:reduce){.bootstrap-spectrum i{animation:none;opacity:1}}
         ` }} />
         <script dangerouslySetInnerHTML={{ __html: `

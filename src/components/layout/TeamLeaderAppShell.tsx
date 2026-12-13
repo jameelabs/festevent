@@ -20,6 +20,7 @@ import {
   Trophy,
   Users,
   UserCircle,
+  HelpCircle,
   X,
 } from "lucide-react-native";
 import { useAuthStore } from "@/core/store/authStore";
@@ -28,6 +29,8 @@ import { useTenantFeatures, type TeamPortalSection } from "@/core/hooks/useTenan
 import { FesteventLogo } from "@/components/ui/FesteventLogo";
 import { applyPortalPwaMetadata } from "@/core/utils/portalPwaMetadata";
 import { PwaUpdateNotice } from "@/components/pwa/PwaUpdateNotice";
+import { toggleToolTourMode, useToolTourMode } from "@/components/ui/RichTooltip";
+import { resolveToolTour } from "@/core/utils/toolTourCatalog";
 
 type IconType = React.ComponentType<{
   color?: string;
@@ -119,6 +122,7 @@ export function TeamLeaderAppShell({
   const { width } = useWindowDimensions();
   const { context } = useTeamLeaderContext();
   const { settings: tenantFeatures } = useTenantFeatures(context?.parent_tenant_id);
+  const tourActive = useToolTourMode();
   const sectionByRoute: Partial<Record<string, TeamPortalSection>> = {
     '/team/my-team': 'my_team', '/team/schedule': 'schedule', '/team/results': 'results',
     '/team/participants': 'participants', '/team/programs': 'programs', '/team/announcements': 'announcements',
@@ -250,13 +254,16 @@ export function TeamLeaderAppShell({
                           marginTop: 1,
                         }}
                       >
-                        Team workspace
+                        Team workspace · JAMEE Labs
                       </Text>
                     </View>
                   </View>
                   <TouchableOpacity
                     onPress={() => setSidebarOpen(false)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Collapse sidebar"
                     hitSlop={8}
+                    {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Collapse Sidebar', tourDesc: 'Shrinks the team portal rail to icons for wider board space.', tourCategory: 'Layout' } } as any) : {})}
                     style={{ width: 30, height: 30, borderRadius: 9, borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface, alignItems: 'center', justifyContent: 'center' }}
                   >
                     <PanelLeftClose size={15} color={ui.colors.textMuted} />
@@ -266,7 +273,10 @@ export function TeamLeaderAppShell({
             ) : (
               <TouchableOpacity
                 onPress={() => setSidebarOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Expand sidebar"
                 hitSlop={8}
+                {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Expand Sidebar', tourDesc: 'Reveals full tool labels in the Team Portal navigation sidebar.', tourCategory: 'Layout' } } as any) : {})}
                 style={{ alignItems: "center" }}
               >
                 <FesteventLogo size={34} borderRadius={10} />
@@ -285,10 +295,23 @@ export function TeamLeaderAppShell({
             {visibleNavItems.map((item) => {
               const active = item.match(pathname);
               const Icon = item.icon;
+              const tour = resolveToolTour(item.label);
               return (
                 <TouchableOpacity
                   key={item.path}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                  accessibilityState={{ selected: active }}
                   onPress={() => navigate(item.path)}
+                  {...(Platform.OS === 'web'
+                    ? ({
+                        dataSet: {
+                          tourTitle: tour.title,
+                          tourDesc: tour.description,
+                          tourCategory: tour.category || 'Team Portal',
+                        },
+                      } as any)
+                    : {})}
                   style={{
                     flexDirection: "row",
                     alignItems: "center",
@@ -327,6 +350,17 @@ export function TeamLeaderAppShell({
           {/* Logout */}
           <TouchableOpacity
             onPress={handleLogout}
+            accessibilityRole="button"
+            accessibilityLabel="Sign out"
+            {...(Platform.OS === 'web'
+              ? ({
+                  dataSet: {
+                    tourTitle: 'Sign Out Safely',
+                    tourDesc: 'Ends your Team Leader session and returns to the Team login screen.',
+                    tourCategory: 'Account',
+                  },
+                } as any)
+              : {})}
             style={{
               flexDirection: "row",
               alignItems: "center",
@@ -386,16 +420,55 @@ export function TeamLeaderAppShell({
               style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
             >
               <TouchableOpacity
+                onPress={() => toggleToolTourMode()}
+                accessibilityRole="button"
+                accessibilityLabel="Tour Guide Mode"
+                accessibilityState={{ selected: tourActive }}
+                {...(Platform.OS === 'web'
+                  ? ({
+                      dataSet: {
+                        tourToggle: 'true',
+                        tourTitle: 'Interactive Tool-Tour Mode',
+                        tourDesc: 'Turn on Inspect Mode (?) to touch or click any button and read its Photoshop-style description.',
+                        tourCategory: 'Guide',
+                        tourShortcut: '?',
+                      },
+                    } as any)
+                  : {})}
+                style={{ ...iconGlassSurface, width: 38, height: 38, borderRadius: 19, backgroundColor: tourActive ? ui.colors.primarySoft : ui.colors.surface, borderWidth: 1, borderColor: tourActive ? ui.colors.primary : ui.colors.border, alignItems: "center", justifyContent: "center" }}
+              >
+                <HelpCircle size={17} color={tourActive ? ui.colors.primary : ui.colors.textMuted} />
+              </TouchableOpacity>
+              <TouchableOpacity
                 onPress={toggleMode}
                 accessibilityRole="button"
                 accessibilityLabel={themeActionLabel}
+                {...(Platform.OS === 'web'
+                  ? ({
+                      dataSet: {
+                        tourTitle: themeActionLabel,
+                        tourDesc: 'Switches Team Leader workspace surfaces between light and dark appearance modes.',
+                        tourCategory: 'Preferences',
+                      },
+                    } as any)
+                  : {})}
                 style={{ ...iconGlassSurface, width: 38, height: 38, borderRadius: 19, backgroundColor: ui.colors.surface, borderWidth: 1, borderColor: ui.colors.border, alignItems: "center", justifyContent: "center" }}
               >
                 <ThemeIcon size={17} color={ui.colors.textMuted} />
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => navigate("/team/profile")}
+                accessibilityRole="button"
                 accessibilityLabel="Open team profile"
+                {...(Platform.OS === 'web'
+                  ? ({
+                      dataSet: {
+                        tourTitle: 'Team Profile & Password',
+                        tourDesc: 'Inspect your unit summary, registered limits, and update your Team Leader password.',
+                        tourCategory: 'Team Portal',
+                      },
+                    } as any)
+                  : {})}
                 style={{
                   width: 38,
                   height: 38,
@@ -436,15 +509,23 @@ export function TeamLeaderAppShell({
       {!hideMobileHeader && (
         <View style={{ backgroundColor: 'transparent', paddingHorizontal: 16, paddingTop: Platform.OS === 'web' ? 'max(12px, env(safe-area-inset-top, 0px))' as any : 12, paddingBottom: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <TouchableOpacity onPress={() => navigate('/team/profile')} accessibilityRole="button" accessibilityLabel={`Open ${context?.team_name || 'team'} profile`}
+            {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Unit Profile & Settings', tourDesc: 'Open your team overview and credentials.', tourCategory: 'Team Portal' } } as any) : {})}
             style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: ui.colors.primaryStrong, alignItems: 'center', justifyContent: 'center' }}>
             <FesteventLogo size={40} borderRadius={20} />
           </TouchableOpacity>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <TouchableOpacity onPress={() => toggleToolTourMode()} accessibilityRole="button" accessibilityLabel="Tour Guide Mode" accessibilityState={{ selected: tourActive }}
+              {...(Platform.OS === 'web' ? ({ dataSet: { tourToggle: 'true', tourTitle: 'Interactive Tool-Tour Mode', tourDesc: 'Tap icons after enabling Tour Mode to see a short description before triggering.', tourCategory: 'Guide', tourShortcut: '?' } } as any) : {})}
+              style={{ ...iconGlassSurface, width: 42, height: 42, borderRadius: 21, backgroundColor: tourActive ? ui.colors.primarySoft : ui.colors.surfaceGlass, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: tourActive ? ui.colors.primary : ui.colors.border, shadowColor: ui.shadow.shadowColor, shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 }}>
+              <HelpCircle size={18} color={tourActive ? ui.colors.primary : ui.colors.textMuted} />
+            </TouchableOpacity>
             <TouchableOpacity onPress={toggleMode} accessibilityRole="button" accessibilityLabel={themeActionLabel}
+              {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: themeActionLabel, tourDesc: 'Switches Team Leader workspace between light and dark modes.', tourCategory: 'Preferences' } } as any) : {})}
               style={{ ...iconGlassSurface, width: 42, height: 42, borderRadius: 21, backgroundColor: ui.colors.surfaceGlass, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: ui.colors.border, shadowColor: ui.shadow.shadowColor, shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 }}>
               <ThemeIcon size={18} color={ui.colors.textMuted} />
             </TouchableOpacity>
             <TouchableOpacity onPress={() => navigate('/team/announcements')} accessibilityRole="button" accessibilityLabel="Open announcements"
+              {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Open Announcements', tourDesc: 'Check stage notices and bulletins sent by organizers.', tourCategory: 'Comms' } } as any) : {})}
               style={{ ...iconGlassSurface, width: 42, height: 42, borderRadius: 21, backgroundColor: ui.colors.surfaceGlass, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: ui.colors.border, shadowColor: ui.shadow.shadowColor, shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 }}>
               <MessageSquare size={19} color={ui.colors.text} />
             </TouchableOpacity>

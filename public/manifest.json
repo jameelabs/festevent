@@ -1,6 +1,7 @@
 {
-  "name": "Festevent",
+  "name": "Festevent — JAMEE Labs",
   "short_name": "Festevent",
+  "description": "Festevent is a JAMEE Labs service for managing festivals, schedules, digital judging, and live results.",
   "id": "/login",
   "start_url": "/login?installedPortal=main",
   "scope": "/",

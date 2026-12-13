@@ -51,6 +51,15 @@ CREATE TABLE IF NOT EXISTS tenants (
   access_disabled_reason TEXT,
   festival_template TEXT NOT NULL DEFAULT 'festevent',
   public_slug TEXT UNIQUE,
+  subdomain TEXT UNIQUE,
+  custom_domain TEXT,
+  template_theme TEXT NOT NULL DEFAULT 'apple-editorial',
+  site_tagline TEXT,
+  site_venue TEXT,
+  site_accent_color TEXT NOT NULL DEFAULT '#007AFF',
+  site_logo_url TEXT,
+  site_hero_image_url TEXT,
+  site_config_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );

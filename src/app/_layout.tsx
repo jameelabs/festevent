@@ -31,6 +31,7 @@ import { useAuthStore } from "../core/store/authStore";
 import { apiClient } from "../core/config/apiClient";
 import { NotificationProvider } from "../core/contexts/NotificationContext";
 import { NotificationToast } from "../components/ui/NotificationToast";
+import { GlobalRichTooltipOverlay } from "../components/ui/RichTooltip";
 import { PwaUpdateNotice } from "../components/pwa/PwaUpdateNotice";
 import { PwaNetworkStatus } from "../components/pwa/PwaNetworkStatus";
 import { FesteventLoadingScreen } from "../components/loading-ui/FesteventLoadingScreen";
@@ -256,6 +257,7 @@ export default function RootLayout() {
       <ThemeProvider value={CustomLightTheme}>
         <NotificationProvider>
           <NotificationToast />
+          <GlobalRichTooltipOverlay />
           <LayoutContent />
           <StatusBar style="dark" />
         </NotificationProvider>

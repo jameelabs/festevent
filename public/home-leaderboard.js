@@ -132,11 +132,10 @@ async function fetchStandings(force = false) {
 
 const TEAM_PALETTE = ['#0B70B8', '#0C8B69', '#F2A723', '#E85A28', '#F3B5C2'];
 const TEAM_COLOR_RULES = [
-  ['cosmix', '#0B70B8'],
-  ['cognix', '#E85A28'],
-  ['clarix', '#0C8B69'],
-  ['glifix', '#F2A723'],
-  ['zenix', '#F3B5C2'],
+  ['emerald', '#0C8B69'],
+  ['royal', '#0B70B8'],
+  ['amber', '#F2A723'],
+  ['crimson', '#E85A28'],
 ];
 
 function resolveTeamColor(team, stableIndex) {
@@ -191,28 +190,31 @@ async function install(section) {
   let individualNavBtn = navList.querySelector('[data-individual-nav="1"]');
   if (!navList.children.length) {
     const NAV_META = [
-      { label: 'Results', path: '/results', sub: 'Published winners & scores', accent: '#0B70B8' },
-      { label: 'Schedule', path: '/schedules', sub: 'Stages, times & live status', accent: '#0C8B69' },
-      { label: 'Standings', path: '/standings', sub: 'Full house points & trophies', accent: '#F2A723' },
-      { label: 'Individual', path: '/individual', sub: 'Top 3 category champions', accent: '#E85A28', isIndividual: true },
-      { label: 'Media', path: '/media', sub: 'Posters & visual moments', accent: '#F3B5C2' },
+      { label: 'Results', path: '/results', sub: 'Published winners & scores', accent: '#0B70B8', tour: 'Browse official item winners, grades, and scorecards.' },
+      { label: 'Schedule', path: '/schedules', sub: 'Stages, times & live status', accent: '#0C8B69', tour: 'Check stage timings, venues, and live session status.' },
+      { label: 'Standings', path: '/standings', sub: 'Full house points & trophies', accent: '#F2A723', tour: 'View the live championship standings across all units.' },
+      { label: 'Individual', path: '/individual', sub: 'Top 3 category champions', accent: '#E85A28', isIndividual: true, tour: 'Inspect top 3 individual leaders per competition category.' },
+      { label: 'Media', path: '/media', sub: 'Posters & visual moments', accent: '#F3B5C2', tour: 'Open generated result posters and festival highlights.' },
     ];
     NAV_META.forEach((item, idx) => {
-      const btn = node('button', 'public-section__nav-btn bauhaus-nav-pill');
+      const btn = node('button', 'public-section__nav-btn fest-nav-pill');
       btn.type = 'button';
       btn.style.setProperty('--pill-c', item.accent);
+      btn.dataset.tourTitle = item.label;
+      btn.dataset.tourDesc = item.tour;
+      btn.dataset.tourCategory = 'Navigation';
       if (item.isIndividual) {
         btn.hidden = true;
         btn.dataset.individualNav = '1';
         individualNavBtn = btn;
       }
       btn.innerHTML = `
-        <span class="bauhaus-nav-pill__idx">${String(idx + 1).padStart(2, '0')}</span>
-        <span class="bauhaus-nav-pill__body">
+        <span class="fest-nav-pill__idx">${String(idx + 1).padStart(2, '0')}</span>
+        <span class="fest-nav-pill__body">
           <strong>${item.label}</strong>
           <small>${item.sub}</small>
         </span>
-        <span class="bauhaus-nav-pill__arrow" aria-hidden="true">→</span>
+        <span class="fest-nav-pill__arrow" aria-hidden="true">→</span>
       `;
       btn.addEventListener('click', (event) => {
         event.preventDefault();

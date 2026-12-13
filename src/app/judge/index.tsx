@@ -506,7 +506,7 @@ export default function JudgePortalLanding() {
                 </Text>
               </View>
 
-              {/* Subtle 5-color Bauhaus spectrum accent */}
+              {/* Subtle 5-color Festevent spectrum accent */}
               <View style={{ position: 'absolute', bottom: 42, left: 52, right: 52, flexDirection: 'row', height: 4, borderRadius: 999, overflow: 'hidden' }}>
                 {['#0B70B8', '#0C8B69', '#F2A723', '#E85A28', '#F3B5C2'].map((hex) => (
                   <View key={hex} style={{ flex: 1, backgroundColor: hex }} />
@@ -521,7 +521,7 @@ export default function JudgePortalLanding() {
               </View>
               
               <View className="mt-14 items-center">
-                <Text className="text-[#86868B] font-poppins-medium text-[11px] tracking-widest uppercase">Festevent Adjudication</Text>
+                <Text className="text-[#86868B] font-poppins-medium text-[11px] tracking-widest uppercase">Festevent Adjudication · JAMEE Labs</Text>
               </View>
             </View>
 

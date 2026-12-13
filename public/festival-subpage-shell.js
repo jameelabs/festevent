@@ -61,7 +61,21 @@
     '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#F3B5C2"/><circle cx="50" cy="50" r="20" fill="#1D1E20"/></svg>',
   ];
 
-  // Warm Paper Bauhaus atmospheric layer
+  // Auto-load Photoshop-style rich tooltips across all public subpages
+  if (!document.querySelector('link[href^="/rich-tooltips.css"]')) {
+    const tipCss = document.createElement('link');
+    tipCss.rel = 'stylesheet';
+    tipCss.href = '/rich-tooltips.css?v=20261213a';
+    document.head.appendChild(tipCss);
+  }
+  if (!document.querySelector('script[src^="/rich-tooltips.js"]')) {
+    const tipJs = document.createElement('script');
+    tipJs.src = '/rich-tooltips.js?v=20261213a';
+    tipJs.defer = true;
+    document.head.appendChild(tipJs);
+  }
+
+  // Warm Paper atmospheric layer
   const atmosphere = document.createElement('div');
   atmosphere.className = 'sub-atmosphere';
   atmosphere.setAttribute('aria-hidden', 'true');
@@ -78,33 +92,46 @@
   // Floating Apple Liquid Glass Pill Navbar
   const nav = document.createElement('header');
   nav.className = 'sub-nav';
+  const TOUR_MAP = {
+    home: ['Home', 'Return to the main Festevent showcase by JAMEE Labs.'],
+    results: ['Published Results', 'Browse verified competition winners, ranks, and grades.'],
+    standings: ['Live Standings', 'Check total house and unit championship points.'],
+    individual: ['Individual Leaders', 'View top 3 scoring participants in each category.'],
+    schedule: ['Stage Schedule', 'Explore stage timings, venues, and live status.'],
+    media: ['Media Gallery', 'Open published result posters and festival photos.'],
+    'find-me': ['Candidate Lookup', 'Search any participant by name or chest number.'],
+  };
   const linksHtml = NAV_ITEMS.filter((item) => !item.menuOnly).map((item) => {
     const active = item.id === page ? ' aria-current="page"' : '';
     const extraCls = item.extra ? ' sub-nav__link--extra' : '';
     const dynAttr = item.dynamicIndividual ? ` data-individual-nav="1"${initialIndividualVisible ? '' : ' hidden'}` : '';
-    return `<a class="sub-nav__link${extraCls}" href="${withTenant(item.to)}"${active}${dynAttr}>${item.label}</a>`;
+    const [tTitle, tDesc] = TOUR_MAP[item.id] || [item.label, `Open ${item.label}.`];
+    return `<a class="sub-nav__link${extraCls}" href="${withTenant(item.to)}"${active}${dynAttr} data-tour-title="${tTitle}" data-tour-desc="${tDesc}" data-tour-category="Navigation">${item.label}</a>`;
   }).join('');
 
   nav.innerHTML = `
     <div class="sub-nav__shell">
-      <a class="sub-nav__brand" href="${withTenant(homePath)}" aria-label="${isCampus ? 'Campus' : 'Festevent 2k26'} home" data-nav-label="Home">
+      <a class="sub-nav__brand" href="${withTenant(homePath)}" aria-label="${isCampus ? 'Campus' : 'Festevent by JAMEE Labs'} home" data-nav-label="Home" data-tour-title="Festevent Home" data-tour-desc="Go back to the Festevent landing page powered by JAMEE Labs." data-tour-category="Brand">
         <img class="sub-nav__logo" src="/brand/festevent-icon-192.png" alt="" width="30" height="30" decoding="async">
         <span class="sub-nav__brand-text">${isCampus ? 'campus' : 'festevent'}</span>
-        <span class="sub-nav__brand-badge">26</span>
+        <span class="sub-nav__brand-badge">JAMEE</span>
       </a>
       <nav class="sub-nav__links" aria-label="Festival navigation">${linksHtml}</nav>
-      <a class="sub-nav__cta" href="${withTenant('/candidate-search')}" id="sub-portal-btn" data-nav-label="Find Me">
-        <span>Find Me</span>
-        <span class="sub-nav__cta-arrow" aria-hidden="true">→</span>
-      </a>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button type="button" class="sub-nav__link" id="sub-tour-toggle" data-tour-toggle="1" data-tour-title="Tool Guide Mode" data-tour-desc="Toggle Photoshop-style inspect mode to preview tool descriptions on tap or hover." data-tour-category="Help" style="border:1px solid rgba(29,30,32,0.12);background:rgba(255,255,255,0.65);border-radius:999px;padding:6px 11px;font-weight:700;" aria-pressed="false">?</button>
+        <a class="sub-nav__cta" href="${withTenant('/candidate-search')}" id="sub-portal-btn" data-nav-label="Find Me" data-tour-title="Find Candidate" data-tour-desc="Look up any participant profile, chest number, and results." data-tour-category="Search">
+          <span>Find Me</span>
+          <span class="sub-nav__cta-arrow" aria-hidden="true">→</span>
+        </a>
+      </div>
     </div>
-    <button class="sub-nav__menu-btn" type="button" id="sub-menu-open" aria-expanded="false" aria-controls="sub-drawer" aria-label="Open menu">
+    <button class="sub-nav__menu-btn" type="button" id="sub-menu-open" aria-expanded="false" aria-controls="sub-drawer" aria-label="Open menu" data-tour-title="Navigation Menu" data-tour-desc="Open the full-screen navigation drawer with all festival views." data-tour-category="Navigation">
       <span class="sub-menu-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
     </button>
   `;
   document.body.append(nav);
 
-  // Mobile Fullscreen Drawer with 5-band Bauhaus sweep animation
+  // Mobile Fullscreen Drawer with 5-band spectrum sweep animation
   const BAND_COLORS = ['#0B70B8', '#0C8B69', '#F2A723', '#E85A28', '#F3B5C2'];
   const drawer = document.createElement('div');
   drawer.className = 'sub-drawer';
@@ -120,9 +147,10 @@
     const here = isHere ? '<span class="sub-drawer__here" data-menu-fade>Here</span>' : '';
     const glyphSvg = GLYPH_LIST[idx % GLYPH_LIST.length];
     const dynAttr = item.dynamicIndividual ? ` data-individual-nav="1"${initialIndividualVisible ? '' : ' hidden'}` : '';
+    const [tTitle, tDesc] = TOUR_MAP[item.id] || [item.label, `Open ${item.label}.`];
     return `
       <li class="sub-drawer__item${isHere ? ' is-here' : ''}" style="--c:${item.c}"${dynAttr}>
-        <a class="sub-drawer__link" href="${withTenant(item.to)}" data-nav-label="${item.label}">
+        <a class="sub-drawer__link" href="${withTenant(item.to)}" data-nav-label="${item.label}" data-tour-title="${tTitle}" data-tour-desc="${tDesc}" data-tour-category="Navigation">
           <span class="sub-drawer__no" data-menu-fade>${String(idx + 1).padStart(2, '0')}</span>
           <span class="sub-drawer__label">
             <span class="sub-drawer__mask">
@@ -153,11 +181,11 @@
     ${bandsHtml}
     <div class="sub-drawer__sheet">
       <div class="sub-drawer__inner">
-        ${isCampus ? '' : '<div class="sub-drawer__brand-banner" data-menu-fade aria-hidden="true"><img src="/brand/festevent-codex-white.png" alt="Festevent 2k26" decoding="async" /></div>'}
+        ${isCampus ? '' : '<div class="sub-drawer__brand-banner" data-menu-fade aria-hidden="true" style="display:flex;align-items:center;gap:12px;"><img src="/brand/festevent-icon-192.png" alt="Festevent" width="44" height="44" style="border-radius:12px;" decoding="async" /><div style="display:grid;"><strong style="font-size:1.15rem;color:#F4F0F0;">festevent</strong><span style="font-size:0.75rem;letter-spacing:0.1em;text-transform:uppercase;color:#F3B5C2;">by JAMEE Labs</span></div></div>'}
         <div class="sub-drawer__pages">
           <div class="sub-drawer__top" data-menu-fade>
-            <span class="sub-drawer__eyebrow">${isCampus ? 'Campus' : 'Festevent 2k26 · Swiss-Bauhaus Edition'}</span>
-            <button class="sub-drawer__close" type="button" id="sub-menu-close">Close</button>
+            <span class="sub-drawer__eyebrow">${isCampus ? 'Campus' : 'Festevent · A JAMEE Labs Service'}</span>
+            <button class="sub-drawer__close" type="button" id="sub-menu-close" data-tour-title="Close Menu" data-tour-desc="Dismiss the navigation drawer and return to the page.">Close</button>
           </div>
           <ul class="sub-drawer__list">${drawerItems}</ul>
         </div>
@@ -167,11 +195,11 @@
             <div class="sub-drawer__chips">${quickChipsHtml}</div>
           </div>
           ${isCampus ? '' : `<div class="sub-drawer__event">
-            <span class="sub-drawer__eyebrow">Festevent 2k26 · Work OS</span>
-            <strong class="sub-drawer__date">26 – 29 Nov 2026</strong>
-            <span class="sub-drawer__venue">Bukhari Campus, Kondotty</span>
+            <span class="sub-drawer__eyebrow">Powered by JAMEE Labs</span>
+            <strong class="sub-drawer__date">Festival Operating System</strong>
+            <span class="sub-drawer__venue">Live Results · Schedules · Subdomains</span>
           </div>`}
-          <a class="sub-drawer__portal" href="${withTenant('/candidate-search')}" id="sub-drawer-portal" data-nav-label="Find Me">
+          <a class="sub-drawer__portal" href="${withTenant('/candidate-search')}" id="sub-drawer-portal" data-nav-label="Find Me" data-tour-title="Find Candidate" data-tour-desc="Search candidate chest numbers, scores, and profiles.">
             <span>Find Me</span>
             <span aria-hidden="true">→</span>
           </a>
@@ -331,13 +359,13 @@
           <img src="/brand/festevent-logo-footer.png" alt="" width="36" height="36" loading="lazy" decoding="async">
         </span>
         <div class="footer__brand-meta">
-          <strong class="footer__wordmark">${isCampus ? 'Campus Hub' : 'festevent 26'}</strong>
-          <span class="footer__sub">${isCampus ? 'Published festival updates' : 'Swiss-Bauhaus Edition · 26–29 Nov 2026'}</span>
+          <strong class="footer__wordmark">${isCampus ? 'Campus Hub' : 'festevent'}</strong>
+          <span class="footer__sub">${isCampus ? 'Published festival updates' : 'A JAMEE Labs Service · Festival Operating System'}</span>
         </div>
       </div>
       <nav class="footer__links footer__links--compact" aria-label="Footer">${footerLinks}</nav>
       <div class="footer__social-slot" aria-label="Portal access">
-        <a class="footer__social-btn" href="/login" aria-label="Portal Sign In" title="Portal Sign In">
+        <a class="footer__social-btn" href="/login" aria-label="Portal Sign In" data-tour-title="Portal Sign In" data-tour-desc="Open the Festevent coordinator, team leader, or judge workspace." data-tour-category="Portal">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
         </a>
       </div>

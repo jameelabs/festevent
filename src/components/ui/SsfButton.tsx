@@ -9,6 +9,10 @@ interface SsfButtonProps extends TouchableOpacityProps {
  size?: 'sm' | 'md' | 'lg';
  isLoading?: boolean;
  icon?: React.ReactNode;
+ tourTitle?: string;
+ tourDescription?: string;
+ tourCategory?: string;
+ tourShortcut?: string;
 }
 
 export const SsfButton: React.FC<SsfButtonProps> = ({
@@ -22,6 +26,10 @@ export const SsfButton: React.FC<SsfButtonProps> = ({
  accessibilityLabel,
  accessibilityRole,
  accessibilityState,
+ tourTitle,
+ tourDescription,
+ tourCategory,
+ tourShortcut,
  ...props
 }) => {
  const baseClasses = 'items-center justify-center rounded-xl flex-row active:opacity-85 active:scale-[0.985] transition-transform duration-150';
@@ -53,6 +61,7 @@ export const SsfButton: React.FC<SsfButtonProps> = ({
  const isDisabled = disabled || isLoading;
  const destructiveOverride = /bg-(?:core-danger|red-|destructive)/.test(className);
  const foreground = destructiveOverride ? ui.colors.onPrimary : ui.colors.buttonForeground;
+ const hasTourProps = Boolean(tourTitle || tourDescription || tourCategory || tourShortcut);
 
  return (
  <TouchableOpacity
@@ -66,6 +75,17 @@ export const SsfButton: React.FC<SsfButtonProps> = ({
   busy: isLoading,
  }}
  {...props}
+ {...(hasTourProps
+  ? ({
+      dataSet: {
+        ...(props as any).dataSet,
+        ...(tourTitle ? { tourTitle } : {}),
+        ...(tourDescription ? { tourDesc: tourDescription } : {}),
+        ...(tourCategory ? { tourCategory } : {}),
+        ...(tourShortcut ? { tourShortcut } : {}),
+      },
+    } as any)
+  : {})}
  >
  {isLoading ? (
  <ActivityIndicator color={variant === 'primary' ? foreground : ui.colors.buttonText} className="mr-2" />

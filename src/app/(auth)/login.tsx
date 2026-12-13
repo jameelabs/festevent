@@ -116,7 +116,7 @@ export default function LoginScreen() {
         ) : (
           <Text accessibilityRole="header" style={styles.brandTitle}>Festevent</Text>
         )}
-        <Text style={styles.brandSubtitle}>Sign in with your workspace ID</Text>
+        <Text style={styles.brandSubtitle}>A JAMEE Labs Service · Sign in with your workspace ID</Text>
 
         <View
           {...(Platform.OS === 'web' ? ({ dataSet: { coreGlass: 'sheet' } } as any) : {})}
@@ -137,7 +137,7 @@ export default function LoginScreen() {
               : undefined,
           ]}
         >
-          {/* Subtle 5-color Festevent Bauhaus spectrum hairline */}
+          {/* Subtle 5-color Festevent spectrum hairline */}
           <View style={{ flexDirection: 'row', height: 3, borderRadius: 999, overflow: 'hidden', marginBottom: 22 }}>
             {SPECTRUM_BAND.map((hex) => (
               <View key={hex} style={{ flex: 1, backgroundColor: hex }} />
@@ -173,6 +173,15 @@ export default function LoginScreen() {
                 testID="login-toggle-password"
                 accessibilityRole="button"
                 accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                {...(Platform.OS === 'web'
+                  ? ({
+                      dataSet: {
+                        tourTitle: showPassword ? 'Hide Password' : 'Show Password',
+                        tourDesc: showPassword ? 'Mask your password characters for privacy.' : 'Temporarily reveal your typed password to double-check it.',
+                        tourCategory: 'Security',
+                      },
+                    } as any)
+                  : {})}
                 onPress={() => setShowPassword((current) => !current)}
                 style={styles.eyeButton}
               >
@@ -189,6 +198,15 @@ export default function LoginScreen() {
             testID="login-submit-btn"
             accessibilityRole="button"
             accessibilityState={{ disabled: loading, busy: loading }}
+            {...(Platform.OS === 'web'
+              ? ({
+                  dataSet: {
+                    tourTitle: 'Continue to Workspace',
+                    tourDesc: 'Authenticate with your coordinator or superadmin credentials to open Festevent.',
+                    tourCategory: 'Auth',
+                  },
+                } as any)
+              : {})}
             activeOpacity={0.86}
             onPress={handleLogin}
             disabled={loading}
@@ -218,7 +236,10 @@ export default function LoginScreen() {
             </Link>
           </View>
         </View>
-        <View style={{ marginTop: 18 }}>
+        <Text style={{ marginTop: 14, fontSize: 11.5, color: palette.muted, textAlign: 'center', fontFamily: 'Outfit_500Medium' }}>
+          Festevent · A JAMEE Labs Service
+        </Text>
+        <View style={{ marginTop: 14 }}>
           <PortalInstallPrompt portal="main" />
         </View>
       </View>

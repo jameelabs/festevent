@@ -1,7 +1,7 @@
 import type { MiddlewareHandler } from 'hono';
 import type { AppContext } from '../types';
 
-function isAllowedOrigin(origin: string, configuredOrigins?: string): boolean {
+function isAllowedOrigin(origin: string, configuredOrigins?: string, baseDomain?: string): boolean {
   if (!origin) return false;
   try {
     const url = new URL(origin);
@@ -10,6 +10,13 @@ function isAllowedOrigin(origin: string, configuredOrigins?: string): boolean {
       return true;
     }
     if (host === 'festevent.pages.dev' || host.endsWith('.festevent.pages.dev')) {
+      return true;
+    }
+    if (host === 'ourdomain.com' || host.endsWith('.ourdomain.com')) {
+      return true;
+    }
+    const cleanBase = (baseDomain || '').trim().toLowerCase().replace(/^\.+/, '');
+    if (cleanBase && (host === cleanBase || host.endsWith(`.${cleanBase}`))) {
       return true;
     }
     if (configuredOrigins) {
@@ -29,7 +36,7 @@ function isAllowedOrigin(origin: string, configuredOrigins?: string): boolean {
 
 export const corsMiddleware: MiddlewareHandler<AppContext> = async (c, next) => {
   const origin = c.req.header('Origin') || '';
-  const allowed = isAllowedOrigin(origin, c.env.CORS_ORIGINS);
+  const allowed = isAllowedOrigin(origin, c.env.CORS_ORIGINS, c.env.BASE_DOMAIN);
   const allowOrigin = allowed ? origin : '*';
 
   if (c.req.method === 'OPTIONS') {

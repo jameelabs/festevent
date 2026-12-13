@@ -6,7 +6,9 @@ compatibility_flags = ["nodejs_compat"]
 # JWT_SECRET is a secret: set with `wrangler secret put JWT_SECRET` (prod) or in .dev.vars (local).
 [vars]
 APP_NAME = "Festevent"
-CORS_ORIGINS = "http://localhost:8081,http://localhost:3000,http://localhost:5173,http://127.0.0.1:8081,https://festevent.pages.dev"
+COMPANY_NAME = "JAMEE Labs"
+BASE_DOMAIN = "ourdomain.com"
+CORS_ORIGINS = "http://localhost:8081,http://localhost:3000,http://localhost:5173,http://127.0.0.1:8081,https://festevent.pages.dev,https://ourdomain.com"
 STORAGE_BUCKET_NAME = "festevent-assets"
 
 [[d1_databases]]

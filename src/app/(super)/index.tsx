@@ -75,7 +75,7 @@ export default function SuperadminDashboard() {
             <FesteventLogo size={42} borderRadius={11} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ color: C.primary, fontFamily: 'Outfit_600SemiBold', fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase' }}>
-                Festevent Superadmin
+                JAMEE Labs · Festevent Superadmin
               </Text>
               <Text style={{ color: C.text, fontFamily: 'Outfit_700Bold', fontSize: 24, letterSpacing: -0.6, lineHeight: 29 }}>
                 System Control Center

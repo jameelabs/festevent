@@ -1,12 +1,3 @@
-/assets/*-c26v2.js
-  Cache-Control: public, max-age=31536000, immutable
-
-/scene-v11/*-c26v2.js
-  Cache-Control: public, max-age=31536000, immutable
-
-/scene-v11/chunks/*-c26v2.js
-  Cache-Control: public, max-age=31536000, immutable
-
 /fonts/*
   Cache-Control: public, max-age=31536000, immutable
 
@@ -26,6 +17,9 @@
   Cache-Control: public, max-age=0, must-revalidate
 
 /festevent
+  Cache-Control: public, max-age=0, must-revalidate
+
+/t/*
   Cache-Control: public, max-age=0, must-revalidate
 
 /results
@@ -65,4 +59,16 @@
   Cache-Control: public, max-age=0, must-revalidate
 
 /home-leaderboard.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/rich-tooltips.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/rich-tooltips.css
+  Cache-Control: public, max-age=0, must-revalidate
+
+/tenant-template.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/tenant-template.css
   Cache-Control: public, max-age=0, must-revalidate

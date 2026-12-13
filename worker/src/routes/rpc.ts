@@ -1634,6 +1634,100 @@ rpcRoutes.post('/:fn', async (c) => {
         break;
       }
 
+      case 'get_tenant_site_settings': {
+        const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
+        const row = await db
+          .prepare(
+            `SELECT id, name, public_slug, subdomain, custom_domain, template_theme, site_tagline, site_venue, site_accent_color, site_logo_url, site_hero_image_url, site_config_json FROM tenants WHERE id = ? LIMIT 1`,
+          )
+          .bind(tenantId)
+          .first<Record<string, unknown>>();
+        if (!row) throw new Error('Tenant not found');
+        const hydrated = hydrateRow(row);
+        const sub = String(hydrated.subdomain || hydrated.public_slug || 'festevent-2026').toLowerCase();
+        const baseDomain = c.env.BASE_DOMAIN || 'ourdomain.com';
+        data = {
+          ...hydrated,
+          subdomain: sub,
+          base_domain: baseDomain,
+          subdomain_url: `https://${sub}.${baseDomain}`,
+          preview_url: `/t/${sub}`,
+        };
+        break;
+      }
+
+      case 'update_tenant_site_settings': {
+        if (!authUser) throw new Error('Authentication required');
+        const requestedTenantId = asString(params.p_tenant_id) || authUser.tenant_id || 'fe-tenant-0001';
+        if (!authUser.is_superadmin && authUser.tenant_id !== requestedTenantId) {
+          throw new Error('Not authorized to edit this tenant website');
+        }
+        const reserved = new Set(['www', 'api', 'app', 'admin', 'portal', 'cdn', 'static', 'main', 'festevent']);
+        const rawSub = asString(params.p_subdomain ?? params.p_public_slug);
+        let nextSub: string | null = null;
+        if (rawSub !== null) {
+          nextSub = rawSub.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '');
+          if (!/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/.test(nextSub)) {
+            throw new Error('Subdomain must be 3–50 characters using lowercase letters, numbers, or hyphens.');
+          }
+          if (reserved.has(nextSub)) {
+            throw new Error(`Subdomain "${nextSub}" is reserved.`);
+          }
+          const collision = await db
+            .prepare(`SELECT id FROM tenants WHERE (LOWER(subdomain) = ? OR LOWER(public_slug) = ?) AND id != ? LIMIT 1`)
+            .bind(nextSub, nextSub, requestedTenantId)
+            .first<{ id: string }>();
+          if (collision) {
+            throw new Error(`Subdomain "${nextSub}" is already claimed by another festival.`);
+          }
+        }
+
+        const existing = await db
+          .prepare(`SELECT * FROM tenants WHERE id = ? LIMIT 1`)
+          .bind(requestedTenantId)
+          .first<Record<string, unknown>>();
+        if (!existing) throw new Error('Tenant not found');
+
+        const finalSub = nextSub ?? String(existing.subdomain || existing.public_slug || 'festevent-2026').toLowerCase();
+        const allowedThemes = new Set(['apple-editorial', 'vibrant-stage', 'classic-campus']);
+        const reqTheme = asString(params.p_template_theme);
+        const finalTheme = reqTheme && allowedThemes.has(reqTheme) ? reqTheme : String(existing.template_theme || 'apple-editorial');
+        const finalTagline = params.p_site_tagline !== undefined ? asString(params.p_site_tagline) : asString(existing.site_tagline);
+        const finalVenue = params.p_site_venue !== undefined ? asString(params.p_site_venue) : asString(existing.site_venue);
+        const rawAccent = asString(params.p_site_accent_color);
+        const finalAccent = rawAccent && /^#[0-9a-fA-F]{6}$/.test(rawAccent.trim()) ? rawAccent.trim() : String(existing.site_accent_color || '#007AFF');
+        const finalDomain = params.p_custom_domain !== undefined ? asString(params.p_custom_domain) : asString(existing.custom_domain);
+        const finalLogo = params.p_site_logo_url !== undefined ? asString(params.p_site_logo_url) : asString(existing.site_logo_url);
+        const finalHero = params.p_site_hero_image_url !== undefined ? asString(params.p_site_hero_image_url) : asString(existing.site_hero_image_url);
+
+        await db
+          .prepare(
+            `UPDATE tenants
+             SET subdomain = ?, public_slug = ?, custom_domain = ?, template_theme = ?,
+                 site_tagline = ?, site_venue = ?, site_accent_color = ?,
+                 site_logo_url = ?, site_hero_image_url = ?, updated_at = ?
+             WHERE id = ?`,
+          )
+          .bind(finalSub, finalSub, finalDomain, finalTheme, finalTagline, finalVenue, finalAccent, finalLogo, finalHero, now, requestedTenantId)
+          .run();
+
+        const updated = await db
+          .prepare(
+            `SELECT id, name, public_slug, subdomain, custom_domain, template_theme, site_tagline, site_venue, site_accent_color, site_logo_url, site_hero_image_url, site_config_json FROM tenants WHERE id = ? LIMIT 1`,
+          )
+          .bind(requestedTenantId)
+          .first<Record<string, unknown>>();
+        const baseDomain = c.env.BASE_DOMAIN || 'ourdomain.com';
+        data = {
+          ...(updated ? hydrateRow(updated) : {}),
+          subdomain: finalSub,
+          base_domain: baseDomain,
+          subdomain_url: `https://${finalSub}.${baseDomain}`,
+          preview_url: `/t/${finalSub}`,
+        };
+        break;
+      }
+
       case 'log_judge_activity': {
         await db
           .prepare(`INSERT INTO judge_activity_logs (id, tenant_id, judge_id, schedule_id, token_id, action, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)

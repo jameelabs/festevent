@@ -30,6 +30,8 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
   const requestUrl = new URL(request.url);
   const tenantId = requestUrl.searchParams.get('tenant_id') || requestUrl.searchParams.get('tenantId') || '';
   const festivalId = requestUrl.searchParams.get('festival_id') || requestUrl.searchParams.get('festivalId') || '';
+  const slug = requestUrl.searchParams.get('slug') || requestUrl.searchParams.get('subdomain') || '';
+  const host = requestUrl.searchParams.get('host') || request.headers.get('X-Forwarded-Host') || request.headers.get('Host') || '';
   const apiBase = getWorkerBase(env);
 
   if (!apiBase) {
@@ -40,6 +42,8 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
     const qs = new URLSearchParams();
     if (tenantId) qs.set('tenantId', tenantId);
     if (festivalId) qs.set('festivalId', festivalId);
+    if (slug) qs.set('slug', slug);
+    if (host) qs.set('host', host);
     const res = await fetch(`${apiBase}/api/public/snapshot?${qs.toString()}`, {
       signal: AbortSignal.timeout(8000),
       headers: { Accept: 'application/json' },
@@ -59,6 +63,8 @@ export async function onRequestGetVersion({ request, env }: PagesContext): Promi
   const requestUrl = new URL(request.url);
   const tenantId = requestUrl.searchParams.get('tenant_id') || requestUrl.searchParams.get('tenantId') || '';
   const festivalId = requestUrl.searchParams.get('festival_id') || requestUrl.searchParams.get('festivalId') || '';
+  const slug = requestUrl.searchParams.get('slug') || requestUrl.searchParams.get('subdomain') || '';
+  const host = requestUrl.searchParams.get('host') || request.headers.get('X-Forwarded-Host') || request.headers.get('Host') || '';
   const apiBase = getWorkerBase(env);
 
   if (!apiBase) {
@@ -69,6 +75,8 @@ export async function onRequestGetVersion({ request, env }: PagesContext): Promi
     const qs = new URLSearchParams();
     if (tenantId) qs.set('tenantId', tenantId);
     if (festivalId) qs.set('festivalId', festivalId);
+    if (slug) qs.set('slug', slug);
+    if (host) qs.set('host', host);
     const res = await fetch(`${apiBase}/api/public/version?${qs.toString()}`, {
       signal: AbortSignal.timeout(5000),
       headers: { Accept: 'application/json' },

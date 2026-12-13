@@ -22,6 +22,7 @@ import {
 import { Modal } from '@/components/ui/CoreModal';
 import { coreAlpha, coreColor } from '@/constants/coreTheme';
 import { useCoreAppearance } from '@/core/contexts/CoreAppearanceContext';
+import { resolveToolTour } from '@/core/utils/toolTourCatalog';
 
 export const WORKOS = {
   canvas: coreColor('#F5F5F7', 'background'),
@@ -151,6 +152,7 @@ export function WorkOsBoardHeader({
   searchInputId,
   primaryActionLabel,
   primaryActionId,
+  primaryActionDescription,
   onPrimaryAction,
   secondaryActions,
   filterBar,
@@ -169,6 +171,7 @@ export function WorkOsBoardHeader({
   searchInputId?: string;
   primaryActionLabel?: string;
   primaryActionId?: string;
+  primaryActionDescription?: string;
   onPrimaryAction?: () => void;
   secondaryActions?: React.ReactNode;
   filterBar?: React.ReactNode;
@@ -279,33 +282,45 @@ export function WorkOsBoardHeader({
             </View>
           )}
           {secondaryActions}
-          {primaryActionLabel && onPrimaryAction ? (
-            <TouchableOpacity
-              testID={primaryActionId}
-              accessibilityRole="button"
-              accessibilityLabel={primaryActionLabel}
-              onPress={onPrimaryAction}
-              activeOpacity={0.86}
-              {...(Platform.OS === 'web' ? ({ className: 'apple-pressable' } as any) : {})}
-              style={{
-                height: 36,
-                paddingHorizontal: 15,
-                borderRadius: 999,
-                backgroundColor: WORKOS.blue,
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 6,
-                ...(Platform.OS === 'web'
-                  ? ({ boxShadow: '0 2px 8px rgba(0, 122, 255, 0.24)' } as any)
-                  : {}),
-              }}
-            >
-              <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
-              <Text style={{ color: '#FFFFFF', fontFamily: 'Outfit_600SemiBold', fontSize: 13 }}>
-                {primaryActionLabel}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
+          {primaryActionLabel && onPrimaryAction ? (() => {
+            const actionTour = resolveToolTour(primaryActionLabel, primaryActionDescription);
+            return (
+              <TouchableOpacity
+                testID={primaryActionId}
+                accessibilityRole="button"
+                accessibilityLabel={primaryActionLabel}
+                onPress={onPrimaryAction}
+                activeOpacity={0.86}
+                {...(Platform.OS === 'web'
+                  ? ({
+                      className: 'apple-pressable',
+                      dataSet: {
+                        tourTitle: actionTour.title,
+                        tourDesc: primaryActionDescription || actionTour.description,
+                        tourCategory: actionTour.category || 'Action',
+                      },
+                    } as any)
+                  : {})}
+                style={{
+                  height: 36,
+                  paddingHorizontal: 15,
+                  borderRadius: 999,
+                  backgroundColor: WORKOS.blue,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6,
+                  ...(Platform.OS === 'web'
+                    ? ({ boxShadow: '0 2px 8px rgba(0, 122, 255, 0.24)' } as any)
+                    : {}),
+                }}
+              >
+                <Plus size={15} color="#FFFFFF" strokeWidth={2.5} />
+                <Text style={{ color: '#FFFFFF', fontFamily: 'Outfit_600SemiBold', fontSize: 13 }}>
+                  {primaryActionLabel}
+                </Text>
+              </TouchableOpacity>
+            );
+          })() : null}
         </View>
       </View>
 
@@ -338,14 +353,26 @@ export function WorkOsBoardHeader({
                 const active = activeView === view.id;
                 const Icon =
                   view.icon === 'kanban' ? Columns3 : view.icon === 'cards' ? LayoutGrid : Table2;
+                const viewTour = resolveToolTour(view.label);
                 return (
                   <TouchableOpacity
                     key={view.id}
                     testID={`view-tab-${view.id}`}
                     accessibilityRole="tab"
+                    accessibilityLabel={`${view.label} view`}
                     accessibilityState={{ selected: active }}
                     onPress={() => onViewChange(view.id)}
                     activeOpacity={0.85}
+                    {...(Platform.OS === 'web'
+                      ? ({
+                          dataSet: {
+                            tourTitle: viewTour.title,
+                            tourDesc: viewTour.description,
+                            tourCategory: viewTour.category || 'View Mode',
+                            ...(viewTour.shortcut ? { tourShortcut: viewTour.shortcut } : {}),
+                          },
+                        } as any)
+                      : {})}
                     style={[
                       {
                         flexDirection: 'row',

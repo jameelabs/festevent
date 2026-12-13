@@ -9,9 +9,9 @@ export type FesteventLogoProps = {
 };
 
 /**
- * Swiss-Bauhaus / Joyse Festevent brand mark:
+ * Festevent by JAMEE Labs brand mark:
  * Chunky matte charcoal geometric 'f' (#1D1E20), blush pink circle badge (#F3B5C2),
- * frosted translucent wave ribbon, and 5-color Bauhaus spectrum accents on warm paper (#ECE7E8).
+ * frosted translucent wave ribbon, and 5-color spectrum accents on warm paper (#ECE7E8).
  */
 export function FesteventLogo({ size = 36, borderRadius, style }: FesteventLogoProps) {
   const radius = borderRadius ?? Math.round(size * 0.25);
@@ -33,9 +33,9 @@ export function FesteventLogo({ size = 36, borderRadius, style }: FesteventLogoP
       }, style]}
     >
       <Svg width={size * 0.84} height={size * 0.84} viewBox="0 0 40 40" fill="none">
-        {/* Blush pink Joyse badge circle */}
+        {/* Blush pink circle badge */}
         <Circle cx="26.2" cy="12.2" r="6.6" fill="#F3B5C2" />
-        {/* Bauhaus spectrum micro-accents */}
+        {/* Spectrum micro-accents */}
         <Circle cx="16.5" cy="7.2" r="1.4" fill="#0B70B8" />
         <Path d="M8.5 14A4.6 4.6 0 0 1 13.1 9.4V11.9A2.1 2.1 0 0 0 11 14Z" fill="#0C8B69" />
         <Circle cx="8.2" cy="19.6" r="1.7" fill="#F2A723" />

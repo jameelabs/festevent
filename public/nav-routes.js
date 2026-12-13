@@ -398,8 +398,8 @@
     banner.className = 'menu__brand-banner';
     banner.setAttribute('aria-hidden', 'true');
     const img = document.createElement('img');
-    img.src = '/brand/festevent-codex-white.png';
-    img.alt = 'Festevent Codex';
+    img.src = '/brand/festevent-icon-192.png';
+    img.alt = 'Festevent by JAMEE Labs';
     img.decoding = 'async';
     banner.appendChild(img);
     inner.insertBefore(banner, inner.firstChild);

@@ -34,7 +34,7 @@ export function HeroSection() {
 
         <Animated.View entering={FadeInUp.duration(820).delay(170).springify()}>
           <Text style={{ color: '#0B70B8', fontSize: isTablet ? 14 : 13, letterSpacing: 2.8, fontWeight: '800', textTransform: 'uppercase' }}>
-            FESTEVENT 2K26 · WORK OS
+            FESTEVENT · BY JAMEE LABS
           </Text>
           <Text
             style={{
@@ -64,10 +64,10 @@ export function HeroSection() {
 
         <Animated.View entering={FadeInUp.duration(850).delay(260).springify()}>
           <Text style={{ marginTop: 18, maxWidth: 620, color: '#5C5B5D', fontSize: isTablet ? 20 : 17, lineHeight: isTablet ? 30 : 26, fontWeight: '600' }}>
-            Celebrating Talent. Inspiring Excellence.
+            Make Every Festival Come Alive.
           </Text>
           <Text style={{ marginTop: 10, maxWidth: 620, color: '#5C5B5D', fontSize: isTablet ? 15 : 14, lineHeight: 23 }}>
-            A calm Swiss-Bauhaus gateway to live scores, published results, and the pulse of the 2026 festival.
+            A JAMEE Labs gateway to live scores, published results, and real-time schedules across your festival.
           </Text>
         </Animated.View>
 

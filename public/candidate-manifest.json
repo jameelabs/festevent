@@ -2,7 +2,7 @@
   "id": "/candidate/",
   "name": "Festevent Candidate",
   "short_name": "Candidate",
-  "description": "Personal candidate profile and live result alerts on Festevent.",
+  "description": "Personal candidate profile and live result alerts on Festevent — a JAMEE Labs service.",
   "start_url": "/candidate/?installedPortal=candidate",
   "scope": "/candidate/",
   "display": "standalone",
