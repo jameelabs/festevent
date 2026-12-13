@@ -227,6 +227,82 @@ export default function LoginScreen() {
             )}
           </TouchableOpacity>
 
+          <View
+            style={{
+              marginTop: 14,
+              backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F5F5F7',
+              borderRadius: 12,
+              padding: 10,
+              borderWidth: 1,
+              borderColor: isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.06)',
+              gap: 8,
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '600', color: palette.muted, letterSpacing: 0.3, textTransform: 'uppercase' }}>
+              Live Demo Credentials (1-Tap Fill)
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <TouchableOpacity
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel="Fill demo admin credentials"
+                onPress={() => {
+                  setEmail('admin@festevent.app');
+                  setPassword('admin123');
+                  setErrorMsg('');
+                }}
+                {...(Platform.OS === 'web'
+                  ? ({
+                      dataSet: {
+                        tourTitle: 'Demo Festival Admin Login',
+                        tourDesc: 'Fills admin@festevent.app / admin123 for full festival organizer & builder controls.',
+                        tourCategory: 'Demo',
+                      },
+                    } as any)
+                  : {})}
+                style={{
+                  backgroundColor: isDark ? 'rgba(0, 122, 255, 0.16)' : '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: 'rgba(0, 122, 255, 0.28)',
+                  borderRadius: 999,
+                  paddingHorizontal: 11,
+                  paddingVertical: 5,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '600', color: '#007AFF' }}>Admin Demo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel="Fill demo superadmin credentials"
+                onPress={() => {
+                  setEmail('superadmin@festevent.app');
+                  setPassword('super123');
+                  setErrorMsg('');
+                }}
+                {...(Platform.OS === 'web'
+                  ? ({
+                      dataSet: {
+                        tourTitle: 'Demo Platform Superadmin Login',
+                        tourDesc: 'Fills superadmin@festevent.app / super123 for JAMEE Labs multi-tenant control tower.',
+                        tourCategory: 'Demo',
+                      },
+                    } as any)
+                  : {})}
+                style={{
+                  backgroundColor: isDark ? 'rgba(90, 200, 250, 0.16)' : '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: 'rgba(0, 0, 0, 0.12)',
+                  borderRadius: 999,
+                  paddingHorizontal: 11,
+                  paddingVertical: 5,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '600', color: isDark ? '#F5F5F7' : '#1D1D1F' }}>Superadmin Demo</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
           <View style={styles.portalSwitchers}>
             <Link nativeID="login-team-link" href="/team/login" style={styles.teamPortalLink}>
               Team Leader? Open Team Portal

@@ -3,8 +3,8 @@ import { CoreAppearance, readCoreAppearance } from '@/constants/coreTheme';
 export type SidebarAppearance = 'dark' | 'light';
 const SIDEBAR_APPEARANCE_KEY = 'admin-sidebar-appearance-v1';
 export function readSidebarAppearance(): SidebarAppearance {
-  if (typeof localStorage === 'undefined') return 'dark';
-  try { return localStorage.getItem(SIDEBAR_APPEARANCE_KEY) === 'light' ? 'light' : 'dark'; } catch { return 'dark'; }
+  if (typeof localStorage === 'undefined') return 'light';
+  try { return localStorage.getItem(SIDEBAR_APPEARANCE_KEY) === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
 }
 export function setSidebarAppearance(value: SidebarAppearance) {
   try { localStorage.setItem(SIDEBAR_APPEARANCE_KEY, value); } catch { /* Keep the current session usable when storage is unavailable. */ }
@@ -13,7 +13,7 @@ export function setSidebarAppearance(value: SidebarAppearance) {
 }
 let sidebarAppearance = readSidebarAppearance();
 const sidebarListeners = new Set<() => void>();
-export function useSidebarAppearance() { return useSyncExternalStore((listener) => { sidebarListeners.add(listener); return () => sidebarListeners.delete(listener); }, () => sidebarAppearance, () => 'dark' as SidebarAppearance); }
+export function useSidebarAppearance() { return useSyncExternalStore((listener) => { sidebarListeners.add(listener); return () => sidebarListeners.delete(listener); }, () => sidebarAppearance, () => 'light' as SidebarAppearance); }
 
 let appearance = readCoreAppearance();
 const listeners = new Set<() => void>();

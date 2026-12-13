@@ -310,12 +310,14 @@ function DesktopSidebar({
   };
   const tablet = layout === 'tablet';
   const isDarkTheme = appearance?.isDark ?? false;
-  const iconColor = !tablet && sidebarAppearance === 'dark' ? coreColor('#F5F5F7', 'sidebarText') : CORE_PALETTES[appearance?.appearance.palette || 'monday'].primary;
+  const iconColor = isDarkTheme || (!tablet && sidebarAppearance === 'dark')
+    ? coreColor('#F5F5F7', 'sidebarText')
+    : '#48484A';
 
   return (
     <View
       className="no-print"
-      {...(Platform.OS === 'web' ? ({ dataSet: { coreGlass: 'navigation' } } as any) : {})}
+      {...(Platform.OS === 'web' ? ({ dataSet: { coreGlass: 'navigation', sidebarAppearance: tablet ? 'light' : sidebarAppearance } } as any) : {})}
       {...(tablet ? { onMouseEnter: () => setTabletExpanded(true), onMouseLeave: () => setTabletExpanded(false) } : { onMouseEnter: cancelClose, onMouseLeave: scheduleClose }) as any}
       style={[
         tablet ? styles.tabletSidebar : styles.sidebar,

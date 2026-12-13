@@ -72,23 +72,58 @@ export const getScoringRulesForItem = async (
   if (error) throw new Error(error.message);
   const rulesList = (dbRules || []) as any[];
 
+  const parseCriteriaFromRule = (rule: any): ScoringCriterion[] => {
+    if (Array.isArray(rule?.scoring_criteria) && rule.scoring_criteria.length > 0) {
+      return [...rule.scoring_criteria]
+        .sort((a: any, b: any) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0))
+        .map((c: any) => ({
+          name: String(c.name || c.label || 'Criterion'),
+          marks: Number(c.marks ?? c.max_score ?? c.max ?? 0),
+        }));
+    }
+    let rawCriteria: any[] = [];
+    if (Array.isArray(rule?.criteria_json)) {
+      rawCriteria = rule.criteria_json;
+    } else if (typeof rule?.criteria_json === 'string' && rule.criteria_json.trim()) {
+      try {
+        const parsed = JSON.parse(rule.criteria_json);
+        if (Array.isArray(parsed)) rawCriteria = parsed;
+      } catch {
+        rawCriteria = [];
+      }
+    }
+    return rawCriteria.map((c: any) => ({
+      name: String(c?.label || c?.name || c?.key || 'Criterion'),
+      marks: Number(c?.max ?? c?.marks ?? c?.max_score ?? 0),
+    }));
+  };
+
   // Convert DB criteria back to the ScoringCriterion format
   const formatDbRule = (rule: any): ItemRule => ({
     id: rule.id,
-    event_name: rule.event_name,
+    event_name: String(
+      rule.event_name ||
+        (rule.is_default
+          ? rule.item_type === 'offstage' || rule.item_type === 'off_stage'
+            ? 'DEFAULT_CREATIVE'
+            : 'DEFAULT_PERFORMANCE'
+          : rule.item_type || 'DEFAULT_PERFORMANCE'),
+    ),
     event_name_ml: rule.event_name_ml,
-    total_marks: Number(rule.total_marks),
+    total_marks: Number(rule.total_marks ?? rule.max_mark ?? 100),
     time_limit: rule.time_limit,
     guidelines: rule.guidelines,
-    is_default: rule.is_default,
+    is_default: Boolean(rule.is_default),
     entry_mode: rule.entry_mode === 'total_only' ? 'total_only' : 'criteria',
-    criteria: (rule.scoring_criteria || [])
-      .sort((a: any, b: any) => a.sort_order - b.sort_order)
-      .map((c: any) => ({ name: c.name, marks: c.marks }))
+    criteria: parseCriteriaFromRule(rule),
   });
 
-  const GENERIC_PERFORMANCE_RULE = rulesList.find(r => r.event_name === 'DEFAULT_PERFORMANCE');
-  const GENERIC_CREATIVE_RULE = rulesList.find(r => r.event_name === 'DEFAULT_CREATIVE');
+  const GENERIC_PERFORMANCE_RULE = rulesList.find(
+    (r) => r.event_name === 'DEFAULT_PERFORMANCE' || (Boolean(r.is_default) && (!r.item_type || r.item_type === 'stage')),
+  );
+  const GENERIC_CREATIVE_RULE = rulesList.find(
+    (r) => r.event_name === 'DEFAULT_CREATIVE' || (Boolean(r.is_default) && (r.item_type === 'offstage' || r.item_type === 'off_stage')),
+  );
 
   const configuredRule = (rule: any): ItemRule => {
     if (!rule) throw new Error('Configure a scoring rule and maximum marks for this item first.');
@@ -101,6 +136,9 @@ export const getScoringRulesForItem = async (
     const databaseRule = itemType === 'offstage' ? GENERIC_CREATIVE_RULE : GENERIC_PERFORMANCE_RULE;
     if (databaseRule) {
       const configuredDefault = configuredRule(databaseRule);
+      if (configuredDefault.entry_mode === 'criteria' && configuredDefault.criteria.length > 0) {
+        return configuredDefault;
+      }
       return { ...configuredDefault, total_marks: 100, entry_mode: 'total_only', criteria: [] };
     }
 
@@ -122,21 +160,26 @@ export const getScoringRulesForItem = async (
     return 0;
   });
 
-  let matchedRule = sortedRules.find(
-    rule => (scheduleId ? !['DEFAULT_PERFORMANCE', 'DEFAULT_CREATIVE'].includes(rule.event_name) : !rule.is_default) && (
-      rule.event_name.toLowerCase().trim() === normalizedSearchEn || 
-      (rule.event_name_ml && rule.event_name_ml.toLowerCase().trim() === normalizedSearchMl)
-    )
-  );
+  let matchedRule = sortedRules.find((rule) => {
+    const ruleNameEn = (rule.event_name || '').toLowerCase().trim();
+    const ruleNameMl = (rule.event_name_ml || '').toLowerCase().trim();
+    return (
+      (scheduleId ? !['DEFAULT_PERFORMANCE', 'DEFAULT_CREATIVE'].includes(ruleNameEn.toUpperCase()) : !rule.is_default) &&
+      ((ruleNameEn && ruleNameEn === normalizedSearchEn) || (ruleNameMl && ruleNameMl === normalizedSearchMl))
+    );
+  });
 
   // 2. Try partial match
   if (!matchedRule) {
-    matchedRule = sortedRules.find(
-      rule => (scheduleId ? !['DEFAULT_PERFORMANCE', 'DEFAULT_CREATIVE'].includes(rule.event_name) : !rule.is_default) && (
-        (normalizedSearchEn && normalizedSearchEn.includes(rule.event_name.toLowerCase().trim())) ||
-        (normalizedSearchMl && rule.event_name_ml && normalizedSearchMl.includes(rule.event_name_ml.toLowerCase().trim()))
-      )
-    );
+    matchedRule = sortedRules.find((rule) => {
+      const ruleNameEn = (rule.event_name || '').toLowerCase().trim();
+      const ruleNameMl = (rule.event_name_ml || '').toLowerCase().trim();
+      return (
+        (scheduleId ? !['DEFAULT_PERFORMANCE', 'DEFAULT_CREATIVE'].includes(ruleNameEn.toUpperCase()) : !rule.is_default) &&
+        ((normalizedSearchEn && ruleNameEn && normalizedSearchEn.includes(ruleNameEn)) ||
+          (normalizedSearchMl && ruleNameMl && normalizedSearchMl.includes(ruleNameMl)))
+      );
+    });
   }
 
   if (matchedRule) {

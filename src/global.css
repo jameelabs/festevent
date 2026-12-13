@@ -307,10 +307,24 @@ html:has(#team-leader-portal, #team-leader-portal-active) ::-webkit-scrollbar-th
   background-color: rgb(var(--core-surface-rgb) / 0.90) !important;
 }
 [data-core-theme-scope] [data-core-glass="navigation"] {
-  background-color: rgb(var(--core-surface-rgb) / 0.78) !important;
+  background-color: rgb(var(--core-surface-rgb) / 0.84) !important;
+  border-color: rgba(15, 23, 42, 0.08) !important;
 }
+[data-core-theme-scope] [data-core-glass="navigation"][data-sidebar-appearance="dark"],
 [data-core-theme-scope="dark"] [data-core-glass="navigation"] {
-  background-color: rgb(var(--core-sidebar-rgb) / 0.80) !important;
+  background-color: rgb(var(--core-sidebar-rgb) / 0.94) !important;
+  border-color: rgba(255, 255, 255, 0.10) !important;
+}
+body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ff385c 0%, #fbbf24 35%, #22c55e 68%, #007aff 100%);
+  z-index: 2147483640;
+  pointer-events: none;
 }
 [data-core-theme-scope="dark"] [data-core-glass="sheet"] {
   background-color: rgb(var(--core-surface-rgb) / 0.88) !important;

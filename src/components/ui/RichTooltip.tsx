@@ -262,6 +262,68 @@ function injectTooltipStyles() {
       padding: 4px 10px;
       cursor: pointer;
     }
+    .fest-wa-float {
+      position: fixed;
+      right: 20px;
+      bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+      z-index: 2147482800;
+      height: 44px;
+      padding: 0 15px 0 9px;
+      border-radius: 999px;
+      background: rgba(29, 30, 32, 0.94);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
+      backdrop-filter: blur(18px) saturate(180%);
+      box-shadow: 0 14px 32px -10px rgba(29, 30, 32, 0.42), 0 0 0 1px rgba(0, 0, 0, 0.06);
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", sans-serif;
+      font-size: 12.5px;
+      font-weight: 700;
+      text-decoration: none;
+      letter-spacing: -0.01em;
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, background 180ms ease;
+    }
+    .fest-wa-float:hover {
+      transform: translateY(-2px);
+      background: #1D1E20;
+      box-shadow: 0 18px 36px -10px rgba(29, 30, 32, 0.55);
+    }
+    .fest-wa-float__icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: #25D366;
+      color: #FFFFFF;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .fest-wa-float__num {
+      color: #86EFAC;
+      font-weight: 700;
+    }
+    @media (max-width: 900px) {
+      .fest-wa-float {
+        right: 14px;
+        bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+      }
+    }
+    @media (max-width: 480px) {
+      .fest-wa-float {
+        padding: 0 12px 0 8px;
+      }
+      .fest-wa-float__num {
+        display: none;
+      }
+    }
+    @media print {
+      .fest-wa-float {
+        display: none !important;
+      }
+    }
   `;
   document.head.appendChild(style);
 }
@@ -613,18 +675,41 @@ export function GlobalRichTooltipOverlay() {
     };
   }, []);
 
-  if (Platform.OS !== 'web' || !tourActive) return null;
+  if (Platform.OS !== 'web') return null;
 
   return (
-    <div className="fest-tour-banner" data-tour-ignore="true" role="status" aria-live="polite">
-      <span>Tool Tour Guide Active · Tap any button to inspect, tap twice to run</span>
-      <button
-        type="button"
-        className="fest-tour-banner-btn"
-        onClick={() => setToolTourMode(false)}
+    <>
+      <a
+        id="festevent-app-wa-float"
+        className="fest-wa-float"
+        href="https://wa.me/917994899497?text=Hi%20JAMEE%20Labs%2C%20I%27m%20exploring%20Festevent%20and%20would%20like%20a%20live%20demo."
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Contact JAMEE Labs on WhatsApp +91 7994899497"
+        data-tour-title="Direct WhatsApp · JAMEE Labs"
+        data-tour-desc="Chat directly with JAMEE Labs on business WhatsApp (+91 7994899497) for festival setup or demo support."
+        data-tour-category="Contact"
       >
-        Done
-      </button>
-    </div>
+        <span className="fest-wa-float__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" focusable="false">
+            <path d="M12.04 2C6.51 2 2.02 6.49 2.02 12.02c0 1.98.58 3.9 1.68 5.55L2 22l4.57-1.64a9.97 9.97 0 0 0 5.47 1.61h.01c5.53 0 10.02-4.49 10.02-10.02S17.57 2 12.04 2Zm5.82 14.12c-.25.7-1.44 1.33-2 1.41-.51.07-1.15.1-1.86-.12-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.29-5.06-4.49-.15-.2-1.21-1.61-1.21-3.07s.76-2.18 1.03-2.48c.27-.3.59-.38.79-.38.2 0 .39.01.56.01.18 0 .42-.07.66.5.25.6.84 2.05.91 2.2.07.15.12.33.02.53-.1.2-.15.33-.3.51-.15.18-.32.4-.45.54-.15.15-.31.31-.13.61.18.3.79 1.3 1.7 2.11 1.17 1.04 2.16 1.36 2.46 1.51.3.15.48.13.66-.08.18-.2.76-.88.96-1.18.2-.3.4-.25.67-.15.27.1 1.74.82 2.04.97.3.15.5.22.57.34.08.12.08.7-.17 1.4Z" />
+          </svg>
+        </span>
+        <span>WhatsApp</span>
+        <span className="fest-wa-float__num">+91 7994899497</span>
+      </a>
+      {tourActive ? (
+        <div className="fest-tour-banner" data-tour-ignore="true" role="status" aria-live="polite">
+          <span>Tool Tour Guide Active · Tap any button to inspect, tap twice to run</span>
+          <button
+            type="button"
+            className="fest-tour-banner-btn"
+            onClick={() => setToolTourMode(false)}
+          >
+            Done
+          </button>
+        </div>
+      ) : null}
+    </>
   );
 }

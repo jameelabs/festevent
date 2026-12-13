@@ -453,7 +453,7 @@
       }
       .section--charcoal .section-sub { color: rgba(245, 245, 247, 0.72); }
 
-      /* Interactive Festie-style Feature Deck */
+      /* Interactive Module Workspace Deck */
       .feature-deck {
         display: grid;
         grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
@@ -852,17 +852,6 @@
         font-size: 0.8rem;
         color: rgba(245, 245, 247, 0.56);
       }
-      .footer-wordmark {
-        margin-top: 22px;
-        display: flex;
-        justify-content: space-between;
-        font-family: var(--font-display);
-        font-size: clamp(2rem, 6vw, 5.2rem);
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        color: rgba(255, 255, 255, 0.12);
-        user-select: none;
-      }
     </style>
   </head>
   <body>
@@ -877,17 +866,17 @@
       </a>
 
       <nav class="nav-links" aria-label="Main navigation">
-        <a class="nav-link" href="#features" data-tour-title="Platform Features" data-tour-desc="Explore Bulk Entry, Clash-Free Scheduling, Digital Judging, and Poster Studio." data-tour-category="Navigation">Features</a>
+        <a class="nav-link" href="#features" data-tour-title="Platform Features" data-tour-desc="Explore Participant Rosters, Multi-Stage Timetables, Digital Judging, and Poster Studio." data-tour-category="Navigation">Features</a>
         <a class="nav-link" href="#tenants" data-tour-title="Tenant Festival Sites" data-tour-desc="See how every tenant gets their own festival template on a custom subdomain." data-tour-category="Navigation">Tenant Sites</a>
         <a class="nav-link" href="#workflow" data-tour-title="Festival Workflow" data-tour-desc="Walk through the 4-step lifecycle from setup to published standings." data-tour-category="Navigation">Workflow</a>
-        <a class="nav-link" href="#reviews" data-tour-title="Coordinator Reviews" data-tour-desc="Read stories from festival coordinators using Festevent." data-tour-category="Navigation">Reviews</a>
+        <a class="nav-link" href="#reviews" data-tour-title="Live Demo Portals" data-tour-desc="Try Admin, Team Leader, and Digital Judging portals in live demo mode." data-tour-category="Navigation">Demo Portals</a>
         <a class="nav-link" href="#faq" data-tour-title="Questions & Answers" data-tour-desc="Learn about subdomains, digital judging, and getting started." data-tour-category="Navigation">FAQ</a>
       </nav>
 
       <div class="nav-actions">
         <button type="button" class="icon-pill-btn" data-tour-toggle="1" data-tour-title="Tool Guide Mode" data-tour-desc="Turn on Photoshop-style tool descriptions: hover or tap any button or icon to see what it does." data-tour-category="Help" aria-pressed="false">?</button>
         <a class="nav-link nav-signin-desktop" href="/login" data-tour-title="Sign In" data-tour-desc="Sign in to Admin, Team Leader, or Judge portals." data-tour-category="Portal">Sign In</a>
-        <a class="btn-primary-pill" href="/login" data-tour-title="Start Free Trial" data-tour-desc="Open the Festevent workspace to configure your festival and launch your subdomain site." data-tour-category="Portal">Start Free Trial →</a>
+        <a class="btn-primary-pill" href="/t/festevent-2026" data-tour-title="Explore Live Demo" data-tour-desc="Open the live Festevent demo festival microsite powered by Cloudflare D1." data-tour-category="Demo">Explore Live Demo →</a>
         <button type="button" class="mobile-menu-btn" id="mobile-nav-btn" aria-expanded="false" aria-label="Open navigation menu" data-tour-title="Mobile Menu" data-tour-desc="Show navigation sections and quick portal links.">☰</button>
       </div>
     </header>
@@ -896,9 +885,10 @@
       <a class="nav-link" href="#features">Features</a>
       <a class="nav-link" href="#tenants">Tenant Sites</a>
       <a class="nav-link" href="#workflow">Workflow</a>
+      <a class="nav-link" href="#reviews">Demo Portals</a>
       <a class="nav-link" href="/results">Live Results</a>
       <a class="nav-link" href="/standings">Standings</a>
-      <a class="btn-primary-pill" href="/login" style="justify-content:center;">Start Free Trial →</a>
+      <a class="btn-primary-pill" href="/t/festevent-2026" style="justify-content:center;">Explore Live Demo →</a>
     </div>
 
     <main>
@@ -906,19 +896,19 @@
       <section class="hero">
         <div class="wrap hero-grid">
           <div>
-            <span class="hero-eyebrow"><i aria-hidden="true"></i> A JAMEE Labs Service &middot; #1 Festival Operating System</span>
-            <h1 class="hero-title">MAKE YOUR <span>FEST</span> ALIVE.</h1>
+            <span class="hero-eyebrow"><i aria-hidden="true"></i> A JAMEE Labs Service &middot; Unified Festival Cloud</span>
+            <h1 class="hero-title">YOUR FESTIVAL, <span>ORCHESTRATED</span> LIVE.</h1>
             <p class="hero-sub">
-              Trusted by festival coordinators to run the big day without chaos. From bulk registration to clash-free schedules, digital judging, result posters, and your own <strong>tenantfestival.ourdomain.com</strong> website — built by JAMEE Labs.
+              Purpose-built by JAMEE Labs to run campus, cultural, and inter-school festivals with zero chaos — uniting participant rosters, multi-stage timetables, digital judging passkeys, instant result posters, and your own <strong>tenantfestival.ourdomain.com</strong> website.
             </p>
             <div class="hero-ctas">
-              <a class="btn-primary-pill" href="/login" data-tour-title="Start Your Festival" data-tour-desc="Sign in to the Festevent Admin Workspace to manage participants, stages, and live results." data-tour-category="Portal">Start Free Trial →</a>
-              <a class="btn-glass-pill" href="/t/festevent-2026" data-tour-title="Preview Live Tenant Template" data-tour-desc="Open a live festival template page at /t/festevent-2026 powered by Cloudflare D1." data-tour-category="View">Preview Tenant Template ↗</a>
+              <a class="btn-primary-pill" href="/t/festevent-2026" data-tour-title="Explore Live Demo" data-tour-desc="Open the live tenant festival website at /t/festevent-2026 with standings, schedules, and results." data-tour-category="Demo">Explore Live Demo →</a>
+              <a class="btn-glass-pill" href="/login" data-tour-title="Open Demo Workspace" data-tour-desc="Sign in to the interactive Festevent Admin, Team Leader, or Judge demo portals." data-tour-category="Portal">Open Demo Workspace ↗</a>
             </div>
             <div class="hero-trust">
               <span><i style="background:#0B70B8"></i>Subdomain Festival Sites</span>
-              <span><i style="background:#0C8B69"></i>Digital Judging PINs</span>
-              <span><i style="background:#E85A28"></i>Apple-Clean UX</span>
+              <span><i style="background:#0C8B69"></i>6-Char Judge Passkeys</span>
+              <span><i style="background:#E85A28"></i>Apple Liquid Glass UX</span>
             </div>
           </div>
 
@@ -937,61 +927,61 @@
       <!-- Capability Strip -->
       <div class="cap-strip" aria-label="Platform capabilities">
         <div class="cap-track">
-          <button type="button" class="cap-pill" style="--c:#0B70B8" data-tour-title="Bulk Entry" data-tour-desc="Upload hundreds of participants with chest numbers in seconds."><i></i>Bulk Entry</button>
+          <button type="button" class="cap-pill" style="--c:#0B70B8" data-tour-title="Participant Rosters" data-tour-desc="Upload participants cleanly with automated chest numbers and team categories."><i></i>Participant Rosters</button>
           <button type="button" class="cap-pill" style="--c:#0C8B69" data-tour-title="Auto Schedule" data-tour-desc="Plan multi-stage timetables with automatic participant clash detection."><i></i>Auto Schedule</button>
-          <button type="button" class="cap-pill" style="--c:#F2A723" data-tour-title="Digital Judging" data-tour-desc="Adjudicators enter criteria marks cleanly using one-time tokens or PINs."><i></i>Digital Judging</button>
-          <button type="button" class="cap-pill" style="--c:#E85A28" data-tour-title="Poster Generator" data-tour-desc="Generate share-ready winner posters the moment marks are published."><i></i>Poster Generator</button>
+          <button type="button" class="cap-pill" style="--c:#F2A723" data-tour-title="Digital Judging" data-tour-desc="Adjudicators enter criteria marks cleanly using 6-character passkeys or QR."><i></i>Digital Judging</button>
+          <button type="button" class="cap-pill" style="--c:#E85A28" data-tour-title="Poster Studio" data-tour-desc="Generate share-ready winner posters the moment marks are published."><i></i>Poster Studio</button>
           <button type="button" class="cap-pill" style="--c:#F3B5C2" data-tour-title="Tenant Website Builder" data-tour-desc="Publish a branded festival page at tenantfestival.ourdomain.com."><i></i>Website Builder</button>
           <button type="button" class="cap-pill" style="--c:#0B70B8" data-tour-title="Live Leaderboard" data-tour-desc="Stream live house and unit standings synced via Cloudflare D1."><i></i>Live Leaderboard</button>
           <button type="button" class="cap-pill" style="--c:#0C8B69" data-tour-title="Team Manager Access" data-tour-desc="Give each team leader a scoped portal to manage rosters and track points."><i></i>Team Manager Access</button>
-          <button type="button" class="cap-pill" style="--c:#F2A723" data-tour-title="QR Candidate Profiles" data-tour-desc="Instant shareable profiles for every participant’s schedules and awards."><i></i>QR Profiles</button>
+          <button type="button" class="cap-pill" style="--c:#F2A723" data-tour-title="Candidate Profiles" data-tour-desc="Instant searchable profiles for every participant’s schedules and awards."><i></i>Candidate Profiles</button>
         </div>
       </div>
 
-      <!-- Pull the right strings (Festie-style Interactive Feature Switcher) -->
+      <!-- Interactive Platform Modules -->
       <section class="section section--apple" id="features">
         <div class="wrap">
           <div class="section-head">
-            <span class="eyebrow">Pull the right strings. Don’t break a sweat.</span>
-            <h2 class="section-title">Everything your festival needs on one desk.</h2>
-            <p class="section-sub">Festevent keeps every moving part in your hands — so coordinators create memorable moments, not chase spreadsheets.</p>
+            <span class="eyebrow">Engineered by JAMEE Labs · Built for Festival Scale</span>
+            <h2 class="section-title">Every festival workflow unified on one calm desk.</h2>
+            <p class="section-sub">Festevent keeps every stage, team roster, jury passkey, and public scoreboard synchronized on Cloudflare D1.</p>
           </div>
 
           <div class="feature-deck">
             <div class="feature-tabs" role="tablist" aria-label="Core festival modules">
-              <button type="button" class="feature-tab is-active" data-feat="bulk" style="--tab-c:#0B70B8" data-tour-title="Bulk Candidate Entry" data-tour-desc="Import entire participant rosters and auto-assign chest numbers.">
+              <button type="button" class="feature-tab is-active" data-feat="bulk" style="--tab-c:#0B70B8" data-tour-title="Participant Roster & Chest Numbers" data-tour-desc="Import participant rosters and auto-assign unique chest numbers across teams.">
                 <span class="feature-tab__dot">01</span>
-                <span class="feature-tab__meta"><strong>Bulk Entry, Skip the Hurry</strong><small>Auto chest numbers &amp; validation</small></span>
+                <span class="feature-tab__meta"><strong>Participant Roster &amp; Chest Numbers</strong><small>Bulk CSV/Excel import &amp; category rules</small></span>
               </button>
-              <button type="button" class="feature-tab" data-feat="schedule" style="--tab-c:#0C8B69" data-tour-title="Clash-Free Timetable" data-tour-desc="Detect overlapping participants across multiple stages before publishing.">
+              <button type="button" class="feature-tab" data-feat="schedule" style="--tab-c:#0C8B69" data-tour-title="Multi-Stage Timetable & Venue Sync" data-tour-desc="Detect overlapping participants across multiple stages before publishing.">
                 <span class="feature-tab__dot">02</span>
-                <span class="feature-tab__meta"><strong>Clash-Free Auto Schedule</strong><small>Multi-stage venue &amp; time coordination</small></span>
+                <span class="feature-tab__meta"><strong>Multi-Stage Timetable &amp; Venue Sync</strong><small>Conflict detection &amp; live stage status</small></span>
               </button>
-              <button type="button" class="feature-tab" data-feat="judging" style="--tab-c:#F2A723" data-tour-title="Digital Judging & PINs" data-tour-desc="Anonymous code letters and distraction-free scorecards for judges.">
+              <button type="button" class="feature-tab" data-feat="judging" style="--tab-c:#F2A723" data-tour-title="Code-Letter Digital Adjudication" data-tour-desc="Anonymous code letters and 6-character passkeys for judges.">
                 <span class="feature-tab__dot">03</span>
-                <span class="feature-tab__meta"><strong>Smarter Judging, Faster Results</strong><small>Code-letter anonymity &amp; score verification</small></span>
+                <span class="feature-tab__meta"><strong>Code-Letter Digital Adjudication</strong><small>6-character judge passkeys &amp; live criteria</small></span>
               </button>
-              <button type="button" class="feature-tab" data-feat="subdomain" style="--tab-c:#E85A28" data-tour-title="Dedicated Tenant Subdomain" data-tour-desc="Give each festival its own branded site on your subdomain.">
+              <button type="button" class="feature-tab" data-feat="subdomain" style="--tab-c:#E85A28" data-tour-title="Dedicated Tenant Subdomain Sites" data-tour-desc="Give each festival its own branded site on your subdomain.">
                 <span class="feature-tab__dot">04</span>
-                <span class="feature-tab__meta"><strong>Your Own Festival Website</strong><small>Branded template under tenantfestival.ourdomain.com</small></span>
+                <span class="feature-tab__meta"><strong>Dedicated Tenant Subdomain Sites</strong><small>Branded microsite under tenantfestival.ourdomain.com</small></span>
               </button>
-              <button type="button" class="feature-tab" data-feat="posters" style="--tab-c:#007AFF" data-tour-title="Poster & Certificate Studio" data-tour-desc="Generate social posters, ID badges, and verified certificates instantly.">
+              <button type="button" class="feature-tab" data-feat="posters" style="--tab-c:#007AFF" data-tour-title="Poster Studio, IDs & Certificates" data-tour-desc="Generate social posters, ID badges, and verified certificates instantly.">
                 <span class="feature-tab__dot">05</span>
-                <span class="feature-tab__meta"><strong>Posters, ID Cards &amp; Certificates</strong><small>One-click celebratory media studio</small></span>
+                <span class="feature-tab__meta"><strong>Poster Studio, IDs &amp; Certificates</strong><small>Instant winner graphics, badges &amp; printouts</small></span>
               </button>
             </div>
 
             <div class="feature-stage" id="feature-stage">
-              <span class="feature-stage__badge" id="feat-badge">Module 01 · Candidate Management</span>
-              <h3 id="feat-title">Bulk Entry, Skip the Hurry</h3>
-              <p id="feat-desc">Upload participant details in bulk and get your candidates organized in minutes — not hours. Built-in chest number rules eliminate repetitive data entry and mistakes.</p>
+              <span class="feature-stage__badge" id="feat-badge">Module 01 · Contestant Operations</span>
+              <h3 id="feat-title">Participant Roster &amp; Chest Numbers</h3>
+              <p id="feat-desc">Import full participant rosters in seconds and assign clean chest numbers by house, division, and age group — ready for stage check-in and public profiles.</p>
               <ul class="feature-bullets" id="feat-bullets">
                 <li><i></i>Import Excel/CSV or JSON rosters with instant validation</li>
                 <li><i></i>Auto-assign unique chest numbers by team or category</li>
                 <li><i></i>Generate scannable candidate profiles &amp; badges</li>
               </ul>
               <div>
-                <a class="btn-primary-pill" href="/login" data-tour-title="Try This Module" data-tour-desc="Sign in to Festevent Workspace to use this tool live.">Open Workspace →</a>
+                <a class="btn-primary-pill" href="/login" data-tour-title="Try in Demo Workspace" data-tour-desc="Open the interactive Festevent demo workspace to test this module live.">Try in Demo Workspace →</a>
               </div>
             </div>
           </div>
@@ -1081,7 +1071,7 @@
             </article>
             <article class="step-card">
               <span class="step-num" style="--c:#F2A723;">03</span>
-              <h3>Judge With PIN Passes</h3>
+              <h3>Judge With Passkeys</h3>
               <p>Judges evaluate anonymous code letters on their phone or tablet without paper clutter.</p>
             </article>
             <article class="step-card">
@@ -1093,42 +1083,46 @@
         </div>
       </section>
 
-      <!-- Testimonials -->
+      <!-- Interactive Demo Portals -->
       <section class="section section--apple" id="reviews">
         <div class="wrap">
           <div class="section-head section-head--center">
-            <span class="eyebrow">Hear From Coordinators</span>
-            <h2 class="section-title">It’s not about saving time. It’s about unforgettable fests.</h2>
+            <span class="eyebrow">Interactive Role Portals</span>
+            <h2 class="section-title">Test every live portal in our demo environment.</h2>
+            <p class="section-sub">Explore the full Admin workspace, Team Leader coordination desk, and Digital Judging pad powered by JAMEE Labs.</p>
           </div>
           <div class="reviews-grid">
             <article class="review-card">
               <div>
-                <div class="review-stars" aria-label="5 out of 5 stars">★★★★★</div>
-                <p class="review-quote">“This transformed how we organize our college arts fest. The public pages look crisp on every phone and students love the instant result updates.”</p>
+                <div class="review-stars" style="color:#007AFF;letter-spacing:0.06em;font-size:0.75rem;font-weight:800;">01 · COORDINATOR DESK</div>
+                <h3 style="margin:8px 0;font-family:var(--font-display);font-size:1.2rem;">Festival Admin Console</h3>
+                <p class="review-quote">Full command center for participant rosters, chest numbers, stage timetables, poster studio, judge approvals, and subdomain website customization.</p>
               </div>
-              <div>
-                <div class="review-author">Shafeeq Hudawi</div>
-                <div class="review-role">Arts Fest Coordinator</div>
-              </div>
-            </article>
-            <article class="review-card">
-              <div>
-                <div class="review-stars" aria-label="5 out of 5 stars">★★★★★</div>
-                <p class="review-quote">“The bulk participant entry and clash-free stage scheduling cut our coordination time in half and eliminated manual scoring errors.”</p>
-              </div>
-              <div>
-                <div class="review-author">Shakir Mubarak</div>
-                <div class="review-role">Program Convenor</div>
+              <div style="display:grid;gap:10px;">
+                <div style="font-size:0.78rem;color:var(--muted);background:var(--canvas);padding:8px 10px;border-radius:10px;">Demo ID: <strong>admin@festevent.app</strong> · Pass: <strong>admin123</strong></div>
+                <a class="btn-primary-pill" href="/login" style="width:fit-content;" data-tour-title="Open Admin Demo" data-tour-desc="Sign in to the Admin Command Center with the demo coordinator credentials.">Open Admin Demo →</a>
               </div>
             </article>
             <article class="review-card">
               <div>
-                <div class="review-stars" aria-label="5 out of 5 stars">★★★★★</div>
-                <p class="review-quote">“Finally a festival platform that understands organizers. Having our own subdomain template made our event feel truly world-class.”</p>
+                <div class="review-stars" style="color:#0C8B69;letter-spacing:0.06em;font-size:0.75rem;font-weight:800;">02 · UNIT COORDINATORS</div>
+                <h3 style="margin:8px 0;font-family:var(--font-display);font-size:1.2rem;">Team Leader Workspace</h3>
+                <p class="review-quote">Scoped portal for team captains to manage unit contestants, submit competition entries, check stage call times, and track real-time house standings.</p>
               </div>
+              <div style="display:grid;gap:10px;">
+                <div style="font-size:0.78rem;color:var(--muted);background:var(--canvas);padding:8px 10px;border-radius:10px;">Demo ID: <strong>tl_demo</strong> · Pass: <strong>team123</strong></div>
+                <a class="btn-primary-pill" href="/team/login" style="width:fit-content;background:#0C8B69;" data-tour-title="Open Team Leader Demo" data-tour-desc="Explore the Emerald House Team Leader portal live.">Open Team Demo →</a>
+              </div>
+            </article>
+            <article class="review-card">
               <div>
-                <div class="review-author">Hashim Kuzhimannil</div>
-                <div class="review-role">Festival Director</div>
+                <div class="review-stars" style="color:#E85A28;letter-spacing:0.06em;font-size:0.75rem;font-weight:800;">03 · ADJUDICATORS</div>
+                <h3 style="margin:8px 0;font-family:var(--font-display);font-size:1.2rem;">Digital Judging Desk</h3>
+                <p class="review-quote">Distraction-free mobile scoring pad with QR or 6-character passkeys, anonymous code-letter evaluation, draft auto-sync, and final score locks.</p>
+              </div>
+              <div style="display:grid;gap:10px;">
+                <div style="font-size:0.78rem;color:var(--muted);background:var(--canvas);padding:8px 10px;border-radius:10px;">Demo Passkey: <strong>FE2026</strong></div>
+                <a class="btn-primary-pill" href="/judge" style="width:fit-content;background:#E85A28;" data-tour-title="Open Judge Desk Demo" data-tour-desc="Open the digital scoring portal using the 6-character demo passkey.">Open Judge Demo →</a>
               </div>
             </article>
           </div>
@@ -1153,7 +1147,7 @@
             </div>
             <div class="faq-item">
               <button type="button" class="faq-q" aria-expanded="false" data-tour-title="Toggle FAQ Answer" data-tour-desc="Learn how Team Leaders and Judges access their portals."><span>Do Team Leaders and Judges get dedicated portals?</span><span>+</span></button>
-              <div class="faq-a">Yes. Team Leaders sign in at <code>/team/login</code> to manage participants and track unit scores, while Judges use <code>/judge</code> with a one-time access token and PIN for distraction-free scoring.</div>
+              <div class="faq-a">Yes. Team Leaders sign in at <code>/team/login</code> to manage participants and track unit scores, while Judges use <code>/judge</code> with a 6-character passkey or QR code for distraction-free scoring.</div>
             </div>
             <div class="faq-item">
               <button type="button" class="faq-q" aria-expanded="false" data-tour-title="Toggle FAQ Answer" data-tour-desc="See how the Photoshop-style tool guide helps new users."><span>What is the “?” Tool Guide button in the top bar?</span><span>+</span></button>
@@ -1163,16 +1157,16 @@
         </div>
       </section>
 
-      <!-- Final CTA -->
+      <!-- Final Demo CTA -->
       <section class="section" style="padding-top:0;">
         <div class="wrap">
           <div class="cta-box">
             <span class="eyebrow">Powered by JAMEE Labs</span>
-            <h2>Ready to run your next festival?</h2>
-            <p>Launch your workspace, configure your tenant subdomain, and bring every stage and scoreboard online in minutes.</p>
+            <h2>Experience Festevent Live Today.</h2>
+            <p>Explore the live interactive demo workspace or message JAMEE Labs directly on WhatsApp to set up your festival subdomain.</p>
             <div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;">
-              <a class="btn-primary-pill" style="background:#F3B5C2;color:#1D1E20;height:46px;padding:0 24px;" href="/login" data-tour-title="Start Free Trial" data-tour-desc="Open Festevent Sign In to launch your festival workspace.">Start Free Trial →</a>
-              <a class="btn-glass-pill" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.22);height:46px;padding:0 22px;" href="/t/festevent-2026" data-tour-title="View Demo Festival" data-tour-desc="Explore the live Festevent demo tenant microsite.">View Demo Festival</a>
+              <a class="btn-primary-pill" style="background:#F3B5C2;color:#1D1E20;height:46px;padding:0 24px;" href="/t/festevent-2026" data-tour-title="Explore Live Demo" data-tour-desc="Explore the live Festevent demo tenant microsite and scoreboards.">Explore Live Demo →</a>
+              <a class="btn-glass-pill" style="background:rgba(255,255,255,0.12);color:#fff;border-color:rgba(255,255,255,0.22);height:46px;padding:0 22px;" href="https://wa.me/917994899497?text=Hi%20JAMEE%20Labs%2C%20I%27d%20like%20a%20live%20demo%20of%20Festevent%20for%20our%20festival." target="_blank" rel="noopener noreferrer" data-tour-title="WhatsApp JAMEE Labs" data-tour-desc="Chat directly with JAMEE Labs on business WhatsApp (+91 7994899497).">Chat on WhatsApp ↗</a>
             </div>
           </div>
         </div>
@@ -1192,6 +1186,9 @@
               A JAMEE Labs service powering live festival operations, digital judging, and dedicated tenant festival websites.
             </p>
             <p style="margin:12px 0 0;font-size:0.84rem;color:var(--pink);">hello@jameelabs.com</p>
+            <p style="margin:6px 0 0;font-size:0.84rem;">
+              <a href="https://wa.me/917994899497" target="_blank" rel="noopener noreferrer" style="color:#6EE7B7;font-weight:700;">WhatsApp Business: +91 7994899497</a>
+            </p>
           </div>
           <div class="footer-col">
             <h4>Product</h4>
@@ -1219,9 +1216,6 @@
           <span>&copy; 2026 JAMEE Labs. All rights reserved.</span>
           <span>Festevent Operating System · Built on Cloudflare Workers &amp; Pages</span>
         </div>
-        <div class="footer-wordmark" aria-hidden="true">
-          <span>F</span><span>E</span><span>S</span><span>T</span><span>E</span><span>V</span><span>E</span><span>N</span><span>T</span>
-        </div>
       </div>
     </footer>
 
@@ -1236,9 +1230,9 @@
 
         const FEATURES = {
           bulk: {
-            badge: 'Module 01 · Candidate Management',
-            title: 'Bulk Entry, Skip the Hurry',
-            desc: 'Upload participant details in bulk and get your candidates organized in minutes — not hours. Automated chest numbering removes repetitive data entry and mistakes.',
+            badge: 'Module 01 · Contestant Operations',
+            title: 'Participant Roster & Chest Numbers',
+            desc: 'Import full participant rosters in seconds and assign clean chest numbers by house, division, and age group — ready for stage check-in and public profiles.',
             bullets: [
               'Import Excel/CSV or JSON rosters with instant validation',
               'Auto-assign unique chest numbers by team or category',
@@ -1247,7 +1241,7 @@
           },
           schedule: {
             badge: 'Module 02 · Stage Scheduling',
-            title: 'Clash-Free Auto Schedule',
+            title: 'Multi-Stage Timetable & Venue Sync',
             desc: 'Build multi-stage festival timetables with automatic clash detection so no participant or adjudicator is ever double-booked across halls.',
             bullets: [
               'Instant participant conflict detection across venues',
@@ -1257,8 +1251,8 @@
           },
           judging: {
             badge: 'Module 03 · Digital Adjudication',
-            title: 'Smarter Judging, Faster Results',
-            desc: 'Assign secret code letters and issue one-time Judge PIN passes. Marks flow straight from judges into verified rank calculations.',
+            title: 'Code-Letter Digital Adjudication',
+            desc: 'Assign secret code letters and issue 6-character Judge passkeys. Marks flow straight from judges into verified rank calculations.',
             bullets: [
               'Code-letter anonymity keeps every competition fair',
               'Criteria-based mobile scoring cards with instant totals',
@@ -1267,7 +1261,7 @@
           },
           subdomain: {
             badge: 'Module 04 · Multi-Tenant Websites',
-            title: 'Every Tenant Gets Their Own Subdomain',
+            title: 'Dedicated Tenant Subdomain Sites',
             desc: 'Give every school, college, or festival organizer their own customizable public website at tenantfestival.ourdomain.com backed by live D1 data.',
             bullets: [
               'Custom subdomain routing & /t/<slug> instant preview',
@@ -1277,7 +1271,7 @@
           },
           posters: {
             badge: 'Module 05 · Media & Recognition',
-            title: 'Posters, ID Cards & Certificates',
+            title: 'Poster Studio, IDs & Certificates',
             desc: 'Turn published competition scores into celebration assets automatically with Festevent Poster Studio and verified candidate pages.',
             bullets: [
               'Auto-populate winner names, photos, and chest numbers',

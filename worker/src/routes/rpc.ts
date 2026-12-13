@@ -167,6 +167,151 @@ async function fetchPublishedResults(
   }));
 }
 
+function parseJsonObject(val: unknown): Record<string, unknown> {
+  if (!val) return {};
+  if (typeof val === 'object' && !Array.isArray(val)) return val as Record<string, unknown>;
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
+
+const DEFAULT_FEATURE_MODULES: Record<string, boolean> = {
+  team_leader_management: true,
+  team_leader_portal: true,
+  smart_announcer: true,
+  stage_management: true,
+  judge_portal: true,
+  direct_entry: true,
+  public_page: true,
+  public_leaderboard: true,
+  poster_studio: true,
+  media_center: true,
+};
+
+const DEFAULT_TEAM_SECTIONS: Record<string, boolean> = {
+  my_team: true,
+  schedule: true,
+  results: true,
+  participants: true,
+  programs: true,
+  announcements: true,
+};
+
+const DEFAULT_PUBLIC_SECTIONS: Record<string, boolean> = {
+  schedule: true,
+  results: true,
+  participant_results: true,
+  media: true,
+};
+
+async function buildTenantFeatureSettings(db: D1Database, tenantId: string, publicOnly = false) {
+  const row = await db
+    .prepare(`SELECT settings_json, updated_at FROM tenant_feature_settings WHERE tenant_id = ? LIMIT 1`)
+    .bind(tenantId)
+    .first<{ settings_json?: string; updated_at?: string }>();
+  const raw = parseJsonObject(row?.settings_json);
+  const rawModules = parseJsonObject(raw.modules);
+  const rawSections = parseJsonObject(raw.sections);
+  const rawTeamSec = parseJsonObject(rawSections.team_leader_portal ?? raw.team_leader_portal);
+  const rawPubSec = parseJsonObject(rawSections.public_page ?? raw.public_page);
+
+  const modules: Record<string, boolean> = {};
+  for (const [k, def] of Object.entries(DEFAULT_FEATURE_MODULES)) {
+    const val =
+      rawModules[k] ??
+      raw[k] ??
+      (k === 'public_page' ? raw.public_portal : k === 'public_leaderboard' ? raw.leaderboard : undefined);
+    modules[k] = typeof val === 'boolean' ? val : def;
+  }
+
+  const teamSec: Record<string, boolean> = {};
+  for (const [k, def] of Object.entries(DEFAULT_TEAM_SECTIONS)) {
+    teamSec[k] = typeof rawTeamSec[k] === 'boolean' ? Boolean(rawTeamSec[k]) : def;
+  }
+
+  const pubSec: Record<string, boolean> = {};
+  for (const [k, def] of Object.entries(DEFAULT_PUBLIC_SECTIONS)) {
+    pubSec[k] = typeof rawPubSec[k] === 'boolean' ? Boolean(rawPubSec[k]) : def;
+  }
+
+  if (publicOnly) {
+    return {
+      tenant_id: tenantId,
+      revision: 1,
+      public_page: modules.public_page,
+      public_leaderboard: modules.public_leaderboard,
+      modules: { public_page: modules.public_page, public_leaderboard: modules.public_leaderboard },
+      sections: { public_page: pubSec },
+    };
+  }
+
+  return {
+    tenant_id: tenantId,
+    revision: 1,
+    modules,
+    sections: {
+      team_leader_portal: teamSec,
+      public_page: pubSec,
+    },
+    updated_at: row?.updated_at || new Date().toISOString(),
+  };
+}
+
+async function resolveTeamLeaderContext(db: D1Database, authUser: { id: string; tenant_id?: string | null } | null) {
+  if (!authUser) return null;
+  const row = await db
+    .prepare(
+      `SELECT tla.id AS assignment_id, tla.festival_team_id,
+              ft.parent_tenant_id, ft.festival_id, ft.organisation_id,
+              ft.portal_primary_color, ft.portal_accent_color,
+              o.name AS team_name,
+              COALESCE(fc.custom_name, t.name, 'Festevent Festival') AS festival_name
+       FROM team_leader_assignments tla
+       JOIN festival_teams ft ON ft.id = tla.festival_team_id
+       LEFT JOIN organisations o ON o.id = ft.organisation_id
+       LEFT JOIN festival_calendar fc ON fc.id = ft.festival_id
+       LEFT JOIN tenants t ON t.id = ft.parent_tenant_id
+       WHERE tla.user_id = ? AND tla.status = 'active' AND ft.is_active = 1
+       ORDER BY tla.created_at DESC
+       LIMIT 1`,
+    )
+    .bind(authUser.id)
+    .first<Record<string, unknown>>();
+  if (row) return row;
+
+  const profile = await db
+    .prepare(`SELECT organisation_id, tenant_id FROM profiles WHERE id = ? LIMIT 1`)
+    .bind(authUser.id)
+    .first<{ organisation_id?: string | null; tenant_id?: string | null }>();
+  if (profile?.organisation_id) {
+    const ft = await db
+      .prepare(
+        `SELECT ft.id AS festival_team_id, ft.parent_tenant_id, ft.festival_id, ft.organisation_id,
+                ft.portal_primary_color, ft.portal_accent_color,
+                o.name AS team_name,
+                COALESCE(fc.custom_name, t.name, 'Festevent Festival') AS festival_name
+         FROM festival_teams ft
+         LEFT JOIN organisations o ON o.id = ft.organisation_id
+         LEFT JOIN festival_calendar fc ON fc.id = ft.festival_id
+         LEFT JOIN tenants t ON t.id = ft.parent_tenant_id
+         WHERE ft.organisation_id = ? AND ft.is_active = 1
+         ORDER BY ft.created_at DESC LIMIT 1`,
+      )
+      .bind(profile.organisation_id)
+      .first<Record<string, unknown>>();
+    if (ft) {
+      return { assignment_id: `profile-${authUser.id}`, ...ft };
+    }
+  }
+  return null;
+}
+
 rpcRoutes.post('/:fn', async (c) => {
   const fn = c.req.param('fn');
   const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -487,9 +632,47 @@ rpcRoutes.post('/:fn', async (c) => {
 
       case 'safe_unassign_registration': {
         const regId = asString(params.p_registration_id);
+        const existing = await db.prepare(`SELECT id FROM registrations WHERE id = ? LIMIT 1`).bind(regId).first<{ id: string }>();
+        if (!existing) {
+          data = { status: 'not_found', registration_id: regId };
+          break;
+        }
         await db.prepare(`DELETE FROM group_members WHERE registration_id = ?`).bind(regId).run();
         await db.prepare(`DELETE FROM registrations WHERE id = ?`).bind(regId).run();
-        data = { status: 'deleted', registration_id: regId };
+        data = { status: 'removed', registration_id: regId };
+        break;
+      }
+
+      case 'safe_remove_group_member': {
+        const regId = asString(params.p_registration_id);
+        const participantId = asString(params.p_participant_id);
+        const replacementLeaderId = asString(params.p_replacement_leader_id);
+        const existing = await db.prepare(`SELECT id, group_leader_participant_id FROM registrations WHERE id = ? LIMIT 1`).bind(regId).first<{ id: string; group_leader_participant_id: string | null }>();
+        if (!existing) {
+          data = { status: 'not_found', registration_id: regId };
+          break;
+        }
+        await db.prepare(`DELETE FROM group_members WHERE registration_id = ? AND participant_id = ?`).bind(regId, participantId).run();
+        if (replacementLeaderId) {
+          await db.prepare(`UPDATE registrations SET group_leader_participant_id = ?, updated_at = ? WHERE id = ?`).bind(replacementLeaderId, now, regId).run();
+        } else if (existing.group_leader_participant_id === participantId) {
+          const nextMember = await db.prepare(`SELECT participant_id FROM group_members WHERE registration_id = ? ORDER BY created_at ASC LIMIT 1`).bind(regId).first<{ participant_id: string }>();
+          await db.prepare(`UPDATE registrations SET group_leader_participant_id = ?, updated_at = ? WHERE id = ?`).bind(nextMember?.participant_id || null, now, regId).run();
+        }
+        data = { status: 'removed', registration_id: regId };
+        break;
+      }
+
+      case 'safe_delete_group_entry_if_unchanged': {
+        const regId = asString(params.p_registration_id);
+        const existing = await db.prepare(`SELECT id FROM registrations WHERE id = ? LIMIT 1`).bind(regId).first<{ id: string }>();
+        if (!existing) {
+          data = { status: 'not_found', registration_id: regId };
+          break;
+        }
+        await db.prepare(`DELETE FROM group_members WHERE registration_id = ?`).bind(regId).run();
+        await db.prepare(`DELETE FROM registrations WHERE id = ?`).bind(regId).run();
+        data = { status: 'removed', registration_id: regId };
         break;
       }
 
@@ -1055,7 +1238,7 @@ rpcRoutes.post('/:fn', async (c) => {
         const judgeId = asString(params.p_judge_id);
         const scheduleId = asString(params.p_schedule_id);
         const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
-        const token = `FE-${generateRandomHex(4).toUpperCase()}`;
+        const token = `FE${generateRandomHex(2).toUpperCase()}`;
         const tokenHash = await sha256Hex(token);
         const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
         const id = generateUuid();
@@ -1072,17 +1255,18 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'validate_judge_token': {
-        const token = asString(params.p_token);
+        const token = (asString(params.p_token) || '').toUpperCase().trim();
         const row = await db
           .prepare(
             `SELECT jt.*, j.name AS judge_name, s.item_id, s.venue_id, s.status AS schedule_status,
-                    i.item_name_en, i.item_name_ml, i.item_code, v.name AS venue_name
+                    s.start_time, s.end_time, i.item_name_en, i.item_name_ml, i.item_code,
+                    i.item_type, i.participation_type, i.category_codes, v.name AS venue_name
              FROM judge_tokens jt
              JOIN judges j ON j.id = jt.judge_id
              JOIN schedules s ON s.id = jt.schedule_id
              JOIN items i ON i.id = s.item_id
              LEFT JOIN venues v ON v.id = s.venue_id
-             WHERE jt.token = ? AND jt.is_revoked = 0 AND jt.status = 'active'
+             WHERE UPPER(jt.token) = ? AND jt.is_revoked = 0 AND jt.status IN ('active', 'approved', 'pending')
              LIMIT 1`,
           )
           .bind(token)
@@ -1090,7 +1274,26 @@ rpcRoutes.post('/:fn', async (c) => {
         if (!row) {
           return c.json({ data: null, error: { code: 'INVALID_TOKEN', message: 'Invalid or expired judge token' } }, 401);
         }
-        data = hydrateRow(row);
+        const hydrated = hydrateRow(row);
+        data = {
+          ...hydrated,
+          schedules: {
+            id: hydrated.schedule_id,
+            status: hydrated.schedule_status,
+            start_time: hydrated.start_time,
+            end_time: hydrated.end_time,
+            items: {
+              id: hydrated.item_id,
+              item_name_en: hydrated.item_name_en,
+              item_name_ml: hydrated.item_name_ml,
+              item_code: hydrated.item_code,
+              item_type: hydrated.item_type || 'stage',
+              participation_type: hydrated.participation_type || 'individual',
+              category_codes: parseJsonArray<string>(hydrated.category_codes),
+            },
+            venues: hydrated.venue_name ? { name: hydrated.venue_name } : null,
+          },
+        };
         break;
       }
 
@@ -1105,32 +1308,65 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'get_judge_registrations': {
-        const token = asString(params.p_token);
-        const jt = await db
-          .prepare(`SELECT schedule_id, judge_id FROM judge_tokens WHERE token = ? AND is_revoked = 0 LIMIT 1`)
-          .bind(token)
-          .first<{ schedule_id: string; judge_id: string }>();
-        if (!jt) {
+        const token = (asString(params.p_token) || '').toUpperCase().trim();
+        let scheduleId = asString(params.p_schedule_id);
+        let judgeId = asString(params.p_judge_id);
+        if (token) {
+          const jt = await db
+            .prepare(`SELECT schedule_id, judge_id FROM judge_tokens WHERE UPPER(token) = ? AND is_revoked = 0 LIMIT 1`)
+            .bind(token)
+            .first<{ schedule_id: string; judge_id: string }>();
+          if (!jt) {
+            data = [];
+            break;
+          }
+          scheduleId = jt.schedule_id;
+          judgeId = jt.judge_id;
+        }
+        if (!scheduleId) {
           data = [];
           break;
         }
-        const sched = await db.prepare(`SELECT festival_id, item_id FROM schedules WHERE id = ? LIMIT 1`).bind(jt.schedule_id).first<{ festival_id: string; item_id: string }>();
+        const sched = await db.prepare(`SELECT festival_id, item_id FROM schedules WHERE id = ? LIMIT 1`).bind(scheduleId).first<{ festival_id: string; item_id: string }>();
         if (!sched) {
           data = [];
           break;
         }
         const res = await db
           .prepare(
-            `SELECT r.id, r.code_letter, r.status, r.is_group_registration,
-                    me.id AS mark_entry_id, me.criteria_scores, me.total_mark, me.is_draft, me.is_final
+            `SELECT r.id, r.code_letter, r.status, r.is_group_registration, r.entry_chest_number,
+                    COALESCE(p.chest_number, r.entry_chest_number) AS chest_number,
+                    p.category_code AS participant_category_code,
+                    i.item_name_en, i.item_name_ml, i.item_code,
+                    me.id AS mark_entry_id, me.criteria_scores, me.total_mark, me.is_draft, me.is_final,
+                    me.entry_mode_snapshot, me.max_mark_snapshot
              FROM registrations r
+             JOIN items i ON i.id = r.item_id
+             LEFT JOIN participants p ON p.id = COALESCE(r.participant_id, r.group_leader_participant_id)
              LEFT JOIN mark_entries me ON me.registration_id = r.id AND me.schedule_id = ? AND me.judge_id = ?
              WHERE r.festival_id = ? AND r.item_id = ? AND r.status != 'rejected'
-             ORDER BY COALESCE(r.code_letter, 'ZZZ') ASC`,
+             ORDER BY COALESCE(r.code_letter, p.chest_number, r.entry_chest_number, 'ZZZ') ASC`,
           )
-          .bind(jt.schedule_id, jt.judge_id, sched.festival_id, sched.item_id)
+          .bind(scheduleId, judgeId, sched.festival_id, sched.item_id)
           .all<Record<string, unknown>>();
-        data = (res.results ?? []).map(hydrateRow);
+        data = (res.results ?? []).map((r) => {
+          const hydrated = hydrateRow(r);
+          return {
+            ...hydrated,
+            participants: { chest_number: r.chest_number ?? null },
+            existing_mark: r.mark_entry_id
+              ? {
+                  id: r.mark_entry_id,
+                  criteria_scores: parseJsonObject(r.criteria_scores),
+                  total_mark: Number(r.total_mark ?? 0),
+                  is_draft: Number(r.is_draft ?? 1) === 1,
+                  is_final: Number(r.is_final ?? 0) === 1,
+                  entry_mode_snapshot: r.entry_mode_snapshot || 'criteria',
+                  max_mark_snapshot: Number(r.max_mark_snapshot ?? 100),
+                }
+              : null,
+          };
+        });
         break;
       }
 
@@ -1520,24 +1756,180 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'get_team_leader_programs_page': {
-        const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(db, authUser?.tenant_id, asString(params.p_festival_id));
-        const itemsRes = await db
-          .prepare(`SELECT * FROM items WHERE tenant_id = ? AND festival_id = ? AND is_active = 1 ORDER BY item_code ASC`)
-          .bind(tenantId, festivalId)
-          .all<Record<string, unknown>>();
-        const cards = (itemsRes.results ?? []).map((raw) => {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        const fallback = !ctx ? await resolveDefaultTenantAndFestival(db, authUser?.tenant_id, asString(params.p_festival_id)) : null;
+        const festivalId = ctx ? String(ctx.festival_id) : fallback!.festivalId;
+        const organisationId = ctx ? String(ctx.organisation_id) : '';
+        const festivalTeamId = ctx ? String(ctx.festival_team_id) : '';
+
+        const [itemsRes, partsRes, regsRes, gmRes, compRes] = await Promise.all([
+          db
+            .prepare(`SELECT * FROM items WHERE festival_id = ? AND is_active = 1 ORDER BY item_code ASC`)
+            .bind(festivalId)
+            .all<Record<string, unknown>>(),
+          organisationId
+            ? db
+                .prepare(`SELECT id, category_code, gender FROM participants WHERE organisation_id = ? AND festival_id = ? AND is_terminated = 0`)
+                .bind(organisationId, festivalId)
+                .all<{ id: string; category_code?: string; gender?: string }>()
+            : Promise.resolve({ results: [] as { id: string; category_code?: string; gender?: string }[] }),
+          organisationId
+            ? db
+                .prepare(`SELECT id, item_id, participant_id, group_leader_participant_id FROM registrations WHERE festival_id = ? AND organisation_id = ? AND status != 'rejected'`)
+                .bind(festivalId, organisationId)
+                .all<{ id: string; item_id: string; participant_id: string | null; group_leader_participant_id: string | null }>()
+            : Promise.resolve({ results: [] as { id: string; item_id: string; participant_id: string | null; group_leader_participant_id: string | null }[] }),
+          organisationId
+            ? db
+                .prepare(`SELECT gm.registration_id, gm.participant_id, r.item_id FROM group_members gm JOIN registrations r ON r.id = gm.registration_id WHERE r.festival_id = ? AND r.organisation_id = ? AND r.status != 'rejected'`)
+                .bind(festivalId, organisationId)
+                .all<{ registration_id: string; participant_id: string; item_id: string }>()
+            : Promise.resolve({ results: [] as { registration_id: string; participant_id: string; item_id: string }[] }),
+          festivalTeamId
+            ? db
+                .prepare(`SELECT item_id FROM team_leader_program_completions WHERE festival_team_id = ? AND is_completed = 1`)
+                .bind(festivalTeamId)
+                .all<{ item_id: string }>()
+            : Promise.resolve({ results: [] as { item_id: string }[] }),
+        ]);
+
+        const parts = partsRes.results ?? [];
+        const regCountByItem = new Map<string, number>();
+        const assignedByItem = new Map<string, Set<string>>();
+        for (const r of regsRes.results ?? []) {
+          regCountByItem.set(r.item_id, (regCountByItem.get(r.item_id) ?? 0) + 1);
+          const pid = r.participant_id || r.group_leader_participant_id;
+          if (pid) {
+            const set = assignedByItem.get(r.item_id) ?? new Set<string>();
+            set.add(pid);
+            assignedByItem.set(r.item_id, set);
+          }
+        }
+        for (const gm of gmRes.results ?? []) {
+          const set = assignedByItem.get(gm.item_id) ?? new Set<string>();
+          set.add(gm.participant_id);
+          assignedByItem.set(gm.item_id, set);
+        }
+        const completedSet = new Set((compRes.results ?? []).map((c) => c.item_id));
+        const allCategories = new Set<string>();
+
+        const allOptions = (itemsRes.results ?? []).map((raw) => {
           const item = hydrateRow(raw);
+          const itemId = String(item.id);
           const cats = parseJsonArray<string>(item.category_codes);
+          cats.forEach((c) => allCategories.add(String(c)));
+          const upperCats = cats.map((c) => String(c).toUpperCase());
+          const itemGender = String(item.gender || 'all').toLowerCase();
+          const entryKind: 'participant' | 'general_team' = item.participation_type === 'group' ? 'general_team' : 'participant';
+
+          const eligibleParticipantIds = parts
+            .filter((p) => {
+              const catMatch =
+                upperCats.length === 0 ||
+                upperCats.includes('GEN') ||
+                upperCats.includes('ALL') ||
+                upperCats.includes(String(p.category_code || '').toUpperCase());
+              const gMatch = itemGender === 'all' || !p.gender || String(p.gender).toLowerCase() === itemGender;
+              return catMatch && gMatch;
+            })
+            .map((p) => p.id);
+
+          const teamEntryCount = regCountByItem.get(itemId) ?? 0;
+          const assignedParticipantIds = Array.from(assignedByItem.get(itemId) ?? []);
+          const maxPerTeam = Number(item.max_participants_per_team || 2);
+          const isCompleted =
+            completedSet.has(itemId) || (entryKind === 'participant' && teamEntryCount >= maxPerTeam);
+          const isEligible = entryKind === 'general_team' ? true : eligibleParticipantIds.length > 0;
+
           return {
-            item,
-            category: cats[0] || 'GEN',
-            kind: item.participation_type === 'group' ? 'general_team' : 'participant',
-            is_complete: false,
-            assigned_count: 0,
-            over_limit_teams: 0,
+            item_id: itemId,
+            item_code: item.item_code ? String(item.item_code) : null,
+            item_name_en: item.item_name_en ? String(item.item_name_en) : item.item_name_ml ? String(item.item_name_ml) : null,
+            item_name_ml: item.item_name_ml ? String(item.item_name_ml) : null,
+            category_codes: cats,
+            item_type: item.item_type ? String(item.item_type) : 'stage',
+            gender: item.gender ? String(item.gender) : 'all',
+            participation_type: item.participation_type ? String(item.participation_type) : 'individual',
+            group_min_members: item.group_min_members !== undefined ? Number(item.group_min_members) : 1,
+            group_max_members: item.group_max_members !== undefined ? Number(item.group_max_members) : 1,
+            entry_kind: entryKind,
+            is_assigned: teamEntryCount > 0,
+            is_eligible: isEligible,
+            team_entry_count: teamEntryCount,
+            eligible_participant_ids: eligibleParticipantIds,
+            assigned_participant_ids: assignedParticipantIds,
+            is_completed: isCompleted,
+            assignment_locked: false,
           };
         });
-        data = { cards, total: cards.length, section_total: cards.length, completed: 0, options: { type: ['individual', 'group'], stage: ['stage', 'off_stage'], category: ['KIDS', 'SUB', 'JR', 'SR', 'HS', 'GEN'] } };
+
+        const eligibleOptions = allOptions.filter((o) => o.is_eligible);
+        const available_count = eligibleOptions.length;
+        const active_count = eligibleOptions.filter((o) => o.is_assigned).length;
+        const individual_completed_count = eligibleOptions.filter((o) => o.entry_kind === 'participant' && o.is_completed).length;
+        const group_entry_count = allOptions
+          .filter((o) => o.entry_kind === 'general_team' && o.team_entry_count > 0)
+          .reduce((sum, o) => sum + o.team_entry_count, 0);
+        const category_codes = allCategories.size > 0 ? Array.from(allCategories) : ['KIDS', 'SUB', 'JR', 'SR', 'HS', 'GEN'];
+
+        const entryKindFilter = asString(params.p_entry_kind) || '';
+        const searchFilter = (asString(params.p_search) || '').trim().toLowerCase();
+        const catFilter = (asString(params.p_category_code) || '').trim();
+        const stageFilter = (asString(params.p_stage_filter) || '').trim();
+        const completionFilter = (asString(params.p_completion_filter) || '').trim();
+        const sort = asString(params.p_sort) || 'default';
+
+        const filtered = eligibleOptions.filter((o) => {
+          if (entryKindFilter && entryKindFilter !== 'all' && o.entry_kind !== entryKindFilter) return false;
+          if (searchFilter) {
+            const hay = `${o.item_name_en || ''} ${o.item_name_ml || ''} ${o.item_code || ''}`.toLowerCase();
+            if (!hay.includes(searchFilter)) return false;
+          }
+          if (catFilter && catFilter.toLowerCase() !== 'all' && catFilter !== 'All categories') {
+            if (!o.category_codes.some((c) => c.toUpperCase() === catFilter.toUpperCase())) return false;
+          }
+          if (stageFilter === 'On Stage' || stageFilter === 'stage') {
+            const norm = (o.item_type || 'stage').toLowerCase().replace(/[\s_-]/g, '');
+            if (norm === 'offstage' || norm === 'nonstage') return false;
+          } else if (stageFilter === 'Off Stage' || stageFilter === 'offstage' || stageFilter === 'non-stage' || stageFilter === 'off_stage') {
+            const norm = (o.item_type || '').toLowerCase().replace(/[\s_-]/g, '');
+            if (norm !== 'offstage' && norm !== 'nonstage') return false;
+          }
+          if (completionFilter === 'Fully assigned' || completionFilter === 'completed') {
+            if (!o.is_completed && !o.is_assigned) return false;
+          } else if (completionFilter === 'Not fully assigned' || completionFilter === 'pending') {
+            if (o.is_completed) return false;
+          }
+          return true;
+        });
+
+        if (sort === 'name_asc') {
+          filtered.sort((a, b) => (a.item_name_en || '').localeCompare(b.item_name_en || ''));
+        } else if (sort === 'name_desc') {
+          filtered.sort((a, b) => (b.item_name_en || '').localeCompare(a.item_name_en || ''));
+        } else if (sort === 'code_asc') {
+          filtered.sort((a, b) => (a.item_code || '').localeCompare(b.item_code || ''));
+        } else if (sort === 'category_asc') {
+          filtered.sort((a, b) => (a.category_codes[0] || '').localeCompare(b.category_codes[0] || ''));
+        }
+
+        const page = Math.max(1, asNumber(params.p_page, 1));
+        const pageSize = Math.min(100, Math.max(1, asNumber(params.p_page_size, 20)));
+        const start = (page - 1) * pageSize;
+        const rows = filtered.slice(start, start + pageSize);
+
+        data = {
+          rows,
+          page,
+          page_size: pageSize,
+          has_more: page * pageSize < filtered.length,
+          has_previous: page > 1,
+          available_count,
+          active_count,
+          individual_completed_count,
+          group_entry_count,
+          category_codes,
+        };
         break;
       }
 
@@ -1604,6 +1996,929 @@ rpcRoutes.post('/:fn', async (c) => {
           .bind(enabled, now, tenantId)
           .run();
         data = { ok: true };
+        break;
+      }
+
+      case 'get_tenant_feature_settings': {
+        const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
+        data = await buildTenantFeatureSettings(db, tenantId, false);
+        break;
+      }
+
+      case 'get_public_tenant_feature_settings': {
+        const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
+        data = await buildTenantFeatureSettings(db, tenantId, true);
+        break;
+      }
+
+      // ======================================================================
+      // TEAM LEADER PORTAL RPCs
+      // ======================================================================
+      case 'get_team_leader_context_details': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        data = ctx ? [ctx] : [];
+        break;
+      }
+
+      case 'get_team_leader_participants': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        if (!ctx) {
+          data = [];
+          break;
+        }
+        const fest = await db
+          .prepare(`SELECT custom_name FROM festival_calendar WHERE id = ? LIMIT 1`)
+          .bind(ctx.festival_id)
+          .first<{ custom_name?: string }>();
+        const res = await db
+          .prepare(
+            `SELECT p.id, p.name, p.category_code, p.gender, p.chest_number, p.status, p.profile_slug,
+                    (SELECT COUNT(DISTINCT r.id)
+                     FROM registrations r
+                     JOIN items i ON i.id = r.item_id
+                     WHERE r.festival_id = p.festival_id
+                       AND r.participant_id = p.id
+                       AND i.participation_type != 'group'
+                       AND r.status != 'rejected') AS assigned_item_count
+             FROM participants p
+             WHERE p.organisation_id = ? AND p.festival_id = ? AND p.is_terminated = 0
+             ORDER BY COALESCE(p.chest_number, 'ZZZ') ASC, p.name ASC`,
+          )
+          .bind(ctx.organisation_id, ctx.festival_id)
+          .all<Record<string, unknown>>();
+        data = (res.results ?? []).map((row) => ({
+          id: row.id,
+          name: row.name,
+          category_code: row.category_code || 'GEN',
+          gender: row.gender || null,
+          chest_number: row.chest_number || null,
+          status: row.status || 'active',
+          festival_id: ctx.festival_id,
+          organisation_id: ctx.organisation_id,
+          profile_slug: row.profile_slug || null,
+          assigned_item_count: Number(row.assigned_item_count || 0),
+          max_items_per_participant: 3,
+          festival_name: fest?.custom_name || null,
+        }));
+        break;
+      }
+
+      case 'get_team_leader_item_limit_status': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        if (!ctx) {
+          data = [];
+          break;
+        }
+        const res = await db
+          .prepare(
+            `SELECT i.id AS item_id, i.max_participants_per_team,
+                    COUNT(DISTINCT r.id) AS participant_count
+             FROM items i
+             LEFT JOIN registrations r
+               ON r.item_id = i.id
+              AND r.festival_id = i.festival_id
+              AND r.organisation_id = ?
+              AND r.status != 'rejected'
+             WHERE i.festival_id = ? AND i.is_active = 1
+             GROUP BY i.id, i.max_participants_per_team`,
+          )
+          .bind(ctx.organisation_id, ctx.festival_id)
+          .all<Record<string, unknown>>();
+        data = (res.results ?? []).map((r) => ({
+          item_id: r.item_id,
+          participant_count: Number(r.participant_count || 0),
+          max_participants_per_team: r.max_participants_per_team !== null && r.max_participants_per_team !== undefined
+            ? Number(r.max_participants_per_team)
+            : 2,
+        }));
+        break;
+      }
+
+      case 'get_team_leader_participant_export_rows': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        if (!ctx) {
+          data = [];
+          break;
+        }
+        const res = await db
+          .prepare(
+            `SELECT p.id AS participant_id, p.name AS participant_name, p.gender,
+                    p.category_code, p.chest_number, p.status AS participant_status,
+                    p.organisation_id, COALESCE(o.name, '') AS team_name,
+                    i.id AS item_id, i.item_code, i.item_name_en, i.item_name_ml,
+                    i.category_codes AS item_category_codes, i.participation_type,
+                    r.entry_kind, r.id AS registration_id, r.status AS registration_status,
+                    r.is_verified, r.is_group_registration
+             FROM participants p
+             LEFT JOIN organisations o ON o.id = p.organisation_id
+             LEFT JOIN group_members gm ON gm.participant_id = p.id
+             LEFT JOIN registrations r
+               ON r.festival_id = p.festival_id
+              AND r.status != 'rejected'
+              AND (r.participant_id = p.id OR r.id = gm.registration_id)
+             LEFT JOIN items i ON i.id = r.item_id
+             WHERE p.organisation_id = ? AND p.festival_id = ? AND p.is_terminated = 0
+             ORDER BY COALESCE(p.chest_number, 'ZZZ') ASC, p.name ASC, i.item_code ASC`,
+          )
+          .bind(ctx.organisation_id, ctx.festival_id)
+          .all<Record<string, unknown>>();
+        data = (res.results ?? []).map((r) => ({
+          participant_id: String(r.participant_id),
+          participant_name: String(r.participant_name || ''),
+          gender: r.gender ? String(r.gender) : null,
+          category_code: r.category_code ? String(r.category_code) : null,
+          chest_number: r.chest_number ? String(r.chest_number) : null,
+          participant_status: r.participant_status ? String(r.participant_status) : 'active',
+          organisation_id: String(r.organisation_id || ctx.organisation_id),
+          team_name: String(r.team_name || ctx.team_name || ''),
+          item_id: r.item_id ? String(r.item_id) : null,
+          item_code: r.item_code ? String(r.item_code) : null,
+          item_name_en: r.item_name_en ? String(r.item_name_en) : null,
+          item_name_ml: r.item_name_ml ? String(r.item_name_ml) : null,
+          item_category_codes: r.item_category_codes ? parseJsonArray<string>(r.item_category_codes) : null,
+          participation_type: r.participation_type ? String(r.participation_type) : null,
+          entry_kind: r.item_id
+            ? String(r.entry_kind || (Number(r.is_group_registration || 0) === 1 ? 'general_team' : 'participant'))
+            : null,
+          registration_id: r.registration_id ? String(r.registration_id) : null,
+          registration_status: r.registration_status ? String(r.registration_status) : null,
+          is_verified: r.registration_id ? Number(r.is_verified || 0) === 1 : null,
+        }));
+        break;
+      }
+
+      case 'get_team_leader_participant_programs': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        if (!ctx) {
+          data = [];
+          break;
+        }
+        const participantId = asString(params.p_participant_id);
+        const res = await db
+          .prepare(
+            `SELECT r.id AS registration_id, r.item_id, i.item_code,
+                    COALESCE(i.item_name_en, i.item_name_ml) AS item_name_en,
+                    i.item_name_ml, i.item_type, i.participation_type, i.category_codes,
+                    r.is_group_registration, r.entry_kind, r.status, r.checkin_status, r.entry_chest_number
+             FROM registrations r
+             JOIN items i ON i.id = r.item_id
+             LEFT JOIN group_members gm ON gm.registration_id = r.id
+             WHERE r.festival_id = ? AND r.organisation_id = ? AND r.status != 'rejected'
+               AND (r.participant_id = ? OR gm.participant_id = ?)
+             GROUP BY r.id
+             ORDER BY i.item_code ASC`,
+          )
+          .bind(ctx.festival_id, ctx.organisation_id, participantId, participantId)
+          .all<Record<string, unknown>>();
+        data = (res.results ?? []).map((r) => ({
+          ...hydrateRow(r),
+          category_codes: parseJsonArray<string>(r.category_codes),
+          is_group_registration: Number(r.is_group_registration || 0) === 1,
+          entry_kind: Number(r.is_group_registration || 0) === 1 ? 'general_team' : 'participant',
+          registration_status: r.status || 'approved',
+        }));
+        break;
+      }
+
+      case 'get_team_leader_eligible_group_member_ids': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        const itemId = asString(params.p_item_id);
+        if (!ctx || !itemId) {
+          data = [];
+          break;
+        }
+        const item = await db
+          .prepare(`SELECT category_codes, gender FROM items WHERE id = ? LIMIT 1`)
+          .bind(itemId)
+          .first<{ category_codes?: string; gender?: string }>();
+        const cats = parseJsonArray<string>(item?.category_codes).map((c) => c.toUpperCase());
+        const itemGender = String(item?.gender || 'all').toLowerCase();
+        const parts = await db
+          .prepare(`SELECT id, category_code, gender FROM participants WHERE organisation_id = ? AND festival_id = ? AND is_terminated = 0`)
+          .bind(ctx.organisation_id, ctx.festival_id)
+          .all<{ id: string; category_code?: string; gender?: string }>();
+        data = (parts.results ?? [])
+          .filter((p) => {
+            const catMatch = cats.length === 0 || cats.includes('GEN') || cats.includes('ALL') || cats.includes(String(p.category_code || '').toUpperCase());
+            const gMatch = itemGender === 'all' || !p.gender || String(p.gender).toLowerCase() === itemGender;
+            return catMatch && gMatch;
+          })
+          .map((p) => ({ participant_id: p.id }));
+        break;
+      }
+
+      case 'get_team_leader_program_group_roster': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        const itemId = asString(params.p_item_id);
+        if (!ctx || !itemId) {
+          data = [];
+          break;
+        }
+        const regs = await db
+          .prepare(
+            `SELECT r.id AS registration_id, r.entry_chest_number, r.group_leader_participant_id
+             FROM registrations r
+             WHERE r.festival_id = ? AND r.organisation_id = ? AND r.item_id = ? AND r.status != 'rejected'
+             ORDER BY r.created_at ASC`,
+          )
+          .bind(ctx.festival_id, ctx.organisation_id, itemId)
+          .all<{ registration_id: string; entry_chest_number: string | null; group_leader_participant_id: string | null }>();
+        const flatRows: Record<string, unknown>[] = [];
+        for (const r of regs.results ?? []) {
+          const members = await db
+            .prepare(
+              `SELECT p.id AS participant_id, p.name AS participant_name, p.chest_number AS participant_chest_number
+               FROM group_members gm
+               JOIN participants p ON p.id = gm.participant_id
+               WHERE gm.registration_id = ?
+               ORDER BY gm.created_at ASC, p.name ASC`,
+            )
+            .bind(r.registration_id)
+            .all<{ participant_id: string; participant_name: string; participant_chest_number: string | null }>();
+          (members.results ?? []).forEach((m, idx) => {
+            flatRows.push({
+              registration_id: r.registration_id,
+              entry_chest_number: r.entry_chest_number || null,
+              participant_id: m.participant_id,
+              participant_name: m.participant_name,
+              participant_chest_number: m.participant_chest_number || null,
+              member_order: idx + 1,
+              is_leader: r.group_leader_participant_id ? r.group_leader_participant_id === m.participant_id : idx === 0,
+            });
+          });
+        }
+        data = flatRows;
+        break;
+      }
+
+      case 'get_team_leader_program_individual_roster': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        const itemId = asString(params.p_item_id);
+        if (!ctx || !itemId) {
+          data = [];
+          break;
+        }
+        const regs = await db
+          .prepare(
+            `SELECT r.id AS registration_id, r.participant_id, r.status AS registration_status,
+                    p.name AS participant_name, p.chest_number AS participant_chest_number,
+                    p.category_code AS participant_category_code
+             FROM registrations r
+             JOIN participants p ON p.id = r.participant_id
+             WHERE r.festival_id = ? AND r.organisation_id = ? AND r.item_id = ? AND r.status != 'rejected'
+             ORDER BY p.name ASC`,
+          )
+          .bind(ctx.festival_id, ctx.organisation_id, itemId)
+          .all<Record<string, unknown>>();
+        data = regs.results ?? [];
+        break;
+      }
+
+      case 'team_leader_assign_program': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        if (!ctx) throw new Error('Team leader context not found');
+        const participantId = asString(params.p_participant_id);
+        const itemId = asString(params.p_item_id);
+        if (!participantId || !itemId) throw new Error('Participant and program are required');
+        const existing = await db
+          .prepare(
+            `SELECT id, status FROM registrations
+             WHERE festival_id = ? AND item_id = ? AND participant_id = ? AND status != 'rejected'
+             LIMIT 1`,
+          )
+          .bind(ctx.festival_id, itemId, participantId)
+          .first<{ id: string; status: string }>();
+        if (existing) {
+          data = { registration_id: existing.id, status: existing.status };
+          break;
+        }
+        const regId = generateUuid();
+        await db
+          .prepare(
+            `INSERT INTO registrations (id, tenant_id, festival_id, item_id, participant_id, organisation_id, status, is_group_registration, entry_kind, checkin_status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, 'approved', 0, 'participant', 'pending', ?, ?)`,
+          )
+          .bind(regId, ctx.parent_tenant_id, ctx.festival_id, itemId, participantId, ctx.organisation_id, now, now)
+          .run();
+        data = { registration_id: regId, status: 'approved' };
+        break;
+      }
+
+      case 'team_leader_assign_program_participants': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        if (!ctx) throw new Error('Team leader context not found');
+        const itemId = asString(params.p_item_id);
+        const participantIds = parseJsonArray<string>(params.p_participant_ids);
+        if (!itemId) throw new Error('Program is required');
+        const existingRegs = await db
+          .prepare(`SELECT id, participant_id FROM registrations WHERE festival_id = ? AND organisation_id = ? AND item_id = ? AND is_group_registration = 0`)
+          .bind(ctx.festival_id, ctx.organisation_id, itemId)
+          .all<{ id: string; participant_id: string }>();
+        const existingMap = new Map((existingRegs.results ?? []).map((r) => [r.participant_id, r.id]));
+        const nextSet = new Set(participantIds);
+        for (const [pid, regId] of existingMap.entries()) {
+          if (!nextSet.has(pid)) {
+            await db.prepare(`DELETE FROM registrations WHERE id = ?`).bind(regId).run();
+          }
+        }
+        for (const pid of participantIds) {
+          if (!existingMap.has(pid)) {
+            await db
+              .prepare(
+                `INSERT INTO registrations (id, tenant_id, festival_id, item_id, participant_id, organisation_id, status, is_group_registration, entry_kind, checkin_status, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, 'approved', 0, 'participant', 'pending', ?, ?)`,
+              )
+              .bind(generateUuid(), ctx.parent_tenant_id, ctx.festival_id, itemId, pid, ctx.organisation_id, now, now)
+              .run();
+          }
+        }
+        data = {
+          item_id: itemId,
+          assigned_participant_ids: participantIds,
+          assigned_count: participantIds.length,
+          status: 'assigned',
+        };
+        break;
+      }
+
+      case 'team_leader_create_general_entry': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        if (!ctx) throw new Error('Team leader context not found');
+        const itemId = asString(params.p_item_id);
+        const participantIds = parseJsonArray<string>(params.p_participant_ids);
+        if (!itemId) throw new Error('Program is required');
+        const countRow = await db
+          .prepare(`SELECT COUNT(*) AS cnt FROM registrations WHERE festival_id = ? AND item_id = ?`)
+          .bind(ctx.festival_id, itemId)
+          .first<{ cnt: number }>();
+        const entryChestNumber = `G${String(Number(countRow?.cnt ?? 0) + 1).padStart(2, '0')}`;
+        const regId = generateUuid();
+        await db
+          .prepare(
+            `INSERT INTO registrations (id, tenant_id, festival_id, item_id, group_leader_participant_id, organisation_id, status, is_group_registration, entry_kind, entry_chest_number, checkin_status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, 'approved', 1, 'general_team', ?, 'pending', ?, ?)`,
+          )
+          .bind(
+            regId,
+            ctx.parent_tenant_id,
+            ctx.festival_id,
+            itemId,
+            participantIds[0] || null,
+            ctx.organisation_id,
+            entryChestNumber,
+            now,
+            now,
+          )
+          .run();
+        for (const pid of participantIds) {
+          await db
+            .prepare(`INSERT INTO group_members (id, registration_id, participant_id, created_at) VALUES (?, ?, ?, ?)`)
+            .bind(generateUuid(), regId, pid, now)
+            .run();
+        }
+        data = {
+          registration_id: regId,
+          entry_chest_number: entryChestNumber,
+          member_count: participantIds.length,
+        };
+        break;
+      }
+
+      case 'team_leader_mark_program_completed': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        if (!ctx) throw new Error('Team leader context not found');
+        const itemId = asString(params.p_item_id);
+        if (!itemId) throw new Error('Program is required');
+        const item = await db.prepare(`SELECT category_codes FROM items WHERE id = ? LIMIT 1`).bind(itemId).first<{ category_codes?: string }>();
+        const cat = parseJsonArray<string>(item?.category_codes)[0] || 'GEN';
+        await db
+          .prepare(`DELETE FROM team_leader_program_completions WHERE festival_team_id = ? AND item_id = ?`)
+          .bind(ctx.festival_team_id, itemId)
+          .run();
+        await db
+          .prepare(
+            `INSERT INTO team_leader_program_completions (id, festival_team_id, festival_id, item_id, category_code, is_completed, completed_by, completed_at)
+             VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+          )
+          .bind(generateUuid(), ctx.festival_team_id, ctx.festival_id, itemId, cat, authUser?.id || null, now)
+          .run();
+        const cntRow = await db
+          .prepare(`SELECT COUNT(*) AS cnt FROM registrations WHERE festival_id = ? AND organisation_id = ? AND item_id = ? AND status != 'rejected'`)
+          .bind(ctx.festival_id, ctx.organisation_id, itemId)
+          .first<{ cnt: number }>();
+        data = {
+          item_id: itemId,
+          participant_count: Number(cntRow?.cnt ?? 0),
+          completed_at: now,
+          status: 'completed',
+        };
+        break;
+      }
+
+      case 'get_team_leader_schedule': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        if (!ctx) {
+          data = [];
+          break;
+        }
+        const res = await db
+          .prepare(
+            `SELECT s.id AS schedule_id, s.item_id, s.start_time, s.end_time, s.status AS event_status,
+                    COALESCE(i.item_name_en, i.item_name_ml) AS item_name,
+                    i.item_code, i.category_codes, v.name AS venue_name,
+                    (SELECT COUNT(DISTINCT r.id) FROM registrations r WHERE r.festival_id = s.festival_id AND r.item_id = s.item_id AND r.organisation_id = ? AND r.status != 'rejected') AS participant_count,
+                    (SELECT COUNT(DISTINCT att.participant_id) FROM attendance att JOIN participants p2 ON p2.id = att.participant_id WHERE att.schedule_id = s.id AND att.status = 'present' AND p2.organisation_id = ?) AS checked_in_count
+             FROM schedules s
+             JOIN items i ON i.id = s.item_id
+             LEFT JOIN venues v ON v.id = s.venue_id
+             WHERE s.festival_id = ?
+             ORDER BY s.start_time ASC`,
+          )
+          .bind(ctx.organisation_id, ctx.organisation_id, ctx.festival_id)
+          .all<Record<string, unknown>>();
+        data = (res.results ?? []).map((r) => ({
+          schedule_id: String(r.schedule_id),
+          item_id: String(r.item_id),
+          item_code: r.item_code ? String(r.item_code) : null,
+          item_name: r.item_name ? String(r.item_name) : null,
+          category_codes: parseJsonArray<string>(r.category_codes),
+          venue_name: r.venue_name ? String(r.venue_name) : null,
+          start_time: r.start_time ? String(r.start_time) : null,
+          end_time: r.end_time ? String(r.end_time) : null,
+          event_status: r.event_status ? String(r.event_status) : 'scheduled',
+          participant_count: Number(r.participant_count || 0),
+          checked_in_count: Number(r.checked_in_count || 0),
+        }));
+        break;
+      }
+
+      case 'get_team_leader_schedule_participants': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        const scheduleId = asString(params.p_schedule_id);
+        if (!ctx || !scheduleId) throw new Error('Schedule not found');
+        const sched = await db
+          .prepare(`SELECT id, item_id, festival_id FROM schedules WHERE id = ? LIMIT 1`)
+          .bind(scheduleId)
+          .first<{ id: string; item_id: string; festival_id: string }>();
+        if (!sched) throw new Error('Schedule not found');
+        const regs = await db
+          .prepare(
+            `SELECT r.id AS registration_id, r.status AS registration_status, r.checkin_status, r.is_group_registration,
+                    r.entry_kind, r.is_verified, r.entry_chest_number,
+                    p.id AS participant_id, COALESCE(p.name, o.name, 'Team Entry') AS participant_name,
+                    p.gender, p.status AS participant_status,
+                    COALESCE(p.chest_number, r.entry_chest_number) AS chest_number,
+                    p.category_code, o.name AS team_name,
+                    i.item_code, i.item_name_en, i.item_name_ml, i.category_codes AS item_category_codes, i.participation_type,
+                    att.status AS attendance_status, att.checkin_time
+             FROM registrations r
+             JOIN items i ON i.id = r.item_id
+             LEFT JOIN participants p ON p.id = COALESCE(r.participant_id, r.group_leader_participant_id)
+             LEFT JOIN organisations o ON o.id = r.organisation_id
+             LEFT JOIN attendance att ON att.schedule_id = ? AND att.participant_id = p.id
+             WHERE r.festival_id = ? AND r.item_id = ? AND r.organisation_id = ? AND r.status != 'rejected'
+             ORDER BY COALESCE(p.chest_number, r.entry_chest_number, 'ZZZ') ASC, participant_name ASC`,
+          )
+          .bind(scheduleId, sched.festival_id, sched.item_id, ctx.organisation_id)
+          .all<Record<string, unknown>>();
+        const participantsList = (regs.results ?? []).map((r) => {
+          const checkedIn = r.attendance_status === 'present' || r.checkin_status === 'checked_in';
+          return {
+            participant_id: String(r.participant_id || r.registration_id),
+            participant_name: String(r.participant_name || 'Team Entry'),
+            name: String(r.participant_name || 'Team Entry'),
+            gender: r.gender ? String(r.gender) : null,
+            category_code: r.category_code ? String(r.category_code) : null,
+            chest_number: r.chest_number ? String(r.chest_number) : null,
+            participant_status: r.participant_status ? String(r.participant_status) : 'active',
+            organisation_id: String(ctx.organisation_id),
+            team_name: String(r.team_name || ctx.team_name || ''),
+            item_id: sched.item_id,
+            item_code: r.item_code ? String(r.item_code) : null,
+            item_name_en: r.item_name_en ? String(r.item_name_en) : null,
+            item_name_ml: r.item_name_ml ? String(r.item_name_ml) : null,
+            item_category_codes: parseJsonArray<string>(r.item_category_codes),
+            participation_type: r.participation_type ? String(r.participation_type) : 'individual',
+            entry_kind: String(r.entry_kind || (Number(r.is_group_registration || 0) === 1 ? 'general_team' : 'participant')),
+            registration_id: String(r.registration_id),
+            registration_status: String(r.registration_status || 'approved'),
+            is_verified: Number(r.is_verified || 0) === 1,
+            checked_in: checkedIn,
+            checkin_status: checkedIn ? 'checked_in' : String(r.checkin_status || 'pending'),
+            checkin_time: r.checkin_time || null,
+          };
+        });
+        const allCheckedIn = participantsList.length > 0 && participantsList.every((p) => p.checked_in);
+        data = {
+          schedule_id: scheduleId,
+          item_id: sched.item_id,
+          checkin_complete: allCheckedIn,
+          participants: participantsList,
+        };
+        break;
+      }
+
+      case 'get_team_leader_published_results': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        if (!ctx) {
+          data = [];
+          break;
+        }
+        const results = (await fetchPublishedResults(db, String(ctx.parent_tenant_id), String(ctx.festival_id), true)) as Record<string, unknown>[];
+        data = results.map((r) => ({
+          ...r,
+          is_my_team: r.organisation_id === ctx.organisation_id,
+        }));
+        break;
+      }
+
+      case 'get_team_leader_standings': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        if (!ctx) {
+          data = [];
+          break;
+        }
+        const rows = (await computeLeaderboard(db, String(ctx.parent_tenant_id), String(ctx.festival_id), true)) as Record<string, unknown>[];
+        data = rows.map((r, idx) => ({
+          rank: idx + 1,
+          organisation_id: String(r.organisation_id || ''),
+          team_name: String(r.organisation_name || 'Team'),
+          total_points: Number(r.total_points || 0),
+          is_own_team: r.organisation_id === ctx.organisation_id,
+        }));
+        break;
+      }
+
+      case 'get_team_leader_announcements': {
+        const ctx = await resolveTeamLeaderContext(db, authUser);
+        if (!ctx) {
+          data = [];
+          break;
+        }
+        const res = await db
+          .prepare(
+            `SELECT id, title, body, body AS message, category, category AS type, is_read, created_at
+             FROM notifications
+             WHERE tenant_id = ? AND (user_id IS NULL OR user_id = ?)
+             ORDER BY created_at DESC LIMIT 50`,
+          )
+          .bind(ctx.parent_tenant_id, authUser?.id || '')
+          .all<Record<string, unknown>>();
+        data = (res.results ?? []).map(hydrateRow);
+        break;
+      }
+
+      // ======================================================================
+      // JUDGE LOGIN & SCORING CONTEXT RPCs
+      // ======================================================================
+      case 'request_judge_login': {
+        const token = (asString(params.p_token) || '').toUpperCase().trim();
+        const deviceId = asString(params.p_device_id);
+        const deviceInfo = params.p_device_info ? JSON.stringify(params.p_device_info) : '{}';
+        const row = await db
+          .prepare(`SELECT * FROM judge_tokens WHERE UPPER(token) = ? AND is_revoked = 0 LIMIT 1`)
+          .bind(token)
+          .first<Record<string, unknown>>();
+        if (!row) throw new Error('Invalid or expired passkey.');
+        const currentStatus = String(row.status || 'active');
+        if (currentStatus === 'rejected' || currentStatus === 'expired' || currentStatus === 'closed') {
+          throw new Error('This judge passkey is no longer active.');
+        }
+        const resolvedStatus = currentStatus === 'active' || currentStatus === 'approved' ? 'approved' : currentStatus;
+        await db
+          .prepare(`UPDATE judge_tokens SET status = ?, device_id = COALESCE(?, device_id), device_info = ?, is_used = 1, used_at = COALESCE(used_at, ?) WHERE id = ?`)
+          .bind(resolvedStatus, deviceId || null, deviceInfo, now, row.id)
+          .run();
+        data = {
+          ...hydrateRow(row),
+          status: resolvedStatus,
+          device_id: deviceId || row.device_id || null,
+        };
+        break;
+      }
+
+      case 'get_judge_login_status': {
+        const token = (asString(params.p_token) || '').toUpperCase().trim();
+        const row = await db
+          .prepare(`SELECT status, is_revoked FROM judge_tokens WHERE UPPER(token) = ? LIMIT 1`)
+          .bind(token)
+          .first<{ status?: string; is_revoked?: number }>();
+        if (!row || Number(row.is_revoked || 0) === 1) {
+          data = 'rejected';
+        } else {
+          data = row.status === 'active' ? 'approved' : String(row.status || 'approved');
+        }
+        break;
+      }
+
+      case 'approve_judge_login': {
+        await db
+          .prepare(`UPDATE judge_tokens SET status = 'approved' WHERE id = ?`)
+          .bind(asString(params.p_token_id))
+          .run();
+        data = { ok: true, status: 'approved' };
+        break;
+      }
+
+      case 'reject_judge_login': {
+        await db
+          .prepare(`UPDATE judge_tokens SET status = 'rejected', is_revoked = 1, revoked_at = ? WHERE id = ?`)
+          .bind(now, asString(params.p_token_id))
+          .run();
+        data = { ok: true, status: 'rejected' };
+        break;
+      }
+
+      case 'get_judge_scoring_context': {
+        const token = (asString(params.p_token) || '').toUpperCase().trim();
+        const jt = await db
+          .prepare(
+            `SELECT jt.id AS token_id, jt.token, jt.judge_id, jt.schedule_id, jt.tenant_id,
+                    s.festival_id, s.item_id
+             FROM judge_tokens jt
+             JOIN schedules s ON s.id = jt.schedule_id
+             WHERE UPPER(jt.token) = ? AND jt.is_revoked = 0
+             LIMIT 1`,
+          )
+          .bind(token)
+          .first<Record<string, unknown>>();
+        if (!jt) throw new Error('Judge scoring session not found');
+        const pc = await db
+          .prepare(
+            `SELECT thresholds, config_json FROM points_config
+             WHERE festival_id = ?
+             ORDER BY config_version DESC LIMIT 1`,
+          )
+          .bind(jt.festival_id)
+          .first<{ thresholds?: string; config_json?: string }>();
+        const parsedThresh = parseJsonObject(pc?.thresholds);
+        data = {
+          token: jt.token,
+          token_id: jt.token_id,
+          schedule_id: jt.schedule_id,
+          festival_id: jt.festival_id,
+          item_id: jt.item_id,
+          judge_id: jt.judge_id,
+          tenant_id: jt.tenant_id,
+          grade_thresholds: {
+            a_plus: Number(parsedThresh.a_plus ?? parsedThresh['A+'] ?? 80),
+            a: Number(parsedThresh.a ?? parsedThresh['A'] ?? 70),
+            b: Number(parsedThresh.b ?? parsedThresh['B'] ?? 60),
+            c: Number(parsedThresh.c ?? parsedThresh['C'] ?? 50),
+          },
+        };
+        break;
+      }
+
+      // ======================================================================
+      // ADMIN PORTALS, CHEST NUMBERS & SCHEDULE CONFLICT CHECKING
+      // ======================================================================
+      case 'admin_festival_readonly_portal': {
+        const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
+        const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
+        const rotate = Boolean(params.p_rotate);
+        const existing = await db
+          .prepare(`SELECT id, key_value FROM system_api_keys WHERE provider = 'festival_readonly_portal' AND tenant_id = ? AND key_name = ? AND is_active = 1 LIMIT 1`)
+          .bind(tenantId, festivalId)
+          .first<{ id: string; key_value: string }>();
+        if (existing && !rotate) {
+          const parsed = parseJsonObject(existing.key_value);
+          if (parsed.link_id && parsed.pin) {
+            data = { link_id: String(parsed.link_id), pin: String(parsed.pin) };
+            break;
+          }
+        }
+        const linkId = `fv_${generateRandomHex(5).toLowerCase()}`;
+        const pin = String(1000 + Math.floor(Math.random() * 9000));
+        const valJson = JSON.stringify({ link_id: linkId, pin, festival_id: festivalId, tenant_id: tenantId, failed_attempts: 0 });
+        if (existing) {
+          await db.prepare(`UPDATE system_api_keys SET key_value = ? WHERE id = ?`).bind(valJson, existing.id).run();
+        } else {
+          await db
+            .prepare(`INSERT INTO system_api_keys (id, tenant_id, provider, key_name, key_value, is_active, created_at) VALUES (?, ?, 'festival_readonly_portal', ?, ?, 1, ?)`)
+            .bind(generateUuid(), tenantId, festivalId, valJson, now)
+            .run();
+        }
+        data = { link_id: linkId, pin };
+        break;
+      }
+
+      case 'festival_readonly_data':
+      case 'festival_readonly_programs_page':
+      case 'festival_readonly_program_detail': {
+        const linkId = asString(params.p_link_id);
+        const pin = asString(params.p_pin);
+        const portalRows = await db
+          .prepare(`SELECT id, tenant_id, key_name, key_value FROM system_api_keys WHERE provider = 'festival_readonly_portal' AND is_active = 1`)
+          .all<{ id: string; tenant_id: string; key_name: string; key_value: string }>();
+        let matched: { tenant_id: string; festival_id: string } | null = null;
+        for (const r of portalRows.results ?? []) {
+          const parsed = parseJsonObject(r.key_value);
+          if (String(parsed.link_id || '') === linkId && String(parsed.pin || '') === pin) {
+            matched = { tenant_id: r.tenant_id, festival_id: r.key_name || String(parsed.festival_id || '') };
+            break;
+          }
+        }
+        if (!matched) {
+          data = { status: 'denied', rows: [] };
+          break;
+        }
+        if (fn === 'festival_readonly_programs_page') {
+          const search = (asString(params.p_search) || '').toLowerCase();
+          const page = Math.max(1, asNumber(params.p_page, 1));
+          const pageSize = 24;
+          const itemsRes = await db
+            .prepare(`SELECT * FROM items WHERE festival_id = ? AND is_active = 1 ORDER BY item_code ASC`)
+            .bind(matched.festival_id)
+            .all<Record<string, unknown>>();
+          const filtered = (itemsRes.results ?? [])
+            .map((it): Record<string, unknown> => hydrateRow(it))
+            .filter((it) => !search || String(it.item_name_en || '').toLowerCase().includes(search) || String(it.item_code || '').toLowerCase().includes(search));
+          const cards = filtered.slice((page - 1) * pageSize, page * pageSize).map((it) => ({
+            item: { ...it, category_codes: parseJsonArray<string>(it.category_codes) },
+            category: parseJsonArray<string>(it.category_codes)[0] || 'GEN',
+            kind: it.participation_type === 'group' ? 'general_team' : 'participant',
+            is_complete: false,
+            assigned_count: 0,
+            over_limit_teams: 0,
+          }));
+          data = { status: 'ok', page: { cards, total: filtered.length, section_total: filtered.length, completed: 0, options: { type: ['individual', 'group'], stage: ['stage', 'non-stage'], category: [] } } };
+          break;
+        }
+        if (fn === 'festival_readonly_program_detail') {
+          const itemId = asString(params.p_item_id);
+          const regs = await db
+            .prepare(
+              `SELECT r.id, COALESCE(p.name, o.name, 'Team Entry') AS name, p.chest_number, r.entry_chest_number, r.status, o.name AS team, p.category_code
+               FROM registrations r
+               LEFT JOIN participants p ON p.id = COALESCE(r.participant_id, r.group_leader_participant_id)
+               LEFT JOIN organisations o ON o.id = r.organisation_id
+               WHERE r.festival_id = ? AND r.item_id = ? AND r.status != 'rejected'
+               ORDER BY p.chest_number ASC`,
+            )
+            .bind(matched.festival_id, itemId)
+            .all<Record<string, unknown>>();
+          data = { status: 'ok', rows: regs.results ?? [] };
+          break;
+        }
+        const view = asString(params.p_view) || 'participants';
+        const search = (asString(params.p_search) || '').toLowerCase();
+        const targetId = asString(params.p_id);
+        if (view === 'participant' && targetId) {
+          const regs = await db
+            .prepare(
+              `SELECT r.id, COALESCE(i.item_name_en, i.item_name_ml) AS name, i.item_code, i.item_type, i.participation_type, r.status, p.chest_number
+               FROM registrations r
+               JOIN items i ON i.id = r.item_id
+               LEFT JOIN participants p ON p.id = r.participant_id
+               WHERE r.festival_id = ? AND r.participant_id = ? AND r.status != 'rejected'`,
+            )
+            .bind(matched.festival_id, targetId)
+            .all<Record<string, unknown>>();
+          data = { status: 'ok', rows: regs.results ?? [] };
+        } else if (view === 'program' && targetId) {
+          const regs = await db
+            .prepare(
+              `SELECT r.id, COALESCE(p.name, o.name, 'Team Entry') AS name, p.chest_number, r.entry_chest_number, r.status, o.name AS team, p.category_code
+               FROM registrations r
+               LEFT JOIN participants p ON p.id = COALESCE(r.participant_id, r.group_leader_participant_id)
+               LEFT JOIN organisations o ON o.id = r.organisation_id
+               WHERE r.festival_id = ? AND r.item_id = ? AND r.status != 'rejected'`,
+            )
+            .bind(matched.festival_id, targetId)
+            .all<Record<string, unknown>>();
+          data = { status: 'ok', rows: regs.results ?? [] };
+        } else if (view === 'programs') {
+          const itemsRes = await db
+            .prepare(`SELECT id, COALESCE(item_name_en, item_name_ml) AS name, item_name_ml, item_code, item_type, participation_type, category_codes FROM items WHERE festival_id = ? AND is_active = 1 ORDER BY item_code ASC`)
+            .bind(matched.festival_id)
+            .all<Record<string, unknown>>();
+          const rows = (itemsRes.results ?? [])
+            .map((it): Record<string, unknown> => ({ ...it, category_codes: parseJsonArray<string>(it.category_codes) }))
+            .filter((it) => !search || String(it.name || '').toLowerCase().includes(search) || String(it.item_code || '').toLowerCase().includes(search));
+          data = { status: 'ok', rows };
+        } else {
+          const parts = await db
+            .prepare(
+              `SELECT p.id, p.name, p.chest_number, p.category_code, p.gender, p.status, o.name AS team
+               FROM participants p
+               LEFT JOIN organisations o ON o.id = p.organisation_id
+               WHERE p.festival_id = ? AND p.is_terminated = 0
+               ORDER BY COALESCE(p.chest_number, 'ZZZ') ASC, p.name ASC`,
+            )
+            .bind(matched.festival_id)
+            .all<Record<string, unknown>>();
+          const rows = (parts.results ?? []).filter(
+            (p) => !search || String(p.name || '').toLowerCase().includes(search) || String(p.chest_number || '').toLowerCase().includes(search) || String(p.team || '').toLowerCase().includes(search),
+          );
+          data = { status: 'ok', rows };
+        }
+        break;
+      }
+
+      case 'regenerate_festival_chest_numbers': {
+        const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
+        const parts = await db
+          .prepare(`SELECT id FROM participants WHERE festival_id = ? AND is_terminated = 0 ORDER BY category_code ASC, name ASC, created_at ASC`)
+          .bind(festivalId)
+          .all<{ id: string }>();
+        let nextNum = 101;
+        for (const p of parts.results ?? []) {
+          await db
+            .prepare(`UPDATE participants SET chest_number = ?, updated_at = ? WHERE id = ?`)
+            .bind(String(nextNum++), now, p.id)
+            .run();
+        }
+        data = { festival_id: festivalId, updated_count: (parts.results ?? []).length, starting_number: 101 };
+        break;
+      }
+
+      case 'preview_schedule_participant_conflicts': {
+        const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
+        const candidates = parseJsonArray<{
+          key: string;
+          item_id: string;
+          start_time: string;
+          end_time: string;
+          exclude_schedule_id?: string | null;
+        }>(params.p_candidates);
+        if (candidates.length === 0) {
+          data = [];
+          break;
+        }
+        const [schedRes, regRes, itemRes] = await Promise.all([
+          db
+            .prepare(
+              `SELECT s.id, s.item_id, s.start_time, s.end_time, v.name AS venue_name, COALESCE(i.item_name_en, i.item_name_ml) AS item_name
+               FROM schedules s
+               JOIN items i ON i.id = s.item_id
+               LEFT JOIN venues v ON v.id = s.venue_id
+               WHERE s.festival_id = ? AND s.status != 'cancelled'`,
+            )
+            .bind(festivalId)
+            .all<{ id: string; item_id: string; start_time: string; end_time: string; venue_name?: string | null; item_name?: string | null }>(),
+          db
+            .prepare(
+              `SELECT r.item_id, r.is_group_registration, COALESCE(gm.participant_id, r.participant_id) AS pid, p.name AS participant_name, p.chest_number
+               FROM registrations r
+               LEFT JOIN group_members gm ON gm.registration_id = r.id
+               JOIN participants p ON p.id = COALESCE(gm.participant_id, r.participant_id)
+               WHERE r.festival_id = ? AND r.status != 'rejected'`,
+            )
+            .bind(festivalId)
+            .all<{ item_id: string; is_group_registration: number; pid: string; participant_name: string | null; chest_number: string | null }>(),
+          db
+            .prepare(`SELECT id, COALESCE(item_name_en, item_name_ml) AS item_name FROM items WHERE festival_id = ?`)
+            .bind(festivalId)
+            .all<{ id: string; item_name: string | null }>(),
+        ]);
+        const itemNames = new Map((itemRes.results ?? []).map((i) => [i.id, i.item_name]));
+        const participantsByItem = new Map<string, { pid: string; name: string | null; chest_number: string | null; is_group: boolean }[]>();
+        for (const r of regRes.results ?? []) {
+          const list = participantsByItem.get(r.item_id) ?? [];
+          list.push({ pid: r.pid, name: r.participant_name, chest_number: r.chest_number, is_group: Number(r.is_group_registration || 0) === 1 });
+          participantsByItem.set(r.item_id, list);
+        }
+        const overlaps = (aStart: string, aEnd: string, bStart: string, bEnd: string) => {
+          const as = Date.parse(aStart);
+          const ae = Date.parse(aEnd);
+          const bs = Date.parse(bStart);
+          const be = Date.parse(bEnd);
+          if (Number.isNaN(as) || Number.isNaN(ae) || Number.isNaN(bs) || Number.isNaN(be)) return false;
+          return as < be && ae > bs;
+        };
+        const conflicts: Record<string, unknown>[] = [];
+        for (const cand of candidates) {
+          const candParts = participantsByItem.get(cand.item_id) ?? [];
+          for (const ex of schedRes.results ?? []) {
+            if (cand.exclude_schedule_id && ex.id === cand.exclude_schedule_id) continue;
+            if (!overlaps(cand.start_time, cand.end_time, ex.start_time, ex.end_time)) continue;
+            const exParts = participantsByItem.get(ex.item_id) ?? [];
+            for (const cp of candParts) {
+              const hit = exParts.find((ep) => ep.pid === cp.pid);
+              if (hit) {
+                conflicts.push({
+                  candidate_key: cand.key,
+                  candidate_item_id: cand.item_id,
+                  candidate_item_name: itemNames.get(cand.item_id) ?? null,
+                  participant_id: cp.pid,
+                  participant_name: cp.name,
+                  chest_number: cp.chest_number,
+                  conflicting_schedule_id: ex.id,
+                  conflicting_candidate_key: null,
+                  conflicting_item_id: ex.item_id,
+                  conflicting_item_name: ex.item_name ?? null,
+                  conflicting_venue_name: ex.venue_name ?? null,
+                  conflicting_start_time: ex.start_time,
+                  conflicting_end_time: ex.end_time,
+                  candidate_is_group_member: cp.is_group,
+                  conflict_is_group_member: hit.is_group,
+                });
+              }
+            }
+          }
+        }
+        data = conflicts;
         break;
       }
 

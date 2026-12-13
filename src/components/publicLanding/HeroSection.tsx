@@ -64,7 +64,7 @@ export function HeroSection() {
 
         <Animated.View entering={FadeInUp.duration(850).delay(260).springify()}>
           <Text style={{ marginTop: 18, maxWidth: 620, color: '#5C5B5D', fontSize: isTablet ? 20 : 17, lineHeight: isTablet ? 30 : 26, fontWeight: '600' }}>
-            Make Every Festival Come Alive.
+            Your Festival, Orchestrated Live.
           </Text>
           <Text style={{ marginTop: 10, maxWidth: 620, color: '#5C5B5D', fontSize: isTablet ? 15 : 14, lineHeight: 23 }}>
             A JAMEE Labs gateway to live scores, published results, and real-time schedules across your festival.

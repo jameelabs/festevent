@@ -254,6 +254,46 @@ export default function TeamLeaderLogin() {
               </View>
             ) : null}
 
+            <View style={{ backgroundColor: '#F5F5F7', borderRadius: 12, padding: 10, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)', gap: 6 }}>
+              <Text style={{ fontSize: 11, fontWeight: '600', color: '#6E6E73', letterSpacing: 0.3, textTransform: 'uppercase' }}>
+                Live Demo Access
+              </Text>
+              <TouchableOpacity
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel="Fill demo team leader credentials"
+                onPress={() => {
+                  setUseLegacyPassword(true);
+                  setUsername('tl_demo');
+                  setPassword('team123');
+                  setErrorMsg('');
+                  setInvalidPasswordInput(false);
+                }}
+                style={{
+                  alignSelf: 'flex-start',
+                  backgroundColor: '#FFFFFF',
+                  borderWidth: 1,
+                  borderColor: 'rgba(0, 122, 255, 0.25)',
+                  borderRadius: 999,
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                }}
+                {...(Platform.OS === 'web'
+                  ? ({
+                      dataSet: {
+                        tourTitle: 'Demo Team Leader Quick-Fill',
+                        tourDesc: 'Loads the Emerald House demo account (tl_demo / team123) into the team portal login form.',
+                        tourCategory: 'Demo',
+                      },
+                    } as any)
+                  : {})}
+              >
+                <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#007AFF' }}>
+                  Fill Demo Team · Emerald House (tl_demo)
+                </Text>
+              </TouchableOpacity>
+            </View>
+
             <Button
               onPress={handleLogin}
               disabled={loading || invalidPasswordInput}

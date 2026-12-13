@@ -51,7 +51,7 @@ export function PublicLandingPage() {
             )}
             <View style={styles.headerActions}>
               {isDesktop && <TouchableOpacity onPress={goToLogin}><Text style={styles.signIn}>Sign In</Text></TouchableOpacity>}
-              <TouchableOpacity onPress={goToLogin} style={styles.headerCta}><Text style={styles.headerCtaText}>Get Started</Text></TouchableOpacity>
+              <TouchableOpacity onPress={goToLogin} style={styles.headerCta}><Text style={styles.headerCtaText}>Live Demo</Text></TouchableOpacity>
             </View>
           </View>
           {menuOpen && !isDesktop && <View style={styles.mobileMenu}>{['Features', 'How It Works', 'Roles', 'Security'].map((item) => <Text key={item} style={styles.mobileMenuText}>{item}</Text>)}<TouchableOpacity onPress={goToLogin}><Text style={styles.mobileMenuText}>Sign In</Text></TouchableOpacity></View>}
@@ -60,11 +60,11 @@ export function PublicLandingPage() {
         <View style={[styles.hero, isDesktop ? styles.heroDesktop : styles.heroMobile]}>
           <View style={styles.heroCopy}>
             <Text style={styles.eyebrow}>A JAMEE LABS SERVICE · FESTIVAL OS</Text>
-            <Text style={[styles.heroTitle, isDesktop ? styles.heroTitleDesktop : styles.heroTitleMobile]}>Make Your{"\n"}Festival{"\n"}Come Alive.</Text>
+            <Text style={[styles.heroTitle, isDesktop ? styles.heroTitleDesktop : styles.heroTitleMobile]}>Your Festival,{"\n"}Orchestrated{"\n"}Live.</Text>
             <Text style={styles.heroText}>Manage participants, competitions, schedules, judges, teams, and dedicated tenant festival sites from one calm Apple-clean desk.</Text>
             <View style={styles.heroActions}>
-              <TouchableOpacity onPress={goToLogin} style={styles.primaryButton}><Text style={styles.primaryButtonText}>Create Your Festival</Text><ArrowRight color="#fff" size={18} /></TouchableOpacity>
-              <TouchableOpacity onPress={() => setSelectedFestival('College Fest')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Explore Platform</Text></TouchableOpacity>
+              <TouchableOpacity onPress={goToLogin} style={styles.primaryButton}><Text style={styles.primaryButtonText}>Open Demo Workspace</Text><ArrowRight color="#fff" size={18} /></TouchableOpacity>
+              <TouchableOpacity onPress={() => router.push('/(public)/leaderboard' as never)} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Explore Live Demo</Text></TouchableOpacity>
             </View>
           </View>
           <DashboardPreview />
@@ -89,7 +89,7 @@ export function PublicLandingPage() {
 
         <View style={styles.securitySection}><View style={styles.securityCopy}><Text style={styles.eyebrow}>SECURITY AND RELIABILITY</Text><Text style={styles.securityTitle}>A dependable foundation for high-stakes coordination.</Text><Text style={styles.heroText}>Keep festival data isolated, permissions clear, and publishing under administrative control.</Text></View><View style={styles.securityList}>{['Tenant-isolated festivals', 'Role-based access', 'Safe result publishing', 'Audit-friendly workflows'].map((item) => <View key={item} style={styles.securityItem}><CheckCircle2 color={COLORS.teal} size={21} /><Text style={styles.securityItemText}>{item}</Text></View>)}</View></View>
 
-        <View style={styles.cta}><View style={styles.ctaPattern} /><Text style={[styles.ctaTitle, styles.ctaTitleLight]}>Run your next festival with confidence.</Text><Text style={[styles.ctaText, styles.ctaTextLight]}>Bring registrations, schedules, judging, and results together in one platform.</Text><TouchableOpacity onPress={goToLogin} style={styles.ctaButton}><Text style={styles.ctaButtonText}>Get Started Today</Text></TouchableOpacity></View>
+        <View style={styles.cta}><View style={styles.ctaPattern} /><Text style={[styles.ctaTitle, styles.ctaTitleLight]}>Run your next festival with confidence.</Text><Text style={[styles.ctaText, styles.ctaTextLight]}>Bring registrations, schedules, judging, and results together in one platform.</Text><TouchableOpacity onPress={goToLogin} style={styles.ctaButton}><Text style={styles.ctaButtonText}>Explore Live Demo</Text></TouchableOpacity></View>
         <View style={styles.footer}><View><Text style={styles.footerBrand}>festevent</Text><Text style={styles.footerText}>A JAMEE Labs service for every festival.</Text></View><View style={styles.footerLinks}>{['Features', 'How It Works', 'Security', 'Sign In'].map((item) => <TouchableOpacity key={item} onPress={item === 'Sign In' ? goToLogin : undefined}><Text style={styles.footerLink}>{item}</Text></TouchableOpacity>)}</View><Text style={styles.footerText}>© 2026 JAMEE Labs. All rights reserved.</Text></View>
       </ScrollView>
     </View>

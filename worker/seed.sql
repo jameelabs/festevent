@@ -217,7 +217,7 @@ INSERT OR IGNORE INTO schedule_judge_assignments (id, tenant_id, schedule_id, ju
   ('fe-sja-05', 'fe-tenant-0001', 'fe-sched-03', 'fe-judge-02', 'active');
 
 INSERT OR IGNORE INTO judge_tokens (id, judge_id, schedule_id, tenant_id, token, expires_at, status) VALUES
-  ('fe-jtok-01', 'fe-judge-01', 'fe-sched-03', 'fe-tenant-0001', 'FE-JUDGE-2026', '2026-12-31T23:59:59.000Z', 'active');
+  ('fe-jtok-01', 'fe-judge-01', 'fe-sched-03', 'fe-tenant-0001', 'FE2026', '2026-12-31T23:59:59.000Z', 'approved');
 
 -- 13. Scoring Rules, Criteria & Points Config
 INSERT OR IGNORE INTO points_config (
