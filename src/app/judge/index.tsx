@@ -414,30 +414,6 @@ export default function JudgePortalLanding() {
             </View>
           ) : null}
 
-          <View className="flex-row items-center justify-between mb-5 px-3 py-2.5 rounded-xl bg-[#F5F5F7] border border-black/[0.06]">
-            <Text className="font-poppins text-[11.5px] text-[#6E6E73]">Demo Judge Passkey:</Text>
-            <TouchableOpacity
-              onPress={() => {
-                setError('');
-                handleBoxChange('FE2026', 0);
-              }}
-              accessibilityRole="button"
-              accessibilityLabel="Fill demo judge passkey FE2026"
-              {...(Platform.OS === 'web'
-                ? ({
-                    dataSet: {
-                      tourTitle: 'Demo Passkey Quick-Fill',
-                      tourDesc: 'Fills active demo passkey FE2026 to open the digital judging desk right away.',
-                      tourCategory: 'Judging',
-                    },
-                  } as any)
-                : {})}
-              className="px-3 py-1 rounded-full bg-white border border-[#007AFF]/25"
-            >
-              <Text className="font-poppins-bold text-[12px] text-[#007AFF]">Use Demo · FE2026</Text>
-            </TouchableOpacity>
-          </View>
-
           <TouchableOpacity
             onPress={handleSubmit}
             disabled={isLoading || code.length < 6}

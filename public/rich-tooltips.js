@@ -207,7 +207,7 @@
   }
 
   function showFor(el, showInspectHint) {
-    if (!el || !el.isConnected) return;
+    if (!el || !el.isConnected || el.closest('[data-tour-ignore="true"]')) return;
     attachOverlay();
     stashNativeTitle(el);
     activeTarget = el;
@@ -342,16 +342,15 @@
     wa.href = 'https://wa.me/917994899497?text=Hi%20JAMEE%20Labs%2C%20I%27m%20exploring%20Festevent%20and%20would%20like%20a%20live%20demo.';
     wa.target = '_blank';
     wa.rel = 'noopener noreferrer';
-    wa.setAttribute('aria-label', 'Contact JAMEE Labs on WhatsApp +91 7994899497');
+    wa.setAttribute('aria-label', 'Contact JAMEE Labs on WhatsApp');
     wa.dataset.tourTitle = 'Direct WhatsApp · JAMEE Labs';
-    wa.dataset.tourDesc = 'Chat directly with JAMEE Labs on business WhatsApp (+91 7994899497) for festival setup or demo support.';
+    wa.dataset.tourDesc = 'Chat directly with JAMEE Labs on WhatsApp for festival setup or demo support.';
     wa.dataset.tourCategory = 'Contact';
     wa.innerHTML = `
       <span class="fest-wa-float__icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" focusable="false"><path d="M12.04 2C6.51 2 2.02 6.49 2.02 12.02c0 1.98.58 3.9 1.68 5.55L2 22l4.57-1.64a9.97 9.97 0 0 0 5.47 1.61h.01c5.53 0 10.02-4.49 10.02-10.02S17.57 2 12.04 2Zm5.82 14.12c-.25.7-1.44 1.33-2 1.41-.51.07-1.15.1-1.86-.12-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.29-5.06-4.49-.15-.2-1.21-1.61-1.21-3.07s.76-2.18 1.03-2.48c.27-.3.59-.38.79-.38.2 0 .39.01.56.01.18 0 .42-.07.66.5.25.6.84 2.05.91 2.2.07.15.12.33.02.53-.1.2-.15.33-.3.51-.15.18-.32.4-.45.54-.15.15-.31.31-.13.61.18.3.79 1.3 1.7 2.11 1.17 1.04 2.16 1.36 2.46 1.51.3.15.48.13.66-.08.18-.2.76-.88.96-1.18.2-.3.4-.25.67-.15.27.1 1.74.82 2.04.97.3.15.5.22.57.34.08.12.08.7-.17 1.4Z"/></svg>
       </span>
       <span>WhatsApp</span>
-      <span class="fest-wa-float__num">+91 7994899497</span>
     `;
     document.body.appendChild(wa);
   }

@@ -685,9 +685,9 @@ export function GlobalRichTooltipOverlay() {
         href="https://wa.me/917994899497?text=Hi%20JAMEE%20Labs%2C%20I%27m%20exploring%20Festevent%20and%20would%20like%20a%20live%20demo."
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Contact JAMEE Labs on WhatsApp +91 7994899497"
+        aria-label="Contact JAMEE Labs on WhatsApp"
         data-tour-title="Direct WhatsApp · JAMEE Labs"
-        data-tour-desc="Chat directly with JAMEE Labs on business WhatsApp (+91 7994899497) for festival setup or demo support."
+        data-tour-desc="Chat directly with JAMEE Labs on WhatsApp for festival setup or demo support."
         data-tour-category="Contact"
       >
         <span className="fest-wa-float__icon" aria-hidden="true">
@@ -696,7 +696,6 @@ export function GlobalRichTooltipOverlay() {
           </svg>
         </span>
         <span>WhatsApp</span>
-        <span className="fest-wa-float__num">+91 7994899497</span>
       </a>
       {tourActive ? (
         <div className="fest-tour-banner" data-tour-ignore="true" role="status" aria-live="polite">
