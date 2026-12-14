@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { R2UploadError, recoverR2ObjectAfterCreateOnlyConflict, uploadWithProgress } from '../r2UploadRequest';
+import { StorageUploadError, recoverObjectAfterCreateOnlyConflict, uploadWithProgress } from '../storageUploadRequest';
 
 class FakeXMLHttpRequest {
   static status = 200;
@@ -49,7 +49,7 @@ test('sends the create-only condition when requested and preserves the upload re
   FakeXMLHttpRequest.responseText = '';
   await withFakeXHR(async () => {
     const response = await uploadWithProgress(
-      'https://r2.example/signed',
+      'https://storage.example/signed',
       new Blob(['poster']),
       'image/jpeg',
       undefined,
@@ -65,7 +65,7 @@ test('sends the create-only condition when requested and preserves the upload re
 
 test('does not add the poster-only condition to ordinary uploads', async () => {
   await withFakeXHR(async () => {
-    await uploadWithProgress('https://r2.example/signed', new Blob(['legacy']), 'image/jpeg');
+    await uploadWithProgress('https://storage.example/signed', new Blob(['legacy']), 'image/jpeg');
     assert.equal(FakeXMLHttpRequest.latest?.headers.has('if-none-match'), false);
   });
 });
@@ -75,8 +75,8 @@ test('retains the HTTP status for conditional-write reconciliation', async () =>
   FakeXMLHttpRequest.responseText = 'PreconditionFailed';
   await withFakeXHR(async () => {
     await assert.rejects(
-      uploadWithProgress('https://r2.example/signed', new Blob(['poster']), 'image/jpeg', undefined, '*'),
-      (error: unknown) => error instanceof R2UploadError
+      uploadWithProgress('https://storage.example/signed', new Blob(['poster']), 'image/jpeg', undefined, '*'),
+      (error: unknown) => error instanceof StorageUploadError
         && error.status === 412
         && /PreconditionFailed/.test(error.message),
     );
@@ -88,8 +88,8 @@ test('retains the HTTP status for conditional-write reconciliation', async () =>
 test('reuses an existing object after a create-only conflict when verification succeeds', async () => {
   const existing = { objectKey: 'poster-key', eTag: 'poster-etag' };
   let verificationCount = 0;
-  const recovered = await recoverR2ObjectAfterCreateOnlyConflict(
-    new R2UploadError(412, 'PreconditionFailed'),
+  const recovered = await recoverObjectAfterCreateOnlyConflict(
+    new StorageUploadError(412, 'PreconditionFailed'),
     async () => {
       verificationCount += 1;
       return existing;
@@ -101,9 +101,9 @@ test('reuses an existing object after a create-only conflict when verification s
 });
 
 test('keeps a create-only conflict as failure when no object can be verified', async () => {
-  const conflict = new R2UploadError(412, 'PreconditionFailed');
+  const conflict = new StorageUploadError(412, 'PreconditionFailed');
   await assert.rejects(
-    recoverR2ObjectAfterCreateOnlyConflict(conflict, async () => null),
+    recoverObjectAfterCreateOnlyConflict(conflict, async () => null),
     (error: unknown) => error === conflict,
   );
 });

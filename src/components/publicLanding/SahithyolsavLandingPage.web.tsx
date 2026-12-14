@@ -343,8 +343,8 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
         return true;
       });
       for (const asset of visibleAssets) {
-         if (asset.public_url && asset.public_url.startsWith('r2://')) {
-            const objectKey = asset.public_url.replace('r2://', '');
+         if (asset.public_url && (asset.public_url.startsWith('b2://') || asset.public_url.startsWith('r2://'))) {
+            const objectKey = asset.public_url.replace(/^(?:b2|r2):\/\//, '');
             try {
               asset.resolved_url = await storageService.getPresignedUrl(objectKey, 'image/jpeg', 'download');
             } catch(e) {}
@@ -478,11 +478,11 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
       return;
     }
     
-    // Resolve any r2:// urls
+    // Resolve storage object URLs
     const resolveUrls = async () => {
       const urls = await Promise.all(rawPosters.map(async (p: string) => {
-        if (p.startsWith('r2://')) {
-          const key = p.replace('r2://', '');
+        if (p.startsWith('b2://') || p.startsWith('r2://')) {
+          const key = p.replace(/^(?:b2|r2):\/\//, '');
           try {
              const signed = await storageService.getPresignedUrl(key, 'image/jpeg', 'download');
              return signed;

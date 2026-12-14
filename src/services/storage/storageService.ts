@@ -5,11 +5,11 @@ export type { AssetType, FileMetadata, Visibility } from '../../providers/storag
 function getKeyedVerifiedProvider(): KeyedVerifiedStorageProvider {
   const provider = storageProvider as typeof storageProvider & Partial<KeyedVerifiedStorageProvider>;
   if (
-    provider.name !== 'r2'
+    provider.name !== 'b2'
     || typeof provider.uploadAtKey !== 'function'
     || typeof provider.verifyObjectMetadata !== 'function'
   ) {
-    throw new Error('Resumable Poster Studio delivery requires the configured R2 storage provider.');
+    throw new Error('Resumable Poster Studio delivery requires the configured B2 storage provider.');
   }
   return provider as typeof storageProvider & KeyedVerifiedStorageProvider;
 }
@@ -46,7 +46,7 @@ export const storageService = {
       contentType,
       visibility,
       onProgress,
-      signal: storageProvider.name === 'r2' ? signal : undefined,
+      signal: storageProvider.name === 'b2' ? signal : undefined,
     });
   },
 

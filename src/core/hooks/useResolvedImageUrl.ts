@@ -6,14 +6,14 @@ const pendingUrlCache = new Map<string, Promise<string>>();
 
 export async function resolveImageUrl(url?: string | null): Promise<string | undefined> {
   if (!url) return undefined;
-  if (!url.startsWith('r2://')) return url;
+  if (!url.startsWith('b2://') && !url.startsWith('r2://')) return url;
 
   const cached = resolvedUrlCache.get(url);
   if (cached && cached.expiresAt > Date.now()) return cached.url;
 
   let pending = pendingUrlCache.get(url);
   if (!pending) {
-    const objectKey = url.replace('r2://', '');
+    const objectKey = url.replace(/^(?:b2|r2):\/\//, '');
     const extension = objectKey.split(/[?#]/, 1)[0].split('.').pop()?.toLowerCase();
     const contentType = extension === 'png' ? 'image/png'
       : extension === 'webp' ? 'image/webp'
@@ -36,7 +36,7 @@ export async function resolveImageUrl(url?: string | null): Promise<string | und
 export function useResolvedImageUrl(url?: string | null) {
   const [resolvedUrl, setResolvedUrl] = useState<string | undefined>(() => {
     if (!url) return undefined;
-    if (!url.startsWith('r2://')) return url;
+    if (!url.startsWith('b2://') && !url.startsWith('r2://')) return url;
     const cached = resolvedUrlCache.get(url);
     if (cached && cached.expiresAt > Date.now()) return cached.url;
     return undefined;
@@ -54,7 +54,7 @@ export function useResolvedImageUrl(url?: string | null) {
         if (!cancelled) setResolvedUrl(signedUrl);
       })
       .catch((error) => {
-        console.error('Failed to resolve r2:// url', error);
+        console.error('Failed to resolve storage object URL', error);
         if (!cancelled) setResolvedUrl(undefined);
       });
     return () => { cancelled = true; };

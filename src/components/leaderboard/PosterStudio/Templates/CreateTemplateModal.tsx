@@ -125,7 +125,7 @@ export default function CreateTemplateModal({
         ext,
         (p) => setUploadProgress(Math.round(p)),
       );
-      const bgUrl = `r2://${metadata.object_key}`;
+      const bgUrl = `b2://${metadata.object_key}`;
       setUploadProgress(100);
 
       // ── STEP 2: Build template record with UUID ───────────────────
@@ -247,7 +247,7 @@ export default function CreateTemplateModal({
                 <ActivityIndicator size="large" color={coreColor(colors.teal, 'primaryText')} />
                 <Text style={styles.progressTitle}>
                   {step === 'uploading'
-                    ? `Uploading to Cloudflare R2… ${uploadProgress}%`
+                    ? `Uploading to Backblaze B2… ${uploadProgress}%`
                     : 'Saving template to Festevent D1…'}
                 </Text>
                 {step === 'uploading' && (

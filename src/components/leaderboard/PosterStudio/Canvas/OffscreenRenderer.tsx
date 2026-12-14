@@ -112,7 +112,7 @@ function getFontContentType(reference: PosterAssetReference): string {
 
 async function resolveFontUrl(reference: PosterAssetReference): Promise<string> {
   if (/^(https?:|blob:|data:)/i.test(reference.assetKey)) return reference.assetKey;
-  const objectKey = reference.assetKey.replace(/^r2:\/\//, '');
+  const objectKey = reference.assetKey.replace(/^(?:b2|r2):\/\//, '');
   return storageService.getPresignedUrl(objectKey, getFontContentType(reference), 'download');
 }
 

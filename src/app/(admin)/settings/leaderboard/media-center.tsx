@@ -549,7 +549,7 @@ export default function MediaCenterPage() {
     if (!activeFestival?.id || !tenant_id || isCleaningBroken) return;
     const brokenList = mediaAssets.filter((a: any) => !a.is_local_delivery && brokenAssetHashes[a.render_hash]);
     if (!brokenList.length) return;
-    if (!confirm(`Remove ${brokenList.length} broken entry(s) whose files are missing in R2 storage? You can re-upload them right after.`)) {
+    if (!confirm(`Remove ${brokenList.length} broken entry(s) whose files are missing in B2 storage? You can re-upload them right after.`)) {
       return;
     }
     setIsCleaningBroken(true);
@@ -718,7 +718,7 @@ export default function MediaCenterPage() {
       const knownStoragePaths = [...new Set((data as any[]).flatMap((row) => {
         const values = [row.storage_path, row.public_url]
           .filter((value): value is string => typeof value === 'string' && value.length > 0);
-        return values.map((value) => value.startsWith('r2://') ? value.slice('r2://'.length) : value);
+        return values.map((value) => value.replace(/^(?:b2|r2):\/\//, ''));
       }))];
       
       // Group by render_hash (ignore superseded rows where is_current === false)
@@ -749,8 +749,8 @@ export default function MediaCenterPage() {
         if (curr.id && !acc[key].asset_ids.includes(curr.id)) acc[key].asset_ids.push(curr.id);
         if (curr.storage_path && !acc[key].storage_paths.includes(curr.storage_path)) {
           acc[key].storage_paths.push(curr.storage_path);
-        } else if (curr.public_url && curr.public_url.startsWith('r2://')) {
-          const k = curr.public_url.replace('r2://', '');
+        } else if (curr.public_url && (curr.public_url.startsWith('b2://') || curr.public_url.startsWith('r2://'))) {
+          const k = curr.public_url.replace(/^(?:b2|r2):\/\//, '');
           if (!acc[key].storage_paths.includes(k)) acc[key].storage_paths.push(k);
         }
         acc[key].resolutions[curr.resolution] = curr.public_url;
@@ -759,13 +759,13 @@ export default function MediaCenterPage() {
       
       const resultAssets = Object.values(grouped) as any[];
       
-      // Resolve r2:// URLs to presigned HTTP URLs in bounded-concurrency chunks of 10
+      // Resolve storage object URLs to signed HTTP URLs in bounded-concurrency chunks of 10
       const presignTasks: Array<{ asset: any; res: string; objectKey: string }> = [];
       for (const asset of resultAssets) {
         for (const res of Object.keys(asset.resolutions)) {
           const url = asset.resolutions[res];
-          if (url && url.startsWith('r2://')) {
-            presignTasks.push({ asset, res, objectKey: url.slice('r2://'.length) });
+          if (url && (url.startsWith('b2://') || url.startsWith('r2://'))) {
+            presignTasks.push({ asset, res, objectKey: url.replace(/^(?:b2|r2):\/\//, '') });
           }
         }
       }
@@ -1292,7 +1292,7 @@ export default function MediaCenterPage() {
               }}>
                 <View style={{ flex: 1, minWidth: 220 }}>
                   <Text style={{ fontSize: 13, fontWeight: '700', color: '#9A3412' }}>
-                    {Object.keys(brokenAssetHashes).length} item(s) could not load from R2 storage (404 NoSuchKey).
+                    {Object.keys(brokenAssetHashes).length} item(s) could not load from B2 storage (404 Not Found).
                   </Text>
                   <Text style={{ fontSize: 12, color: '#9A3412', marginTop: 2 }}>
                     Their image files are missing from the current R2 bucket. Remove these broken entries and re-upload.
@@ -1649,7 +1649,7 @@ export default function MediaCenterPage() {
                       ) : (
                         <View style={styles.imagePlaceholder}>
                           <Text style={styles.imagePlaceholderText}>
-                            Converts to WebP in browser & uploads 10-by-10 to Cloudflare R2
+                            Converts to WebP in browser & uploads 10-by-10 to Backblaze B2
                           </Text>
                         </View>
                       )}
@@ -1691,7 +1691,7 @@ export default function MediaCenterPage() {
                       Auto-Compress (High-Clarity WebP)
                     </Text>
                     <Text style={{ fontSize: 11.5, color: colors.muted, marginTop: 2 }}>
-                      Shrinks large photos up to 80–90% at crisp 2048px clarity + fast thumbnails before Cloudflare R2 upload.
+                      Shrinks large photos up to 80–90% at crisp 2048px clarity + fast thumbnails before Backblaze B2 upload.
                     </Text>
                   </View>
                   <TouchableOpacity

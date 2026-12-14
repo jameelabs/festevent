@@ -45,7 +45,7 @@ export const corsMiddleware: MiddlewareHandler<AppContext> = async (c, next) => 
   const path = new URL(c.req.url).pathname;
   const isPublicRead =
     (c.req.method === 'GET' || c.req.method === 'HEAD') &&
-    (path.startsWith('/api/public/') || path.startsWith('/api/storage/object/') || path === '/api/health' || path === '/');
+    (path.startsWith('/api/public/') || path.startsWith('/api/storage/object/') || path.startsWith('/file/') || path === '/api/health' || path === '/');
   const allowOrigin = allowed ? origin : isPublicRead ? '*' : '';
 
   if (c.req.method === 'OPTIONS') {

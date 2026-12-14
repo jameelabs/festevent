@@ -6,14 +6,12 @@ function isAllowedImageHost(hostname: string): boolean {
   if (PRIVATE_HOST_REGEX.test(host)) return false;
 
   if (
-    host.endsWith('.r2.cloudflarestorage.com') ||
-    host.endsWith('.r2.dev') ||
     host === 'festevent-api.rahawebcompany.workers.dev'
   ) {
     return true;
   }
 
-  for (const raw of [process.env.EXPO_PUBLIC_R2_PUB_DOMAIN, process.env.EXPO_PUBLIC_API_URL]) {
+  for (const raw of [process.env.EXPO_PUBLIC_STORAGE_CDN_DOMAIN, process.env.EXPO_PUBLIC_API_URL]) {
     const configured = (raw || '').trim();
     if (!configured) continue;
     const cleanDomain = configured.replace(/^https?:\/\//i, '').split('/')[0].split(':')[0].toLowerCase();

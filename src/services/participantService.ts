@@ -90,7 +90,9 @@ const resolveExistingPhotoKey = (participant: any): string | null => {
   if (participant?.profile_photo_object_key) return participant.profile_photo_object_key;
   const photoUrl = participant?.photo_url;
   if (typeof photoUrl !== 'string') return null;
-  if (photoUrl.startsWith('r2://')) return photoUrl.replace('r2://', '');
+  if (photoUrl.startsWith('b2://') || photoUrl.startsWith('r2://')) {
+    return photoUrl.replace(/^(?:b2|r2):\/\//, '');
+  }
   const marker = '/profiles/';
   const markerIndex = photoUrl.indexOf(marker);
   if (markerIndex >= 0) return photoUrl.slice(markerIndex + 1).split('?')[0];

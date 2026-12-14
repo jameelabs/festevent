@@ -896,7 +896,13 @@ CREATE TABLE IF NOT EXISTS file_metadata (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
--- Local/D1 object storage fallback when R2 is not bound
+CREATE INDEX IF NOT EXISTS idx_file_metadata_public_object
+  ON file_metadata(object_key, visibility);
+
+CREATE INDEX IF NOT EXISTS idx_generated_assets_public_storage_path
+  ON generated_assets(storage_path, public_visible);
+
+-- Local/D1 object storage fallback when B2 is not configured
 CREATE TABLE IF NOT EXISTS storage_objects (
   object_key TEXT PRIMARY KEY,
   content_type TEXT NOT NULL DEFAULT 'application/octet-stream',

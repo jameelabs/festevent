@@ -25,8 +25,8 @@ export interface PosterDesignInput {
 export function stablePosterAssetReference(source: string | null | undefined): PosterAssetReference | null {
   const value = source?.trim();
   if (!value) return null;
-  if (value.startsWith('r2://')) {
-    const assetKey = value.slice('r2://'.length).replace(/^\/+/, '');
+  if (value.startsWith('b2://') || value.startsWith('r2://')) {
+    const assetKey = value.replace(/^(?:b2|r2):\/\//, '').replace(/^\/+/, '');
     return assetKey ? { assetKey } : null;
   }
   if (/^https?:\/\//i.test(value)) {
@@ -61,7 +61,7 @@ export function createPosterDesignSnapshot(input: PosterDesignInput): PosterDesi
     // Persist stable keys rather than expiring signed URLs embedded in saved designs.
     layer.src = reference.assetKey.startsWith('http') || reference.assetKey.startsWith('/')
       ? reference.assetKey
-      : `r2://${reference.assetKey}`;
+      : `b2://${reference.assetKey}`;
   }
   const variables = JSON.parse(JSON.stringify(input.variables)) as TemplateVariables;
   const backgroundAsset = stablePosterAssetReference(input.template.background_url);

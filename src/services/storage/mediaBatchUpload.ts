@@ -23,7 +23,7 @@ export {
 
 /**
  * Converts a folder or multi-selection of images to Dual WebP in the browser,
- * uploads in controlled concurrency to Cloudflare R2 in chunks of `batchSize`,
+ * uploads in controlled concurrency to Backblaze B2 in chunks of `batchSize`,
  * and saves each batch with a single bulk insert into `generated_assets`.
  */
 export async function uploadMediaFilesInBatches(

@@ -3,18 +3,18 @@ export interface UploadResponse {
   eTag: string | null;
 }
 
-export class R2UploadError extends Error {
+export class StorageUploadError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
-    this.name = 'R2UploadError';
+    this.name = 'StorageUploadError';
   }
 }
 
-export async function recoverR2ObjectAfterCreateOnlyConflict<T>(
+export async function recoverObjectAfterCreateOnlyConflict<T>(
   error: unknown,
   verifyExisting: () => Promise<T | null>,
 ): Promise<T> {
-  if (!(error instanceof R2UploadError) || error.status !== 412) throw error;
+  if (!(error instanceof StorageUploadError) || error.status !== 412) throw error;
   const existing = await verifyExisting();
   if (existing) return existing;
   throw error;
@@ -33,7 +33,7 @@ export function uploadWithProgress(
     const cleanup = () => signal?.removeEventListener('abort', abortUpload);
     const abortUpload = () => xhr.abort();
     const rejectAborted = () => {
-      const error = new Error('R2 upload was cancelled. Choose the image again to retry.');
+      const error = new Error('Storage upload was cancelled. Choose the image again to retry.');
       error.name = 'AbortError';
       cleanup();
       reject(error);
@@ -65,16 +65,16 @@ export function uploadWithProgress(
         });
         return;
       }
-      reject(new R2UploadError(
+      reject(new StorageUploadError(
         xhr.status,
-        `R2 upload failed with status ${xhr.status}: ${xhr.responseText || 'No response body'}`,
+        `Storage upload failed with status ${xhr.status}: ${xhr.responseText || 'No response body'}`,
       ));
     };
 
     xhr.onerror = () => {
       cleanup();
       reject(new Error(
-        'R2 upload failed due to a network error. Check the R2 bucket CORS policy, presigned PUT permissions, and browser preflight response.',
+        'Storage upload failed due to a network error. Check the API CORS policy and browser preflight response.',
       ));
     };
     xhr.onabort = rejectAborted;

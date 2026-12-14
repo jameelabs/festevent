@@ -33,6 +33,7 @@ functionRoutes.post('/:name', async (c) => {
       });
     }
 
+    case 'b2-presign':
     case 'r2-presign': {
       const origin = new URL(c.req.url).origin;
       const res = await handleStoragePresign(

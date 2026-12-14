@@ -4,7 +4,7 @@ import { FILE_LIMITS } from './storageLimits';
 
 export { FILE_LIMITS } from './storageLimits';
 
-const BUCKET_NAME = process.env.EXPO_PUBLIC_R2_BUCKET || 'festevent-assets';
+const BUCKET_NAME = process.env.EXPO_PUBLIC_STORAGE_BUCKET || 'festevent-assets';
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export const uploadService = {

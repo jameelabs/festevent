@@ -141,7 +141,7 @@ export default function PosterGenerationEngine({
           throw new Error(`Failed to capture canvas render for ${row.organisation_name}`);
         }
 
-        addLog(`Uploading generated poster to Cloudflare R2...`);
+        addLog(`Uploading generated poster to Backblaze B2...`);
         const fileMetadata = await uploadService.uploadPoster(blob, festivalId, tenantId);
 
         addLog(`Saving snapshot metadata for audit verification...`);
@@ -401,7 +401,7 @@ export default function PosterGenerationEngine({
                           onPress={() => window.open(post.url, '_blank')}
                           style={styles.viewBtn}
                         >
-                          <Text style={styles.viewBtnText}>View R2</Text>
+                          <Text style={styles.viewBtnText}>View B2</Text>
                         </TouchableOpacity>
                       </View>
                     </View>

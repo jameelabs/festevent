@@ -7,10 +7,16 @@ import { dbRoutes } from './routes/db';
 import { rpcRoutes } from './routes/rpc';
 import { functionRoutes } from './routes/functions';
 import { publicRoutes } from './routes/public';
-import { storageRoutes } from './routes/storage';
+import { publicFileRoutes, storageRoutes } from './routes/storage';
 import { aiRoutes } from './routes/ai';
+import { isB2Configured, isB2Selected } from './utils/b2';
 
 const app = new Hono<AppContext>();
+
+function getStorageStatus(env: Env): string {
+  if (isB2Configured(env)) return 'b2';
+  return isB2Selected(env) ? 'b2-misconfigured' : 'd1-fallback';
+}
 
 app.use('*', corsMiddleware);
 app.use('*', async (c, next) => {
@@ -27,7 +33,7 @@ app.get('/', (c) =>
     service: 'festevent-api',
     app: c.env.APP_NAME || 'Festevent',
     status: 'ok',
-    storage: c.env.ASSETS_BUCKET ? 'r2' : 'd1-fallback',
+    storage: getStorageStatus(c.env),
     aiMode: 'tenant-byok',
     endpoints: [
       'GET /api/health',
@@ -48,6 +54,7 @@ app.get('/', (c) =>
       'GET /api/public/campus-category-standings',
       'POST /api/storage/presign',
       'GET|PUT|DELETE /api/storage/object/:key',
+      'GET /file/:key',
       'GET|POST /api/ai/keys',
       'PATCH|DELETE /api/ai/keys/:id',
       'POST /api/ai/chat',
@@ -62,8 +69,8 @@ app.get('/api/health', async (c) => {
       ok: true,
       service: 'festevent-api',
       db: ping?.ok === 1 ? 'connected' : 'degraded',
-      storage: c.env.ASSETS_BUCKET ? 'r2' : 'd1-fallback',
-      r2Bucket: c.env.STORAGE_BUCKET_NAME || 'festevent-assets',
+      storage: getStorageStatus(c.env),
+      storageBucket: c.env.B2_BUCKET_NAME || c.env.STORAGE_BUCKET_NAME || 'festevent-assets',
       aiMode: 'tenant-byok',
       timestamp: new Date().toISOString(),
     });
@@ -87,6 +94,7 @@ app.route('/api/functions', functionRoutes);
 app.route('/api/public', publicRoutes);
 app.route('/api/storage', storageRoutes);
 app.route('/api/ai', aiRoutes);
+app.route('/file', publicFileRoutes);
 
 app.notFound((c) => c.json({ error: 'NOT_FOUND', message: `Route not found: ${c.req.path}` }, 404));
 

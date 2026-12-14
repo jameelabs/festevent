@@ -52,7 +52,7 @@ test('creates an immutable snapshot with stable asset and custom font references
     'https://cdn.example.test/festivals/festival-a/logos/logo.png',
   ]);
   assert.equal(snapshot.customFontReferences[0].fontFamily, 'Tenant Malayalam');
-  assert.equal(stablePosterAssetReference('r2:///a/b.png')?.assetKey, 'a/b.png');
+  assert.equal(stablePosterAssetReference('b2:///a/b.png')?.assetKey, 'a/b.png');
   assert.equal(stablePosterAssetReference('data:image/png;base64,abc'), null);
 });
 
@@ -65,7 +65,7 @@ test('creates one persisted output descriptor with the captured dimensions and s
       template_version: 1,
       width: 1080,
       height: 1080,
-      background_url: 'r2://festivals/festival-a/background.jpg',
+      background_url: 'b2://festivals/festival-a/background.jpg',
     },
     itemId: 'item-a',
     resultId: 'result-a',

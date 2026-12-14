@@ -150,7 +150,7 @@ test('Tenant BYOK AI helpers enforce strict tenant isolation and input validatio
   }
 });
 
-test('R2 upload URLs and custom public domain URLs normalize cleanly', async () => {
+test('storage upload URLs and custom public domain URLs normalize cleanly', async () => {
   const cleanDomain = normalizePublicDomain('https://assets.myfest.org/');
   const key = normalizeStorageKey('/festivals/f1/poster.png');
   const exp = Math.floor(Date.now() / 1000) + 900;

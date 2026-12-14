@@ -110,8 +110,8 @@ export default function PublicMediaCenter() {
       for (const asset of resultAssets) {
         for (const res of Object.keys(asset.resolutions)) {
           let url = asset.resolutions[res];
-          if (url && url.startsWith('r2://')) {
-            const objectKey = url.replace('r2://', '');
+          if (url && (url.startsWith('b2://') || url.startsWith('r2://'))) {
+            const objectKey = url.replace(/^(?:b2|r2):\/\//, '');
             try {
               const now = Date.now();
               const storageKey = `presigned_${objectKey}`;

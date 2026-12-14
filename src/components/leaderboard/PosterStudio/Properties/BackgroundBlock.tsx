@@ -65,7 +65,7 @@ export default function BackgroundBlock({ festivalId, tenantId }: BackgroundBloc
           ),
           onProgress: setUploadProgress,
         });
-        updateTemplateMeta({ background_url: `r2://${metadata.object_key}` });
+        updateTemplateMeta({ background_url: `b2://${metadata.object_key}` });
         setUploadDetails(`${file.name} · ${formatBackgroundSize(file.size)} → ${formatBackgroundSize(uploadedFile.size)} uploaded`);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Background upload failed. Retry after checking your connection.';
@@ -121,7 +121,7 @@ export default function BackgroundBlock({ festivalId, tenantId }: BackgroundBloc
       </button>
       {uploadDetails && <p style={styles.uploadDetails} title={uploadDetails}>{uploadDetails}</p>}
       {uploadError && <p role="alert" style={styles.uploadError}>{uploadError}</p>}
-      {isUploading && storageService.providerName === 'r2' && (uploadPhase === 'preparing' || (uploadProgress ?? 0) < 100) && (
+      {isUploading && storageService.providerName === 'b2' && (uploadPhase === 'preparing' || (uploadProgress ?? 0) < 100) && (
         <button
           onClick={() => uploadControllerRef.current?.abort()}
           style={styles.cancelUploadBtn}

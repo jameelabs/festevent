@@ -84,7 +84,7 @@ export default function AssetsPanel({ festivalId, tenantId }: AssetsPanelProps) 
         lockProfile: 'editable',
         zIndex: Math.max(...layers.map((layer) => layer.zIndex), 0) + 1,
         opacity: 1,
-        src: `r2://${metadata.object_key}`,
+        src: `b2://${metadata.object_key}`,
       };
       addLayer(newLayer);
       setSelectedIds([newLayer.id]);

@@ -46,7 +46,9 @@ export default function FontSelect({ label, value, onChange, script = 'both' }: 
         const meta = f.metadata as FontMetadata | null;
         if (!meta?.family || !f.file_url) return [];
 
-        const objectKey = f.file_url.startsWith('r2://') ? f.file_url.replace('r2://', '') : null;
+        const objectKey = f.file_url.startsWith('b2://') || f.file_url.startsWith('r2://')
+          ? f.file_url.replace(/^(?:b2|r2):\/\//, '')
+          : null;
         const extension = objectKey?.split('.').pop()?.toLowerCase() || 'ttf';
         const contentType = extension === 'woff2' ? 'font/woff2' : extension === 'woff' ? 'font/woff' : extension === 'otf' ? 'font/otf' : 'font/ttf';
 

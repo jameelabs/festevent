@@ -231,7 +231,7 @@ function renderScaledWebp(
 /**
  * High-clarity adaptive auto-compressor: converts local photos to crisp HD WebP
  * (2048px, quality 0.90 -> 0.84 adaptive ceiling ~950KB, never bloating already-small
- * originals) plus a lightweight 480px WebP thumbnail for fast grid loading on Cloudflare R2.
+ * originals) plus a lightweight 480px WebP thumbnail for fast grid loading from Backblaze B2.
  */
 export async function convertImageToDualWebp(
   file: File,

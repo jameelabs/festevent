@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { AppContext, AuthUser, Env } from '../types';
-import { sha256Hex } from '../utils/crypto';
+import { sha256Hex } from '../utils/crypto.ts';
 import {
   normalizePublicDomain,
   normalizeStorageKey,
@@ -8,9 +8,11 @@ import {
   signStorageUploadToken,
   verifyStorageDownloadToken,
   verifyStorageUploadToken,
-} from '../utils/secretCrypto';
+} from '../utils/secretCrypto.ts';
+import { fetchB2Object, isB2Configured, isB2Selected } from '../utils/b2.ts';
 
 export const storageRoutes = new Hono<AppContext>();
+export const publicFileRoutes = new Hono<AppContext>();
 
 async function objectBelongsToTenant(env: Env, objectKey: string, tenantId: string): Promise<boolean> {
   const parts = objectKey.split('/');
@@ -70,7 +72,24 @@ async function isPublicObject(env: Env, objectKey: string): Promise<boolean> {
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB hard cap per object
 const PRESIGN_TTL_SECONDS = 900; // 15 minutes
 const PUBLIC_CACHE_CONTROL = 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400';
+const PUBLIC_FILE_CACHE_CONTROL = 'public, max-age=31536000';
 const PRIVATE_CACHE_CONTROL = 'private, no-store';
+
+function getPublicFileUrl(env: Env, origin: string, objectKey: string): string {
+  const cleanDomain = normalizePublicDomain(env.B2_CDN_DOMAIN);
+  const encodedKey = objectKey.split('/').map(encodeURIComponent).join('/');
+  return cleanDomain
+    ? `https://${cleanDomain}/file/${encodedKey}`
+    : `${origin}/file/${encodedKey}`;
+}
+
+function getPublicFileCacheKey(env: Env, origin: string, objectKey: string): Request {
+  return new Request(getPublicFileUrl(env, origin, objectKey), { method: 'GET' });
+}
+
+async function invalidatePublicFileCache(env: Env, origin: string, objectKey: string): Promise<void> {
+  await caches.default.delete(getPublicFileCacheKey(env, origin, objectKey));
+}
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -102,7 +121,7 @@ export async function handleStoragePresign(
   const visibility = body.visibility === 'public' || body.visibility === 'signed'
     ? body.visibility
     : 'private';
-  const bucket = env.STORAGE_BUCKET_NAME || 'festevent-assets';
+  const bucket = env.B2_BUCKET_NAME || env.STORAGE_BUCKET_NAME || 'festevent-assets';
 
   if (!objectKey) {
     return { status: 400 as const, payload: { error: 'Valid objectKey is required' } };
@@ -117,6 +136,9 @@ export async function handleStoragePresign(
   if (!(await canManageObject(env, user, objectKey))) {
     return { status: 403 as const, payload: { error: 'Tenant administrator access is required for this object.' } };
   }
+  if (isB2Selected(env) && !isB2Configured(env)) {
+    return { status: 503 as const, payload: { error: 'Backblaze B2 storage is not fully configured.' } };
+  }
   if ((operation === 'upload' || operation === 'download') && !env.JWT_SECRET) {
     return {
       status: 503 as const,
@@ -126,20 +148,22 @@ export async function handleStoragePresign(
 
   const encodedKey = objectKey.split('/').map(encodeURIComponent).join('/');
   const objectUrl = `${origin}/api/storage/object/${encodedKey}`;
-  const cleanDomain = normalizePublicDomain(env.R2_PUBLIC_DOMAIN);
   const publicUrl = visibility === 'public'
-    ? cleanDomain ? `https://${cleanDomain}/${objectKey}` : objectUrl
+    ? getPublicFileUrl(env, origin, objectKey)
     : null;
-  const storageBackend = env.ASSETS_BUCKET ? 'r2' : 'd1-fallback';
+  const storageBackend = isB2Configured(env) ? 'b2' : 'd1-fallback';
 
   if (operation === 'verify') {
-    if (env.ASSETS_BUCKET) {
-      const head = await env.ASSETS_BUCKET.head(objectKey);
-      if (!head) {
+    if (isB2Configured(env)) {
+      const head = await fetchB2Object(env, 'HEAD', objectKey);
+      if (head.status === 404) {
         return {
           status: 200 as const,
           payload: { exists: false, objectKey, bucket, storageBackend },
         };
+      }
+      if (!head.ok) {
+        return { status: 502 as const, payload: { error: 'Backblaze B2 object verification failed.' } };
       }
       return {
         status: 200 as const,
@@ -149,9 +173,9 @@ export async function handleStoragePresign(
           bucket,
           storageBackend,
           publicUrl,
-          contentType: head.httpMetadata?.contentType || contentType,
-          contentLength: head.size,
-          eTag: head.httpEtag || head.etag,
+          contentType: head.headers.get('Content-Type') || contentType,
+          contentLength: Number(head.headers.get('Content-Length') || 0),
+          eTag: head.headers.get('ETag'),
         },
       };
     }
@@ -184,11 +208,15 @@ export async function handleStoragePresign(
   }
 
   if (operation === 'delete') {
-    if (env.ASSETS_BUCKET) {
-      await env.ASSETS_BUCKET.delete(objectKey);
+    if (isB2Configured(env)) {
+      const result = await fetchB2Object(env, 'DELETE', objectKey);
+      if (!result.ok && result.status !== 404) {
+        return { status: 502 as const, payload: { error: 'Backblaze B2 object deletion failed.' } };
+      }
     } else {
       await env.DB.prepare(`DELETE FROM storage_objects WHERE object_key = ?`).bind(objectKey).run();
     }
+    await invalidatePublicFileCache(env, origin, objectKey);
     return { status: 200 as const, payload: { deleted: true, objectKey, bucket, storageBackend } };
   }
 
@@ -252,6 +280,9 @@ storageRoutes.put('/object/*', async (c) => {
       return c.json({ error: 'Unauthorized upload request' }, 401);
     }
   }
+  if (isB2Selected(c.env) && !isB2Configured(c.env)) {
+    return c.json({ error: 'Backblaze B2 storage is not fully configured.' }, 503);
+  }
 
   const contentType = c.req.header('Content-Type') || 'application/octet-stream';
   const ifNoneMatch = (c.req.header('If-None-Match') || '').trim();
@@ -262,32 +293,24 @@ storageRoutes.put('/object/*', async (c) => {
 
   const etag = `"${(await sha256Hex(arrayBufferToBase64(buf))).slice(0, 32)}"`;
 
-  if (c.env.ASSETS_BUCKET) {
+  if (isB2Configured(c.env)) {
     if (ifNoneMatch === '*') {
-      const existing = await c.env.ASSETS_BUCKET.head(objectKey);
-      if (existing) {
+      const existing = await fetchB2Object(c.env, 'HEAD', objectKey);
+      if (existing.ok) {
         return c.json({ error: 'Object already exists' }, 412);
       }
+      if (existing.status !== 404) return c.json({ error: 'Backblaze B2 object check failed.' }, 502);
     }
 
-    const putResult = await c.env.ASSETS_BUCKET.put(objectKey, buf, {
-      httpMetadata: {
-        contentType,
-        cacheControl: PRIVATE_CACHE_CONTROL,
-      },
-      ...(ifNoneMatch === '*' ? { onlyIf: { etagDoesNotMatch: '*' } } : {}),
-    });
-
-    if (!putResult && ifNoneMatch === '*') {
-      return c.json({ error: 'Object already exists' }, 412);
-    }
-
-    const finalEtag = putResult?.httpEtag || etag;
+    const putResult = await fetchB2Object(c.env, 'PUT', objectKey, buf, contentType);
+    if (!putResult.ok) return c.json({ error: 'Backblaze B2 upload failed.' }, 502);
+    await invalidatePublicFileCache(c.env, new URL(c.req.url).origin, objectKey);
+    const finalEtag = putResult.headers.get('ETag') || etag;
     c.header('ETag', finalEtag);
     return c.json(
       {
         ok: true,
-        storageBackend: 'r2',
+        storageBackend: 'b2',
         objectKey,
         eTag: finalEtag,
         contentLength: buf.byteLength,
@@ -321,6 +344,7 @@ storageRoutes.put('/object/*', async (c) => {
     .bind(objectKey, contentType, buf.byteLength, etag, arrayBufferToBase64(buf), now, now)
     .run();
 
+  await invalidatePublicFileCache(c.env, new URL(c.req.url).origin, objectKey);
   c.header('ETag', etag);
   return c.json(
     {
@@ -355,14 +379,18 @@ storageRoutes.get('/object/*', async (c) => {
       return c.json({ error: 'Not found' }, 404);
     }
   }
+  if (isB2Selected(c.env) && !isB2Configured(c.env)) {
+    return c.json({ error: 'Backblaze B2 storage is not fully configured.' }, 503);
+  }
 
   const cacheControl = publicObject ? PUBLIC_CACHE_CONTROL : PRIVATE_CACHE_CONTROL;
   const clientEtag = (c.req.header('If-None-Match') || '').trim();
 
-  if (c.env.ASSETS_BUCKET) {
-    const obj = await c.env.ASSETS_BUCKET.get(objectKey);
-    if (!obj) return c.json({ error: 'Not found' }, 404);
-    const etag = obj.httpEtag;
+  if (isB2Configured(c.env)) {
+    const obj = await fetchB2Object(c.env, 'GET', objectKey);
+    if (obj.status === 404) return c.json({ error: 'Not found' }, 404);
+    if (!obj.ok) return c.json({ error: 'Backblaze B2 object fetch failed.' }, 502);
+    const etag = obj.headers.get('ETag') || '';
     if (clientEtag && (clientEtag === etag || clientEtag === `W/${etag}`)) {
       return new Response(null, {
         status: 304,
@@ -375,7 +403,7 @@ storageRoutes.get('/object/*', async (c) => {
     }
     return new Response(obj.body, {
       headers: {
-        'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
+        'Content-Type': obj.headers.get('Content-Type') || 'application/octet-stream',
         ETag: etag,
         'Cache-Control': cacheControl,
         'X-Content-Type-Options': 'nosniff',
@@ -423,11 +451,79 @@ storageRoutes.delete('/object/*', async (c) => {
   if (!(await canManageObject(c.env, c.get('user'), objectKey))) {
     return c.json({ error: 'Tenant administrator access is required for this object.' }, 403);
   }
+  if (isB2Selected(c.env) && !isB2Configured(c.env)) {
+    return c.json({ error: 'Backblaze B2 storage is not fully configured.' }, 503);
+  }
 
-  if (c.env.ASSETS_BUCKET) {
-    await c.env.ASSETS_BUCKET.delete(objectKey);
+  if (isB2Configured(c.env)) {
+    const result = await fetchB2Object(c.env, 'DELETE', objectKey);
+    if (!result.ok && result.status !== 404) {
+      return c.json({ error: 'Backblaze B2 object deletion failed.' }, 502);
+    }
   } else {
     await c.env.DB.prepare(`DELETE FROM storage_objects WHERE object_key = ?`).bind(objectKey).run();
   }
+  await invalidatePublicFileCache(c.env, new URL(c.req.url).origin, objectKey);
   return c.json({ deleted: true, objectKey });
+});
+
+publicFileRoutes.get('/*', async (c) => {
+  const prefix = '/file/';
+  const path = new URL(c.req.url).pathname;
+  let rawKey = '';
+  try {
+    rawKey = decodeURIComponent(path.startsWith(prefix) ? path.slice(prefix.length) : '');
+  } catch {
+    return c.text('Invalid file key', 400);
+  }
+  const objectKey = normalizeStorageKey(rawKey);
+  if (!objectKey) return c.text('Invalid file key', 400);
+  if (isB2Selected(c.env) && !isB2Configured(c.env)) {
+    return c.text('Backblaze B2 storage is not fully configured', 503);
+  }
+
+  // Only public objects may enter the shared edge cache.
+  if (!(await isPublicObject(c.env, objectKey))) return c.text('Not found', 404);
+
+  const cacheKey = getPublicFileCacheKey(c.env, new URL(c.req.url).origin, objectKey);
+  const cached = await caches.default.match(cacheKey);
+  if (cached) return cached;
+
+  let contentType = 'application/octet-stream';
+  let etag = '';
+  let body: ReadableStream | null;
+  if (isB2Configured(c.env)) {
+    const object = await fetchB2Object(c.env, 'GET', objectKey);
+    if (object.status === 404) return c.text('Not found', 404);
+    if (!object.ok) return c.text('Backblaze B2 object fetch failed', 502);
+    contentType = object.headers.get('Content-Type') || contentType;
+    etag = object.headers.get('ETag') || '';
+    body = object.body;
+  } else {
+    const row = await c.env.DB.prepare(
+      `SELECT content_type, etag, body_base64 FROM storage_objects WHERE object_key = ? LIMIT 1`,
+    )
+      .bind(objectKey)
+      .first<{ content_type: string; etag: string; body_base64: string }>();
+    if (!row) return c.text('Not found', 404);
+    contentType = row.content_type || contentType;
+    etag = row.etag;
+    body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(base64ToUint8Array(row.body_base64));
+        controller.close();
+      },
+    });
+  }
+
+  const response = new Response(body, {
+    headers: {
+      'Content-Type': contentType,
+      ...(etag ? { ETag: etag } : {}),
+      'Cache-Control': PUBLIC_FILE_CACHE_CONTROL,
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+  c.executionCtx.waitUntil(caches.default.put(cacheKey, response.clone()));
+  return response;
 });

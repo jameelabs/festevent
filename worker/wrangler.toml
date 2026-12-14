@@ -10,14 +10,14 @@ COMPANY_NAME = "JAMEE Labs"
 BASE_DOMAIN = "ourdomain.com"
 CORS_ORIGINS = "http://localhost:8081,http://localhost:3000,http://localhost:5173,http://127.0.0.1:8081,https://festevent.pages.dev,https://ourdomain.com"
 STORAGE_BUCKET_NAME = "festevent-assets"
-R2_PUBLIC_DOMAIN = ""
+B2_BUCKET_NAME = ""
+B2_REGION = ""
+B2_CDN_DOMAIN = ""
 
 [[d1_databases]]
 binding = "DB"
 database_name = "festevent-db"
 database_id = "561bd3fc-3610-4469-8fe4-391c690c4d5d"
 
-# R2 object storage for uploaded media; local dev can fall back to D1.
-[[r2_buckets]]
-binding = "ASSETS_BUCKET"
-bucket_name = "festevent-assets"
+# Keep B2_KEY_ID and B2_APPLICATION_KEY in Worker secrets, never in vars or source.
+# Set B2_REGION to the region shown for the B2 bucket (for example, us-west-004).

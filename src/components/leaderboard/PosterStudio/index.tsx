@@ -718,7 +718,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
     setShowValidation(true);
   };
 
-  // Upload the user-selected background through the shared, format-preserving R2 path.
+  // Upload the user-selected background through the shared, format-preserving B2 path.
   const handleBgUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -740,7 +740,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
         ),
         onProgress: setBgUploadProgress,
       });
-      useTemplateStore.getState().updateTemplateMeta({ background_url: `r2://${metadata.object_key}` });
+      useTemplateStore.getState().updateTemplateMeta({ background_url: `b2://${metadata.object_key}` });
       setBgUploadDetails(`${file.name} · ${formatBackgroundSize(file.size)} → ${formatBackgroundSize(uploadedFile.size)} uploaded`);
     } catch (err) {
       console.error('Top bar BG upload failed:', err);
@@ -1162,7 +1162,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                   ? 'Preparing image…'
                   : (bgUploadProgress ?? 0) >= 100 ? 'Finishing upload…' : `Uploading ${bgUploadProgress ?? 0}%`}
             </button>
-            {bgUploadPhase && storageService.providerName === 'r2' && (bgUploadPhase === 'preparing' || (bgUploadProgress ?? 0) < 100) && (
+            {bgUploadPhase && storageService.providerName === 'b2' && (bgUploadPhase === 'preparing' || (bgUploadProgress ?? 0) < 100) && (
               <button
                 onClick={() => bgUploadControllerRef.current?.abort()}
                 style={{ padding: '4px 8px', borderRadius: 4, fontSize: 11, backgroundColor: 'transparent', color: coreColor('#94A3B8', 'textSubtle'), border: `1px solid ${coreColor('#334155', 'border')}`, cursor: 'pointer' }}
@@ -1555,7 +1555,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                 <p style={styles.emptyStateMsg}>
                   Create a database template to start designing and publishing.
                   Templates are stored in Festevent D1 with a unique UUID and can be
-                  published to Cloudflare R2.
+                  published to Backblaze B2.
                 </p>
                 <button
                   onClick={() => setShowCreateModal(true)}

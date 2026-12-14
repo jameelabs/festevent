@@ -15,7 +15,7 @@ env:
 
 jobs:
   worker:
-    name: Deploy Worker (festevent-api + R2 + D1)
+    name: Deploy Worker (festevent-api + B2 + D1)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,21 +28,9 @@ jobs:
         working-directory: worker
       - run: npm run typecheck
         working-directory: worker
-      - name: Ensure configured R2 bucket exists
-        run: |
-          bucket_name="$(node -e 'const fs = require("node:fs"); const config = fs.readFileSync("wrangler.toml", "utf8"); const block = config.split("[[r2_buckets]]")[1]?.split(/^\[/m)[0]; const match = block?.match(/^\s*bucket_name\s*=\s*"([^"]+)"\s*$/m); if (!match) { console.error("No R2 bucket_name is configured in worker/wrangler.toml."); process.exit(1); } process.stdout.write(match[1]);')"
-          if [ -z "$bucket_name" ]; then
-            echo "No R2 bucket_name is configured in worker/wrangler.toml." >&2
-            exit 1
-          fi
-          buckets="$(npx wrangler r2 bucket list)"
-          if ! printf '%s\n' "$buckets" | awk -F: -v bucket="$bucket_name" '$1 == "name" { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); if ($2 == bucket) found = 1 } END { exit !found }'; then
-            npx wrangler r2 bucket create "$bucket_name"
-          else
-            echo "R2 bucket '$bucket_name' exists in the configured Cloudflare account."
-          fi
-        working-directory: worker
       - run: npx wrangler d1 execute festevent-db --remote --file=./migrations/0001_tenant_ai_request_limits.sql
+        working-directory: worker
+      - run: npx wrangler d1 execute festevent-db --remote --file=./migrations/0002_public_file_cache_indexes.sql
         working-directory: worker
       - name: Ensure Tenant BYOK AI key index exists in D1
         working-directory: worker
@@ -52,14 +40,20 @@ jobs:
       - name: Deploy Cloudflare Worker
         working-directory: worker
         env:
-          R2_PUBLIC_DOMAIN_VAR: ${{ vars.R2_PUBLIC_DOMAIN || '' }}
+          B2_BUCKET_NAME_VAR: ${{ vars.B2_BUCKET_NAME || 'festevent-assets' }}
+          B2_REGION_VAR: ${{ vars.B2_REGION || '' }}
+          B2_CDN_DOMAIN_VAR: ${{ vars.B2_CDN_DOMAIN || '' }}
           CUSTOM_BASE_DOMAIN_VAR: ${{ vars.CLOUDFLARE_CUSTOM_DOMAIN || '' }}
           EXTRA_CORS_ORIGINS_VAR: ${{ vars.CORS_ORIGINS || '' }}
         run: |
           DEPLOY_ARGS=()
-          if [ -n "$R2_PUBLIC_DOMAIN_VAR" ]; then
-            DEPLOY_ARGS+=(--var "R2_PUBLIC_DOMAIN:${R2_PUBLIC_DOMAIN_VAR}")
+          if [ -z "$B2_REGION_VAR" ]; then
+            echo "Set the B2_REGION repository variable to the bucket's Backblaze region." >&2
+            exit 1
           fi
+          DEPLOY_ARGS+=(--var "B2_BUCKET_NAME:${B2_BUCKET_NAME_VAR}")
+          DEPLOY_ARGS+=(--var "B2_REGION:${B2_REGION_VAR}")
+          DEPLOY_ARGS+=(--var "B2_CDN_DOMAIN:${B2_CDN_DOMAIN_VAR}")
           if [ -n "$CUSTOM_BASE_DOMAIN_VAR" ]; then
             DEPLOY_ARGS+=(--var "BASE_DOMAIN:${CUSTOM_BASE_DOMAIN_VAR}")
           fi
@@ -69,7 +63,7 @@ jobs:
           npx wrangler deploy "${DEPLOY_ARGS[@]}"
 
   pages:
-    name: Deploy Frontend (Cloudflare Pages + R2)
+    name: Deploy Frontend (Cloudflare Pages + B2)
     runs-on: ubuntu-latest
     needs: worker
     steps:
@@ -79,12 +73,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Build Expo Web bundle (R2 storage, Tenant BYOK AI)
+      - name: Build Expo Web bundle (B2 storage, Tenant BYOK AI)
         run: npm run build
         env:
           EXPO_PUBLIC_API_URL: ${{ vars.CLOUDFLARE_API_ORIGIN || 'https://festevent-api.rahawebcompany.workers.dev' }}
           EXPO_PUBLIC_APP_ORIGIN: ${{ vars.CLOUDFLARE_APP_ORIGIN || 'https://festevent.pages.dev' }}
-          EXPO_PUBLIC_STORAGE_PROVIDER: r2
-          EXPO_PUBLIC_R2_BUCKET: festevent-assets
-          EXPO_PUBLIC_R2_PUB_DOMAIN: ${{ vars.R2_PUBLIC_DOMAIN || '' }}
+          EXPO_PUBLIC_STORAGE_PROVIDER: b2
+          EXPO_PUBLIC_STORAGE_BUCKET: ${{ vars.B2_BUCKET_NAME || 'festevent-assets' }}
+          EXPO_PUBLIC_STORAGE_CDN_DOMAIN: ${{ vars.B2_CDN_DOMAIN || '' }}
       - run: npx wrangler pages deploy dist --project-name festevent --branch main --commit-dirty=true
