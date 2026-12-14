@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import type { AppContext } from '../types';
+import type { AppContext, D1DatabaseConnection } from '../types';
 import { generateUuid } from '../utils/crypto';
 
 export const dbRoutes = new Hono<AppContext>();
@@ -459,7 +459,7 @@ function buildFilterClause(filter: FilterItem, bindings: unknown[]): string | nu
 }
 
 async function hydrateRelations(
-  db: D1Database,
+  db: D1DatabaseConnection,
   parentTable: string,
   rows: Record<string, unknown>[],
   relations: RelationSpec[],

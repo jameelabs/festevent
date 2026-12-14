@@ -1,5 +1,7 @@
+export type D1DatabaseConnection = Pick<D1DatabaseSession, 'prepare' | 'batch'>;
+
 export interface Env {
-  DB: D1Database;
+  DB: D1DatabaseConnection;
   ASSETS_BUCKET?: R2Bucket;
   JWT_SECRET: string;
   APP_NAME?: string;

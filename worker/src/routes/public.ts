@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import type { AppContext } from '../types';
+import type { AppContext, D1DatabaseConnection } from '../types';
 import { hydrateRow } from './db';
 
 export const publicRoutes = new Hono<AppContext>();
@@ -54,7 +54,7 @@ type ScopeOptions = {
   allowDefault?: boolean;
 };
 
-async function resolveScope(db: D1Database, opts: ScopeOptions) {
+async function resolveScope(db: D1DatabaseConnection, opts: ScopeOptions) {
   let tid = opts.tenantId?.trim() || null;
   let fid = opts.festivalId?.trim() || null;
   const cleanHost = opts.host ? String(opts.host).split(':')[0].trim().toLowerCase() : null;

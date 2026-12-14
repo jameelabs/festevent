@@ -66,6 +66,7 @@ const storageAdapter = {
 };
 
 export const PRODUCTION_API_URL = 'https://festevent-api.rahawebcompany.workers.dev';
+const D1_BOOKMARK_STORAGE_KEY = 'festevent_d1_bookmark_v1';
 
 export function getApiBaseUrl(): string {
   const configured =
@@ -151,6 +152,11 @@ async function apiFetch<T = any>(
     ...defaultHeaders,
     ...((init.headers as Record<string, string>) || {}),
   };
+  const bookmarkKey = `${D1_BOOKMARK_STORAGE_KEY}:${baseUrl}`;
+  const bookmark = await storageAdapter.getItem(bookmarkKey);
+  if (bookmark && !mergedHeaders['X-D1-Bookmark'] && !mergedHeaders['x-d1-bookmark']) {
+    mergedHeaders['X-D1-Bookmark'] = bookmark;
+  }
 
   if (init.body instanceof FormData || init.body instanceof Blob || init.body instanceof ArrayBuffer) {
     delete mergedHeaders['Content-Type'];
@@ -160,6 +166,10 @@ async function apiFetch<T = any>(
     ...init,
     headers: mergedHeaders,
   });
+  const nextBookmark = response.headers.get('x-d1-bookmark');
+  if (nextBookmark) {
+    await storageAdapter.setItem(bookmarkKey, nextBookmark);
+  }
 
   const text = await response.text();
   let parsed: any = null;

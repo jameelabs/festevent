@@ -51,8 +51,8 @@ export const corsMiddleware: MiddlewareHandler<AppContext> = async (c, next) => 
   if (c.req.method === 'OPTIONS') {
     const headers: Record<string, string> = {
       'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS',
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Client-Info, X-Api-Key, Prefer, Range, If-None-Match',
-      'Access-Control-Expose-Headers': 'Content-Range, X-Total-Count, ETag',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Client-Info, X-Api-Key, X-D1-Bookmark, Prefer, Range, If-None-Match',
+      'Access-Control-Expose-Headers': 'Content-Range, X-Total-Count, ETag, X-D1-Bookmark',
       'Access-Control-Max-Age': '86400',
       Vary: 'Origin',
     };
@@ -71,8 +71,8 @@ export const corsMiddleware: MiddlewareHandler<AppContext> = async (c, next) => 
     c.header('Access-Control-Allow-Origin', allowOrigin);
   }
   c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS');
-  c.header('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Client-Info, X-Api-Key, Prefer, Range, If-None-Match');
-  c.header('Access-Control-Expose-Headers', 'Content-Range, X-Total-Count, ETag');
+  c.header('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Client-Info, X-Api-Key, X-D1-Bookmark, Prefer, Range, If-None-Match');
+  c.header('Access-Control-Expose-Headers', 'Content-Range, X-Total-Count, ETag, X-D1-Bookmark');
   if (allowed) {
     c.header('Access-Control-Allow-Credentials', 'true');
   }

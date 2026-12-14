@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import type { AppContext } from '../types';
+import type { AppContext, D1DatabaseConnection } from '../types';
 import { hydrateRow } from './db';
 import { generateRandomHex, generateUuid, sha256Hex } from '../utils/crypto';
 
@@ -28,7 +28,7 @@ function parseJsonArray<T = unknown>(raw: unknown): T[] {
   return [];
 }
 
-async function resolveDefaultTenantAndFestival(db: D1Database, tenantId?: string | null, festivalId?: string | null) {
+async function resolveDefaultTenantAndFestival(db: D1DatabaseConnection, tenantId?: string | null, festivalId?: string | null) {
   let resolvedTenantId = tenantId || null;
   let resolvedFestivalId = festivalId || null;
 
@@ -51,7 +51,7 @@ async function resolveDefaultTenantAndFestival(db: D1Database, tenantId?: string
 }
 
 async function computeLeaderboard(
-  db: D1Database,
+  db: D1DatabaseConnection,
   tenantId: string | null,
   festivalId: string | null,
   publicOnly: boolean,
@@ -104,7 +104,7 @@ async function computeLeaderboard(
 }
 
 async function fetchPublishedResults(
-  db: D1Database,
+  db: D1DatabaseConnection,
   tenantId: string | null,
   festivalId: string | null,
   publicOnly = true,
@@ -210,7 +210,7 @@ const DEFAULT_PUBLIC_SECTIONS: Record<string, boolean> = {
   media: true,
 };
 
-async function buildTenantFeatureSettings(db: D1Database, tenantId: string, publicOnly = false) {
+async function buildTenantFeatureSettings(db: D1DatabaseConnection, tenantId: string, publicOnly = false) {
   const row = await db
     .prepare(`SELECT settings_json, updated_at FROM tenant_feature_settings WHERE tenant_id = ? LIMIT 1`)
     .bind(tenantId)
@@ -263,7 +263,7 @@ async function buildTenantFeatureSettings(db: D1Database, tenantId: string, publ
   };
 }
 
-async function resolveTeamLeaderContext(db: D1Database, authUser: { id: string; tenant_id?: string | null } | null) {
+async function resolveTeamLeaderContext(db: D1DatabaseConnection, authUser: { id: string; tenant_id?: string | null } | null) {
   if (!authUser) return null;
   const row = await db
     .prepare(

@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import type { AppContext } from '../types';
+import type { AppContext, D1DatabaseConnection } from '../types';
 import {
   generateUuid,
   hashPassword,
@@ -14,7 +14,7 @@ import { resolveAuthUser } from '../middleware/auth';
 export const authRoutes = new Hono<AppContext>();
 
 async function issueSessionTokens(
-  db: D1Database,
+  db: D1DatabaseConnection,
   jwtSecret: string,
   user: {
     id: string;
@@ -106,7 +106,7 @@ async function issueSessionTokens(
 }
 
 export async function authenticateIdentifier(
-  db: D1Database,
+  db: D1DatabaseConnection,
   jwtSecret: string,
   identifier: string,
   password: string,

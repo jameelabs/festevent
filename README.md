@@ -90,6 +90,7 @@ npx wrangler deploy --dry-run --outdir=/tmp/festevent-worker-check
    npx wrangler deploy
    ```
    Note the deployed Worker URL (e.g., `https://festevent-api.<your-subdomain>.workers.dev`).
+   The Worker uses a D1 session per request and returns its `X-D1-Bookmark`; the API client sends that bookmark on the next request to keep reads consistent with prior writes.
 
 4. **R2 media storage**:
    The Worker binds the R2 bucket named by `bucket_name` in `worker/wrangler.toml`. The deploy workflow checks the configured Cloudflare account and creates the bucket if it is missing. For local development, Wrangler emulates the configured bucket; the Worker retains a D1 fallback when the binding is unavailable.

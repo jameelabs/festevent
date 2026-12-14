@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import type { AppContext } from './types';
+import type { AppContext, Env } from './types';
 import { corsMiddleware } from './utils/cors';
 import { optionalAuthMiddleware } from './middleware/auth';
 import { authRoutes } from './routes/auth';
@@ -95,4 +95,20 @@ app.onError((err, c) => {
   return c.json({ error: 'INTERNAL_ERROR', message: err?.message || 'Internal server error' }, 500);
 });
 
-export default app;
+type WorkerBindings = Omit<Env, 'DB'> & { DB: D1Database };
+
+export default {
+  async fetch(request: Request, env: WorkerBindings, ctx: ExecutionContext): Promise<Response> {
+    const bookmark = request.headers.get('x-d1-bookmark') ?? 'first-unconstrained';
+    const session = env.DB.withSession(bookmark);
+    const sessionEnv: Env = { ...env, DB: session };
+    const response = await app.fetch(request, sessionEnv, ctx);
+    const headers = new Headers(response.headers);
+    headers.set('x-d1-bookmark', session.getBookmark() ?? '');
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  },
+};

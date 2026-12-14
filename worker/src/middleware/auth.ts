@@ -1,8 +1,8 @@
 import type { MiddlewareHandler } from 'hono';
-import type { AppContext, AuthUser } from '../types';
+import type { AppContext, AuthUser, D1DatabaseConnection } from '../types';
 import { verifyJwt } from '../utils/crypto';
 
-export async function resolveAuthUser(db: D1Database, jwtSecret: string, authHeader?: string | null): Promise<AuthUser | null> {
+export async function resolveAuthUser(db: D1DatabaseConnection, jwtSecret: string, authHeader?: string | null): Promise<AuthUser | null> {
   if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
   const token = authHeader.slice(7).trim();
   if (!token) return null;
