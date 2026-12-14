@@ -1,47 +1,15 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { apiClient } from '../../core/config/apiClient';
+import { apiClient, getApiBaseUrl } from '../../core/config/apiClient';
 import { buildPublicFestivalContext, sanitizeResponse } from '../../services/publicAiService';
 
 export async function POST(request: Request) {
   try {
-    // 1. Fetch active API Keys from the database
-    const { data: dbKeys, error: dbError } = await apiClient
-      .from('system_api_keys')
-      .select('provider, key_value')
-      .eq('is_active', true)
-      .order('created_at', { ascending: true });
-
-    let apiKeys: { provider: string, key: string }[] = [];
-
-    if (dbKeys && dbKeys.length > 0) {
-      apiKeys = dbKeys.map((k: any) => ({ provider: k.provider, key: k.key_value }));
-    } else {
-      // Fallback to environment variables if no DB keys exist
-      const envKeyString = process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEYS || '';
-      const envKeys = envKeyString.split(',').map((k: string) => k.trim()).filter((k: string) => k.length > 0);
-      apiKeys = envKeys.map((key: string) => ({ provider: 'gemini', key }));
-    }
-
-    if (apiKeys.length === 0) {
-      console.error('No API keys configured in database or environment variables.');
-      return Response.json(
-        { error: 'AI Assistant is currently offline. No active API keys found.' },
-        { status: 500 }
-      );
-    }
-
-    // 2. Parse request body
     const body = await request.json();
-    const { message, chatHistory = [], festivalId } = body;
+    const { message, chatHistory = [], festivalId, tenantId } = body;
 
     if (!message) {
-      return Response.json(
-        { error: 'Message field is required.' },
-        { status: 400 }
-      );
+      return Response.json({ error: 'Message field is required.' }, { status: 400 });
     }
 
-    // 3. Resolve active festival_id if not provided
     let activeFestivalId = festivalId;
     if (!activeFestivalId) {
       const { data: activeFestival, error: festivalError } = await apiClient
@@ -53,15 +21,13 @@ export async function POST(request: Request) {
         .maybeSingle();
 
       if (festivalError || !activeFestival) {
-        console.error('Could not find an active festival calendar:', festivalError);
-        return Response.json(
-          { response: 'Festival is currently not active. Standings and assistant will be online soon.' }
-        );
+        return Response.json({
+          response: 'Festival is currently not active. Standings and assistant will be online soon.',
+        });
       }
       activeFestivalId = activeFestival.id;
     }
 
-    // 4. Build public festival context (under 2KB)
     const festivalContext = await buildPublicFestivalContext(activeFestivalId);
 
     const currentKolkataDate = new Date().toLocaleDateString('en-IN', {
@@ -77,9 +43,6 @@ export async function POST(request: Request) {
       minute: '2-digit',
     });
 
-    let aiText = '';
-    let lastError: any = null;
-
     const systemInstruction = `You are the "Festevent AI Assistant", a friendly, public-facing virtual chatbot for festival results and schedules.
 
 CRITICAL SAFETY RULES:
@@ -92,23 +55,11 @@ CRITICAL SAFETY RULES:
 CANDIDATE SEARCH RULES:
 - When a user asks for a candidate's profile by name or chest number, provide the details found in the context.
 - ALWAYS include a clickable link to their full profile using this EXACT syntax: [LINK:/candidate/{Slug}|View Candidate Profile]
-  For example: [LINK:/candidate/ali-hassan-101|View Ali's Profile]
 - If there are multiple candidates with the same or highly similar names, list ALL matching candidates with their respective links.
-- Instead of asking them to type the chest number, provide clickable options for each matching candidate using this EXACT syntax: [OPTION:query_text|button_label]
-  For example: [OPTION:Show profile for Chest No 101|Ali (Chest 101)]
-- You can use this [OPTION:query|label] syntax anytime you want to give the user quick clickable buttons to choose from in your response!
+- Provide clickable options using this EXACT syntax: [OPTION:query_text|button_label]
 
 MULTILINGUAL CAPABILITIES:
-- You understand Malayalam, English, and Manglish (Malayalam typed in Latin letters, e.g., "aaran lead cheyyunne?", "mappila pattu result vannoo?").
-- You must match the language style of the user query:
-  - If they ask in Malayalam, reply in natural Malayalam.
-  - If they ask in English, reply in natural English.
-  - If they ask in Manglish or mixed English-Malayalam, reply in mixed Malayalam-English or Manglish style, keeping it natural, concise, and friendly.
-
-RESPONSE STYLE:
-- Keep responses concise, simple, and mobile-friendly.
-- Avoid technical jargon, system configuration info, or referencing database views.
-- Treat all users as guests/audience members of the festival.
+- You understand Malayalam, English, and Manglish and match the user's language style naturally.
 
 FESTIVAL CONTEXT DATA:
 [CONTEXT]
@@ -116,50 +67,38 @@ Current Date: ${currentKolkataDate}
 Current Time: ${currentKolkataTime} (Asia/Kolkata)
 
 ${festivalContext}
-[/CONTEXT]
+[/CONTEXT]`;
 
-Use the above CONTEXT to answer the user query accurately. If the context does not contain the answer, politely state that the info is not available.`;
+    // Route strictly through Worker Tenant BYOK AI endpoint (never uses platform/owner env keys)
+    const workerRes = await fetch(`${getApiBaseUrl()}/api/ai/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        scope: 'public',
+        festivalId: activeFestivalId,
+        tenantId,
+        message,
+        history: Array.isArray(chatHistory) ? chatHistory : [],
+        systemInstruction,
+      }),
+    });
 
-    // 7. Loop through all provided API keys. If one fails (e.g. quota limit), try the next.
-    for (let i = 0; i < apiKeys.length; i++) {
-      const apiKeyObj = apiKeys[i];
-      try {
-        if (apiKeyObj.provider === 'gemini') {
-          // --- GEMINI LOGIC ---
-          const genAI = new GoogleGenerativeAI(apiKeyObj.key);
-          const model = genAI.getGenerativeModel({
-            model: 'gemini-2.5-flash',
-            systemInstruction,
-          });
-
-          // Map chat history for Gemini expected roles ('user' or 'model')
-          const mappedHistory = chatHistory.map((h: any) => ({
-            role: h.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: h.content }],
-          }));
-
-          const chatSession = model.startChat({ history: mappedHistory });
-          const result = await chatSession.sendMessage(message);
-          aiText = result.response.text();
-        }
-
-        // Success! Break out of the loop
-        if (aiText) break;
-
-      } catch (err: any) {
-        console.warn(`${apiKeyObj.provider.toUpperCase()} API Key failed:`, err.message);
-        lastError = err;
-        // Continue to the next key if this one fails (e.g. quota limit)
-      }
+    const aiPayload = (await workerRes.json().catch(() => null)) as any;
+    if (!aiPayload?.ok || !aiPayload?.response) {
+      return Response.json(
+        {
+          error:
+            aiPayload?.error ||
+            'AI Assistant is not enabled for this workspace. The workspace admin can attach their own API key in Admin → Settings → API Keys.',
+          code: aiPayload?.code || 'TENANT_AI_KEY_REQUIRED',
+        },
+        { status: aiPayload?.code === 'TENANT_AI_KEY_REQUIRED' ? 422 : 502 },
+      );
     }
 
-    if (!aiText) {
-      throw new Error(lastError?.message || 'All provided API keys failed.');
-    }
-
-    // 8. Deduplicate repeated paragraphs (common Llama hallucination issue)
+    const aiText = String(aiPayload.response);
     const deduplicatedText = (() => {
-      const paragraphs = aiText.split('\n').filter(p => p.trim().length > 0);
+      const paragraphs = aiText.split('\n').filter((p) => p.trim().length > 0);
       const seen = new Set<string>();
       const unique: string[] = [];
       for (const p of paragraphs) {
@@ -172,15 +111,12 @@ Use the above CONTEXT to answer the user query accurately. If the context does n
       return unique.join('\n');
     })();
 
-    // 9. Sanitize and return response
-    const sanitizedResponse = sanitizeResponse(deduplicatedText);
-
-    return Response.json({ response: sanitizedResponse });
+    return Response.json({ response: sanitizeResponse(deduplicatedText) });
   } catch (error: any) {
     console.error('Error in public-ai-chat API route:', error);
     return Response.json(
-      { error: 'Something went wrong while processing your request: ' + error.message },
-      { status: 500 }
+      { error: 'Something went wrong while processing your request.' },
+      { status: 500 },
     );
   }
 }

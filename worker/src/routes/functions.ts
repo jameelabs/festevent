@@ -34,11 +34,16 @@ functionRoutes.post('/:name', async (c) => {
 
     case 'r2-presign': {
       const origin = new URL(c.req.url).origin;
-      const res = await handleStoragePresign(c.env, origin, {
-        objectKey: body.objectKey ? String(body.objectKey) : undefined,
-        contentType: body.contentType ? String(body.contentType) : undefined,
-        operation: body.operation ? String(body.operation) : undefined,
-      });
+      const res = await handleStoragePresign(
+        c.env,
+        origin,
+        {
+          objectKey: body.objectKey ? String(body.objectKey) : undefined,
+          contentType: body.contentType ? String(body.contentType) : undefined,
+          operation: body.operation ? String(body.operation) : undefined,
+        },
+        authUser,
+      );
       return c.json(res.payload, res.status);
     }
 

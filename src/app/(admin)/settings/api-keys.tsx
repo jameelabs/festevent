@@ -1,29 +1,34 @@
 import { coreColor } from '@/constants/coreTheme';
 import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, ActivityIndicator } from 'react-native';
 import { apiClient } from '../../../core/config/apiClient';
-import { Key, Plus, Pause, Play, Trash2 } from 'lucide-react-native';
-import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/shadcn/card';
+import { Key, ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-react-native';
+import { Card, CardContent } from '../../../components/ui/shadcn/card';
 import { Button } from '../../../components/ui/shadcn/button';
 import { Input } from '../../../components/ui/shadcn/input';
 import { Label } from '../../../components/ui/shadcn/label';
 
-type Provider = 'gemini' | 'llama' | 'openai' | 'anthropic';
+type Provider = 'gemini' | 'openai' | 'anthropic';
 
-interface ApiKey {
+interface TenantApiKey {
   id: string;
+  tenant_id: string | null;
   provider: Provider;
-  key_value: string;
+  label: string | null;
+  masked_key: string;
   is_active: boolean;
   created_at: string;
 }
 
 export default function ApiKeysSettingsScreen() {
-  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
+  const [apiKeys, setApiKeys] = useState<TenantApiKey[]>([]);
   const [loading, setLoading] = useState(true);
   const [newKey, setNewKey] = useState('');
+  const [keyLabel, setKeyLabel] = useState('');
   const [selectedProvider, setSelectedProvider] = useState<Provider>('gemini');
   const [isAdding, setIsAdding] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   useEffect(() => {
     fetchApiKeys();
@@ -31,91 +36,112 @@ export default function ApiKeysSettingsScreen() {
 
   const fetchApiKeys = async () => {
     setLoading(true);
-    const { data, error } = await apiClient
-      .from('system_api_keys')
-      .select('*')
-      .order('created_at', { ascending: false });
-
+    const { data, error } = await apiClient.ai.listKeys();
     if (error) {
-      console.warn('Error fetching API keys:', error);
+      setFeedback({ type: 'error', message: error.message || 'Could not load workspace API keys.' });
+      setApiKeys([]);
     } else {
-      setApiKeys(data || []);
+      setApiKeys((data || []) as TenantApiKey[]);
     }
     setLoading(false);
   };
 
   const handleAddKey = async () => {
+    setFeedback(null);
     if (!newKey.trim()) {
-      Alert.alert('Error', 'Please enter an API Key');
+      setFeedback({ type: 'error', message: 'Please paste your API key before saving.' });
       return;
     }
 
     setIsAdding(true);
-    const { error } = await apiClient
-      .from('system_api_keys')
-      .insert([{ provider: selectedProvider, key_value: newKey.trim(), is_active: true }]);
+    const { error } = await apiClient.ai.addKey({
+      provider: selectedProvider,
+      apiKey: newKey.trim(),
+      label: keyLabel.trim() || undefined,
+    });
 
     if (error) {
-      Alert.alert('Error', error.message);
+      setFeedback({ type: 'error', message: error.message || 'Could not save API key.' });
     } else {
       setNewKey('');
-      fetchApiKeys();
-      Alert.alert('Success', 'API Key added successfully');
+      setKeyLabel('');
+      setFeedback({
+        type: 'success',
+        message: `${selectedProvider.toUpperCase()} key saved and encrypted for this workspace.`,
+      });
+      await fetchApiKeys();
     }
     setIsAdding(false);
   };
 
   const toggleStatus = async (id: string, currentStatus: boolean) => {
-    const { error } = await apiClient
-      .from('system_api_keys')
-      .update({ is_active: !currentStatus })
-      .eq('id', id);
-
+    setFeedback(null);
+    const { error } = await apiClient.ai.updateKey(id, { is_active: !currentStatus });
     if (error) {
-      Alert.alert('Error', error.message);
+      setFeedback({ type: 'error', message: error.message || 'Could not update key status.' });
     } else {
-      fetchApiKeys();
+      await fetchApiKeys();
     }
   };
 
-  const deleteKey = async (id: string) => {
-    Alert.alert(
-      'Delete Key',
-      'Are you sure you want to delete this API Key?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            const { error } = await apiClient.from('system_api_keys').delete().eq('id', id);
-            if (error) {
-              Alert.alert('Error', error.message);
-            } else {
-              fetchApiKeys();
-            }
-          }
-        }
-      ]
-    );
+  const confirmDeleteKey = async (id: string) => {
+    setFeedback(null);
+    const { error } = await apiClient.ai.deleteKey(id);
+    setPendingDeleteId(null);
+    if (error) {
+      setFeedback({ type: 'error', message: error.message || 'Could not delete API key.' });
+    } else {
+      setFeedback({ type: 'success', message: 'API key removed from your workspace.' });
+      await fetchApiKeys();
+    }
   };
 
   return (
     <ScrollView className="flex-1 bg-ssf-bg py-6 px-4">
-      {/* Page Title */}
       <View className="mb-6">
-        <Text className="text-3xl font-poppins-black text-ui-text">API Keys</Text>
-        <Text className="text-sm font-poppins text-ui-text-muted mt-1">Manage AI provider keys</Text>
+        <Text className="text-3xl font-poppins-black text-ui-text">Workspace AI Keys</Text>
+        <Text className="text-sm font-poppins text-ui-text-muted mt-1">
+          Attach your own API key to enable AI assistants for this tenant workspace.
+        </Text>
       </View>
 
-      {/* Add New Key */}
+      <Card className="mb-5">
+        <CardContent className="p-4 flex-row items-start gap-3">
+          <ShieldCheck size={20} color={coreColor('#0F766E', 'primaryText')} />
+          <View className="flex-1">
+            <Text className="font-poppins-bold text-ui-text text-sm">
+              Bring Your Own Key (BYOK)
+            </Text>
+            <Text className="font-poppins text-ui-text-muted text-xs mt-1 leading-5">
+              Festevent does not bill or share a platform AI key. Your key is encrypted server-side,
+              scoped strictly to your workspace, and never returned in full to browsers.
+            </Text>
+          </View>
+        </CardContent>
+      </Card>
+
+      {feedback && (
+        <Card className="mb-5">
+          <CardContent className="p-3.5 flex-row items-center gap-2.5">
+            {feedback.type === 'success' ? (
+              <CheckCircle2 size={18} color={coreColor('#15803D', 'text')} />
+            ) : (
+              <AlertCircle size={18} color={coreColor('#B91C1C', 'text')} />
+            )}
+            <Text className="flex-1 font-poppins text-sm text-ui-text">
+              {feedback.message}
+            </Text>
+          </CardContent>
+        </Card>
+      )}
+
       <Card className="mb-6">
         <CardContent className="p-4">
-          <Text className="font-poppins-bold text-ui-text text-base mb-4">Add New API Key</Text>
+          <Text className="font-poppins-bold text-ui-text text-base mb-4">Attach API Key</Text>
 
-          <Label className="mb-2">Select Provider</Label>
-          <View className="flex-row gap-2 mb-4">
-            {(['gemini', 'openai', 'anthropic'] as Provider[]).map(provider => (
+          <Label className="mb-2">AI Provider</Label>
+          <View className="flex-row flex-wrap gap-2 mb-4">
+            {(['gemini', 'openai', 'anthropic'] as Provider[]).map((provider) => (
               <Button
                 key={provider}
                 variant={selectedProvider === provider ? 'default' : 'outline'}
@@ -128,9 +154,18 @@ export default function ApiKeysSettingsScreen() {
           </View>
 
           <View className="mb-4">
+            <Label>Label (optional)</Label>
+            <Input
+              placeholder="e.g. Festival Main Key"
+              value={keyLabel}
+              onChangeText={setKeyLabel}
+            />
+          </View>
+
+          <View className="mb-4">
             <Label>API Key</Label>
             <Input
-              placeholder={`Enter your ${selectedProvider.toUpperCase()} API Key`}
+              placeholder={`Paste your ${selectedProvider.toUpperCase()} API key`}
               value={newKey}
               onChangeText={setNewKey}
               secureTextEntry
@@ -138,60 +173,81 @@ export default function ApiKeysSettingsScreen() {
           </View>
 
           <Button onPress={handleAddKey} disabled={isAdding}>
-            {isAdding ? 'Saving...' : 'Save Key'}
+            {isAdding ? 'Encrypting & Saving...' : 'Save Workspace Key'}
           </Button>
         </CardContent>
       </Card>
 
-      {/* Active Keys */}
-      <Text className="font-poppins-bold text-ui-text text-lg mb-3">Manage Active Keys</Text>
+      <Text className="font-poppins-bold text-ui-text text-lg mb-3">Connected Keys</Text>
 
       {loading ? (
-        <ActivityIndicator color={coreColor("#0F766E", 'primaryText')} style={{ marginTop: 40 }} />
+        <ActivityIndicator color={coreColor('#0F766E', 'primaryText')} style={{ marginTop: 40 }} />
       ) : apiKeys.length === 0 ? (
         <Card>
           <CardContent className="p-6 items-center">
-            <Key size={40} color={coreColor("#CBD5E1", 'text')} />
-            <Text className="font-poppins text-ui-text-muted mt-3 text-center">
-              No API Keys found. The system is using fallback .env keys.
+            <Key size={36} color={coreColor('#CBD5E1', 'text')} />
+            <Text className="font-poppins-bold text-ui-text mt-3 text-center">
+              AI features are currently off for this workspace
+            </Text>
+            <Text className="font-poppins text-ui-text-muted mt-1 text-xs text-center">
+              Attach your own Gemini, OpenAI, or Anthropic API key above to activate AI chat for your admin and public festival portal.
             </Text>
           </CardContent>
         </Card>
       ) : (
         apiKeys.map((key) => (
           <Card key={key.id} className="mb-3">
-            <CardContent className="p-4 flex-row items-center justify-between">
-              <View className="flex-1 pr-3">
-                <View className="flex-row items-center mb-1">
+            <CardContent className="p-4 flex-row flex-wrap items-center justify-between gap-3">
+              <View className="flex-1 min-w-[180px] pr-2">
+                <View className="flex-row items-center flex-wrap gap-2 mb-1">
                   <Text className="font-poppins-bold text-ui-text text-base capitalize">
-                    {key.provider === 'llama' ? 'Llama (Groq)' : key.provider}
+                    {key.label ? `${key.label} (${key.provider})` : key.provider}
                   </Text>
-                  <View className={`ml-2 px-2 py-0.5 rounded ${key.is_active ? 'bg-core-success-soft-green-100' : 'bg-ui-muted'}`}>
+                  <View className={`px-2 py-0.5 rounded ${key.is_active ? 'bg-core-success-soft-green-100' : 'bg-ui-muted'}`}>
                     <Text className={`font-poppins-bold text-[10px] ${key.is_active ? 'text-core-success-green-700' : 'text-ui-text-muted'}`}>
-                      {key.is_active ? 'ACTIVE' : 'INACTIVE'}
+                      {key.is_active ? 'ACTIVE' : 'PAUSED'}
                     </Text>
                   </View>
                 </View>
                 <Text className="font-poppins text-ui-text-muted text-xs" numberOfLines={1}>
-                  {key.key_value.substring(0, 8)}••••••••{key.key_value.substring(key.key_value.length - 4)}
+                  {key.masked_key}
                 </Text>
               </View>
 
-              <View className="flex-row gap-2">
+              <View className="flex-row items-center gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onPress={() => toggleStatus(key.id, key.is_active)}
                 >
-                  {key.is_active ? 'Disable' : 'Enable'}
+                  {key.is_active ? 'Pause' : 'Activate'}
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onPress={() => deleteKey(key.id)}
-                >
-                  Delete
-                </Button>
+                {pendingDeleteId === key.id ? (
+                  <>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onPress={() => confirmDeleteKey(key.id)}
+                    >
+                      Confirm
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onPress={() => setPendingDeleteId(null)}
+                    >
+                      Cancel
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => setPendingDeleteId(key.id)}
+                  >
+                    Remove
+                  </Button>
+                )}
               </View>
             </CardContent>
           </Card>

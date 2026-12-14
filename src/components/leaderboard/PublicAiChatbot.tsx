@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { apiClient } from '../../core/config/apiClient';
 import { buildPublicFestivalContext, sanitizeResponse } from '../../services/publicAiService';
 import {
@@ -201,55 +200,33 @@ ${festivalContext}
 
 Use the above CONTEXT to answer the user query accurately. If the context does not contain the answer, politely state that the info is not available.`;
 
-      // 3. Resolve active API Key
-      let apiKey = '';
-      try {
-        const { data: dbKeys } = await apiClient
-          .from('system_api_keys')
-          .select('provider, key_value')
-          .eq('provider', 'gemini')
-          .eq('is_active', true)
-          .order('created_at', { ascending: true })
-          .limit(1)
-          .maybeSingle();
-
-        if (dbKeys?.key_value) {
-          apiKey = dbKeys.key_value;
-        }
-      } catch (e) {
-        console.warn('Could not fetch Gemini key from database (expected if RLS is active):', e);
-      }
-
-      if (!apiKey) {
-        apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY || '';
-      }
-
-      if (!apiKey) {
-        throw new Error('AI Assistant is currently offline. No API key configured.');
-      }
-
-      // 4. Initialize Gemini AI client
-      const genAI = new GoogleGenerativeAI(apiKey);
-      const model = genAI.getGenerativeModel({
-        model: 'gemini-2.5-flash',
-        systemInstruction,
-      });
-
-      // 5. Build chat history for Gemini API
+      // 3. Build chat history for tenant BYOK AI endpoint
       const chatHistoryForApi = messages
         .filter((m) => m.id !== 'welcome')
         .map((m) => ({
-          role: m.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: m.content }],
+          role: m.role,
+          content: m.content,
         }));
 
-      const chatSession = model.startChat({ history: chatHistoryForApi });
-      const result = await chatSession.sendMessage(trimmed);
-      const aiText = result.response.text();
+      // 4. Call server-side Worker BYOK AI endpoint (uses ONLY this tenant's own attached API key)
+      const aiResult = await apiClient.ai.chat({
+        scope: 'public',
+        festivalId: activeFestivalId,
+        message: trimmed,
+        history: chatHistoryForApi,
+        systemInstruction,
+      });
 
-      if (!aiText) {
-        throw new Error('No response from Gemini API.');
+      if (!aiResult.ok || !aiResult.response) {
+        if (aiResult.code === 'TENANT_AI_KEY_REQUIRED') {
+          throw new Error(
+            'AI Assistant is not enabled for this festival yet. The workspace admin can enable it by adding their own API key in Admin → Settings → API Keys.',
+          );
+        }
+        throw new Error(aiResult.error || 'AI Assistant could not answer right now.');
       }
+
+      const aiText = aiResult.response;
 
       // 6. Deduplicate paragraphs
       const deduplicatedText = (() => {

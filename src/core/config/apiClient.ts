@@ -852,6 +852,109 @@ export const apiClient = {
     },
   },
 
+  ai: {
+    async listKeys(tenantId?: string): Promise<ApiResponse<{
+      id: string;
+      tenant_id: string | null;
+      provider: 'gemini' | 'openai' | 'anthropic';
+      label: string | null;
+      masked_key: string;
+      is_active: boolean;
+      created_at: string;
+    }[]>> {
+      try {
+        const qs = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
+        const res = await apiFetch<any>(`/api/ai/keys${qs}`, { method: 'GET' });
+        return {
+          data: res.body?.data ?? null,
+          error: res.body?.error ?? (res.ok ? null : { message: `HTTP ${res.status}`, status: res.status }),
+          count: Array.isArray(res.body?.data) ? res.body.data.length : null,
+        };
+      } catch (err: any) {
+        return { data: null, error: { code: 'NETWORK_ERROR', message: err?.message || 'Failed to load AI keys' }, count: null };
+      }
+    },
+
+    async addKey(input: {
+      provider: 'gemini' | 'openai' | 'anthropic';
+      apiKey: string;
+      label?: string;
+      tenantId?: string;
+    }): Promise<ApiResponse<any>> {
+      try {
+        const res = await apiFetch<any>('/api/ai/keys', {
+          method: 'POST',
+          body: JSON.stringify(input),
+        });
+        return {
+          data: res.body?.data ?? null,
+          error: res.body?.error ?? (res.ok ? null : { message: `HTTP ${res.status}`, status: res.status }),
+          count: null,
+        };
+      } catch (err: any) {
+        return { data: null, error: { code: 'NETWORK_ERROR', message: err?.message || 'Failed to save API key' }, count: null };
+      }
+    },
+
+    async updateKey(
+      id: string,
+      patch: { is_active?: boolean; label?: string | null; tenantId?: string },
+    ): Promise<ApiResponse<any>> {
+      try {
+        const res = await apiFetch<any>(`/api/ai/keys/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(patch),
+        });
+        return {
+          data: res.body?.data ?? null,
+          error: res.body?.error ?? (res.ok ? null : { message: `HTTP ${res.status}`, status: res.status }),
+          count: null,
+        };
+      } catch (err: any) {
+        return { data: null, error: { code: 'NETWORK_ERROR', message: err?.message || 'Failed to update API key' }, count: null };
+      }
+    },
+
+    async deleteKey(id: string, tenantId?: string): Promise<ApiResponse<{ id: string; deleted: boolean }>> {
+      try {
+        const qs = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
+        const res = await apiFetch<any>(`/api/ai/keys/${encodeURIComponent(id)}${qs}`, {
+          method: 'DELETE',
+        });
+        return {
+          data: res.body?.data ?? null,
+          error: res.body?.error ?? (res.ok ? null : { message: `HTTP ${res.status}`, status: res.status }),
+          count: null,
+        };
+      } catch (err: any) {
+        return { data: null, error: { code: 'NETWORK_ERROR', message: err?.message || 'Failed to delete API key' }, count: null };
+      }
+    },
+
+    async chat(payload: {
+      scope: 'public' | 'admin';
+      tenantId?: string;
+      festivalId?: string;
+      message: string;
+      history?: { role: 'user' | 'assistant'; content: string }[];
+      systemInstruction?: string;
+      model?: string;
+    }): Promise<{ ok: boolean; provider?: string; response?: string; code?: string; error?: string }> {
+      try {
+        const res = await apiFetch<any>('/api/ai/chat', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        if (!res.body) {
+          return { ok: false, code: 'EMPTY_RESPONSE', error: `AI request failed (HTTP ${res.status})` };
+        }
+        return res.body;
+      } catch (err: any) {
+        return { ok: false, code: 'NETWORK_ERROR', error: err?.message || 'Could not reach AI service' };
+      }
+    },
+  },
+
   channel(topic: string) {
     return new RealtimeChannelShim(topic);
   },

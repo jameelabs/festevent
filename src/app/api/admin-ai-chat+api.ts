@@ -1,27 +1,8 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { apiClient } from '../../core/config/apiClient';
+import { apiClient, getApiBaseUrl } from '../../core/config/apiClient';
 
 // Modular AI Interface
 interface AIProvider {
   generateResponse(prompt: string, systemInstruction: string, tools: any[], context: any): Promise<string>;
-}
-
-// Gemini Provider
-class GeminiProvider implements AIProvider {
-  private apiKey: string;
-  constructor(apiKey: string) {
-    this.apiKey = apiKey;
-  }
-  async generateResponse(prompt: string, systemInstruction: string, _tools: any[], context: any): Promise<string> {
-    const genAI = new GoogleGenerativeAI(this.apiKey);
-    const model = genAI.getGenerativeModel({
-      model: 'gemini-2.5-flash',
-      systemInstruction,
-    });
-    const enhancedPrompt = `Context Data:\n${JSON.stringify(context, null, 2)}\n\nUser Question:\n${prompt}`;
-    const result = await model.generateContent(enhancedPrompt);
-    return result.response.text();
-  }
 }
 
 // Local AI Provider (Ollama Qwen Integration)
@@ -169,24 +150,36 @@ CRITICAL SAFETY RULES:
 Analyze this data and answer the user's question precisely:`;
 
     let aiResponse = '';
+    const authHeader = request.headers.get('authorization') || '';
+    const workerBase = getApiBaseUrl();
 
-    const { data: dbKeys } = await apiClient
-      .from('system_api_keys')
-      .select('key_value')
-      .eq('provider', 'gemini')
-      .eq('is_active', true);
-    const geminiKey = dbKeys && dbKeys.length > 0 ? dbKeys[0].key_value : (process.env.GEMINI_API_KEY || '');
-
-    if (geminiKey) {
-      try {
-        const geminiProvider = new GeminiProvider(geminiKey);
-        aiResponse = await geminiProvider.generateResponse(message, systemInstruction, [], deepAnalytics);
-      } catch (e: any) {
-        console.warn('Gemini Failed, falling back to Local AI:', e.message);
-        const localProvider = new LocalAIProvider();
-        aiResponse = await localProvider.generateResponse(message, systemInstruction, [], deepAnalytics);
+    try {
+      const workerRes = await fetch(`${workerBase}/api/ai/chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authHeader ? { Authorization: authHeader } : {}),
+        },
+        body: JSON.stringify({
+          scope: 'admin',
+          tenantId,
+          festivalId,
+          message: `Context Data:\n${JSON.stringify(deepAnalytics, null, 2)}\n\nUser Question:\n${message}`,
+          systemInstruction,
+        }),
+      });
+      const data = (await workerRes.json().catch(() => null)) as any;
+      if (data?.ok && data?.response) {
+        aiResponse = data.response;
+      } else if (data?.code === 'TENANT_AI_KEY_REQUIRED') {
+        aiResponse =
+          'AI features require your workspace to attach its own API key in Admin → Settings → API Keys.';
       }
-    } else {
+    } catch (e: any) {
+      console.warn('Tenant BYOK AI request failed:', e?.message);
+    }
+
+    if (!aiResponse) {
       const localProvider = new LocalAIProvider();
       aiResponse = await localProvider.generateResponse(message, systemInstruction, [], deepAnalytics);
     }

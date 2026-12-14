@@ -8,10 +8,18 @@ import { rpcRoutes } from './routes/rpc';
 import { functionRoutes } from './routes/functions';
 import { publicRoutes } from './routes/public';
 import { storageRoutes } from './routes/storage';
+import { aiRoutes } from './routes/ai';
 
 const app = new Hono<AppContext>();
 
 app.use('*', corsMiddleware);
+app.use('*', async (c, next) => {
+  await next();
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
+  c.header('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+});
 app.use('/api/*', optionalAuthMiddleware);
 
 app.get('/', (c) =>
@@ -19,6 +27,8 @@ app.get('/', (c) =>
     service: 'festevent-api',
     app: c.env.APP_NAME || 'Festevent',
     status: 'ok',
+    storage: c.env.ASSETS_BUCKET ? 'r2' : 'd1-fallback',
+    aiMode: 'tenant-byok',
     endpoints: [
       'GET /api/health',
       'POST /api/auth/login',
@@ -38,6 +48,9 @@ app.get('/', (c) =>
       'GET /api/public/campus-category-standings',
       'POST /api/storage/presign',
       'GET|PUT|DELETE /api/storage/object/:key',
+      'GET|POST /api/ai/keys',
+      'PATCH|DELETE /api/ai/keys/:id',
+      'POST /api/ai/chat',
     ],
   }),
 );
@@ -49,6 +62,9 @@ app.get('/api/health', async (c) => {
       ok: true,
       service: 'festevent-api',
       db: ping?.ok === 1 ? 'connected' : 'degraded',
+      storage: c.env.ASSETS_BUCKET ? 'r2' : 'd1-fallback',
+      r2Bucket: c.env.STORAGE_BUCKET_NAME || 'festevent-assets',
+      aiMode: 'tenant-byok',
       timestamp: new Date().toISOString(),
     });
   } catch (err: any) {
@@ -70,6 +86,7 @@ app.route('/api/rpc', rpcRoutes);
 app.route('/api/functions', functionRoutes);
 app.route('/api/public', publicRoutes);
 app.route('/api/storage', storageRoutes);
+app.route('/api/ai', aiRoutes);
 
 app.notFound((c) => c.json({ error: 'NOT_FOUND', message: `Route not found: ${c.req.path}` }, 404));
 

@@ -11,11 +11,11 @@ concurrency:
 
 env:
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-  CLOUDFLARE_ACCOUNT_ID: 7fcd579b93edef64da21bdc4a7994929
+  CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || '7fcd579b93edef64da21bdc4a7994929' }}
 
 jobs:
   worker:
-    name: Deploy Worker (festevent-api)
+    name: Deploy Worker (festevent-api + R2 + D1)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,11 +28,35 @@ jobs:
         working-directory: worker
       - run: npm run typecheck
         working-directory: worker
-      - run: npx wrangler deploy
+      - name: Ensure Cloudflare R2 bucket exists
         working-directory: worker
+        run: npx wrangler r2 bucket create festevent-assets || true
+      - name: Ensure Tenant BYOK AI key index exists in D1
+        working-directory: worker
+        run: >
+          npx wrangler d1 execute festevent-db --remote
+          --command "CREATE INDEX IF NOT EXISTS idx_system_api_keys_tenant_provider ON system_api_keys(tenant_id, provider, is_active);" || true
+      - name: Deploy Cloudflare Worker
+        working-directory: worker
+        env:
+          R2_PUBLIC_DOMAIN_VAR: ${{ vars.R2_PUBLIC_DOMAIN || '' }}
+          CUSTOM_BASE_DOMAIN_VAR: ${{ vars.CLOUDFLARE_CUSTOM_DOMAIN || '' }}
+          EXTRA_CORS_ORIGINS_VAR: ${{ vars.CORS_ORIGINS || '' }}
+        run: |
+          DEPLOY_ARGS=()
+          if [ -n "$R2_PUBLIC_DOMAIN_VAR" ]; then
+            DEPLOY_ARGS+=(--var "R2_PUBLIC_DOMAIN:${R2_PUBLIC_DOMAIN_VAR}")
+          fi
+          if [ -n "$CUSTOM_BASE_DOMAIN_VAR" ]; then
+            DEPLOY_ARGS+=(--var "BASE_DOMAIN:${CUSTOM_BASE_DOMAIN_VAR}")
+          fi
+          if [ -n "$EXTRA_CORS_ORIGINS_VAR" ]; then
+            DEPLOY_ARGS+=(--var "CORS_ORIGINS:${EXTRA_CORS_ORIGINS_VAR}")
+          fi
+          npx wrangler deploy "${DEPLOY_ARGS[@]}"
 
   pages:
-    name: Deploy Frontend (Cloudflare Pages)
+    name: Deploy Frontend (Cloudflare Pages + R2)
     runs-on: ubuntu-latest
     needs: worker
     steps:
@@ -42,7 +66,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Build Expo Web bundle (R2 storage, Tenant BYOK AI)
+        run: npm run build
         env:
-          EXPO_PUBLIC_API_URL: https://festevent-api.rahawebcompany.workers.dev
+          EXPO_PUBLIC_API_URL: ${{ vars.CLOUDFLARE_API_ORIGIN || 'https://festevent-api.rahawebcompany.workers.dev' }}
+          EXPO_PUBLIC_APP_ORIGIN: ${{ vars.CLOUDFLARE_APP_ORIGIN || 'https://festevent.pages.dev' }}
+          EXPO_PUBLIC_STORAGE_PROVIDER: r2
+          EXPO_PUBLIC_R2_BUCKET: festevent-assets
+          EXPO_PUBLIC_R2_PUB_DOMAIN: ${{ vars.R2_PUBLIC_DOMAIN || '' }}
       - run: npx wrangler pages deploy dist --project-name festevent --branch main --commit-dirty=true

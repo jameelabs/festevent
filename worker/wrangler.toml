@@ -10,13 +10,14 @@ COMPANY_NAME = "JAMEE Labs"
 BASE_DOMAIN = "ourdomain.com"
 CORS_ORIGINS = "http://localhost:8081,http://localhost:3000,http://localhost:5173,http://127.0.0.1:8081,https://festevent.pages.dev,https://ourdomain.com"
 STORAGE_BUCKET_NAME = "festevent-assets"
+R2_PUBLIC_DOMAIN = ""
 
 [[d1_databases]]
 binding = "DB"
 database_name = "festevent-db"
 database_id = "561bd3fc-3610-4469-8fe4-391c690c4d5d"
 
-# Optional R2 binding for production object storage (fallback to D1 storage_objects in local dev):
-# [[r2_buckets]]
-# binding = "ASSETS_BUCKET"
-# bucket_name = "festevent-assets"
+# Cloudflare R2 object storage binding for posters, logos, profile photos, fonts, and exports
+[[r2_buckets]]
+binding = "ASSETS_BUCKET"
+bucket_name = "festevent-assets"

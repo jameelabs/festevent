@@ -28,6 +28,7 @@ import {
   Volume2
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
+import { apiClient } from '../../core/config/apiClient';
 import { getAdminReadOnlyAgentResponse } from '../../services/adminReadOnlyAgentService';
 
 interface AdminChatBotProps {
@@ -205,22 +206,16 @@ CRITICAL SAFETY RULES:
 Context Data:
 ${JSON.stringify(contextData, null, 2)}`;
 
-        // Connect to Gemini Cloud AI directly from Frontend
-        const geminiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
-        if (geminiKey) {
-          try {
-            // Lazy load the generative AI package to keep initial bundle size small
-            const { GoogleGenerativeAI } = await import('@google/generative-ai');
-            const genAI = new GoogleGenerativeAI(geminiKey);
-            const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash', systemInstruction });
-            
-            const result = await model.generateContent(`User Question:\n${trimmed}`);
-            response = result.response.text();
-          } catch (err) {
-            console.warn('Gemini Cloud API Error:', err);
-          }
-        } else {
-          console.warn('EXPO_PUBLIC_GEMINI_API_KEY is missing. Add it to .env.local to use Gemini Cloud AI.');
+        // Route through server-side Worker using ONLY this tenant's own attached API key
+        const aiResult = await apiClient.ai.chat({
+          scope: 'admin',
+          tenantId: tenantId || undefined,
+          festivalId: festivalId || undefined,
+          message: trimmed,
+          systemInstruction,
+        });
+        if (aiResult.ok && aiResult.response) {
+          response = aiResult.response;
         }
       } catch (err) {
         console.warn('AI context preparation error:', err);

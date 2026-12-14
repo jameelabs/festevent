@@ -3,7 +3,10 @@ import { FileMetadata, KeyedVerifiedStorageProvider, StorageOperation, StoragePr
 import { recoverR2ObjectAfterCreateOnlyConflict, uploadWithProgress } from './r2UploadRequest';
 
 const R2_BUCKET_NAME = process.env.EXPO_PUBLIC_R2_BUCKET || 'festevent-assets';
-const R2_PUBLIC_DOMAIN = process.env.EXPO_PUBLIC_R2_PUB_DOMAIN || '';
+const R2_PUBLIC_DOMAIN = (process.env.EXPO_PUBLIC_R2_PUB_DOMAIN || '')
+  .trim()
+  .replace(/^https?:\/\//i, '')
+  .replace(/\/+$/, '');
 
 type R2PresignResponse = {
   url?: string;

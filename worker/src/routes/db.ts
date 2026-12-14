@@ -49,7 +49,6 @@ const ALLOWED_TABLES = new Set([
   'notification_logs',
   'user_notification_tokens',
   'admin_web_push_subscriptions',
-  'system_api_keys',
   'system_events',
   'export_jobs',
   'import_sessions',
@@ -142,6 +141,9 @@ const BOOLEAN_COLUMNS = new Set([
 const IDENTIFIER_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 function assertValidTable(table: string): string {
+  if (table === 'system_api_keys') {
+    throw new Error('Direct access to system_api_keys is disabled; use /api/ai/keys.');
+  }
   if (!ALLOWED_TABLES.has(table)) {
     throw new Error(`Unknown or disallowed table: ${table}`);
   }
