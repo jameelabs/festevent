@@ -87,7 +87,6 @@ npx wrangler deploy --dry-run --outdir=/tmp/festevent-worker-check
 3. **Set production secrets & deploy the Worker**:
    ```bash
    npx wrangler secret put JWT_SECRET
-   npx wrangler secret put AI_KEYS_ENCRYPTION_SECRET
    npx wrangler deploy
    ```
    Note the deployed Worker URL (e.g., `https://festevent-api.<your-subdomain>.workers.dev`).
@@ -96,10 +95,10 @@ npx wrangler deploy --dry-run --outdir=/tmp/festevent-worker-check
    The Worker binds the R2 bucket named by `bucket_name` in `worker/wrangler.toml`. The deploy workflow checks the configured Cloudflare account and creates the bucket if it is missing. For local development, Wrangler emulates the configured bucket; the Worker retains a D1 fallback when the binding is unavailable.
 
 5. **Tenant AI keys**:
-   Tenant administrators add their own Gemini API key under Admin → Settings → AI Service. AI requests use only that tenant's key; the application does not use a shared Gemini key. The Worker encrypts tenant keys in D1 using `AI_KEYS_ENCRYPTION_SECRET`; configure this secret in production and in `worker/.dev.vars` for local AI use. Do not put AI provider keys in `EXPO_PUBLIC_*` variables.
+   Tenant administrators add their own Gemini, OpenAI, or Anthropic API key under Admin → Settings → Workspace AI Keys. AI requests use only that tenant's keys; the application does not use a shared provider key. The Worker encrypts tenant keys in D1 using `JWT_SECRET`. Do not put AI provider keys in `EXPO_PUBLIC_*` variables.
 
 6. **Cloudflare DNS and public media**:
-   For custom domains, move DNS to Cloudflare only after copying existing records, then connect the frontend/API hostnames through Cloudflare Pages and Workers custom-domain settings. For fast public media delivery, attach a custom domain to the R2 bucket in Cloudflare and set the matching `R2_PUBLIC_DOMAIN` Worker variable and `EXPO_PUBLIC_R2_PUB_DOMAIN` Pages build variable. Keep private uploads off the public R2 domain.
+   For custom domains, move DNS to Cloudflare only after copying existing records, then connect the frontend/API hostnames through Cloudflare Pages and Workers custom-domain settings. The `festevent-assets` bucket holds both public and private uploads, so do not attach a public R2 custom domain to it: a custom domain makes every object in that bucket publicly readable. Leave `R2_PUBLIC_DOMAIN` empty; public objects are served through the Worker with visibility-aware caching. Use a separate public-only bucket before enabling a direct R2 CDN domain.
 
 ---
 

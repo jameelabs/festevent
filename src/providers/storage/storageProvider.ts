@@ -13,7 +13,6 @@ export interface FileMetadata {
   content_type: string;
   file_size: number;
   visibility: Visibility;
-  is_public: boolean;
   metadata?: Record<string, any>;
 }
 

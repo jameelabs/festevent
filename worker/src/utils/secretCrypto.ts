@@ -1,5 +1,6 @@
 const ENC_PREFIX = 'enc:v1:';
 const STORAGE_UPLOAD_SCOPE = 'festevent-storage-upload-v1';
+const STORAGE_DOWNLOAD_SCOPE = 'festevent-storage-download-v1';
 
 function toBase64Url(bytes: Uint8Array): string {
   let binary = '';
@@ -118,12 +119,36 @@ async function computeUploadHmac(objectKey: string, exp: number, secret: string)
   return toBase64Url(new Uint8Array(sig));
 }
 
+async function computeDownloadHmac(objectKey: string, exp: number, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(`${STORAGE_DOWNLOAD_SCOPE}:${secret}`),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const sig = await crypto.subtle.sign(
+    'HMAC',
+    key,
+    new TextEncoder().encode(`GET:${objectKey}:${exp}`),
+  );
+  return toBase64Url(new Uint8Array(sig));
+}
+
 export async function signStorageUploadToken(
   objectKey: string,
   exp: number,
   secret: string,
 ): Promise<string> {
   return computeUploadHmac(objectKey, exp, secret);
+}
+
+export async function signStorageDownloadToken(
+  objectKey: string,
+  exp: number,
+  secret: string,
+): Promise<string> {
+  return computeDownloadHmac(objectKey, exp, secret);
 }
 
 export async function verifyStorageUploadToken(
@@ -137,5 +162,19 @@ export async function verifyStorageUploadToken(
   const exp = Number.parseInt(expRaw, 10);
   if (!Number.isFinite(exp) || exp < nowSeconds) return false;
   const expected = await computeUploadHmac(objectKey, exp, secret);
+  return timingSafeEqual(expected, sigRaw);
+}
+
+export async function verifyStorageDownloadToken(
+  objectKey: string,
+  expRaw: string | undefined,
+  sigRaw: string | undefined,
+  secret: string,
+  nowSeconds = Math.floor(Date.now() / 1000),
+): Promise<boolean> {
+  if (!objectKey || !expRaw || !sigRaw || !secret) return false;
+  const exp = Number.parseInt(expRaw, 10);
+  if (!Number.isFinite(exp) || exp < nowSeconds) return false;
+  const expected = await computeDownloadHmac(objectKey, exp, secret);
   return timingSafeEqual(expected, sigRaw);
 }

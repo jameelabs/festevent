@@ -77,7 +77,6 @@ export const uploadService = {
     }
 
     const uploadResult = await storageService.upload(file, objectKey, contentType, visibility, onProgress, signal);
-    const isPublic = visibility === 'public';
 
     const metadata: FileMetadata = {
       tenant_id: tenantId,
@@ -89,7 +88,6 @@ export const uploadService = {
       content_type: contentType,
       file_size: size,
       visibility,
-      is_public: isPublic,
     };
 
     if (assetType === 'generated_asset') {

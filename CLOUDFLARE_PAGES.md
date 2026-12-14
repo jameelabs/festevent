@@ -23,15 +23,15 @@ All variables below are optional — defaults work immediately out of the box:
 | `CLOUDFLARE_CUSTOM_DOMAIN` | `ourdomain.com` | Your Cloudflare DNS root domain (automatically allowed in Worker CORS for root & `*.domain` tenant subdomains) |
 | `CLOUDFLARE_APP_ORIGIN` | `https://festevent.pages.dev` | Public web origin (e.g. `https://festevent.yourdomain.com`) |
 | `CLOUDFLARE_API_ORIGIN` | `https://festevent-api.rahawebcompany.workers.dev` | Custom Worker API origin (e.g. `https://api.yourdomain.com`) |
-| `R2_PUBLIC_DOMAIN` | *(empty — served via Worker edge `/api/storage/object/*`)* | Custom R2 public CDN domain (e.g. `assets.yourdomain.com`) |
+| `R2_PUBLIC_DOMAIN` | *(empty — served via Worker `/api/storage/object/*`)* | Leave empty for the mixed-visibility `festevent-assets` bucket. A custom R2 domain exposes every object in its bucket publicly. |
 | `CORS_ORIGINS` | *(default in `worker/wrangler.toml`)* | Comma-separated extra allowed origins |
 
 ## Cloudflare R2 Object Storage
 
 - `worker/wrangler.toml` binds `ASSETS_BUCKET` directly to the `festevent-assets` R2 bucket.
 - `.github/workflows/deploy.yml` ensures the `festevent-assets` bucket exists before deploying the Worker and builds the frontend with `EXPO_PUBLIC_STORAGE_PROVIDER=r2` and `EXPO_PUBLIC_R2_BUCKET=festevent-assets`.
-- Uploads and deletes require authenticated requests (or short-lived HMAC-signed presigned URLs), while public reads are served with `Cache-Control: public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400`, `ETag` / `304`, and `X-Content-Type-Options: nosniff`.
-- To serve media directly from Cloudflare R2's edge CDN, attach a custom domain (for example `assets.yourdomain.com`) to the `festevent-assets` bucket in the Cloudflare R2 dashboard and set the `R2_PUBLIC_DOMAIN` GitHub repository variable.
+- Uploads and deletes require authenticated requests (or short-lived HMAC-signed URLs). Public reads are allowed only for objects marked public in tenant file metadata or published generated assets; private reads require tenant authorization or a short-lived signed URL. Public responses use cache validators and public cache headers; private responses use `private, no-store`.
+- `festevent-assets` contains both public and private objects. Do not attach a public custom domain to this bucket or set `R2_PUBLIC_DOMAIN`; Cloudflare R2 custom domains make the entire bucket publicly readable. For direct R2 CDN delivery, first move public objects to a separate public-only bucket and bind it independently.
 
 - `EXPO_PUBLIC_API_URL` — Public base URL of your deployed `festevent-api` Cloudflare Worker (e.g., `https://festevent-api.<subdomain>.workers.dev`)
 - `FESTEVENT_API_URL` — Same Worker URL used server-side by Pages Functions (`functions/api/*`)
@@ -41,7 +41,7 @@ All variables below are optional — defaults work immediately out of the box:
 - `EXPO_PUBLIC_CUSTOM_RENDERER_ENABLED` — `false` or `true` (optional)
 - `EXPO_PUBLIC_STORAGE_PROVIDER` — `r2` (optional; falls back to D1 `storage_objects` in local dev)
 - `EXPO_PUBLIC_R2_BUCKET` — `festevent-assets` (optional)
-- `EXPO_PUBLIC_R2_PUB_DOMAIN` — Public R2 custom domain (recommended for fast public media delivery; configure the same hostname as the Worker `R2_PUBLIC_DOMAIN` variable)
+- `EXPO_PUBLIC_R2_PUB_DOMAIN` — Leave unset for the mixed-visibility bucket; only configure with a separate public-only R2 bucket.
 - `EXPO_PUBLIC_ADMIN_WEB_PUSH_VAPID_PUBLIC_KEY` — Public VAPID key for web push (optional)
 ## Cloudflare DNS, Security & Speed Setup
 
@@ -49,15 +49,15 @@ When attaching your custom domain in Cloudflare DNS (orange-cloud **Proxied** en
 
 1. **Web app (Pages)**: Add a Custom Domain in Cloudflare Pages (`yourdomain.com` / `www.yourdomain.com` and optional wildcard `*.yourdomain.com` for tenant portals) → proxied `CNAME` to `festevent.pages.dev`.
 2. **API Worker**: Add a Custom Domain in the `festevent-api` Worker settings (`api.yourdomain.com`) — Cloudflare automatically creates the proxied DNS record and TLS certificate.
-3. **R2 Assets CDN (optional)**: Connect `assets.yourdomain.com` in R2 → `festevent-assets` → Settings → Public Access → Custom Domains.
+3. **R2 Assets CDN (optional)**: Do not connect a public domain directly to the mixed-visibility `festevent-assets` bucket. Use a separate public-only bucket if direct R2 CDN delivery is required.
 4. **Cloudflare Zone Security & Speed Settings**:
    - **SSL/TLS → Overview**: Set encryption mode to **Full (strict)**.
    - **SSL/TLS → Edge Certificates**: Enable **Always Use HTTPS**, **Automatic HTTPS Rewrites**, and **TLS 1.3**.
    - **Speed → Optimization**: Enable **Brotli**, **HTTP/3 (with QUIC)**, and **Early Hints**.
-   - **Security Headers & Caching**: Already configured in `public/_headers` (HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, and 1-year immutable caching for static assets).
+   - **Security Headers & Caching**: Already configured in `public/_headers` (HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, and 1-year immutable caching for static assets). If adding a Worker cache rule for `/api/storage/object/*`, respect origin cache headers so private responses marked `private, no-store` are never cached.
 
 ## Tenant BYOK AI (Zero Platform API Key Usage)
 
-- **No platform or owner Gemini API key** is bundled or read from environment variables (`EXPO_PUBLIC_GEMINI_API_KEY` and `GEMINI_API_KEY` fallbacks have been removed).
-- Each tenant can attach their own **Gemini**, **OpenAI**, or **Anthropic** API key in **Admin → Settings → API Keys**.
-- Keys are encrypted server-side with AES-256-GCM before storage in Cloudflare D1, strictly scoped by `tenant_id`, masked on read (`AIza••••1234`), and never exposed to browsers or other tenants.
+- **No platform or owner AI API key** is bundled or read from environment variables.
+- Each tenant can attach their own **Gemini, OpenAI, or Anthropic API keys** in **Admin → Settings → Workspace AI Keys**.
+- Keys are encrypted server-side with AES-256-GCM before storage in Cloudflare D1, strictly scoped by `tenant_id`, masked on read, and never exposed in full to browsers or other tenants.

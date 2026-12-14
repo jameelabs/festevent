@@ -42,6 +42,7 @@ functionRoutes.post('/:name', async (c) => {
           objectKey: body.objectKey ? String(body.objectKey) : undefined,
           contentType: body.contentType ? String(body.contentType) : undefined,
           operation: body.operation ? String(body.operation) : undefined,
+          visibility: body.visibility ? String(body.visibility) : undefined,
         },
         authUser,
       );

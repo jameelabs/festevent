@@ -28,9 +28,10 @@ export class R2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
     objectKey: string,
     contentType: string,
     operation: StorageOperation,
+    visibility?: Visibility,
   ): Promise<R2PresignResponse> {
     const { data, error } = await apiClient.functions.invoke('r2-presign', {
-      body: { objectKey, contentType, operation },
+      body: { objectKey, contentType, operation, visibility },
     });
 
     if (error) {
@@ -40,8 +41,12 @@ export class R2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
     return data ?? {};
   }
 
-  private async verifyObject(objectKey: string, contentType: string): Promise<R2PresignResponse> {
-    const verification = await this.invokePresign(objectKey, contentType, 'verify');
+  private async verifyObject(
+    objectKey: string,
+    contentType: string,
+    visibility: Visibility,
+  ): Promise<R2PresignResponse> {
+    const verification = await this.invokePresign(objectKey, contentType, 'verify', visibility);
     if (!verification.exists) {
       throw new Error(`R2 upload verification failed: object was not found at ${objectKey}`);
     }
@@ -83,7 +88,7 @@ export class R2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
       throw new TypeError('Poster file type does not match the upload content type.');
     }
 
-    const { url } = await this.invokePresign(input.objectKey, input.contentType, 'upload');
+    const { url } = await this.invokePresign(input.objectKey, input.contentType, 'upload', input.visibility);
     if (!url) throw new Error('R2 upload URL was not returned.');
     try {
       await uploadWithProgress(url, input.file, input.contentType, input.onProgress, '*');
@@ -101,7 +106,7 @@ export class R2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
   }
 
   async upload(input: StorageUploadInput): Promise<{ fileUrl: string; objectKey: string }> {
-    const { url, publicUrl } = await this.invokePresign(input.objectKey, input.contentType, 'upload');
+    const { url, publicUrl } = await this.invokePresign(input.objectKey, input.contentType, 'upload', input.visibility);
     if (!url) throw new Error('R2 upload URL was not returned');
 
     const uploadUrl = new URL(url);
@@ -116,7 +121,7 @@ export class R2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
     });
 
     const uploadResponse = await uploadWithProgress(url, input.file, input.contentType, input.onProgress, undefined, input.signal);
-    const verification = await this.verifyObject(input.objectKey, input.contentType);
+    const verification = await this.verifyObject(input.objectKey, input.contentType, input.visibility);
     console.info('R2 upload verified', {
       bucket: verification.bucket || this.bucketName,
       objectKey: input.objectKey,
@@ -145,7 +150,7 @@ export class R2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
     }
 
     if (visibility === 'signed') {
-      const { url } = await this.invokePresign(objectKey, contentType, 'download');
+      const { url } = await this.invokePresign(objectKey, contentType, 'download', visibility);
       if (url) return url;
     }
 

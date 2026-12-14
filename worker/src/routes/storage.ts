@@ -4,7 +4,9 @@ import { sha256Hex } from '../utils/crypto';
 import {
   normalizePublicDomain,
   normalizeStorageKey,
+  signStorageDownloadToken,
   signStorageUploadToken,
+  verifyStorageDownloadToken,
   verifyStorageUploadToken,
 } from '../utils/secretCrypto';
 
@@ -49,9 +51,26 @@ async function canManageObject(env: Env, user: AuthUser | null, objectKey: strin
   return objectBelongsToTenant(env, objectKey, user.tenant_id);
 }
 
+async function isPublicObject(env: Env, objectKey: string): Promise<boolean> {
+  const metadata = await env.DB.prepare(
+    `SELECT 1 AS is_public FROM file_metadata WHERE object_key = ? AND visibility = 'public' LIMIT 1`,
+  )
+    .bind(objectKey)
+    .first<{ is_public: number }>();
+  if (metadata) return true;
+
+  const generatedAsset = await env.DB.prepare(
+    `SELECT 1 AS is_public FROM generated_assets WHERE storage_path = ? AND public_visible = 1 LIMIT 1`,
+  )
+    .bind(objectKey)
+    .first<{ is_public: number }>();
+  return Boolean(generatedAsset);
+}
+
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB hard cap per object
 const PRESIGN_TTL_SECONDS = 900; // 15 minutes
 const PUBLIC_CACHE_CONTROL = 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400';
+const PRIVATE_CACHE_CONTROL = 'private, no-store';
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -74,12 +93,15 @@ function base64ToUint8Array(base64: string): Uint8Array {
 export async function handleStoragePresign(
   env: AppContext['Bindings'],
   origin: string,
-  body: { objectKey?: string; contentType?: string; operation?: string },
+  body: { objectKey?: string; contentType?: string; operation?: string; visibility?: string },
   user: AuthUser | null,
 ) {
   const objectKey = normalizeStorageKey(String(body.objectKey || ''));
   const contentType = String(body.contentType || 'application/octet-stream');
   const operation = String(body.operation || 'upload').toLowerCase();
+  const visibility = body.visibility === 'public' || body.visibility === 'signed'
+    ? body.visibility
+    : 'private';
   const bucket = env.STORAGE_BUCKET_NAME || 'festevent-assets';
 
   if (!objectKey) {
@@ -95,11 +117,19 @@ export async function handleStoragePresign(
   if (!(await canManageObject(env, user, objectKey))) {
     return { status: 403 as const, payload: { error: 'Tenant administrator access is required for this object.' } };
   }
+  if ((operation === 'upload' || operation === 'download') && !env.JWT_SECRET) {
+    return {
+      status: 503 as const,
+      payload: { error: 'Storage signing is not configured.' },
+    };
+  }
 
   const encodedKey = objectKey.split('/').map(encodeURIComponent).join('/');
   const objectUrl = `${origin}/api/storage/object/${encodedKey}`;
   const cleanDomain = normalizePublicDomain(env.R2_PUBLIC_DOMAIN);
-  const publicUrl = cleanDomain ? `https://${cleanDomain}/${objectKey}` : objectUrl;
+  const publicUrl = visibility === 'public'
+    ? cleanDomain ? `https://${cleanDomain}/${objectKey}` : objectUrl
+    : null;
   const storageBackend = env.ASSETS_BUCKET ? 'r2' : 'd1-fallback';
 
   if (operation === 'verify') {
@@ -169,10 +199,17 @@ export async function handleStoragePresign(
     signedUploadUrl = `${objectUrl}?exp=${exp}&sig=${encodeURIComponent(sig)}`;
   }
 
+  let signedDownloadUrl = publicUrl || objectUrl;
+  if (operation === 'download' && env.JWT_SECRET) {
+    const exp = Math.floor(Date.now() / 1000) + PRESIGN_TTL_SECONDS;
+    const sig = await signStorageDownloadToken(objectKey, exp, env.JWT_SECRET);
+    signedDownloadUrl = `${objectUrl}?exp=${exp}&sig=${encodeURIComponent(sig)}`;
+  }
+
   return {
     status: 200 as const,
     payload: {
-      url: operation === 'upload' ? signedUploadUrl : publicUrl,
+      url: operation === 'upload' ? signedUploadUrl : operation === 'download' ? signedDownloadUrl : publicUrl,
       publicUrl,
       objectKey,
       bucket,
@@ -188,6 +225,7 @@ storageRoutes.post('/presign', async (c) => {
     objectKey?: string;
     contentType?: string;
     operation?: string;
+    visibility?: string;
   };
   const origin = new URL(c.req.url).origin;
   const result = await handleStoragePresign(c.env, origin, body, c.get('user'));
@@ -235,7 +273,7 @@ storageRoutes.put('/object/*', async (c) => {
     const putResult = await c.env.ASSETS_BUCKET.put(objectKey, buf, {
       httpMetadata: {
         contentType,
-        cacheControl: 'public, max-age=31536000, immutable',
+        cacheControl: PRIVATE_CACHE_CONTROL,
       },
       ...(ifNoneMatch === '*' ? { onlyIf: { etagDoesNotMatch: '*' } } : {}),
     });
@@ -303,6 +341,22 @@ storageRoutes.get('/object/*', async (c) => {
   const objectKey = normalizeStorageKey(rawKey);
   if (!objectKey) return c.json({ error: 'Invalid or missing object key' }, 400);
 
+  const user = c.get('user');
+  const publicObject = await isPublicObject(c.env, objectKey);
+  if (!publicObject && !(await canManageObject(c.env, user, objectKey))) {
+    const url = new URL(c.req.url);
+    const validDownloadToken = await verifyStorageDownloadToken(
+      objectKey,
+      url.searchParams.get('exp') || undefined,
+      url.searchParams.get('sig') || undefined,
+      c.env.JWT_SECRET,
+    );
+    if (!validDownloadToken) {
+      return c.json({ error: 'Not found' }, 404);
+    }
+  }
+
+  const cacheControl = publicObject ? PUBLIC_CACHE_CONTROL : PRIVATE_CACHE_CONTROL;
   const clientEtag = (c.req.header('If-None-Match') || '').trim();
 
   if (c.env.ASSETS_BUCKET) {
@@ -314,7 +368,7 @@ storageRoutes.get('/object/*', async (c) => {
         status: 304,
         headers: {
           ETag: etag,
-          'Cache-Control': PUBLIC_CACHE_CONTROL,
+          'Cache-Control': cacheControl,
           'X-Content-Type-Options': 'nosniff',
         },
       });
@@ -323,7 +377,7 @@ storageRoutes.get('/object/*', async (c) => {
       headers: {
         'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
         ETag: etag,
-        'Cache-Control': PUBLIC_CACHE_CONTROL,
+        'Cache-Control': cacheControl,
         'X-Content-Type-Options': 'nosniff',
       },
     });
@@ -341,7 +395,7 @@ storageRoutes.get('/object/*', async (c) => {
       status: 304,
       headers: {
         ETag: row.etag,
-        'Cache-Control': PUBLIC_CACHE_CONTROL,
+        'Cache-Control': cacheControl,
         'X-Content-Type-Options': 'nosniff',
       },
     });
@@ -351,7 +405,7 @@ storageRoutes.get('/object/*', async (c) => {
     headers: {
       'Content-Type': row.content_type || 'application/octet-stream',
       ETag: row.etag,
-      'Cache-Control': PUBLIC_CACHE_CONTROL,
+      'Cache-Control': cacheControl,
       'X-Content-Type-Options': 'nosniff',
     },
   });

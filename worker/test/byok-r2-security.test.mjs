@@ -7,7 +7,9 @@ import {
   maskApiKey,
   normalizePublicDomain,
   normalizeStorageKey,
+  signStorageDownloadToken,
   signStorageUploadToken,
+  verifyStorageDownloadToken,
   verifyStorageUploadToken,
 } from '../src/utils/secretCrypto.ts';
 import { isAllowedOrigin } from '../src/utils/cors.ts';
@@ -85,6 +87,19 @@ test('signStorageUploadToken binds signature to exact objectKey and expiry', asy
     await verifyStorageUploadToken('festivals/f1/logo.png', String(exp), 'tampered', secret, now + 10),
     false,
   );
+});
+
+test('signed download tokens bind to GET, object key, and expiry', async () => {
+  const secret = 'worker-jwt-secret-key';
+  const now = 1_800_000_000;
+  const exp = now + 900;
+  const key = 'tenants/t1/private/report.pdf';
+  const sig = await signStorageDownloadToken(key, exp, secret);
+
+  assert.equal(await verifyStorageDownloadToken(key, String(exp), sig, secret, now + 10), true);
+  assert.equal(await verifyStorageDownloadToken(`${key}.other`, String(exp), sig, secret, now + 10), false);
+  assert.equal(await verifyStorageDownloadToken(key, String(exp), sig, secret, exp + 1), false);
+  assert.equal(await verifyStorageUploadToken(key, String(exp), sig, secret, now + 10), false);
 });
 
 test('isAllowedOrigin accepts Cloudflare Pages, localhost, and configured custom DNS domains/subdomains', () => {
