@@ -33,7 +33,12 @@
       "themeColor": "#FFFFFF"
     },
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "asyncRoutes": "development"
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -54,6 +59,11 @@
         }
       ]
     ],
+    "extra": {
+      "router": {
+        "asyncRoutes": "development"
+      }
+    },
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
