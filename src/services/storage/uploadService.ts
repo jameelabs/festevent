@@ -60,7 +60,7 @@ export const uploadService = {
     let objectKey = '';
     
     if (assetType === 'template') {
-      objectKey = `templates/${subFolder || 'general'}/${safeFileName}`;
+      objectKey = `tenants/${tenantId}/templates/${subFolder || 'general'}/${safeFileName}`;
     } else if (assetType === 'profile') {
       if (!subFolder) throw new Error('participantId (subFolder) is required for profile photos');
       objectKey = `festivals/${festivalId}/profiles/${subFolder}/${safeFileName}`;

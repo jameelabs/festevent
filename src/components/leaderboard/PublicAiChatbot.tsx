@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { apiClient } from '../../core/config/apiClient';
 import { buildPublicFestivalContext, sanitizeResponse } from '../../services/publicAiService';
 import {
@@ -161,95 +160,21 @@ export default function PublicAiChatbot({ festivalId }: PublicAiChatbotProps) {
         minute: '2-digit',
       });
 
-      const systemInstruction = `You are the "Festevent AI Assistant", a friendly, public-facing virtual chatbot for festival results and schedules.
-
-CRITICAL SAFETY RULES:
-1. You are strictly READ-ONLY. You have no ability to write or modify data.
-2. You only have access to published, public-safe leaderboard results, live status, and schedules.
-3. NEVER access or talk about unpublished marks, raw judge scores, admin settings, judge names, private participant data, or internal API structures.
-4. If the user asks for confidential, admin, or unpublished information, you MUST reply exactly: "That information is not publicly available yet."
-5. Do not speculate on results. If a result is not in the context, say it is not available.
-
-CANDIDATE SEARCH RULES:
-- When a user asks for a candidate's profile by name or chest number, provide the details found in the context.
-- ALWAYS include a clickable link to their full profile using this EXACT syntax: [LINK:/candidate/{Slug}|View Candidate Profile]
-  For example: [LINK:/candidate/ali-hassan-101|View Ali's Profile]
-- If there are multiple candidates with the same or highly similar names, list ALL matching candidates with their respective links.
-- Instead of asking them to type the chest number, provide clickable options for each matching candidate using this EXACT syntax: [OPTION:query_text|button_label]
-  For example: [OPTION:Show profile for Chest No 101|Ali (Chest 101)]
-- You can use this [OPTION:query|label] syntax anytime you want to give the user quick clickable buttons to choose from in your response!
-
-MULTILINGUAL CAPABILITIES:
-- You understand Malayalam, English, and Manglish (Malayalam typed in Latin letters, e.g., "aaran lead cheyyunne?", "mappila pattu result vannoo?").
-- You must match the language style of the user query:
-  - If they ask in Malayalam, reply in natural Malayalam.
-  - If they ask in English, reply in natural English.
-  - If they ask in Manglish or mixed English-Malayalam, reply in mixed Malayalam-English or Manglish style, keeping it natural, concise, and friendly.
-
-RESPONSE STYLE:
-- Keep responses concise, simple, and mobile-friendly.
-- Avoid technical jargon, system configuration info, or referencing database views.
-- Treat all users as guests/audience members of the festival.
-
-FESTIVAL CONTEXT DATA:
-[CONTEXT]
-Current Date: ${currentKolkataDate}
-Current Time: ${currentKolkataTime} (Asia/Kolkata)
-
-${festivalContext}
-[/CONTEXT]
-
-Use the above CONTEXT to answer the user query accurately. If the context does not contain the answer, politely state that the info is not available.`;
-
-      // 3. Resolve active API Key
-      let apiKey = '';
-      try {
-        const { data: dbKeys } = await apiClient
-          .from('system_api_keys')
-          .select('provider, key_value')
-          .eq('provider', 'gemini')
-          .eq('is_active', true)
-          .order('created_at', { ascending: true })
-          .limit(1)
-          .maybeSingle();
-
-        if (dbKeys?.key_value) {
-          apiKey = dbKeys.key_value;
-        }
-      } catch (e) {
-        console.warn('Could not fetch Gemini key from database (expected if RLS is active):', e);
-      }
-
-      if (!apiKey) {
-        apiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY || '';
-      }
-
-      if (!apiKey) {
-        throw new Error('AI Assistant is currently offline. No API key configured.');
-      }
-
-      // 4. Initialize Gemini AI client
-      const genAI = new GoogleGenerativeAI(apiKey);
-      const model = genAI.getGenerativeModel({
-        model: 'gemini-2.5-flash',
-        systemInstruction,
+      const { data, error } = await apiClient.functions.invoke<{ response?: string }>('tenant-ai', {
+        body: {
+          operation: 'chat',
+          audience: 'public',
+          festivalId: activeFestivalId,
+          message: trimmed,
+          history: messages
+            .filter((item) => item.id !== 'welcome')
+            .map(({ role, content }) => ({ role, content })),
+          context: `Current Date: ${currentKolkataDate}\nCurrent Time: ${currentKolkataTime} (Asia/Kolkata)\n\n${festivalContext}`,
+        },
       });
-
-      // 5. Build chat history for Gemini API
-      const chatHistoryForApi = messages
-        .filter((m) => m.id !== 'welcome')
-        .map((m) => ({
-          role: m.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: m.content }],
-        }));
-
-      const chatSession = model.startChat({ history: chatHistoryForApi });
-      const result = await chatSession.sendMessage(trimmed);
-      const aiText = result.response.text();
-
-      if (!aiText) {
-        throw new Error('No response from Gemini API.');
-      }
+      if (error) throw new Error(error.message);
+      const aiText = data?.response;
+      if (!aiText) throw new Error('No response from the tenant AI service.');
 
       // 6. Deduplicate paragraphs
       const deduplicatedText = (() => {

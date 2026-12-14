@@ -105,7 +105,7 @@ export const jsonImportService = {
     try {
       const jsonStr = JSON.stringify(data, null, 2);
       const blob = new Blob([jsonStr], { type: 'application/json' });
-      const objectKey = `import-history/import${type}_${festivalId}_${Date.now()}.json`;
+      const objectKey = `festivals/${festivalId}/import-history/import${type}_${Date.now()}.json`;
       
       const uploadResult = await storageService.upload(
         blob,

@@ -1,11 +1,54 @@
 import { Hono } from 'hono';
-import type { AppContext } from '../types';
+import type { AppContext, AuthUser, Env } from '../types';
 import { sha256Hex } from '../utils/crypto';
 
 export const storageRoutes = new Hono<AppContext>();
 
 function normalizeKey(raw: string): string {
-  return raw.replace(/^\/+/, '').replace(/\.\./g, '');
+  const key = raw.trim().replace(/^\/+/, '');
+  if (!key || key.includes('\\') || key.split('/').some((part) => !part || part === '.' || part === '..')) {
+    return '';
+  }
+  return key;
+}
+
+async function objectBelongsToTenant(env: Env, objectKey: string, tenantId: string): Promise<boolean> {
+  const parts = objectKey.split('/');
+  let ownerTenantId: string | null = null;
+
+  if (parts[0] === 'festivals' && parts[1]) {
+    const festival = await env.DB.prepare(
+      `SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`,
+    )
+      .bind(parts[1])
+      .first<{ tenant_id: string }>();
+    ownerTenantId = festival?.tenant_id || null;
+  } else if (parts[0] === 'cons-assets' && parts[1] === 'posters' && parts[2]) {
+    const festival = await env.DB.prepare(
+      `SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`,
+    )
+      .bind(parts[2])
+      .first<{ tenant_id: string }>();
+    ownerTenantId = festival?.tenant_id || null;
+  } else if (parts[0] === 'tenants' && parts[1]) {
+    ownerTenantId = parts[1];
+  }
+
+  if (ownerTenantId !== null) return ownerTenantId === tenantId;
+
+  const metadata = await env.DB.prepare(
+    `SELECT tenant_id FROM file_metadata WHERE object_key = ? LIMIT 1`,
+  )
+    .bind(objectKey)
+    .first<{ tenant_id: string }>();
+  return metadata?.tenant_id === tenantId;
+}
+
+async function canManageObject(env: Env, user: AuthUser | null, objectKey: string): Promise<boolean> {
+  if (!user || (user.role !== 'admin' && !user.is_superadmin)) return false;
+  if (user.is_superadmin) return true;
+  if (!user.tenant_id) return false;
+  return objectBelongsToTenant(env, objectKey, user.tenant_id);
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -30,6 +73,7 @@ export async function handleStoragePresign(
   env: AppContext['Bindings'],
   origin: string,
   body: { objectKey?: string; contentType?: string; operation?: string },
+  user: AuthUser | null,
 ) {
   const objectKey = normalizeKey(String(body.objectKey || ''));
   const contentType = String(body.contentType || 'application/octet-stream');
@@ -38,6 +82,9 @@ export async function handleStoragePresign(
 
   if (!objectKey) {
     return { status: 400 as const, payload: { error: 'objectKey is required' } };
+  }
+  if (!(await canManageObject(env, user, objectKey))) {
+    return { status: user ? 403 as const : 401 as const, payload: { error: 'Tenant administrator access is required for this object.' } };
   }
 
   const encodedKey = objectKey.split('/').map(encodeURIComponent).join('/');
@@ -114,7 +161,7 @@ storageRoutes.post('/presign', async (c) => {
     operation?: string;
   };
   const origin = new URL(c.req.url).origin;
-  const result = await handleStoragePresign(c.env, origin, body);
+  const result = await handleStoragePresign(c.env, origin, body, c.get('user'));
   return c.json(result.payload, result.status);
 });
 
@@ -124,6 +171,9 @@ storageRoutes.put('/object/*', async (c) => {
   const rawKey = decodeURIComponent(path.startsWith(prefix) ? path.slice(prefix.length) : '');
   const objectKey = normalizeKey(rawKey);
   if (!objectKey) return c.json({ error: 'Missing object key' }, 400);
+  if (!(await canManageObject(c.env, c.get('user'), objectKey))) {
+    return c.json({ error: 'Tenant administrator access is required for this object.' }, c.get('user') ? 403 : 401);
+  }
 
   const contentType = c.req.header('Content-Type') || 'application/octet-stream';
   const buf = await c.req.arrayBuffer();
@@ -159,6 +209,9 @@ storageRoutes.get('/object/*', async (c) => {
   const rawKey = decodeURIComponent(path.startsWith(prefix) ? path.slice(prefix.length) : '');
   const objectKey = normalizeKey(rawKey);
   if (!objectKey) return c.json({ error: 'Missing object key' }, 400);
+  if (!(await canManageObject(c.env, c.get('user'), objectKey))) {
+    return c.json({ error: 'Tenant administrator access is required for this object.' }, c.get('user') ? 403 : 401);
+  }
 
   if (c.env.ASSETS_BUCKET) {
     const obj = await c.env.ASSETS_BUCKET.get(objectKey);
@@ -195,6 +248,9 @@ storageRoutes.delete('/object/*', async (c) => {
   const rawKey = decodeURIComponent(path.startsWith(prefix) ? path.slice(prefix.length) : '');
   const objectKey = normalizeKey(rawKey);
   if (!objectKey) return c.json({ error: 'Missing object key' }, 400);
+  if (!(await canManageObject(c.env, c.get('user'), objectKey))) {
+    return c.json({ error: 'Tenant administrator access is required for this object.' }, c.get('user') ? 403 : 401);
+  }
 
   if (c.env.ASSETS_BUCKET) {
     await c.env.ASSETS_BUCKET.delete(objectKey);

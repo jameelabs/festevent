@@ -1,56 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { apiClient } from '../../core/config/apiClient';
-
-// Modular AI Interface
-interface AIProvider {
-  generateResponse(prompt: string, systemInstruction: string, tools: any[], context: any): Promise<string>;
-}
-
-// Gemini Provider
-class GeminiProvider implements AIProvider {
-  private apiKey: string;
-  constructor(apiKey: string) {
-    this.apiKey = apiKey;
-  }
-  async generateResponse(prompt: string, systemInstruction: string, _tools: any[], context: any): Promise<string> {
-    const genAI = new GoogleGenerativeAI(this.apiKey);
-    const model = genAI.getGenerativeModel({
-      model: 'gemini-2.5-flash',
-      systemInstruction,
-    });
-    const enhancedPrompt = `Context Data:\n${JSON.stringify(context, null, 2)}\n\nUser Question:\n${prompt}`;
-    const result = await model.generateContent(enhancedPrompt);
-    return result.response.text();
-  }
-}
-
-// Local AI Provider (Ollama Qwen Integration)
-class LocalAIProvider implements AIProvider {
-  async generateResponse(prompt: string, systemInstruction: string, _tools: any[], context: any): Promise<string> {
-    try {
-      const enhancedPrompt = `System: ${systemInstruction}\n\nContext Data:\n${JSON.stringify(context, null, 2)}\n\nUser Question:\n${prompt}`;
-      const response = await fetch('http://localhost:11434/api/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: 'qwen',
-          prompt: enhancedPrompt,
-          stream: false,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error(`Ollama API error! Status: ${response.status}`);
-      }
-
-      const data = await response.json();
-      return data.response || 'No response from Local AI.';
-    } catch (error: any) {
-      console.error('Local AI (Ollama) Request Failed:', error);
-      return 'Local AI service is currently unavailable. Please try again later.';
-    }
-  }
-}
 
 // Deep Analytics Functions (100% Read-Only via Festevent Cloudflare Worker API)
 async function fetchDeepAnalytics(tenantId: string, festivalId: string | null) {
@@ -158,40 +106,22 @@ export async function POST(request: Request) {
 
     const deepAnalytics = await fetchDeepAnalytics(tenantId, festivalId);
 
-    const systemInstruction = `You are a highly secure, read-only Admin Assistant for Festevent, a Festival Management System.
-CRITICAL SAFETY RULES:
-1. You act as a plugin. You do not modify existing options or break any frontend UI.
-2. You have access to deep analytics (duplicates, check-ins, code shuffles, incomplete marks).
-3. If duplicates are detected, gently notify the admin (e.g. "There are duplicate schedules for X, please remove one").
-4. ALWAYS reply in the language the user asks (Malayalam, English, or Manglish).
-5. If the admin asks to publish a result, inform them they can use the manual 'Publish' button on the page.
-
-Analyze this data and answer the user's question precisely:`;
-
-    let aiResponse = '';
-
-    const { data: dbKeys } = await apiClient
-      .from('system_api_keys')
-      .select('key_value')
-      .eq('provider', 'gemini')
-      .eq('is_active', true);
-    const geminiKey = dbKeys && dbKeys.length > 0 ? dbKeys[0].key_value : (process.env.GEMINI_API_KEY || '');
-
-    if (geminiKey) {
-      try {
-        const geminiProvider = new GeminiProvider(geminiKey);
-        aiResponse = await geminiProvider.generateResponse(message, systemInstruction, [], deepAnalytics);
-      } catch (e: any) {
-        console.warn('Gemini Failed, falling back to Local AI:', e.message);
-        const localProvider = new LocalAIProvider();
-        aiResponse = await localProvider.generateResponse(message, systemInstruction, [], deepAnalytics);
-      }
-    } else {
-      const localProvider = new LocalAIProvider();
-      aiResponse = await localProvider.generateResponse(message, systemInstruction, [], deepAnalytics);
-    }
-
-    return Response.json({ response: aiResponse });
+    const { data, error } = await apiClient.functions.invoke<{ response?: string }>('tenant-ai', {
+      body: {
+        operation: 'chat',
+        audience: 'admin',
+        tenantId,
+        festivalId,
+        message,
+        context: deepAnalytics,
+      },
+      headers: request.headers.get('Authorization')
+        ? { Authorization: request.headers.get('Authorization') as string }
+        : undefined,
+    });
+    if (error) return Response.json({ error: error.message }, { status: error.status || 502 });
+    if (!data?.response) return Response.json({ error: 'No response from the tenant AI service.' }, { status: 502 });
+    return Response.json({ response: data.response });
   } catch (error: any) {
     console.error('Admin AI API Error:', error);
     return Response.json({ error: 'Something went wrong: ' + error.message }, { status: 500 });

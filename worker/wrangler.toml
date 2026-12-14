@@ -16,7 +16,7 @@ binding = "DB"
 database_name = "festevent-db"
 database_id = "561bd3fc-3610-4469-8fe4-391c690c4d5d"
 
-# Optional R2 binding for production object storage (fallback to D1 storage_objects in local dev):
-# [[r2_buckets]]
-# binding = "ASSETS_BUCKET"
-# bucket_name = "festevent-assets"
+# R2 object storage for uploaded media (local dev can still fall back to D1).
+[[r2_buckets]]
+binding = "ASSETS_BUCKET"
+bucket_name = "festevent-assets"

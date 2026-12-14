@@ -36,6 +36,7 @@ import { PwaUpdateNotice } from "../components/pwa/PwaUpdateNotice";
 import { PwaNetworkStatus } from "../components/pwa/PwaNetworkStatus";
 import { FesteventLoadingScreen } from "../components/loading-ui/FesteventLoadingScreen";
 import { ButtonThemeSurface } from '@/components/ui/ButtonThemeSurface';
+import { capturePageView } from '@/core/analytics/posthog';
 
 // Removed top-level preventAutoHideAsync, moving it inside component
 
@@ -93,6 +94,14 @@ function AppLoadingScreen() {
 function LayoutContent() {
   const blockProtectedCoreRoute = useProtectedRoute();
   const pathname = usePathname();
+  const segments = useSegments();
+  const analyticsRoute = segments.join('/');
+
+  useEffect(() => {
+    if (Platform.OS === 'web' && !blockProtectedCoreRoute) {
+      capturePageView(analyticsRoute);
+    }
+  }, [analyticsRoute, blockProtectedCoreRoute]);
 
   useEffect(() => {
     if (Platform.OS !== "web" || typeof document === "undefined") return;

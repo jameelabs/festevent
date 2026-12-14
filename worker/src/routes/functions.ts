@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import type { AppContext } from '../types';
 import { authenticateIdentifier } from './auth';
 import { handleStoragePresign } from './storage';
+import { handleTenantAiFunction } from './tenantAi';
 import { generateUuid, hashPassword } from '../utils/crypto';
 
 export const functionRoutes = new Hono<AppContext>();
@@ -38,8 +39,13 @@ functionRoutes.post('/:name', async (c) => {
         objectKey: body.objectKey ? String(body.objectKey) : undefined,
         contentType: body.contentType ? String(body.contentType) : undefined,
         operation: body.operation ? String(body.operation) : undefined,
-      });
+      }, authUser);
       return c.json(res.payload, res.status);
+    }
+
+    case 'tenant-ai': {
+      const result = await handleTenantAiFunction(c.env, authUser, body, c.req.header('CF-Connecting-IP'));
+      return c.json(result.payload, result.status);
     }
 
     case 'provision-admin': {

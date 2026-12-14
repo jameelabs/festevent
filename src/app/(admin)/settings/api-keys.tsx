@@ -1,201 +1,146 @@
 import { coreColor } from '@/constants/coreTheme';
-import React, { useState, useEffect } from 'react';
-import { View, Text, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 import { apiClient } from '../../../core/config/apiClient';
-import { Key, Plus, Pause, Play, Trash2 } from 'lucide-react-native';
-import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/shadcn/card';
+import { useAuthStore } from '../../../core/store/authStore';
+import { Key, Trash2 } from 'lucide-react-native';
+import { Card, CardContent } from '../../../components/ui/shadcn/card';
 import { Button } from '../../../components/ui/shadcn/button';
 import { Input } from '../../../components/ui/shadcn/input';
 import { Label } from '../../../components/ui/shadcn/label';
 
-type Provider = 'gemini' | 'llama' | 'openai' | 'anthropic';
-
-interface ApiKey {
-  id: string;
-  provider: Provider;
-  key_value: string;
-  is_active: boolean;
-  created_at: string;
-}
-
 export default function ApiKeysSettingsScreen() {
-  const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
+  const tenantId = useAuthStore((state) => state.tenant_id);
+  const [configured, setConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
   const [newKey, setNewKey] = useState('');
-  const [selectedProvider, setSelectedProvider] = useState<Provider>('gemini');
-  const [isAdding, setIsAdding] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
-  useEffect(() => {
-    fetchApiKeys();
-  }, []);
-
-  const fetchApiKeys = async () => {
-    setLoading(true);
-    const { data, error } = await apiClient
-      .from('system_api_keys')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      console.warn('Error fetching API keys:', error);
-    } else {
-      setApiKeys(data || []);
-    }
-    setLoading(false);
-  };
-
-  const handleAddKey = async () => {
-    if (!newKey.trim()) {
-      Alert.alert('Error', 'Please enter an API Key');
+  const fetchKeyStatus = useCallback(async () => {
+    if (!tenantId) {
+      setLoading(false);
+      setConfigured(false);
       return;
     }
 
-    setIsAdding(true);
-    const { error } = await apiClient
-      .from('system_api_keys')
-      .insert([{ provider: selectedProvider, key_value: newKey.trim(), is_active: true }]);
-
+    setLoading(true);
+    const { data, error } = await apiClient.functions.invoke<{ configured: boolean }>('tenant-ai', {
+      body: { operation: 'key-status', tenantId },
+    });
     if (error) {
-      Alert.alert('Error', error.message);
+      Alert.alert('Unable to load AI settings', error.message);
+    } else {
+      setConfigured(data?.configured === true);
+    }
+    setLoading(false);
+  }, [tenantId]);
+
+  useEffect(() => {
+    void fetchKeyStatus();
+  }, [fetchKeyStatus]);
+
+  const saveKey = async () => {
+    if (!tenantId) {
+      Alert.alert('Tenant required', 'Sign in to a tenant admin account to configure its AI service.');
+      return;
+    }
+    if (!newKey.trim()) {
+      Alert.alert('API key required', 'Enter a Gemini API key to continue.');
+      return;
+    }
+
+    setIsSaving(true);
+    const { error } = await apiClient.functions.invoke('tenant-ai', {
+      body: { operation: 'save-key', tenantId, apiKey: newKey.trim() },
+    });
+    if (error) {
+      Alert.alert('Unable to save AI key', error.message);
     } else {
       setNewKey('');
-      fetchApiKeys();
-      Alert.alert('Success', 'API Key added successfully');
+      setConfigured(true);
+      Alert.alert('Saved', 'This tenant’s Gemini key is encrypted and stored securely.');
     }
-    setIsAdding(false);
+    setIsSaving(false);
   };
 
-  const toggleStatus = async (id: string, currentStatus: boolean) => {
-    const { error } = await apiClient
-      .from('system_api_keys')
-      .update({ is_active: !currentStatus })
-      .eq('id', id);
-
-    if (error) {
-      Alert.alert('Error', error.message);
-    } else {
-      fetchApiKeys();
-    }
-  };
-
-  const deleteKey = async (id: string) => {
-    Alert.alert(
-      'Delete Key',
-      'Are you sure you want to delete this API Key?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            const { error } = await apiClient.from('system_api_keys').delete().eq('id', id);
-            if (error) {
-              Alert.alert('Error', error.message);
-            } else {
-              fetchApiKeys();
-            }
+  const deleteKey = () => {
+    Alert.alert('Remove Gemini key', 'AI features for this tenant will stop until a new key is added.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          const { error } = await apiClient.functions.invoke('tenant-ai', {
+            body: { operation: 'delete-key', tenantId },
+          });
+          if (error) {
+            Alert.alert('Unable to remove AI key', error.message);
+          } else {
+            setConfigured(false);
           }
-        }
-      ]
-    );
+        },
+      },
+    ]);
   };
 
   return (
     <ScrollView className="flex-1 bg-ssf-bg py-6 px-4">
-      {/* Page Title */}
       <View className="mb-6">
-        <Text className="text-3xl font-poppins-black text-ui-text">API Keys</Text>
-        <Text className="text-sm font-poppins text-ui-text-muted mt-1">Manage AI provider keys</Text>
+        <Text className="text-3xl font-poppins-black text-ui-text">AI Service</Text>
+        <Text className="text-sm font-poppins text-ui-text-muted mt-1">
+          Configure the Gemini API key for this tenant’s AI features.
+        </Text>
       </View>
 
-      {/* Add New Key */}
       <Card className="mb-6">
         <CardContent className="p-4">
-          <Text className="font-poppins-bold text-ui-text text-base mb-4">Add New API Key</Text>
-
-          <Label className="mb-2">Select Provider</Label>
-          <View className="flex-row gap-2 mb-4">
-            {(['gemini', 'openai', 'anthropic'] as Provider[]).map(provider => (
-              <Button
-                key={provider}
-                variant={selectedProvider === provider ? 'default' : 'outline'}
-                size="sm"
-                onPress={() => setSelectedProvider(provider)}
-              >
-                {provider}
-              </Button>
-            ))}
-          </View>
-
-          <View className="mb-4">
-            <Label>API Key</Label>
-            <Input
-              placeholder={`Enter your ${selectedProvider.toUpperCase()} API Key`}
-              value={newKey}
-              onChangeText={setNewKey}
-              secureTextEntry
-            />
-          </View>
-
-          <Button onPress={handleAddKey} disabled={isAdding}>
-            {isAdding ? 'Saving...' : 'Save Key'}
+          <Text className="font-poppins-bold text-ui-text text-base mb-2">Gemini API key</Text>
+          <Text className="font-poppins text-ui-text-muted text-sm mb-4">
+            Your key is encrypted before it is stored and is never sent to the browser after saving.
+          </Text>
+          <Label className="mb-2">API key</Label>
+          <Input
+            placeholder={configured ? 'Enter a new key to replace the saved key' : 'Paste your Gemini API key'}
+            value={newKey}
+            onChangeText={setNewKey}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <Button className="mt-4" onPress={saveKey} disabled={isSaving || !tenantId}>
+            {isSaving ? 'Saving...' : configured ? 'Replace key' : 'Save key'}
           </Button>
+          {!tenantId ? (
+            <Text className="font-poppins text-ui-text-muted text-xs mt-3">
+              A tenant admin session is required to manage a tenant key.
+            </Text>
+          ) : null}
         </CardContent>
       </Card>
 
-      {/* Active Keys */}
-      <Text className="font-poppins-bold text-ui-text text-lg mb-3">Manage Active Keys</Text>
-
+      <Text className="font-poppins-bold text-ui-text text-lg mb-3">Tenant configuration</Text>
       {loading ? (
-        <ActivityIndicator color={coreColor("#0F766E", 'primaryText')} style={{ marginTop: 40 }} />
-      ) : apiKeys.length === 0 ? (
-        <Card>
-          <CardContent className="p-6 items-center">
-            <Key size={40} color={coreColor("#CBD5E1", 'text')} />
-            <Text className="font-poppins text-ui-text-muted mt-3 text-center">
-              No API Keys found. The system is using fallback .env keys.
-            </Text>
-          </CardContent>
-        </Card>
+        <ActivityIndicator color={coreColor('#0F766E', 'primaryText')} style={{ marginTop: 24 }} />
       ) : (
-        apiKeys.map((key) => (
-          <Card key={key.id} className="mb-3">
-            <CardContent className="p-4 flex-row items-center justify-between">
-              <View className="flex-1 pr-3">
-                <View className="flex-row items-center mb-1">
-                  <Text className="font-poppins-bold text-ui-text text-base capitalize">
-                    {key.provider === 'llama' ? 'Llama (Groq)' : key.provider}
-                  </Text>
-                  <View className={`ml-2 px-2 py-0.5 rounded ${key.is_active ? 'bg-core-success-soft-green-100' : 'bg-ui-muted'}`}>
-                    <Text className={`font-poppins-bold text-[10px] ${key.is_active ? 'text-core-success-green-700' : 'text-ui-text-muted'}`}>
-                      {key.is_active ? 'ACTIVE' : 'INACTIVE'}
-                    </Text>
-                  </View>
-                </View>
-                <Text className="font-poppins text-ui-text-muted text-xs" numberOfLines={1}>
-                  {key.key_value.substring(0, 8)}••••••••{key.key_value.substring(key.key_value.length - 4)}
+        <Card>
+          <CardContent className="p-4 flex-row items-center justify-between">
+            <View className="flex-row items-center flex-1 pr-3">
+              <Key size={22} color={coreColor('#0F766E', 'primaryText')} />
+              <View className="ml-3 flex-1">
+                <Text className="font-poppins-bold text-ui-text">Gemini</Text>
+                <Text className="font-poppins text-ui-text-muted text-xs mt-1">
+                  {configured ? 'Configured for this tenant' : 'No tenant key configured'}
                 </Text>
               </View>
-
-              <View className="flex-row gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onPress={() => toggleStatus(key.id, key.is_active)}
-                >
-                  {key.is_active ? 'Disable' : 'Enable'}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onPress={() => deleteKey(key.id)}
-                >
-                  Delete
-                </Button>
-              </View>
-            </CardContent>
-          </Card>
-        ))
+            </View>
+            {configured ? (
+              <Button variant="ghost" size="sm" onPress={deleteKey}>
+                <Trash2 size={16} color={coreColor('#B91C1C', 'danger')} />
+                <Text className="ml-1 text-core-danger-red-700">Remove</Text>
+              </Button>
+            ) : null}
+          </CardContent>
+        </Card>
       )}
     </ScrollView>
   );

@@ -8,6 +8,7 @@ export interface Env {
   CORS_ORIGINS?: string;
   STORAGE_BUCKET_NAME?: string;
   R2_PUBLIC_DOMAIN?: string;
+  AI_KEYS_ENCRYPTION_SECRET?: string;
 }
 
 export interface AuthUser {

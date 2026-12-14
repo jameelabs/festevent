@@ -49,7 +49,6 @@ const ALLOWED_TABLES = new Set([
   'notification_logs',
   'user_notification_tokens',
   'admin_web_push_subscriptions',
-  'system_api_keys',
   'system_events',
   'export_jobs',
   'import_sessions',

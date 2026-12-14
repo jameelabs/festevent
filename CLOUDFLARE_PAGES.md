@@ -12,6 +12,12 @@ Create a Cloudflare Pages project connected to `rahawebcompany-ui/festevent` wit
 - **Build output directory**: `dist`
 - **Node.js version**: `22` (`NODE_VERSION=22` in Pages environment variables)
 
+## Cloudflare DNS and custom domains
+
+For Cloudflare-managed DNS, add the domain to the same Cloudflare account and point its nameservers to the nameservers Cloudflare assigns. Then add the hostname in **Workers & Pages → festevent → Custom domains** and let Cloudflare provision HTTPS. Do not change nameservers until all existing DNS records (mail, verification, and other services) have been copied to Cloudflare.
+
+Use the Pages custom-domain flow for the frontend hostname. If using a custom API hostname, add it as a Worker custom domain for `festevent-api` and set `EXPO_PUBLIC_API_URL` and `FESTEVENT_API_URL` to that hostname. Keep the existing `workers.dev` and `pages.dev` hostnames available as fallback until custom-domain DNS and HTTPS have been verified.
+
 To preview the built site locally with Pages Functions:
 
 ```bash
@@ -31,7 +37,7 @@ Set these in the Cloudflare Pages project's **Production** and **Preview** envir
 - `EXPO_PUBLIC_CUSTOM_RENDERER_ENABLED` — `false` or `true` (optional)
 - `EXPO_PUBLIC_STORAGE_PROVIDER` — `r2` (optional; falls back to D1 `storage_objects` in local dev)
 - `EXPO_PUBLIC_R2_BUCKET` — `festevent-assets` (optional)
-- `EXPO_PUBLIC_R2_PUB_DOMAIN` — Public R2 custom domain (optional)
+- `EXPO_PUBLIC_R2_PUB_DOMAIN` — Public R2 custom domain (recommended for fast public media delivery; configure the same hostname as the Worker `R2_PUBLIC_DOMAIN` variable)
 - `EXPO_PUBLIC_ADMIN_WEB_PUSH_VAPID_PUBLIC_KEY` — Public VAPID key for web push (optional)
 
 ## Verify Before Launch

@@ -29,6 +29,7 @@ import {
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { getAdminReadOnlyAgentResponse } from '../../services/adminReadOnlyAgentService';
+import { apiClient } from '../../core/config/apiClient';
 
 interface AdminChatBotProps {
   tenantId?: string | null;
@@ -196,34 +197,23 @@ export function AdminScheduleChatBot({ tenantId, festivalId, schedules = [], ven
           results_unpublished_but_marked: marksSubmittedCount - publishedCount
         };
 
-        const systemInstruction = `You are a highly secure, read-only Admin Assistant for a Festival Management System.
-CRITICAL SAFETY RULES:
-1. You act as a plugin. You do not modify existing options or break any frontend UI.
-2. ALWAYS reply in the language the user asks (Malayalam, English, or Manglish).
-3. Distinguish between "marks submitted" (marks_submitted_events) and "results published" (results_published). Do not confuse them. 
-
-Context Data:
-${JSON.stringify(contextData, null, 2)}`;
-
-        // Connect to Gemini Cloud AI directly from Frontend
-        const geminiKey = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
-        if (geminiKey) {
-          try {
-            // Lazy load the generative AI package to keep initial bundle size small
-            const { GoogleGenerativeAI } = await import('@google/generative-ai');
-            const genAI = new GoogleGenerativeAI(geminiKey);
-            const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash', systemInstruction });
-            
-            const result = await model.generateContent(`User Question:\n${trimmed}`);
-            response = result.response.text();
-          } catch (err) {
-            console.warn('Gemini Cloud API Error:', err);
-          }
-        } else {
-          console.warn('EXPO_PUBLIC_GEMINI_API_KEY is missing. Add it to .env.local to use Gemini Cloud AI.');
+        const { data, error } = await apiClient.functions.invoke<{ response?: string }>('tenant-ai', {
+          body: {
+            operation: 'chat',
+            audience: 'admin',
+            tenantId,
+            festivalId,
+            message: trimmed,
+            context: contextData,
+          },
+        });
+        if (error) {
+          console.warn('Tenant AI request failed:', error.message);
+        } else if (data?.response) {
+          response = data.response;
         }
       } catch (err) {
-        console.warn('AI context preparation error:', err);
+        console.warn('Tenant AI request error:', err);
       }
     }
 

@@ -87,12 +87,19 @@ npx wrangler deploy --dry-run --outdir=/tmp/festevent-worker-check
 3. **Set production secrets & deploy the Worker**:
    ```bash
    npx wrangler secret put JWT_SECRET
+   npx wrangler secret put AI_KEYS_ENCRYPTION_SECRET
    npx wrangler deploy
    ```
    Note the deployed Worker URL (e.g., `https://festevent-api.<your-subdomain>.workers.dev`).
 
-4. **Optional R2 Bucket**:
-   To store uploaded posters and media in Cloudflare R2, create `festevent-assets`, uncomment `[[r2_buckets]]` in `worker/wrangler.toml`, and apply CORS rules using `cloudflare-r2-cors.example.json`.
+4. **R2 media storage**:
+   The Worker binds the R2 bucket named by `bucket_name` in `worker/wrangler.toml`. The deploy workflow checks the configured Cloudflare account and creates the bucket if it is missing. For local development, Wrangler emulates the configured bucket; the Worker retains a D1 fallback when the binding is unavailable.
+
+5. **Tenant AI keys**:
+   Tenant administrators add their own Gemini API key under Admin → Settings → AI Service. AI requests use only that tenant's key; the application does not use a shared Gemini key. The Worker encrypts tenant keys in D1 using `AI_KEYS_ENCRYPTION_SECRET`; configure this secret in production and in `worker/.dev.vars` for local AI use. Do not put AI provider keys in `EXPO_PUBLIC_*` variables.
+
+6. **Cloudflare DNS and public media**:
+   For custom domains, move DNS to Cloudflare only after copying existing records, then connect the frontend/API hostnames through Cloudflare Pages and Workers custom-domain settings. For fast public media delivery, attach a custom domain to the R2 bucket in Cloudflare and set the matching `R2_PUBLIC_DOMAIN` Worker variable and `EXPO_PUBLIC_R2_PUB_DOMAIN` Pages build variable. Keep private uploads off the public R2 domain.
 
 ---
 
@@ -109,6 +116,8 @@ See [CLOUDFLARE_PAGES.md](./CLOUDFLARE_PAGES.md) for full details.
    - `EXPO_PUBLIC_API_URL` = your deployed `festevent-api` Worker URL
    - `FESTEVENT_API_URL` = your deployed `festevent-api` Worker URL
    - `EXPO_PUBLIC_APP_ORIGIN` = `https://festevent.pages.dev`
+   - `EXPO_PUBLIC_POSTHOG_KEY` = the PostHog project key (optional; public project key)
+   - `EXPO_PUBLIC_POSTHOG_HOST` = PostHog host, e.g. `https://us.i.posthog.com`
 3. Deploy via Git push or manually:
    ```bash
    npm run build
