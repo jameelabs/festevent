@@ -1,5 +1,4 @@
-import { apiClient } from '../../core/config/apiClient';
-
+import { apiClient, getApiBaseUrl } from '../../core/config/apiClient';
 // Deep Analytics Functions (100% Read-Only via Festevent Cloudflare Worker API)
 async function fetchDeepAnalytics(tenantId: string, festivalId: string | null) {
   const analytics: Record<string, any> = {};
@@ -106,22 +105,51 @@ export async function POST(request: Request) {
 
     const deepAnalytics = await fetchDeepAnalytics(tenantId, festivalId);
 
-    const { data, error } = await apiClient.functions.invoke<{ response?: string }>('tenant-ai', {
-      body: {
-        operation: 'chat',
-        audience: 'admin',
+    const systemInstruction = `You are a highly secure, read-only Admin Assistant for Festevent, a Festival Management System.
+CRITICAL SAFETY RULES:
+1. You act as a plugin. You do not modify existing options or break any frontend UI.
+2. You have access to deep analytics (duplicates, check-ins, code shuffles, incomplete marks).
+3. If duplicates are detected, gently notify the admin (e.g. "There are duplicate schedules for X, please remove one").
+4. ALWAYS reply in the language the user asks (Malayalam, English, or Manglish).
+5. If the admin asks to publish a result, inform them they can use the manual 'Publish' button on the page.
+
+Analyze this data and answer the user's question precisely:`;
+
+    const authHeader = request.headers.get('authorization') || '';
+    const workerRes = await fetch(`${getApiBaseUrl()}/api/ai/chat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authHeader ? { Authorization: authHeader } : {}),
+      },
+      body: JSON.stringify({
+        scope: 'admin',
         tenantId,
         festivalId,
-        message,
-        context: deepAnalytics,
-      },
-      headers: request.headers.get('Authorization')
-        ? { Authorization: request.headers.get('Authorization') as string }
-        : undefined,
+        message: `Context Data:\n${JSON.stringify(deepAnalytics, null, 2)}\n\nUser Question:\n${message}`,
+        systemInstruction,
+      }),
     });
-    if (error) return Response.json({ error: error.message }, { status: error.status || 502 });
-    if (!data?.response) return Response.json({ error: 'No response from the tenant AI service.' }, { status: 502 });
-    return Response.json({ response: data.response });
+    const aiPayload = (await workerRes.json().catch(() => null)) as {
+      ok?: boolean;
+      response?: string;
+      code?: string;
+      error?: string;
+    } | null;
+    if (!aiPayload?.ok || !aiPayload.response) {
+      if (aiPayload?.code === 'TENANT_AI_KEY_REQUIRED') {
+        return Response.json(
+          { error: 'AI features require your workspace to attach its own API key in Admin → Settings → API Keys.' },
+          { status: 422 },
+        );
+      }
+      return Response.json(
+        { error: aiPayload?.error || 'The tenant AI service could not answer this request.' },
+        { status: workerRes.status || 502 },
+      );
+    }
+
+    return Response.json({ response: aiPayload.response });
   } catch (error: any) {
     console.error('Admin AI API Error:', error);
     return Response.json({ error: 'Something went wrong: ' + error.message }, { status: 500 });

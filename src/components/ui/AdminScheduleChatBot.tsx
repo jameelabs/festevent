@@ -28,8 +28,8 @@ import {
   Volume2
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { getAdminReadOnlyAgentResponse } from '../../services/adminReadOnlyAgentService';
 import { apiClient } from '../../core/config/apiClient';
+import { getAdminReadOnlyAgentResponse } from '../../services/adminReadOnlyAgentService';
 
 interface AdminChatBotProps {
   tenantId?: string | null;
@@ -197,20 +197,27 @@ export function AdminScheduleChatBot({ tenantId, festivalId, schedules = [], ven
           results_unpublished_but_marked: marksSubmittedCount - publishedCount
         };
 
-        const { data, error } = await apiClient.functions.invoke<{ response?: string }>('tenant-ai', {
-          body: {
-            operation: 'chat',
-            audience: 'admin',
-            tenantId,
-            festivalId,
-            message: trimmed,
-            context: contextData,
-          },
+        const systemInstruction = `You are a highly secure, read-only Admin Assistant for a Festival Management System.
+CRITICAL SAFETY RULES:
+1. You act as a plugin. You do not modify existing options or break any frontend UI.
+2. ALWAYS reply in the language the user asks (Malayalam, English, or Manglish).
+3. Distinguish between "marks submitted" (marks_submitted_events) and "results published" (results_published). Do not confuse them.
+
+Context Data:
+${JSON.stringify(contextData, null, 2)}`;
+
+        // Route through server-side Worker using ONLY this tenant's own attached API key
+        const aiResult = await apiClient.ai.chat({
+          scope: 'admin',
+          tenantId: tenantId || undefined,
+          festivalId: festivalId || undefined,
+          message: trimmed,
+          systemInstruction,
         });
-        if (error) {
-          console.warn('Tenant AI request failed:', error.message);
-        } else if (data?.response) {
-          response = data.response;
+        if (aiResult.ok && aiResult.response) {
+          response = aiResult.response;
+        } else {
+          console.warn('Tenant AI request failed:', aiResult.error || aiResult.code);
         }
       } catch (err) {
         console.warn('Tenant AI request error:', err);

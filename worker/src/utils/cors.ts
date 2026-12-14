@@ -1,7 +1,7 @@
 import type { MiddlewareHandler } from 'hono';
 import type { AppContext } from '../types';
 
-function isAllowedOrigin(origin: string, configuredOrigins?: string, baseDomain?: string): boolean {
+export function isAllowedOrigin(origin: string, configuredOrigins?: string, baseDomain?: string): boolean {
   if (!origin) return false;
   try {
     const url = new URL(origin);
@@ -15,7 +15,12 @@ function isAllowedOrigin(origin: string, configuredOrigins?: string, baseDomain?
     if (host === 'ourdomain.com' || host.endsWith('.ourdomain.com')) {
       return true;
     }
-    const cleanBase = (baseDomain || '').trim().toLowerCase().replace(/^\.+/, '');
+    const cleanBase = (baseDomain || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//i, '')
+      .replace(/\/.*$/, '')
+      .replace(/^\.+/, '');
     if (cleanBase && (host === cleanBase || host.endsWith(`.${cleanBase}`))) {
       return true;
     }
@@ -37,26 +42,34 @@ function isAllowedOrigin(origin: string, configuredOrigins?: string, baseDomain?
 export const corsMiddleware: MiddlewareHandler<AppContext> = async (c, next) => {
   const origin = c.req.header('Origin') || '';
   const allowed = isAllowedOrigin(origin, c.env.CORS_ORIGINS, c.env.BASE_DOMAIN);
-  const allowOrigin = allowed ? origin : '*';
+  const path = new URL(c.req.url).pathname;
+  const isPublicRead =
+    (c.req.method === 'GET' || c.req.method === 'HEAD') &&
+    (path.startsWith('/api/public/') || path.startsWith('/api/storage/object/') || path === '/api/health' || path === '/');
+  const allowOrigin = allowed ? origin : isPublicRead ? '*' : '';
 
   if (c.req.method === 'OPTIONS') {
-    return new Response(null, {
-      status: 204,
-      headers: {
-        'Access-Control-Allow-Origin': allowOrigin,
-        'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS',
-        'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Client-Info, X-Api-Key, Prefer, Range, If-None-Match',
-        'Access-Control-Expose-Headers': 'Content-Range, X-Total-Count, ETag',
-        'Access-Control-Allow-Credentials': allowed ? 'true' : 'false',
-        'Access-Control-Max-Age': '86400',
-        Vary: 'Origin',
-      },
-    });
+    const headers: Record<string, string> = {
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Client-Info, X-Api-Key, Prefer, Range, If-None-Match',
+      'Access-Control-Expose-Headers': 'Content-Range, X-Total-Count, ETag',
+      'Access-Control-Max-Age': '86400',
+      Vary: 'Origin',
+    };
+    if (allowOrigin) {
+      headers['Access-Control-Allow-Origin'] = allowOrigin;
+    }
+    if (allowed) {
+      headers['Access-Control-Allow-Credentials'] = 'true';
+    }
+    return new Response(null, { status: 204, headers });
   }
 
   await next();
 
-  c.header('Access-Control-Allow-Origin', allowOrigin);
+  if (allowOrigin) {
+    c.header('Access-Control-Allow-Origin', allowOrigin);
+  }
   c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS');
   c.header('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Client-Info, X-Api-Key, Prefer, Range, If-None-Match');
   c.header('Access-Control-Expose-Headers', 'Content-Range, X-Total-Count, ETag');

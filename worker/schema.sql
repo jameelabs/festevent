@@ -767,6 +767,7 @@ CREATE TABLE IF NOT EXISTS system_api_keys (
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+CREATE INDEX IF NOT EXISTS idx_system_api_keys_tenant_provider ON system_api_keys(tenant_id, provider, is_active);
 
 CREATE TABLE IF NOT EXISTS tenant_ai_request_limits (
   tenant_id TEXT NOT NULL,

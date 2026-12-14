@@ -8,14 +8,15 @@ function isAllowedImageHost(hostname: string): boolean {
   if (
     host.endsWith('.r2.cloudflarestorage.com') ||
     host.endsWith('.r2.dev') ||
-    host.endsWith('.apiClient.co')
+    host === 'festevent-api.rahawebcompany.workers.dev'
   ) {
     return true;
   }
 
-  const configuredDomain = (process.env.EXPO_PUBLIC_R2_PUB_DOMAIN || '').trim();
-  if (configuredDomain) {
-    const cleanDomain = configuredDomain.replace(/^https?:\/\//i, '').split('/')[0].split(':')[0].toLowerCase();
+  for (const raw of [process.env.EXPO_PUBLIC_R2_PUB_DOMAIN, process.env.EXPO_PUBLIC_API_URL]) {
+    const configured = (raw || '').trim();
+    if (!configured) continue;
+    const cleanDomain = configured.replace(/^https?:\/\//i, '').split('/')[0].split(':')[0].toLowerCase();
     if (cleanDomain && host === cleanDomain) {
       return true;
     }

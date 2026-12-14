@@ -1,16 +1,14 @@
 import { Hono } from 'hono';
 import type { AppContext, AuthUser, Env } from '../types';
 import { sha256Hex } from '../utils/crypto';
+import {
+  normalizePublicDomain,
+  normalizeStorageKey,
+  signStorageUploadToken,
+  verifyStorageUploadToken,
+} from '../utils/secretCrypto';
 
 export const storageRoutes = new Hono<AppContext>();
-
-function normalizeKey(raw: string): string {
-  const key = raw.trim().replace(/^\/+/, '');
-  if (!key || key.includes('\\') || key.split('/').some((part) => !part || part === '.' || part === '..')) {
-    return '';
-  }
-  return key;
-}
 
 async function objectBelongsToTenant(env: Env, objectKey: string, tenantId: string): Promise<boolean> {
   const parts = objectKey.split('/');
@@ -51,6 +49,10 @@ async function canManageObject(env: Env, user: AuthUser | null, objectKey: strin
   return objectBelongsToTenant(env, objectKey, user.tenant_id);
 }
 
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB hard cap per object
+const PRESIGN_TTL_SECONDS = 900; // 15 minutes
+const PUBLIC_CACHE_CONTROL = 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400';
+
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
@@ -75,32 +77,47 @@ export async function handleStoragePresign(
   body: { objectKey?: string; contentType?: string; operation?: string },
   user: AuthUser | null,
 ) {
-  const objectKey = normalizeKey(String(body.objectKey || ''));
+  const objectKey = normalizeStorageKey(String(body.objectKey || ''));
   const contentType = String(body.contentType || 'application/octet-stream');
   const operation = String(body.operation || 'upload').toLowerCase();
   const bucket = env.STORAGE_BUCKET_NAME || 'festevent-assets';
 
   if (!objectKey) {
-    return { status: 400 as const, payload: { error: 'objectKey is required' } };
+    return { status: 400 as const, payload: { error: 'Valid objectKey is required' } };
+  }
+
+  if (!user) {
+    return {
+      status: 401 as const,
+      payload: { error: 'Authentication required for storage operations' },
+    };
   }
   if (!(await canManageObject(env, user, objectKey))) {
-    return { status: user ? 403 as const : 401 as const, payload: { error: 'Tenant administrator access is required for this object.' } };
+    return { status: 403 as const, payload: { error: 'Tenant administrator access is required for this object.' } };
   }
 
   const encodedKey = objectKey.split('/').map(encodeURIComponent).join('/');
   const objectUrl = `${origin}/api/storage/object/${encodedKey}`;
-  const publicUrl = env.R2_PUBLIC_DOMAIN ? `https://${env.R2_PUBLIC_DOMAIN}/${objectKey}` : objectUrl;
+  const cleanDomain = normalizePublicDomain(env.R2_PUBLIC_DOMAIN);
+  const publicUrl = cleanDomain ? `https://${cleanDomain}/${objectKey}` : objectUrl;
+  const storageBackend = env.ASSETS_BUCKET ? 'r2' : 'd1-fallback';
 
   if (operation === 'verify') {
     if (env.ASSETS_BUCKET) {
       const head = await env.ASSETS_BUCKET.head(objectKey);
-      if (!head) return { status: 200 as const, payload: { exists: false, objectKey, bucket } };
+      if (!head) {
+        return {
+          status: 200 as const,
+          payload: { exists: false, objectKey, bucket, storageBackend },
+        };
+      }
       return {
         status: 200 as const,
         payload: {
           exists: true,
           objectKey,
           bucket,
+          storageBackend,
           publicUrl,
           contentType: head.httpMetadata?.contentType || contentType,
           contentLength: head.size,
@@ -116,7 +133,10 @@ export async function handleStoragePresign(
       .first<{ content_type: string; content_length: number; etag: string }>();
 
     if (!row) {
-      return { status: 200 as const, payload: { exists: false, objectKey, bucket } };
+      return {
+        status: 200 as const,
+        payload: { exists: false, objectKey, bucket, storageBackend },
+      };
     }
     return {
       status: 200 as const,
@@ -124,6 +144,7 @@ export async function handleStoragePresign(
         exists: true,
         objectKey,
         bucket,
+        storageBackend,
         publicUrl,
         contentType: row.content_type,
         contentLength: Number(row.content_length),
@@ -138,16 +159,24 @@ export async function handleStoragePresign(
     } else {
       await env.DB.prepare(`DELETE FROM storage_objects WHERE object_key = ?`).bind(objectKey).run();
     }
-    return { status: 200 as const, payload: { deleted: true, objectKey, bucket } };
+    return { status: 200 as const, payload: { deleted: true, objectKey, bucket, storageBackend } };
+  }
+
+  let signedUploadUrl = objectUrl;
+  if (operation === 'upload' && env.JWT_SECRET) {
+    const exp = Math.floor(Date.now() / 1000) + PRESIGN_TTL_SECONDS;
+    const sig = await signStorageUploadToken(objectKey, exp, env.JWT_SECRET);
+    signedUploadUrl = `${objectUrl}?exp=${exp}&sig=${encodeURIComponent(sig)}`;
   }
 
   return {
     status: 200 as const,
     payload: {
-      url: objectUrl,
+      url: operation === 'upload' ? signedUploadUrl : publicUrl,
       publicUrl,
       objectKey,
       bucket,
+      storageBackend,
       contentType,
       operation,
     },
@@ -167,60 +196,135 @@ storageRoutes.post('/presign', async (c) => {
 
 storageRoutes.put('/object/*', async (c) => {
   const prefix = '/api/storage/object/';
-  const path = new URL(c.req.url).pathname;
-  const rawKey = decodeURIComponent(path.startsWith(prefix) ? path.slice(prefix.length) : '');
-  const objectKey = normalizeKey(rawKey);
-  if (!objectKey) return c.json({ error: 'Missing object key' }, 400);
-  if (!(await canManageObject(c.env, c.get('user'), objectKey))) {
-    return c.json({ error: 'Tenant administrator access is required for this object.' }, c.get('user') ? 403 : 401);
+  const url = new URL(c.req.url);
+  const rawKey = decodeURIComponent(url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) : '');
+  const objectKey = normalizeStorageKey(rawKey);
+  if (!objectKey) return c.json({ error: 'Invalid or missing object key' }, 400);
+
+  const authUser = c.get('user');
+  if (authUser) {
+    if (!(await canManageObject(c.env, authUser, objectKey))) {
+      return c.json({ error: 'Tenant administrator access is required for this object.' }, 403);
+    }
+  } else {
+    const expParam = url.searchParams.get('exp') || undefined;
+    const sigParam = url.searchParams.get('sig') || undefined;
+    const validToken = await verifyStorageUploadToken(objectKey, expParam, sigParam, c.env.JWT_SECRET);
+    if (!validToken) {
+      return c.json({ error: 'Unauthorized upload request' }, 401);
+    }
   }
 
   const contentType = c.req.header('Content-Type') || 'application/octet-stream';
+  const ifNoneMatch = (c.req.header('If-None-Match') || '').trim();
   const buf = await c.req.arrayBuffer();
+  if (buf.byteLength > MAX_UPLOAD_BYTES) {
+    return c.json({ error: 'File exceeds maximum allowed size (50MB)' }, 413);
+  }
+
   const etag = `"${(await sha256Hex(arrayBufferToBase64(buf))).slice(0, 32)}"`;
 
   if (c.env.ASSETS_BUCKET) {
-    await c.env.ASSETS_BUCKET.put(objectKey, buf, {
-      httpMetadata: { contentType },
+    if (ifNoneMatch === '*') {
+      const existing = await c.env.ASSETS_BUCKET.head(objectKey);
+      if (existing) {
+        return c.json({ error: 'Object already exists' }, 412);
+      }
+    }
+
+    const putResult = await c.env.ASSETS_BUCKET.put(objectKey, buf, {
+      httpMetadata: {
+        contentType,
+        cacheControl: 'public, max-age=31536000, immutable',
+      },
+      ...(ifNoneMatch === '*' ? { onlyIf: { etagDoesNotMatch: '*' } } : {}),
     });
-  } else {
-    const now = new Date().toISOString();
-    await c.env.DB.prepare(
-      `INSERT INTO storage_objects (object_key, content_type, content_length, etag, body_base64, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(object_key) DO UPDATE SET
-         content_type = excluded.content_type,
-         content_length = excluded.content_length,
-         etag = excluded.etag,
-         body_base64 = excluded.body_base64,
-         updated_at = excluded.updated_at`,
-    )
-      .bind(objectKey, contentType, buf.byteLength, etag, arrayBufferToBase64(buf), now, now)
-      .run();
+
+    if (!putResult && ifNoneMatch === '*') {
+      return c.json({ error: 'Object already exists' }, 412);
+    }
+
+    const finalEtag = putResult?.httpEtag || etag;
+    c.header('ETag', finalEtag);
+    return c.json(
+      {
+        ok: true,
+        storageBackend: 'r2',
+        objectKey,
+        eTag: finalEtag,
+        contentLength: buf.byteLength,
+      },
+      200,
+    );
   }
 
+  if (ifNoneMatch === '*') {
+    const existing = await c.env.DB.prepare(
+      `SELECT object_key FROM storage_objects WHERE object_key = ? LIMIT 1`,
+    )
+      .bind(objectKey)
+      .first();
+    if (existing) {
+      return c.json({ error: 'Object already exists' }, 412);
+    }
+  }
+
+  const now = new Date().toISOString();
+  await c.env.DB.prepare(
+    `INSERT INTO storage_objects (object_key, content_type, content_length, etag, body_base64, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(object_key) DO UPDATE SET
+       content_type = excluded.content_type,
+       content_length = excluded.content_length,
+       etag = excluded.etag,
+       body_base64 = excluded.body_base64,
+       updated_at = excluded.updated_at`,
+  )
+    .bind(objectKey, contentType, buf.byteLength, etag, arrayBufferToBase64(buf), now, now)
+    .run();
+
   c.header('ETag', etag);
-  return c.json({ ok: true, objectKey, eTag: etag, contentLength: buf.byteLength }, 200);
+  return c.json(
+    {
+      ok: true,
+      storageBackend: 'd1-fallback',
+      objectKey,
+      eTag: etag,
+      contentLength: buf.byteLength,
+    },
+    200,
+  );
 });
 
 storageRoutes.get('/object/*', async (c) => {
   const prefix = '/api/storage/object/';
   const path = new URL(c.req.url).pathname;
   const rawKey = decodeURIComponent(path.startsWith(prefix) ? path.slice(prefix.length) : '');
-  const objectKey = normalizeKey(rawKey);
-  if (!objectKey) return c.json({ error: 'Missing object key' }, 400);
-  if (!(await canManageObject(c.env, c.get('user'), objectKey))) {
-    return c.json({ error: 'Tenant administrator access is required for this object.' }, c.get('user') ? 403 : 401);
-  }
+  const objectKey = normalizeStorageKey(rawKey);
+  if (!objectKey) return c.json({ error: 'Invalid or missing object key' }, 400);
+
+  const clientEtag = (c.req.header('If-None-Match') || '').trim();
 
   if (c.env.ASSETS_BUCKET) {
     const obj = await c.env.ASSETS_BUCKET.get(objectKey);
     if (!obj) return c.json({ error: 'Not found' }, 404);
+    const etag = obj.httpEtag;
+    if (clientEtag && (clientEtag === etag || clientEtag === `W/${etag}`)) {
+      return new Response(null, {
+        status: 304,
+        headers: {
+          ETag: etag,
+          'Cache-Control': PUBLIC_CACHE_CONTROL,
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
     return new Response(obj.body, {
       headers: {
         'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
-        ETag: obj.httpEtag,
-        'Cache-Control': 'public, max-age=3600',
+        ETag: etag,
+        'Cache-Control': PUBLIC_CACHE_CONTROL,
+        'X-Content-Type-Options': 'nosniff',
       },
     });
   }
@@ -232,24 +336,38 @@ storageRoutes.get('/object/*', async (c) => {
     .first<{ content_type: string; etag: string; body_base64: string }>();
 
   if (!row) return c.json({ error: 'Not found' }, 404);
+  if (clientEtag && (clientEtag === row.etag || clientEtag === `W/${row.etag}`)) {
+    return new Response(null, {
+      status: 304,
+      headers: {
+        ETag: row.etag,
+        'Cache-Control': PUBLIC_CACHE_CONTROL,
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
   const bytes = base64ToUint8Array(row.body_base64);
   return new Response(bytes as unknown as BodyInit, {
     headers: {
       'Content-Type': row.content_type || 'application/octet-stream',
       ETag: row.etag,
-      'Cache-Control': 'public, max-age=3600',
+      'Cache-Control': PUBLIC_CACHE_CONTROL,
+      'X-Content-Type-Options': 'nosniff',
     },
   });
 });
 
 storageRoutes.delete('/object/*', async (c) => {
+  if (!c.get('user')) {
+    return c.json({ error: 'Authentication required to delete objects' }, 401);
+  }
   const prefix = '/api/storage/object/';
   const path = new URL(c.req.url).pathname;
   const rawKey = decodeURIComponent(path.startsWith(prefix) ? path.slice(prefix.length) : '');
-  const objectKey = normalizeKey(rawKey);
-  if (!objectKey) return c.json({ error: 'Missing object key' }, 400);
+  const objectKey = normalizeStorageKey(rawKey);
+  if (!objectKey) return c.json({ error: 'Invalid or missing object key' }, 400);
   if (!(await canManageObject(c.env, c.get('user'), objectKey))) {
-    return c.json({ error: 'Tenant administrator access is required for this object.' }, c.get('user') ? 403 : 401);
+    return c.json({ error: 'Tenant administrator access is required for this object.' }, 403);
   }
 
   if (c.env.ASSETS_BUCKET) {

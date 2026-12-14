@@ -1,16 +1,14 @@
-# Cloudflare Pages Deployment (`festevent.pages.dev`)
+# Cloudflare Pages, R2 Storage & DNS Deployment (`festevent.pages.dev`)
 
-Festevent is an Expo Router single-page web application (`output: "single"`). Cloudflare Pages serves the generated `dist/` directory. Because there is no top-level `dist/404.html`, Cloudflare Pages automatically falls back to `dist/index.html` for client-side SPA routes (such as `/login`, `/dashboard`, `/participants`, `/team/login`, `/judge`) while honoring `public/_redirects`, `public/_headers`, and `functions/`.
+Festevent deploys automatically on every `git push` to `main` via `.github/workflows/deploy.yml`:
+1. **`festevent-api` Cloudflare Worker** — connects D1 (`festevent-db`) and **Cloudflare R2 (`festevent-assets`)**, serves edge-cached media, and runs tenant-scoped BYOK AI endpoints (`/api/ai/*`).
+2. **Cloudflare Pages (`festevent`)** — serves the Expo Router SPA (`dist/`) with edge security headers (`public/_headers`), redirects (`public/_redirects`), and Pages Functions (`functions/`).
 
-## Connect the GitHub Repository
+## Automatic GitHub Push Deployment
 
-Create a Cloudflare Pages project connected to `rahawebcompany-ui/festevent` with:
+Your existing `CLOUDFLARE_API_TOKEN` repository secret deploys both the Worker and Pages on push to `main`.
 
-- **Production branch**: `main`
-- **Root directory**: `/`
-- **Build command**: `npm run build` (or `npm run build:web`)
-- **Build output directory**: `dist`
-- **Node.js version**: `22` (`NODE_VERSION=22` in Pages environment variables)
+### Optional GitHub Repository Variables (Settings → Secrets and variables → Actions → Variables)
 
 ## Cloudflare DNS and custom domains
 
@@ -18,16 +16,22 @@ For Cloudflare-managed DNS, add the domain to the same Cloudflare account and po
 
 Use the Pages custom-domain flow for the frontend hostname. If using a custom API hostname, add it as a Worker custom domain for `festevent-api` and set `EXPO_PUBLIC_API_URL` and `FESTEVENT_API_URL` to that hostname. Keep the existing `workers.dev` and `pages.dev` hostnames available as fallback until custom-domain DNS and HTTPS have been verified.
 
-To preview the built site locally with Pages Functions:
+All variables below are optional — defaults work immediately out of the box:
 
-```bash
-npm run build
-npx wrangler pages dev dist --compatibility-date=2025-04-01
-```
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CLOUDFLARE_CUSTOM_DOMAIN` | `ourdomain.com` | Your Cloudflare DNS root domain (automatically allowed in Worker CORS for root & `*.domain` tenant subdomains) |
+| `CLOUDFLARE_APP_ORIGIN` | `https://festevent.pages.dev` | Public web origin (e.g. `https://festevent.yourdomain.com`) |
+| `CLOUDFLARE_API_ORIGIN` | `https://festevent-api.rahawebcompany.workers.dev` | Custom Worker API origin (e.g. `https://api.yourdomain.com`) |
+| `R2_PUBLIC_DOMAIN` | *(empty — served via Worker edge `/api/storage/object/*`)* | Custom R2 public CDN domain (e.g. `assets.yourdomain.com`) |
+| `CORS_ORIGINS` | *(default in `worker/wrangler.toml`)* | Comma-separated extra allowed origins |
 
-## Build & Runtime Environment Variables
+## Cloudflare R2 Object Storage
 
-Set these in the Cloudflare Pages project's **Production** and **Preview** environment settings. Note that Expo inlines `EXPO_PUBLIC_*` values into the browser bundle—never place private keys or `JWT_SECRET` here.
+- `worker/wrangler.toml` binds `ASSETS_BUCKET` directly to the `festevent-assets` R2 bucket.
+- `.github/workflows/deploy.yml` ensures the `festevent-assets` bucket exists before deploying the Worker and builds the frontend with `EXPO_PUBLIC_STORAGE_PROVIDER=r2` and `EXPO_PUBLIC_R2_BUCKET=festevent-assets`.
+- Uploads and deletes require authenticated requests (or short-lived HMAC-signed presigned URLs), while public reads are served with `Cache-Control: public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400`, `ETag` / `304`, and `X-Content-Type-Options: nosniff`.
+- To serve media directly from Cloudflare R2's edge CDN, attach a custom domain (for example `assets.yourdomain.com`) to the `festevent-assets` bucket in the Cloudflare R2 dashboard and set the `R2_PUBLIC_DOMAIN` GitHub repository variable.
 
 - `EXPO_PUBLIC_API_URL` — Public base URL of your deployed `festevent-api` Cloudflare Worker (e.g., `https://festevent-api.<subdomain>.workers.dev`)
 - `FESTEVENT_API_URL` — Same Worker URL used server-side by Pages Functions (`functions/api/*`)
@@ -39,9 +43,21 @@ Set these in the Cloudflare Pages project's **Production** and **Preview** envir
 - `EXPO_PUBLIC_R2_BUCKET` — `festevent-assets` (optional)
 - `EXPO_PUBLIC_R2_PUB_DOMAIN` — Public R2 custom domain (recommended for fast public media delivery; configure the same hostname as the Worker `R2_PUBLIC_DOMAIN` variable)
 - `EXPO_PUBLIC_ADMIN_WEB_PUSH_VAPID_PUBLIC_KEY` — Public VAPID key for web push (optional)
+## Cloudflare DNS, Security & Speed Setup
 
-## Verify Before Launch
+When attaching your custom domain in Cloudflare DNS (orange-cloud **Proxied** enabled):
 
-1. Run `npm ci` and `npm run build`.
-2. Confirm `dist/index.html`, `dist/_redirects`, `dist/_headers`, and `dist/app-build-info.json` exist, and confirm there is **no** `dist/404.html`.
-3. Ensure your `festevent-api` Worker `CORS_ORIGINS` includes `https://festevent.pages.dev` (plus preview `*.festevent.pages.dev` subdomains, which are automatically allowed by `worker/src/utils/cors.ts`).
+1. **Web app (Pages)**: Add a Custom Domain in Cloudflare Pages (`yourdomain.com` / `www.yourdomain.com` and optional wildcard `*.yourdomain.com` for tenant portals) → proxied `CNAME` to `festevent.pages.dev`.
+2. **API Worker**: Add a Custom Domain in the `festevent-api` Worker settings (`api.yourdomain.com`) — Cloudflare automatically creates the proxied DNS record and TLS certificate.
+3. **R2 Assets CDN (optional)**: Connect `assets.yourdomain.com` in R2 → `festevent-assets` → Settings → Public Access → Custom Domains.
+4. **Cloudflare Zone Security & Speed Settings**:
+   - **SSL/TLS → Overview**: Set encryption mode to **Full (strict)**.
+   - **SSL/TLS → Edge Certificates**: Enable **Always Use HTTPS**, **Automatic HTTPS Rewrites**, and **TLS 1.3**.
+   - **Speed → Optimization**: Enable **Brotli**, **HTTP/3 (with QUIC)**, and **Early Hints**.
+   - **Security Headers & Caching**: Already configured in `public/_headers` (HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, and 1-year immutable caching for static assets).
+
+## Tenant BYOK AI (Zero Platform API Key Usage)
+
+- **No platform or owner Gemini API key** is bundled or read from environment variables (`EXPO_PUBLIC_GEMINI_API_KEY` and `GEMINI_API_KEY` fallbacks have been removed).
+- Each tenant can attach their own **Gemini**, **OpenAI**, or **Anthropic** API key in **Admin → Settings → API Keys**.
+- Keys are encrypted server-side with AES-256-GCM before storage in Cloudflare D1, strictly scoped by `tenant_id`, masked on read (`AIza••••1234`), and never exposed to browsers or other tenants.
