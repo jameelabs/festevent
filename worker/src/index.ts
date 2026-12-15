@@ -10,6 +10,8 @@ import { publicRoutes } from './routes/public';
 import { publicFileRoutes, storageRoutes } from './routes/storage';
 import { aiRoutes } from './routes/ai';
 import { isB2Configured, isB2Selected } from './utils/b2';
+import { createRequestDb } from './utils/db';
+import { publicGetCacheMiddleware } from './middleware/publicCache';
 
 const app = new Hono<AppContext>();
 
@@ -26,6 +28,7 @@ app.use('*', async (c, next) => {
   c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
   c.header('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
 });
+app.use('/api/public/*', publicGetCacheMiddleware);
 app.use('/api/*', optionalAuthMiddleware);
 
 app.get('/', (c) =>
@@ -107,16 +110,43 @@ type WorkerBindings = Omit<Env, 'DB'> & { DB: D1Database };
 
 export default {
   async fetch(request: Request, env: WorkerBindings, ctx: ExecutionContext): Promise<Response> {
-    const bookmark = request.headers.get('x-d1-bookmark') ?? 'first-unconstrained';
-    const session = env.DB.withSession(bookmark);
-    const sessionEnv: Env = { ...env, DB: session };
-    const response = await app.fetch(request, sessionEnv, ctx);
-    const headers = new Headers(response.headers);
-    headers.set('x-d1-bookmark', session.getBookmark() ?? '');
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers,
-    });
+    const requestUrl = new URL(request.url);
+    if (requestUrl.hostname === 'files.jameelabs.com' && !requestUrl.pathname.startsWith('/file/')) {
+      requestUrl.pathname = `/file${requestUrl.pathname}`;
+      request = new Request(requestUrl, request);
+    }
+
+    const startedAt = performance.now();
+    const metrics = {
+      d1Ms: 0,
+      queryCount: 0,
+      b2Ms: 0,
+      cacheStatus: 'not-applicable',
+      servedByRegion: null as string | null,
+      bookmark: null as string | null,
+    };
+    const { db, session } = createRequestDb(request, env, metrics);
+    const sessionEnv: Env = { ...env, DB: db, __requestMetrics: metrics };
+    try {
+      const response = await app.fetch(request, sessionEnv, ctx);
+      const headers = new Headers(response.headers);
+      headers.set('x-d1-bookmark', metrics.bookmark ?? session.getBookmark() ?? '');
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    } finally {
+      console.log(JSON.stringify({
+        event: 'request',
+        route: `${request.method} ${new URL(request.url).pathname}`,
+        total_ms: Math.round(performance.now() - startedAt),
+        d1_ms: Math.round(metrics.d1Ms),
+        query_count: metrics.queryCount,
+        b2_ms: Math.round(metrics.b2Ms),
+        cache_status: metrics.cacheStatus,
+        served_by_region: metrics.servedByRegion,
+      }));
+    }
   },
 };

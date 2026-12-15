@@ -1,6 +1,6 @@
 import { apiClient, getApiBaseUrl } from '../../core/config/apiClient';
 import { FileMetadata, KeyedVerifiedStorageProvider, StorageOperation, StorageProvider, StorageUploadInput, VerifiedStorageObject, Visibility } from './storageProvider';
-import { recoverObjectAfterCreateOnlyConflict, uploadWithProgress } from './storageUploadRequest';
+import { recoverObjectAfterCreateOnlyConflict, StorageUploadError } from './storageUploadRequest';
 
 const B2_BUCKET_NAME = process.env.EXPO_PUBLIC_STORAGE_BUCKET || 'festevent-assets';
 const B2_CDN_DOMAIN = (process.env.EXPO_PUBLIC_STORAGE_CDN_DOMAIN || '')
@@ -88,10 +88,15 @@ export class B2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
       throw new TypeError('Poster file type does not match the upload content type.');
     }
 
-    const { url } = await this.invokePresign(input.objectKey, input.contentType, 'upload', input.visibility);
-    if (!url) throw new Error('B2 upload URL was not returned.');
     try {
-      await uploadWithProgress(url, input.file, input.contentType, input.onProgress, '*');
+      const { error } = await apiClient.storage.from('').upload(input.objectKey, input.file, {
+        contentType: input.contentType,
+        upsert: false,
+        signal: input.signal,
+      });
+      if (error) {
+        throw new StorageUploadError(error.status || 0, `B2 upload failed: ${error.message}`);
+      }
     } catch (error) {
       return recoverObjectAfterCreateOnlyConflict(error, () => this.verifyObjectMetadata(
         input.objectKey,
@@ -100,39 +105,23 @@ export class B2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
       ));
     }
 
+    input.onProgress?.(100);
     const verified = await this.verifyObjectMetadata(input.objectKey, input.contentType, input.expectedSize);
     if (!verified) throw new Error('B2 upload finished, but the saved object could not be verified.');
     return verified;
   }
 
   async upload(input: StorageUploadInput): Promise<{ fileUrl: string; objectKey: string }> {
-    const { url, publicUrl } = await this.invokePresign(input.objectKey, input.contentType, 'upload', input.visibility);
-    if (!url) throw new Error('B2 upload URL was not returned');
-
-    const uploadUrl = new URL(url);
-    console.info('B2 upload starting', {
-      bucket: this.bucketName,
-      objectKey: input.objectKey,
-      uploadHost: uploadUrl.host,
-      uploadPath: uploadUrl.pathname,
-      publicUrl: publicUrl || null,
+    const { error } = await apiClient.storage.from('').upload(input.objectKey, input.file, {
       contentType: input.contentType,
-      fileSize: input.file.size,
+      upsert: true,
+      signal: input.signal,
     });
-
-    const uploadResponse = await uploadWithProgress(url, input.file, input.contentType, input.onProgress, undefined, input.signal);
+    if (error) throw new Error(`B2 upload failed: ${error.message}`);
+    input.onProgress?.(100);
     const verification = await this.verifyObject(input.objectKey, input.contentType, input.visibility);
-    console.info('B2 upload verified', {
-      bucket: verification.bucket || this.bucketName,
-      objectKey: input.objectKey,
-      uploadStatus: uploadResponse.status,
-      uploadETag: uploadResponse.eTag,
-      verifiedETag: verification.eTag,
-      contentLength: verification.contentLength,
-      publicUrl: verification.publicUrl || publicUrl || null,
-    });
 
-    let fileUrl = verification.publicUrl || publicUrl;
+    let fileUrl = verification.publicUrl;
     if (!fileUrl) {
       fileUrl = input.visibility === 'public' ? this.getPublicFileUrl(input.objectKey) : `b2://${input.objectKey}`;
     }

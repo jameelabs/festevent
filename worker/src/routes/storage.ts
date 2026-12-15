@@ -54,25 +54,21 @@ async function canManageObject(env: Env, user: AuthUser | null, objectKey: strin
 }
 
 async function isPublicObject(env: Env, objectKey: string): Promise<boolean> {
-  const metadata = await env.DB.prepare(
-    `SELECT 1 AS is_public FROM file_metadata WHERE object_key = ? AND visibility = 'public' LIMIT 1`,
-  )
-    .bind(objectKey)
-    .first<{ is_public: number }>();
-  if (metadata) return true;
-
-  const generatedAsset = await env.DB.prepare(
-    `SELECT 1 AS is_public FROM generated_assets WHERE storage_path = ? AND public_visible = 1 LIMIT 1`,
-  )
-    .bind(objectKey)
-    .first<{ is_public: number }>();
-  return Boolean(generatedAsset);
+  const [metadata, generatedAsset] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT 1 AS is_public FROM file_metadata WHERE object_key = ? AND visibility = 'public' LIMIT 1`,
+    ).bind(objectKey),
+    env.DB.prepare(
+      `SELECT 1 AS is_public FROM generated_assets WHERE storage_path = ? AND public_visible = 1 LIMIT 1`,
+    ).bind(objectKey),
+  ]);
+  return Boolean(metadata.results?.length || generatedAsset.results?.length);
 }
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB hard cap per object
 const PRESIGN_TTL_SECONDS = 900; // 15 minutes
-const PUBLIC_CACHE_CONTROL = 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400';
-const PUBLIC_FILE_CACHE_CONTROL = 'public, max-age=31536000';
+const PUBLIC_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+const PUBLIC_FILE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const PRIVATE_CACHE_CONTROL = 'private, no-store';
 
 function getPublicFileUrl(env: Env, origin: string, objectKey: string): string {
@@ -88,7 +84,11 @@ function getPublicFileCacheKey(env: Env, origin: string, objectKey: string): Req
 }
 
 async function invalidatePublicFileCache(env: Env, origin: string, objectKey: string): Promise<void> {
-  await caches.default.delete(getPublicFileCacheKey(env, origin, objectKey));
+  const encodedKey = objectKey.split('/').map(encodeURIComponent).join('/');
+  await Promise.all([
+    caches.default.delete(getPublicFileCacheKey(env, origin, objectKey)),
+    caches.default.delete(new Request(`${origin}/api/storage/object/${encodedKey}`, { method: 'GET' })),
+  ]);
 }
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
@@ -384,7 +384,16 @@ storageRoutes.get('/object/*', async (c) => {
   }
 
   const cacheControl = publicObject ? PUBLIC_CACHE_CONTROL : PRIVATE_CACHE_CONTROL;
+  const cacheKey = publicObject ? new Request(c.req.url, { method: 'GET' }) : null;
   const clientEtag = (c.req.header('If-None-Match') || '').trim();
+  if (cacheKey) {
+    const cached = await caches.default.match(cacheKey);
+    if (cached) {
+      if (c.env.__requestMetrics) c.env.__requestMetrics.cacheStatus = 'hit';
+      return cached;
+    }
+    if (c.env.__requestMetrics) c.env.__requestMetrics.cacheStatus = 'miss';
+  }
 
   if (isB2Configured(c.env)) {
     const obj = await fetchB2Object(c.env, 'GET', objectKey);
@@ -401,7 +410,7 @@ storageRoutes.get('/object/*', async (c) => {
         },
       });
     }
-    return new Response(obj.body, {
+    const response = new Response(obj.body, {
       headers: {
         'Content-Type': obj.headers.get('Content-Type') || 'application/octet-stream',
         ETag: etag,
@@ -409,6 +418,8 @@ storageRoutes.get('/object/*', async (c) => {
         'X-Content-Type-Options': 'nosniff',
       },
     });
+    if (cacheKey) c.executionCtx.waitUntil(caches.default.put(cacheKey, response.clone()));
+    return response;
   }
 
   const row = await c.env.DB.prepare(
@@ -429,7 +440,7 @@ storageRoutes.get('/object/*', async (c) => {
     });
   }
   const bytes = base64ToUint8Array(row.body_base64);
-  return new Response(bytes as unknown as BodyInit, {
+  const response = new Response(bytes as unknown as BodyInit, {
     headers: {
       'Content-Type': row.content_type || 'application/octet-stream',
       ETag: row.etag,
@@ -437,6 +448,8 @@ storageRoutes.get('/object/*', async (c) => {
       'X-Content-Type-Options': 'nosniff',
     },
   });
+  if (cacheKey) c.executionCtx.waitUntil(caches.default.put(cacheKey, response.clone()));
+  return response;
 });
 
 storageRoutes.delete('/object/*', async (c) => {
@@ -487,7 +500,11 @@ publicFileRoutes.get('/*', async (c) => {
 
   const cacheKey = getPublicFileCacheKey(c.env, new URL(c.req.url).origin, objectKey);
   const cached = await caches.default.match(cacheKey);
-  if (cached) return cached;
+  if (cached) {
+    if (c.env.__requestMetrics) c.env.__requestMetrics.cacheStatus = 'hit';
+    return cached;
+  }
+  if (c.env.__requestMetrics) c.env.__requestMetrics.cacheStatus = 'miss';
 
   let contentType = 'application/octet-stream';
   let etag = '';

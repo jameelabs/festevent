@@ -4,7 +4,7 @@ The Worker uses Backblaze's S3-compatible API for uploads, verification, downloa
 
 ## Worker configuration
 
-Set `B2_BUCKET_NAME`, `B2_REGION`, and optionally `B2_CDN_DOMAIN` in `worker/wrangler.toml` or the matching Cloudflare/GitHub deployment variables. `B2_CDN_DOMAIN` must be a Cloudflare-routed hostname for this Worker (for example, `assets.example.com`), not a direct B2 URL. Requests to `/file/:key` are served only when D1 marks that object public.
+Set `B2_BUCKET_NAME`, `B2_REGION`, and optionally `B2_CDN_DOMAIN` in `worker/wrangler.toml` or the matching Cloudflare/GitHub deployment variables. `B2_CDN_DOMAIN` is the Cloudflare-routed `files.jameelabs.com` hostname, not a direct B2 URL. Configure that hostname as a proxied DNS record to the B2 bucket endpoint and route it to this Worker. Requests to `/file/:key` are served only when D1 marks that object public.
 
 The GitHub deployment workflow requires a `B2_REGION` repository variable and accepts optional `B2_BUCKET_NAME` and `B2_CDN_DOMAIN` variables. Configure the Worker secrets below in Cloudflare before deploying the Worker.
 
@@ -22,6 +22,6 @@ Apply the D1 schema with `npm run db:migrate:remote` for a new database. Deploym
 
 ## CDN behavior
 
-`GET /file/:key` verifies the D1 public-visibility record before consulting `caches.default`, preventing private objects from being made public by a cache hit. On a miss it fetches the object from private B2 using a signed request, responds with `Cache-Control: public, max-age=31536000`, and stores successful responses at the edge. Upload and delete operations invalidate the matching edge cache entry. Keep object keys content-addressed or otherwise immutable when possible because clients may cache public URLs for one year.
+`GET /file/:key` verifies the D1 public-visibility record before consulting `caches.default`, preventing private objects from being made public by a cache hit. On a miss it fetches the object from private B2 using one AWS Signature Version 4 signing operation, responds with `Cache-Control: public, max-age=31536000, immutable`, and stores successful responses at the edge. Upload and delete operations invalidate the matching edge cache entry. Keep object keys content-addressed or otherwise immutable because clients may cache public URLs for one year.
 
-Signed and private downloads continue to use `/api/storage/object/:key`; they are not stored in the shared edge cache.
+Browser uploads are proxied through the Worker storage endpoint; browser code does not receive B2 credentials or B2 upload URLs. Private downloads continue to use `/api/storage/object/:key`; they are not stored in the shared edge cache.

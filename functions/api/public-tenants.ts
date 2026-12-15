@@ -8,7 +8,7 @@ type PagesContext = {
   env: Environment;
 };
 
-const DEFAULT_API_BASE = 'https://festevent-api.rahawebcompany.workers.dev';
+const DEFAULT_API_BASE = 'https://api.jameelabs.com';
 
 export async function onRequestGet({ env }: PagesContext): Promise<Response> {
   const apiBase = (env.FESTEVENT_API_URL || env.EXPO_PUBLIC_API_URL || DEFAULT_API_BASE).trim().replace(/\/+$/, '');

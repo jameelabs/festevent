@@ -76,7 +76,7 @@ jobs:
       - name: Build Expo Web bundle (B2 storage, Tenant BYOK AI)
         run: npm run build
         env:
-          EXPO_PUBLIC_API_URL: ${{ vars.CLOUDFLARE_API_ORIGIN || 'https://festevent-api.rahawebcompany.workers.dev' }}
+          EXPO_PUBLIC_API_URL: ${{ vars.CLOUDFLARE_API_ORIGIN || 'https://api.jameelabs.com' }}
           EXPO_PUBLIC_APP_ORIGIN: ${{ vars.CLOUDFLARE_APP_ORIGIN || 'https://festevent.pages.dev' }}
           EXPO_PUBLIC_STORAGE_PROVIDER: b2
           EXPO_PUBLIC_STORAGE_BUCKET: ${{ vars.B2_BUCKET_NAME || 'festevent-assets' }}

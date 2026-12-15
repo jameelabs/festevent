@@ -27,6 +27,7 @@ async function issueSessionTokens(
     organisation_id: string | null;
     created_at: string;
   },
+  precedingStatements: D1PreparedStatement[] = [],
 ) {
   const sessionId = generateUuid();
   const accessToken = await signJwt(
@@ -60,13 +61,17 @@ async function issueSessionTokens(
   const refreshHash = await sha256Hex(refreshToken);
   const expiresAt = new Date(Date.now() + TOKEN_TTLS.refreshSeconds * 1000).toISOString();
 
-  await db
+  const sessionInsert = db
     .prepare(
       `INSERT INTO sessions (id, user_id, refresh_token_hash, expires_at)
        VALUES (?, ?, ?, ?)`,
     )
     .bind(sessionId, user.id, refreshHash, expiresAt)
-    .run();
+  if (precedingStatements.length > 0) {
+    await db.batch([...precedingStatements, sessionInsert]);
+  } else {
+    await sessionInsert.run();
+  }
 
   const expiresAtUnix = Math.floor(Date.now() / 1000) + TOKEN_TTLS.accessSeconds;
 
@@ -195,20 +200,6 @@ authRoutes.post('/register', async (c) => {
   const { hash, salt } = await hashPassword(password);
   const now = new Date().toISOString();
 
-  await c.env.DB.prepare(
-    `INSERT INTO users (id, email, username, password_hash, salt, role, is_active, email_confirmed_at, user_metadata, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
-  )
-    .bind(userId, email, username, hash, salt, role, now, JSON.stringify({ full_name: fullName }), now, now)
-    .run();
-
-  await c.env.DB.prepare(
-    `INSERT INTO profiles (id, tenant_id, role, full_name, email, is_superadmin, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
-  )
-    .bind(userId, tenantId, role, fullName, email, now, now)
-    .run();
-
   const issued = await issueSessionTokens(c.env.DB, c.env.JWT_SECRET, {
     id: userId,
     email,
@@ -219,7 +210,16 @@ authRoutes.post('/register', async (c) => {
     full_name: fullName,
     organisation_id: null,
     created_at: now,
-  });
+  }, [
+    c.env.DB.prepare(
+      `INSERT INTO users (id, email, username, password_hash, salt, role, is_active, email_confirmed_at, user_metadata, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+    ).bind(userId, email, username, hash, salt, role, now, JSON.stringify({ full_name: fullName }), now, now),
+    c.env.DB.prepare(
+      `INSERT INTO profiles (id, tenant_id, role, full_name, email, is_superadmin, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
+    ).bind(userId, tenantId, role, fullName, email, now, now),
+  ]);
 
   return c.json(issued, 201);
 });
@@ -262,10 +262,6 @@ authRoutes.post('/refresh', async (c) => {
     return c.json({ error: 'USER_NOT_FOUND', message: 'User account not found.' }, 401);
   }
 
-  await c.env.DB.prepare(`UPDATE sessions SET revoked_at = ? WHERE id = ?`)
-    .bind(new Date().toISOString(), String(sessionRow.id))
-    .run();
-
   const issued = await issueSessionTokens(c.env.DB, c.env.JWT_SECRET, {
     id: String(row.id),
     email: row.email ? String(row.email) : null,
@@ -276,7 +272,10 @@ authRoutes.post('/refresh', async (c) => {
     full_name: row.full_name ? String(row.full_name) : null,
     organisation_id: row.organisation_id ? String(row.organisation_id) : null,
     created_at: String(row.created_at || new Date().toISOString()),
-  });
+  }, [
+    c.env.DB.prepare(`UPDATE sessions SET revoked_at = ? WHERE id = ?`)
+      .bind(new Date().toISOString(), String(sessionRow.id)),
+  ]);
 
   return c.json(issued, 200);
 });

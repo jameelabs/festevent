@@ -22,7 +22,7 @@ All variables below are optional — defaults work immediately out of the box:
 | --- | --- | --- |
 | `CLOUDFLARE_CUSTOM_DOMAIN` | `ourdomain.com` | Your Cloudflare DNS root domain (automatically allowed in Worker CORS for root & `*.domain` tenant subdomains) |
 | `CLOUDFLARE_APP_ORIGIN` | `https://festevent.pages.dev` | Public web origin (e.g. `https://festevent.yourdomain.com`) |
-| `CLOUDFLARE_API_ORIGIN` | `https://festevent-api.rahawebcompany.workers.dev` | Custom Worker API origin (e.g. `https://api.yourdomain.com`) |
+| `CLOUDFLARE_API_ORIGIN` | `https://api.jameelabs.com` | Custom Worker API origin |
 | `R2_PUBLIC_DOMAIN` | *(empty — served via Worker `/api/storage/object/*`)* | Leave empty for the mixed-visibility `festevent-assets` bucket. A custom R2 domain exposes every object in its bucket publicly. |
 | `CORS_ORIGINS` | *(default in `worker/wrangler.toml`)* | Comma-separated extra allowed origins |
 

@@ -65,7 +65,7 @@ const storageAdapter = {
   },
 };
 
-export const PRODUCTION_API_URL = 'https://festevent-api.rahawebcompany.workers.dev';
+export const PRODUCTION_API_URL = 'https://api.jameelabs.com';
 const D1_BOOKMARK_STORAGE_KEY = 'festevent_d1_bookmark_v1';
 
 export function getApiBaseUrl(): string {
@@ -823,17 +823,25 @@ export const apiClient = {
       const base = getApiBaseUrl();
       const normalize = (path: string) => `${bucket}/${path}`.replace(/\/+/g, '/').replace(/^\/+/, '');
       return {
-        async upload(path: string, file: Blob | ArrayBuffer | Uint8Array, options?: { contentType?: string; upsert?: boolean }) {
+        async upload(path: string, file: Blob | ArrayBuffer | Uint8Array, options?: {
+          contentType?: string;
+          upsert?: boolean;
+          signal?: AbortSignal;
+        }) {
           try {
             const key = normalize(path);
             const encoded = key.split('/').map(encodeURIComponent).join('/');
             const res = await apiFetch<any>(`/api/storage/object/${encoded}`, {
               method: 'PUT',
-              headers: { 'Content-Type': options?.contentType || 'application/octet-stream' },
+              headers: {
+                'Content-Type': options?.contentType || 'application/octet-stream',
+                ...(options?.upsert === false ? { 'If-None-Match': '*' } : {}),
+              },
               body: file as any,
+              signal: options?.signal,
             });
             if (!res.ok) {
-              return { data: null, error: { message: res.body?.error || 'Upload failed' } };
+              return { data: null, error: { status: res.status, message: res.body?.error || 'Upload failed' } };
             }
             return { data: { path: key }, error: null };
           } catch (err: any) {

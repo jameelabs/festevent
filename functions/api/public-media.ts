@@ -19,7 +19,7 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-const DEFAULT_API_BASE = 'https://festevent-api.rahawebcompany.workers.dev';
+const DEFAULT_API_BASE = 'https://api.jameelabs.com';
 
 export async function onRequestGet({ request, env }: PagesContext): Promise<Response> {
   const requestUrl = new URL(request.url);

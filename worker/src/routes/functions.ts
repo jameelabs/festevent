@@ -73,40 +73,28 @@ functionRoutes.post('/:name', async (c) => {
       const festivalId = generateUuid();
       const { hash, salt } = await hashPassword(password);
 
-      await c.env.DB.prepare(
-        `INSERT INTO tenants (id, name, org_type, subscription_status, contact_email, contact_phone, organisation_id, created_at, updated_at)
-         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?)`,
-      )
-        .bind(tenantId, orgName, orgType, email, phone, orgId, now, now)
-        .run();
-
-      await c.env.DB.prepare(
-        `INSERT INTO organisations (id, tenant_id, name, org_type, admin_email, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-        .bind(orgId, tenantId, orgName, orgType, email, now, now)
-        .run();
-
-      await c.env.DB.prepare(
-        `INSERT INTO users (id, email, username, password_hash, salt, role, is_active, email_confirmed_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 'admin', 1, ?, ?, ?)`,
-      )
-        .bind(userId, email, email.split('@')[0] + '_' + userId.slice(0, 4), hash, salt, now, now, now)
-        .run();
-
-      await c.env.DB.prepare(
-        `INSERT INTO profiles (id, tenant_id, role, full_name, email, phone, organisation_id, is_superadmin, created_at, updated_at)
-         VALUES (?, ?, 'admin', ?, ?, ?, ?, 0, ?, ?)`,
-      )
-        .bind(userId, tenantId, fullName, email, phone, orgId, now, now)
-        .run();
-
-      await c.env.DB.prepare(
-        `INSERT INTO festival_calendar (id, tenant_id, festival_year, level, custom_name, is_active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
-      )
-        .bind(festivalId, tenantId, new Date().getFullYear(), orgType, `${orgName} Festevent`, now, now)
-        .run();
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          `INSERT INTO tenants (id, name, org_type, subscription_status, contact_email, contact_phone, organisation_id, created_at, updated_at)
+           VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?)`,
+        ).bind(tenantId, orgName, orgType, email, phone, orgId, now, now),
+        c.env.DB.prepare(
+          `INSERT INTO organisations (id, tenant_id, name, org_type, admin_email, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(orgId, tenantId, orgName, orgType, email, now, now),
+        c.env.DB.prepare(
+          `INSERT INTO users (id, email, username, password_hash, salt, role, is_active, email_confirmed_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, 'admin', 1, ?, ?, ?)`,
+        ).bind(userId, email, email.split('@')[0] + '_' + userId.slice(0, 4), hash, salt, now, now, now),
+        c.env.DB.prepare(
+          `INSERT INTO profiles (id, tenant_id, role, full_name, email, phone, organisation_id, is_superadmin, created_at, updated_at)
+           VALUES (?, ?, 'admin', ?, ?, ?, ?, 0, ?, ?)`,
+        ).bind(userId, tenantId, fullName, email, phone, orgId, now, now),
+        c.env.DB.prepare(
+          `INSERT INTO festival_calendar (id, tenant_id, festival_year, level, custom_name, is_active, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
+        ).bind(festivalId, tenantId, new Date().getFullYear(), orgType, `${orgName} Festevent`, now, now),
+      ]);
 
       return c.json({
         success: true,
@@ -139,30 +127,27 @@ functionRoutes.post('/:name', async (c) => {
       const internalEmail = `${username.toLowerCase().replace(/[^a-z0-9._-]/g, '')}@team.festevent.app`;
       const { hash, salt } = await hashPassword(password);
 
-      await c.env.DB.prepare(
-        `INSERT INTO users (id, email, username, password_hash, salt, role, is_active, email_confirmed_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, 'team_leader', 1, ?, ?, ?)`,
-      )
-        .bind(userId, internalEmail, username, hash, salt, now, now, now)
-        .run();
-
-      await c.env.DB.prepare(
-        `INSERT INTO profiles (id, tenant_id, role, full_name, email, team_leader_code, team_leader_email, is_superadmin, created_at, updated_at)
-         VALUES (?, ?, 'team_leader', ?, ?, ?, ?, 0, ?, ?)`,
-      )
-        .bind(userId, tenantId, fullName, internalEmail, username, internalEmail, now, now)
-        .run();
-
       let assignmentId: string | null = null;
+      const statements = [
+        c.env.DB.prepare(
+          `INSERT INTO users (id, email, username, password_hash, salt, role, is_active, email_confirmed_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, 'team_leader', 1, ?, ?, ?)`,
+        ).bind(userId, internalEmail, username, hash, salt, now, now, now),
+        c.env.DB.prepare(
+          `INSERT INTO profiles (id, tenant_id, role, full_name, email, team_leader_code, team_leader_email, is_superadmin, created_at, updated_at)
+           VALUES (?, ?, 'team_leader', ?, ?, ?, ?, 0, ?, ?)`,
+        ).bind(userId, tenantId, fullName, internalEmail, username, internalEmail, now, now),
+      ];
       if (festivalTeamId) {
         assignmentId = generateUuid();
-        await c.env.DB.prepare(
-          `INSERT INTO team_leader_assignments (id, festival_team_id, user_id, status, assigned_by, assigned_at, created_at, updated_at)
-           VALUES (?, ?, ?, 'active', ?, ?, ?, ?)`,
-        )
-          .bind(assignmentId, festivalTeamId, userId, authUser?.id || null, now, now, now)
-          .run();
+        statements.push(
+          c.env.DB.prepare(
+            `INSERT INTO team_leader_assignments (id, festival_team_id, user_id, status, assigned_by, assigned_at, created_at, updated_at)
+             VALUES (?, ?, ?, 'active', ?, ?, ?, ?)`,
+          ).bind(assignmentId, festivalTeamId, userId, authUser?.id || null, now, now, now),
+        );
       }
+      await c.env.DB.batch(statements);
 
       return c.json({
         success: true,
@@ -178,11 +163,11 @@ functionRoutes.post('/:name', async (c) => {
       const message = String(body.body || body.message || '');
       const logId = generateUuid();
 
-      await c.env.DB.prepare(
-        `INSERT INTO notification_logs (id, tenant_id, festival_id, title, body, channel, target_scope, sent_by, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'sent', ?)`,
-      )
-        .bind(
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          `INSERT INTO notification_logs (id, tenant_id, festival_id, title, body, channel, target_scope, sent_by, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'sent', ?)`,
+        ).bind(
           logId,
           tenantId,
           body.festival_id ? String(body.festival_id) : null,
@@ -192,15 +177,12 @@ functionRoutes.post('/:name', async (c) => {
           String(body.target_scope || 'all'),
           authUser?.id || null,
           now,
-        )
-        .run();
-
-      await c.env.DB.prepare(
-        `INSERT INTO notifications (id, tenant_id, user_id, title, body, category, is_read, created_at)
-         VALUES (?, ?, ?, ?, ?, 'broadcast', 0, ?)`,
-      )
-        .bind(generateUuid(), tenantId, body.user_id ? String(body.user_id) : null, title, message, now)
-        .run();
+        ),
+        c.env.DB.prepare(
+          `INSERT INTO notifications (id, tenant_id, user_id, title, body, category, is_read, created_at)
+           VALUES (?, ?, ?, ?, ?, 'broadcast', 0, ?)`,
+        ).bind(generateUuid(), tenantId, body.user_id ? String(body.user_id) : null, title, message, now),
+      ]);
 
       return c.json({ success: true, id: logId, status: 'sent' });
     }

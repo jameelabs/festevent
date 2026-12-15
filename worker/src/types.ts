@@ -1,7 +1,17 @@
-export type D1DatabaseConnection = Pick<D1DatabaseSession, 'prepare' | 'batch'>;
+export type D1DatabaseConnection = Pick<D1Database, 'prepare' | 'batch'>;
+
+export interface RequestMetrics {
+  d1Ms: number;
+  queryCount: number;
+  b2Ms: number;
+  cacheStatus: string;
+  servedByRegion: string | null;
+  bookmark: string | null;
+}
 
 export interface Env {
   DB: D1DatabaseConnection;
+  __requestMetrics?: RequestMetrics;
   JWT_SECRET: string;
   APP_NAME?: string;
   COMPANY_NAME?: string;

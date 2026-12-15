@@ -8,7 +8,7 @@ type PagesContext = {
   env: Environment;
 };
 
-const DEFAULT_API_BASE = 'https://festevent-api.rahawebcompany.workers.dev';
+const DEFAULT_API_BASE = 'https://api.jameelabs.com';
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

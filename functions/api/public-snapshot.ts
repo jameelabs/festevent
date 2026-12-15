@@ -20,7 +20,7 @@ function json(body: unknown, status = 200, cacheStatus = 'BYPASS'): Response {
   });
 }
 
-const DEFAULT_API_BASE = 'https://festevent-api.rahawebcompany.workers.dev';
+const DEFAULT_API_BASE = 'https://api.jameelabs.com';
 
 function getWorkerBase(env: Environment): string {
   return (env.FESTEVENT_API_URL || env.EXPO_PUBLIC_API_URL || DEFAULT_API_BASE).trim().replace(/\/+$/, '');

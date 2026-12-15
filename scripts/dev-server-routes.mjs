@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-export const DEFAULT_API_BASE = 'https://festevent-api.rahawebcompany.workers.dev';
+export const DEFAULT_API_BASE = 'https://api.jameelabs.com';
 
 export function isLocalWorkerUrl(urlString) {
   try {

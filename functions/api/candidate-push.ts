@@ -31,7 +31,7 @@ export async function onRequestGet({ env }: PagesContext): Promise<Response> {
   });
 }
 
-const DEFAULT_API_BASE = 'https://festevent-api.rahawebcompany.workers.dev';
+const DEFAULT_API_BASE = 'https://api.jameelabs.com';
 
 export async function onRequestPost({ request, env }: PagesContext): Promise<Response> {
   const body = (await request.json().catch(() => ({}))) as Record<string, any>;

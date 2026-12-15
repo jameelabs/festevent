@@ -640,14 +640,12 @@ dbRoutes.get('/:table', async (c) => {
     const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
     let totalCount: number | null = null;
-    if (q.count === 'exact' || q.head) {
+    if (q.head) {
       const countRow = await c.env.DB.prepare(`SELECT COUNT(*) AS cnt FROM "${table}" ${whereSql}`)
         .bind(...bindings)
         .first<{ cnt: number }>();
       totalCount = Number(countRow?.cnt ?? 0);
-      if (q.head) {
-        return c.json({ data: null, count: totalCount, error: null });
-      }
+      return c.json({ data: null, count: totalCount, error: null });
     }
 
     const orderParts: string[] = [];
@@ -661,8 +659,20 @@ dbRoutes.get('/:table', async (c) => {
     const offsetSql = q.offset !== undefined ? `OFFSET ${Math.max(0, Math.floor(q.offset))}` : '';
 
     const sql = `SELECT * FROM "${table}" ${whereSql} ${orderSql} ${limitSql} ${offsetSql}`;
-    const res = await c.env.DB.prepare(sql).bind(...bindings).all<Record<string, unknown>>();
-    let rows = (res.results ?? []).map(hydrateRow);
+    const selectStatement = c.env.DB.prepare(sql).bind(...bindings);
+    let rowsResult: D1Result<Record<string, unknown>>;
+    if (q.count === 'exact') {
+      const [countResult, selectResult] = await c.env.DB.batch<Record<string, unknown>>([
+        c.env.DB.prepare(`SELECT COUNT(*) AS cnt FROM "${table}" ${whereSql}`).bind(...bindings),
+        selectStatement,
+      ]);
+      const countRow = countResult.results[0] as { cnt: number } | undefined;
+      totalCount = Number(countRow?.cnt ?? 0);
+      rowsResult = selectResult;
+    } else {
+      rowsResult = await selectStatement.all<Record<string, unknown>>();
+    }
+    let rows = (rowsResult.results ?? []).map(hydrateRow);
 
     if (parsedSelect.relations.length > 0) {
       rows = await hydrateRelations(c.env.DB, table, rows, parsedSelect.relations, relationFilters);
@@ -707,7 +717,7 @@ dbRoutes.post('/:table', async (c) => {
       return c.json({ data: [], error: null });
     }
 
-    const insertedRows: Record<string, unknown>[] = [];
+    const statements: D1PreparedStatement[] = [];
     const now = new Date().toISOString();
 
     for (const rawRow of rowsToInsert) {
@@ -741,9 +751,10 @@ dbRoutes.post('/:table', async (c) => {
         sql = `INSERT INTO "${table}" (${quotedCols}) VALUES (${placeholders}) RETURNING *`;
       }
 
-      const result = await c.env.DB.prepare(sql).bind(...values).first<Record<string, unknown>>();
-      if (result) insertedRows.push(hydrateRow(result));
+      statements.push(c.env.DB.prepare(sql).bind(...values));
     }
+    const insertResults = await c.env.DB.batch<Record<string, unknown>>(statements);
+    const insertedRows = insertResults.flatMap((result) => (result.results ?? []).map(hydrateRow));
 
     const parsedSelect = parseSelectSpec(body.select || '*');
     let hydrated = insertedRows;

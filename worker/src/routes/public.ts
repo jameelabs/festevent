@@ -181,32 +181,43 @@ publicRoutes.get('/snapshot', async (c) => {
     baseDomain: c.env.BASE_DOMAIN,
   });
 
-  const [tenant, festival, settings, leaderboardRes, resultsRes, schedulesRes, liveRes, rev] = await Promise.all([
+  const statements: D1PreparedStatement[] = [
     c.env.DB.prepare(
       `SELECT id, name, org_type, public_slug, subdomain, custom_domain, template_theme, site_tagline, site_venue, site_accent_color, site_logo_url, site_hero_image_url, site_config_json FROM tenants WHERE id = ? LIMIT 1`,
     )
-      .bind(tenantId)
-      .first<Record<string, unknown>>(),
-    festivalId
-      ? c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId).first<Record<string, unknown>>()
-      : Promise.resolve(null),
-    festivalId
-      ? c.env.DB.prepare(`SELECT * FROM festival_leaderboard_settings WHERE festival_id = ? LIMIT 1`).bind(festivalId).first<Record<string, unknown>>()
-      : Promise.resolve(null),
-    festivalId
-      ? c.env.DB.prepare(`SELECT * FROM vw_public_leaderboard WHERE tenant_id = ? AND festival_id = ? ORDER BY total_points DESC, first_place_count DESC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
-      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
-    festivalId
-      ? c.env.DB.prepare(`SELECT * FROM vw_public_results WHERE tenant_id = ? AND festival_id = ? ORDER BY published_at DESC, rank ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
-      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
-    festivalId
-      ? c.env.DB.prepare(`SELECT * FROM vw_public_schedule WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
-      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
-    festivalId
-      ? c.env.DB.prepare(`SELECT * FROM vw_public_live_status WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
-      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
-    c.env.DB.prepare(`SELECT revision, updated_at FROM public_snapshot_revisions WHERE tenant_id = ? ORDER BY revision DESC LIMIT 1`).bind(tenantId).first<{ revision: number; updated_at: string }>(),
-  ]);
+      .bind(tenantId),
+  ];
+  if (festivalId) {
+    statements.push(
+      c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId),
+      c.env.DB.prepare(`SELECT * FROM festival_leaderboard_settings WHERE festival_id = ? LIMIT 1`).bind(festivalId),
+      c.env.DB.prepare(`SELECT * FROM vw_public_leaderboard WHERE tenant_id = ? AND festival_id = ? ORDER BY total_points DESC, first_place_count DESC`).bind(tenantId, festivalId),
+      c.env.DB.prepare(`SELECT * FROM vw_public_results WHERE tenant_id = ? AND festival_id = ? ORDER BY published_at DESC, rank ASC`).bind(tenantId, festivalId),
+      c.env.DB.prepare(`SELECT * FROM vw_public_schedule WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId),
+      c.env.DB.prepare(`SELECT * FROM vw_public_live_status WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId),
+    );
+  }
+  statements.push(
+    c.env.DB.prepare(`SELECT revision, updated_at FROM public_snapshot_revisions WHERE tenant_id = ? ORDER BY revision DESC LIMIT 1`).bind(tenantId),
+  );
+  const batch = await c.env.DB.batch<Record<string, unknown>>(statements);
+  let resultIndex = 0;
+  const tenant = batch[resultIndex++].results[0] ?? null;
+  let festival: Record<string, unknown> | null = null;
+  let settings: Record<string, unknown> | null = null;
+  let leaderboardRes = { results: [] as Record<string, unknown>[] };
+  let resultsRes = { results: [] as Record<string, unknown>[] };
+  let schedulesRes = { results: [] as Record<string, unknown>[] };
+  let liveRes = { results: [] as Record<string, unknown>[] };
+  if (festivalId) {
+    festival = batch[resultIndex++].results[0] ?? null;
+    settings = batch[resultIndex++].results[0] ?? null;
+    leaderboardRes = batch[resultIndex++];
+    resultsRes = batch[resultIndex++];
+    schedulesRes = batch[resultIndex++];
+    liveRes = batch[resultIndex++];
+  }
+  const rev = batch[resultIndex].results[0] as { revision: number; updated_at: string } | undefined;
 
   const results = (resultsRes.results ?? []).map(hydrateRow);
   const individualStandings = buildIndividualStandings(results);
@@ -309,39 +320,52 @@ publicRoutes.get('/tenant-site', async (c) => {
     );
   }
 
-  const [tenantRaw, festivalRaw, settingsRaw, leaderboardRes, resultsRes, schedulesRes, liveRes, mediaRes, orgCount, partCount, rev] = await Promise.all([
+  const statements: D1PreparedStatement[] = [
     c.env.DB.prepare(
       `SELECT id, name, org_type, public_slug, subdomain, custom_domain, template_theme, site_tagline, site_venue, site_accent_color, site_logo_url, site_hero_image_url, site_config_json FROM tenants WHERE id = ? AND access_disabled = 0 LIMIT 1`,
     )
-      .bind(tenantId)
-      .first<Record<string, unknown>>(),
-    festivalId
-      ? c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId).first<Record<string, unknown>>()
-      : Promise.resolve(null),
-    festivalId
-      ? c.env.DB.prepare(`SELECT * FROM festival_leaderboard_settings WHERE festival_id = ? LIMIT 1`).bind(festivalId).first<Record<string, unknown>>()
-      : Promise.resolve(null),
-    festivalId
-      ? c.env.DB.prepare(`SELECT * FROM vw_public_leaderboard WHERE tenant_id = ? AND festival_id = ? ORDER BY total_points DESC, first_place_count DESC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
-      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
-    festivalId
-      ? c.env.DB.prepare(`SELECT * FROM vw_public_results WHERE tenant_id = ? AND festival_id = ? ORDER BY published_at DESC, rank ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
-      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
-    festivalId
-      ? c.env.DB.prepare(`SELECT * FROM vw_public_schedule WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
-      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
-    festivalId
-      ? c.env.DB.prepare(`SELECT * FROM vw_public_live_status WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId).all<Record<string, unknown>>()
-      : Promise.resolve({ results: [] as Record<string, unknown>[] }),
+      .bind(tenantId),
+  ];
+  if (festivalId) {
+    statements.push(
+      c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId),
+      c.env.DB.prepare(`SELECT * FROM festival_leaderboard_settings WHERE festival_id = ? LIMIT 1`).bind(festivalId),
+      c.env.DB.prepare(`SELECT * FROM vw_public_leaderboard WHERE tenant_id = ? AND festival_id = ? ORDER BY total_points DESC, first_place_count DESC`).bind(tenantId, festivalId),
+      c.env.DB.prepare(`SELECT * FROM vw_public_results WHERE tenant_id = ? AND festival_id = ? ORDER BY published_at DESC, rank ASC`).bind(tenantId, festivalId),
+      c.env.DB.prepare(`SELECT * FROM vw_public_schedule WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId),
+      c.env.DB.prepare(`SELECT * FROM vw_public_live_status WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId),
+    );
+  }
+  statements.push(
     c.env.DB.prepare(
       `SELECT * FROM generated_assets WHERE tenant_id = ? AND (festival_id = ? OR festival_id IS NULL) AND public_visible = 1 ORDER BY created_at DESC LIMIT 60`,
     )
-      .bind(tenantId, festivalId)
-      .all<Record<string, unknown>>(),
-    c.env.DB.prepare(`SELECT COUNT(*) AS count FROM organisations WHERE tenant_id = ? AND archived_at IS NULL`).bind(tenantId).first<{ count: number }>(),
-    c.env.DB.prepare(`SELECT COUNT(*) AS count FROM participants WHERE tenant_id = ?`).bind(tenantId).first<{ count: number }>(),
-    c.env.DB.prepare(`SELECT revision, updated_at FROM public_snapshot_revisions WHERE tenant_id = ? ORDER BY revision DESC LIMIT 1`).bind(tenantId).first<{ revision: number; updated_at: string }>(),
-  ]);
+      .bind(tenantId, festivalId),
+    c.env.DB.prepare(`SELECT COUNT(*) AS count FROM organisations WHERE tenant_id = ? AND archived_at IS NULL`).bind(tenantId),
+    c.env.DB.prepare(`SELECT COUNT(*) AS count FROM participants WHERE tenant_id = ?`).bind(tenantId),
+    c.env.DB.prepare(`SELECT revision, updated_at FROM public_snapshot_revisions WHERE tenant_id = ? ORDER BY revision DESC LIMIT 1`).bind(tenantId),
+  );
+  const batch = await c.env.DB.batch<Record<string, unknown>>(statements);
+  let resultIndex = 0;
+  const tenantRaw = batch[resultIndex++].results[0] ?? null;
+  let festivalRaw: Record<string, unknown> | null = null;
+  let settingsRaw: Record<string, unknown> | null = null;
+  let leaderboardRes = { results: [] as Record<string, unknown>[] };
+  let resultsRes = { results: [] as Record<string, unknown>[] };
+  let schedulesRes = { results: [] as Record<string, unknown>[] };
+  let liveRes = { results: [] as Record<string, unknown>[] };
+  if (festivalId) {
+    festivalRaw = batch[resultIndex++].results[0] ?? null;
+    settingsRaw = batch[resultIndex++].results[0] ?? null;
+    leaderboardRes = batch[resultIndex++];
+    resultsRes = batch[resultIndex++];
+    schedulesRes = batch[resultIndex++];
+    liveRes = batch[resultIndex++];
+  }
+  const mediaRes = batch[resultIndex++];
+  const orgCount = batch[resultIndex++].results[0] as { count: number } | undefined;
+  const partCount = batch[resultIndex++].results[0] as { count: number } | undefined;
+  const rev = batch[resultIndex].results[0] as { revision: number; updated_at: string } | undefined;
 
   if (!tenantRaw) {
     return c.json(

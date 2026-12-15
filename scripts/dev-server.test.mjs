@@ -71,7 +71,7 @@ test('buildPortalManifest returns valid manifests and rejects unknown portals', 
 
 test('resolvePublicApiProxy maps Cloudflare Pages /api/public-* endpoints to Worker routes', () => {
   const tenants = resolvePublicApiProxy(new URL('http://localhost:3000/api/public-tenants'));
-  assert.equal(tenants.targetUrl, 'https://festevent-api.rahawebcompany.workers.dev/api/public/tenants');
+  assert.equal(tenants.targetUrl, 'https://api.jameelabs.com/api/public/tenants');
 
   const snapshot = resolvePublicApiProxy(
     new URL('http://localhost:3000/api/public-snapshot?slug=festevent-2026'),
@@ -91,7 +91,7 @@ test('safeFilePath blocks path traversal outside base directory', () => {
 test('isLocalWorkerUrl detects loopback Wrangler URLs and preserves remote Worker URLs', () => {
   assert.equal(isLocalWorkerUrl('http://127.0.0.1:8787'), true);
   assert.equal(isLocalWorkerUrl('http://localhost:8787'), true);
-  assert.equal(isLocalWorkerUrl('https://festevent-api.rahawebcompany.workers.dev'), false);
+  assert.equal(isLocalWorkerUrl('https://api.jameelabs.com'), false);
 });
 
 test('rewriteMetroDevHtml enables asyncRoutes and disables reactCompiler in dev bundle URL', () => {

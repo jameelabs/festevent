@@ -5,7 +5,7 @@
 ## Live Environments & Auto-Deploy
 
 - **Live Frontend (Cloudflare Pages)**: `https://festevent.pages.dev`
-- **Live Backend (Cloudflare Workers + D1)**: `https://festevent-api.rahawebcompany.workers.dev`
+- **Live Backend (Cloudflare Workers + D1)**: `https://api.jameelabs.com`
 - **Automatic Deployment on Push**: Configured via [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml), triggered automatically on push to `main` (and manual `workflow_dispatch`), requiring only the `CLOUDFLARE_API_TOKEN` GitHub Actions repository secret.
 
 ---

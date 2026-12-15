@@ -6,6 +6,7 @@ function isAllowedImageHost(hostname: string): boolean {
   if (PRIVATE_HOST_REGEX.test(host)) return false;
 
   if (
+    host === 'api.jameelabs.com' ||
     host === 'festevent-api.rahawebcompany.workers.dev'
   ) {
     return true;

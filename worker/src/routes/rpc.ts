@@ -396,21 +396,21 @@ rpcRoutes.post('/:fn', async (c) => {
           asString(params.p_festival_id),
         );
 
-        const tenant = await db
-          .prepare(`SELECT name, org_type FROM tenants WHERE id = ? LIMIT 1`)
-          .bind(tenantId)
-          .first<{ name: string; org_type: string }>();
-
         const pFilter = festivalId ? 'festival_id = ?' : 'tenant_id = ?';
         const pBind = festivalId || tenantId;
 
-        const [pCountRow, iCountRow, sCountRow, catRows, unitRows] = await Promise.all([
-          db.prepare(`SELECT COUNT(*) AS cnt FROM participants WHERE ${pFilter} AND is_terminated = 0`).bind(pBind).first<{ cnt: number }>(),
-          db.prepare(`SELECT COUNT(*) AS cnt FROM items WHERE ${pFilter} AND is_active = 1`).bind(pBind).first<{ cnt: number }>(),
-          db.prepare(`SELECT COUNT(*) AS cnt FROM schedules WHERE ${pFilter} AND status IN ('scheduled','ongoing','in_progress','live')`).bind(pBind).first<{ cnt: number }>(),
-          db.prepare(`SELECT COALESCE(category_code, 'GEN') AS id, COALESCE(category_code, 'GEN') AS name, COUNT(*) AS count FROM participants WHERE ${pFilter} AND is_terminated = 0 GROUP BY category_code ORDER BY count DESC`).bind(pBind).all<Record<string, unknown>>(),
-          db.prepare(`SELECT p.organisation_id AS id, COALESCE(o.name, p.org_name, 'Unassigned') AS unit_name, COUNT(*) AS count FROM participants p LEFT JOIN organisations o ON o.id = p.organisation_id WHERE p.${pFilter} AND p.is_terminated = 0 GROUP BY p.organisation_id, unit_name ORDER BY count DESC`).bind(pBind).all<Record<string, unknown>>(),
+        const [tenantResult, pCountResult, iCountResult, sCountResult, catRows, unitRows] = await db.batch<Record<string, unknown>>([
+          db.prepare(`SELECT name, org_type FROM tenants WHERE id = ? LIMIT 1`).bind(tenantId),
+          db.prepare(`SELECT COUNT(*) AS cnt FROM participants WHERE ${pFilter} AND is_terminated = 0`).bind(pBind),
+          db.prepare(`SELECT COUNT(*) AS cnt FROM items WHERE ${pFilter} AND is_active = 1`).bind(pBind),
+          db.prepare(`SELECT COUNT(*) AS cnt FROM schedules WHERE ${pFilter} AND status IN ('scheduled','ongoing','in_progress','live')`).bind(pBind),
+          db.prepare(`SELECT COALESCE(category_code, 'GEN') AS id, COALESCE(category_code, 'GEN') AS name, COUNT(*) AS count FROM participants WHERE ${pFilter} AND is_terminated = 0 GROUP BY category_code ORDER BY count DESC`).bind(pBind),
+          db.prepare(`SELECT p.organisation_id AS id, COALESCE(o.name, p.org_name, 'Unassigned') AS unit_name, COUNT(*) AS count FROM participants p LEFT JOIN organisations o ON o.id = p.organisation_id WHERE p.${pFilter} AND p.is_terminated = 0 GROUP BY p.organisation_id, unit_name ORDER BY count DESC`).bind(pBind),
         ]);
+        const tenant = tenantResult.results[0] as { name: string; org_type: string } | undefined;
+        const pCountRow = pCountResult.results[0] as { cnt: number } | undefined;
+        const iCountRow = iCountResult.results[0] as { cnt: number } | undefined;
+        const sCountRow = sCountResult.results[0] as { cnt: number } | undefined;
 
         data = {
           orgName: tenant?.name || 'Festevent Workspace',
@@ -463,26 +463,25 @@ rpcRoutes.post('/:fn', async (c) => {
         }
 
         const whereSql = `WHERE ${where.join(' AND ')}`;
-        const cntRow = await db
-          .prepare(`SELECT COUNT(*) AS cnt FROM participants p LEFT JOIN organisations o ON o.id = p.organisation_id ${whereSql}`)
-          .bind(...bindings)
-          .first<{ cnt: number }>();
-        count = Number(cntRow?.cnt ?? 0);
-
         const limitSql = options.limit !== undefined ? `LIMIT ${Math.max(1, options.limit)}` : 'LIMIT 500';
         const offsetSql = options.offset !== undefined ? `OFFSET ${Math.max(0, options.offset)}` : '';
-
-        const res = await db
-          .prepare(
-            `SELECT p.*, o.id AS _org_id, o.name AS _org_name, o.org_type AS _org_type
-             FROM participants p
-             LEFT JOIN organisations o ON o.id = p.organisation_id
-             ${whereSql}
-             ORDER BY p.created_at DESC, p.id DESC
-             ${limitSql} ${offsetSql}`,
-          )
-          .bind(...bindings)
-          .all<Record<string, unknown>>();
+        const [cntResult, res] = await db.batch<Record<string, unknown>>([
+          db
+            .prepare(`SELECT COUNT(*) AS cnt FROM participants p LEFT JOIN organisations o ON o.id = p.organisation_id ${whereSql}`)
+            .bind(...bindings),
+          db
+            .prepare(
+              `SELECT p.*, o.id AS _org_id, o.name AS _org_name, o.org_type AS _org_type
+               FROM participants p
+               LEFT JOIN organisations o ON o.id = p.organisation_id
+               ${whereSql}
+               ORDER BY p.created_at DESC, p.id DESC
+               ${limitSql} ${offsetSql}`,
+            )
+            .bind(...bindings),
+        ]);
+        const cntRow = cntResult.results[0] as { cnt: number } | undefined;
+        count = Number(cntRow?.cnt ?? 0);
 
         data = (res.results ?? []).map((row) => {
           const hydrated = hydrateRow(row);
@@ -570,14 +569,14 @@ rpcRoutes.post('/:fn', async (c) => {
           .bind(festivalId)
           .first<{ max_num: number | null }>();
         let nextChest = Math.max(100, Number(maxRow?.max_num ?? 100)) + 1;
-        const created: Record<string, unknown>[] = [];
+        const statements: D1PreparedStatement[] = [];
 
         for (const item of rows) {
           const id = generateUuid();
           const name = String(item.name || 'Participant').trim();
           const chest = item.chest_number ? String(item.chest_number) : String(nextChest++);
           const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${chest}-${id.slice(0, 4)}`;
-          const row = await db
+          const statement = db
             .prepare(
               `INSERT INTO participants (id, tenant_id, festival_id, organisation_id, name, gender, category_code, chest_number, unique_code, status, is_verified, profile_slug, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?) RETURNING *`,
@@ -595,11 +594,13 @@ rpcRoutes.post('/:fn', async (c) => {
               slug,
               now,
               now,
-            )
-            .first<Record<string, unknown>>();
-          if (row) created.push(hydrateRow(row));
+            );
+          statements.push(statement);
         }
-        data = created;
+        const results = statements.length > 0
+          ? await db.batch<Record<string, unknown>>(statements)
+          : [];
+        data = results.flatMap((result) => (result.results ?? []).map(hydrateRow));
         break;
       }
 
@@ -846,16 +847,14 @@ rpcRoutes.post('/:fn', async (c) => {
         const itemId = asString(params.p_item_id);
         const category = asString(params.p_category);
 
-        const [regsRes, partsRes, orgsRes] = await Promise.all([
+        const [regsRes, partsRes, orgsRes] = await db.batch<Record<string, unknown>>([
           db
             .prepare(`SELECT * FROM registrations WHERE festival_id = ? AND item_id = ?`)
-            .bind(festivalId, itemId)
-            .all<Record<string, unknown>>(),
+            .bind(festivalId, itemId),
           db
             .prepare(`SELECT * FROM participants WHERE festival_id = ? ${category ? 'AND category_code = ?' : ''} AND is_terminated = 0 ORDER BY chest_number ASC`)
-            .bind(...(category ? [festivalId, category] : [festivalId]))
-            .all<Record<string, unknown>>(),
-          db.prepare(`SELECT id FROM organisations WHERE tenant_id = ? AND archived_at IS NULL`).bind(tenantId).all<{ id: string }>(),
+            .bind(...(category ? [festivalId, category] : [festivalId])),
+          db.prepare(`SELECT id FROM organisations WHERE tenant_id = ? AND archived_at IS NULL`).bind(tenantId),
         ]);
 
         data = {
@@ -966,9 +965,9 @@ rpcRoutes.post('/:fn', async (c) => {
         }
 
         const whereSql = `WHERE ${where.join(' AND ')}`;
-        const [totalRow, festTotalRow, rowsRes] = await Promise.all([
-          db.prepare(`SELECT COUNT(*) AS cnt FROM schedules s JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id ${whereSql}`).bind(...bindings).first<{ cnt: number }>(),
-          db.prepare(`SELECT COUNT(*) AS cnt FROM schedules WHERE tenant_id = ? AND festival_id = ?`).bind(tenantId, festivalId).first<{ cnt: number }>(),
+        const [totalResult, festTotalResult, rowsRes] = await db.batch<Record<string, unknown>>([
+          db.prepare(`SELECT COUNT(*) AS cnt FROM schedules s JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id ${whereSql}`).bind(...bindings),
+          db.prepare(`SELECT COUNT(*) AS cnt FROM schedules WHERE tenant_id = ? AND festival_id = ?`).bind(tenantId, festivalId),
           db
             .prepare(
               `SELECT s.*, v.name AS venue_name, i.item_code, i.item_name_en, i.item_name_ml, i.category_codes
@@ -979,9 +978,10 @@ rpcRoutes.post('/:fn', async (c) => {
                ORDER BY s.start_time ASC
                LIMIT ? OFFSET ?`,
             )
-            .bind(...bindings, pageSize, (page - 1) * pageSize)
-            .all<Record<string, unknown>>(),
+            .bind(...bindings, pageSize, (page - 1) * pageSize),
         ]);
+        const totalRow = totalResult.results[0] as { cnt: number } | undefined;
+        const festTotalRow = festTotalResult.results[0] as { cnt: number } | undefined;
 
         data = {
           rows: (rowsRes.results ?? []).map(hydrateRow),
@@ -1007,10 +1007,10 @@ rpcRoutes.post('/:fn', async (c) => {
         const schedules = parseJsonArray<Record<string, unknown>>(params.p_schedules);
         const fest = await db.prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId).first<{ tenant_id: string }>();
         const tenantId = fest?.tenant_id || authUser?.tenant_id || 'fe-tenant-0001';
-        const created: Record<string, unknown>[] = [];
+        const statements: D1PreparedStatement[] = [];
         for (const s of schedules) {
           const id = generateUuid();
-          const row = await db
+          const statement = db
             .prepare(
               `INSERT INTO schedules (id, tenant_id, festival_id, item_id, venue_id, start_time, end_time, status, expected_judge_count, is_public_visible, created_at, updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?) RETURNING *`,
@@ -1027,11 +1027,13 @@ rpcRoutes.post('/:fn', async (c) => {
               asNumber(s.expected_judge_count, 3),
               now,
               now,
-            )
-            .first<Record<string, unknown>>();
-          if (row) created.push(hydrateRow(row));
+            );
+          statements.push(statement);
         }
-        data = created;
+        const results = statements.length > 0
+          ? await db.batch<Record<string, unknown>>(statements)
+          : [];
+        data = results.flatMap((result) => (result.results ?? []).map(hydrateRow));
         break;
       }
 
@@ -1086,12 +1088,16 @@ rpcRoutes.post('/:fn', async (c) => {
           data = [];
           break;
         }
-        const [regCnt, codedCnt, judgeCnt, markCnt] = await Promise.all([
-          db.prepare(`SELECT COUNT(*) AS cnt FROM registrations WHERE festival_id = ? AND item_id = ?`).bind(sched.festival_id, sched.item_id).first<{ cnt: number }>(),
-          db.prepare(`SELECT COUNT(*) AS cnt FROM registrations WHERE festival_id = ? AND item_id = ? AND code_letter IS NOT NULL`).bind(sched.festival_id, sched.item_id).first<{ cnt: number }>(),
-          db.prepare(`SELECT COUNT(*) AS cnt FROM schedule_judge_assignments WHERE schedule_id = ? AND status = 'active'`).bind(scheduleId).first<{ cnt: number }>(),
-          db.prepare(`SELECT COUNT(*) AS cnt FROM mark_entries WHERE schedule_id = ? AND is_final = 1`).bind(scheduleId).first<{ cnt: number }>(),
+        const [regResult, codedResult, judgeResult, markResult] = await db.batch<Record<string, unknown>>([
+          db.prepare(`SELECT COUNT(*) AS cnt FROM registrations WHERE festival_id = ? AND item_id = ?`).bind(sched.festival_id, sched.item_id),
+          db.prepare(`SELECT COUNT(*) AS cnt FROM registrations WHERE festival_id = ? AND item_id = ? AND code_letter IS NOT NULL`).bind(sched.festival_id, sched.item_id),
+          db.prepare(`SELECT COUNT(*) AS cnt FROM schedule_judge_assignments WHERE schedule_id = ? AND status = 'active'`).bind(scheduleId),
+          db.prepare(`SELECT COUNT(*) AS cnt FROM mark_entries WHERE schedule_id = ? AND is_final = 1`).bind(scheduleId),
         ]);
+        const regCnt = regResult.results[0] as { cnt: number } | undefined;
+        const codedCnt = codedResult.results[0] as { cnt: number } | undefined;
+        const judgeCnt = judgeResult.results[0] as { cnt: number } | undefined;
+        const markCnt = markResult.results[0] as { cnt: number } | undefined;
         data = [
           {
             schedule_id: scheduleId,
@@ -1107,12 +1113,11 @@ rpcRoutes.post('/:fn', async (c) => {
 
       case 'get_stage_management_context': {
         const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(db, authUser?.tenant_id, asString(params.p_festival_id));
-        const [venues, schedules] = await Promise.all([
-          db.prepare(`SELECT * FROM venues WHERE tenant_id = ? ORDER BY name ASC`).bind(tenantId).all<Record<string, unknown>>(),
+        const [venues, schedules] = await db.batch<Record<string, unknown>>([
+          db.prepare(`SELECT * FROM venues WHERE tenant_id = ? ORDER BY name ASC`).bind(tenantId),
           db
             .prepare(`SELECT s.*, i.item_name_en, i.item_name_ml, i.item_code, v.name AS venue_name FROM schedules s JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id WHERE s.festival_id = ? ORDER BY s.start_time ASC`)
-            .bind(festivalId)
-            .all<Record<string, unknown>>(),
+            .bind(festivalId),
         ]);
         data = {
           tenant_id: tenantId,
@@ -1676,15 +1681,16 @@ rpcRoutes.post('/:fn', async (c) => {
 
       case 'get_public_unit_profile': {
         const orgId = asString(params.p_organisation_id || params.p_unit_id);
-        const org = await db.prepare(`SELECT * FROM organisations WHERE id = ? LIMIT 1`).bind(orgId).first<Record<string, unknown>>();
+        const [orgResult, partsRes, resultsRes] = await db.batch<Record<string, unknown>>([
+          db.prepare(`SELECT * FROM organisations WHERE id = ? LIMIT 1`).bind(orgId),
+          db.prepare(`SELECT id, name, chest_number, category_code, profile_slug FROM participants WHERE organisation_id = ? AND is_terminated = 0 ORDER BY chest_number ASC`).bind(orgId),
+          db.prepare(`SELECT * FROM vw_public_results WHERE organisation_id = ? ORDER BY published_at DESC`).bind(orgId),
+        ]);
+        const org = orgResult.results[0] ?? null;
         if (!org) {
           data = null;
           break;
         }
-        const [partsRes, resultsRes] = await Promise.all([
-          db.prepare(`SELECT id, name, chest_number, category_code, profile_slug FROM participants WHERE organisation_id = ? AND is_terminated = 0 ORDER BY chest_number ASC`).bind(orgId).all<Record<string, unknown>>(),
-          db.prepare(`SELECT * FROM vw_public_results WHERE organisation_id = ? ORDER BY published_at DESC`).bind(orgId).all<Record<string, unknown>>(),
-        ]);
         const results = (resultsRes.results ?? []).map(hydrateRow);
         data = {
           organisation: hydrateRow(org),
@@ -1762,41 +1768,40 @@ rpcRoutes.post('/:fn', async (c) => {
         const organisationId = ctx ? String(ctx.organisation_id) : '';
         const festivalTeamId = ctx ? String(ctx.festival_team_id) : '';
 
-        const [itemsRes, partsRes, regsRes, gmRes, compRes] = await Promise.all([
-          db
-            .prepare(`SELECT * FROM items WHERE festival_id = ? AND is_active = 1 ORDER BY item_code ASC`)
-            .bind(festivalId)
-            .all<Record<string, unknown>>(),
-          organisationId
-            ? db
-                .prepare(`SELECT id, category_code, gender FROM participants WHERE organisation_id = ? AND festival_id = ? AND is_terminated = 0`)
-                .bind(organisationId, festivalId)
-                .all<{ id: string; category_code?: string; gender?: string }>()
-            : Promise.resolve({ results: [] as { id: string; category_code?: string; gender?: string }[] }),
-          organisationId
-            ? db
-                .prepare(`SELECT id, item_id, participant_id, group_leader_participant_id FROM registrations WHERE festival_id = ? AND organisation_id = ? AND status != 'rejected'`)
-                .bind(festivalId, organisationId)
-                .all<{ id: string; item_id: string; participant_id: string | null; group_leader_participant_id: string | null }>()
-            : Promise.resolve({ results: [] as { id: string; item_id: string; participant_id: string | null; group_leader_participant_id: string | null }[] }),
-          organisationId
-            ? db
-                .prepare(`SELECT gm.registration_id, gm.participant_id, r.item_id FROM group_members gm JOIN registrations r ON r.id = gm.registration_id WHERE r.festival_id = ? AND r.organisation_id = ? AND r.status != 'rejected'`)
-                .bind(festivalId, organisationId)
-                .all<{ registration_id: string; participant_id: string; item_id: string }>()
-            : Promise.resolve({ results: [] as { registration_id: string; participant_id: string; item_id: string }[] }),
-          festivalTeamId
-            ? db
-                .prepare(`SELECT item_id FROM team_leader_program_completions WHERE festival_team_id = ? AND is_completed = 1`)
-                .bind(festivalTeamId)
-                .all<{ item_id: string }>()
-            : Promise.resolve({ results: [] as { item_id: string }[] }),
-        ]);
+        const statements: D1PreparedStatement[] = [
+          db.prepare(`SELECT * FROM items WHERE festival_id = ? AND is_active = 1 ORDER BY item_code ASC`).bind(festivalId),
+        ];
+        if (organisationId) {
+          statements.push(
+            db.prepare(`SELECT id, category_code, gender FROM participants WHERE organisation_id = ? AND festival_id = ? AND is_terminated = 0`).bind(organisationId, festivalId),
+            db.prepare(`SELECT id, item_id, participant_id, group_leader_participant_id FROM registrations WHERE festival_id = ? AND organisation_id = ? AND status != 'rejected'`).bind(festivalId, organisationId),
+            db.prepare(`SELECT gm.registration_id, gm.participant_id, r.item_id FROM group_members gm JOIN registrations r ON r.id = gm.registration_id WHERE r.festival_id = ? AND r.organisation_id = ? AND r.status != 'rejected'`).bind(festivalId, organisationId),
+          );
+        }
+        if (festivalTeamId) {
+          statements.push(
+            db.prepare(`SELECT item_id FROM team_leader_program_completions WHERE festival_team_id = ? AND is_completed = 1`).bind(festivalTeamId),
+          );
+        }
+        const batch = await db.batch<Record<string, unknown>>(statements);
+        let resultIndex = 0;
+        const itemsRes = batch[resultIndex++];
+        const parts = (organisationId
+          ? batch[resultIndex++].results
+          : []) as { id: string; category_code?: string; gender?: string }[];
+        const regs = (organisationId
+          ? batch[resultIndex++].results
+          : []) as { item_id: string; participant_id: string | null; group_leader_participant_id: string | null }[];
+        const gm = (organisationId
+          ? batch[resultIndex++].results
+          : []) as { participant_id: string; item_id: string }[];
+        const comp = (festivalTeamId
+          ? batch[resultIndex++].results
+          : []) as { item_id: string }[];
 
-        const parts = partsRes.results ?? [];
         const regCountByItem = new Map<string, number>();
         const assignedByItem = new Map<string, Set<string>>();
-        for (const r of regsRes.results ?? []) {
+        for (const r of regs) {
           regCountByItem.set(r.item_id, (regCountByItem.get(r.item_id) ?? 0) + 1);
           const pid = r.participant_id || r.group_leader_participant_id;
           if (pid) {
@@ -1805,12 +1810,12 @@ rpcRoutes.post('/:fn', async (c) => {
             assignedByItem.set(r.item_id, set);
           }
         }
-        for (const gm of gmRes.results ?? []) {
-          const set = assignedByItem.get(gm.item_id) ?? new Set<string>();
-          set.add(gm.participant_id);
-          assignedByItem.set(gm.item_id, set);
+        for (const groupMember of gm) {
+          const set = assignedByItem.get(groupMember.item_id) ?? new Set<string>();
+          set.add(groupMember.participant_id);
+          assignedByItem.set(groupMember.item_id, set);
         }
-        const completedSet = new Set((compRes.results ?? []).map((c) => c.item_id));
+        const completedSet = new Set(comp.map((completion) => completion.item_id));
         const allCategories = new Set<string>();
 
         const allOptions = (itemsRes.results ?? []).map((raw) => {
@@ -1935,12 +1940,14 @@ rpcRoutes.post('/:fn', async (c) => {
 
       case 'super_get_tenant_control_data': {
         const tenantId = asString(params.p_tenant_id) || 'fe-tenant-0001';
-        const [tenant, settings, orgs, festivals] = await Promise.all([
-          db.prepare(`SELECT * FROM tenants WHERE id = ? LIMIT 1`).bind(tenantId).first<Record<string, unknown>>(),
-          db.prepare(`SELECT * FROM tenant_feature_settings WHERE tenant_id = ? LIMIT 1`).bind(tenantId).first<Record<string, unknown>>(),
-          db.prepare(`SELECT * FROM organisations WHERE tenant_id = ?`).bind(tenantId).all<Record<string, unknown>>(),
-          db.prepare(`SELECT * FROM festival_calendar WHERE tenant_id = ?`).bind(tenantId).all<Record<string, unknown>>(),
+        const [tenantResult, settingsResult, orgs, festivals] = await db.batch<Record<string, unknown>>([
+          db.prepare(`SELECT * FROM tenants WHERE id = ? LIMIT 1`).bind(tenantId),
+          db.prepare(`SELECT * FROM tenant_feature_settings WHERE tenant_id = ? LIMIT 1`).bind(tenantId),
+          db.prepare(`SELECT * FROM organisations WHERE tenant_id = ?`).bind(tenantId),
+          db.prepare(`SELECT * FROM festival_calendar WHERE tenant_id = ?`).bind(tenantId),
         ]);
+        const tenant = tenantResult.results[0] ?? null;
+        const settings = settingsResult.results[0] ?? null;
         data = {
           tenant: tenant ? hydrateRow(tenant) : null,
           settings: settings ? hydrateRow(settings) : null,
@@ -2846,7 +2853,7 @@ rpcRoutes.post('/:fn', async (c) => {
           data = [];
           break;
         }
-        const [schedRes, regRes, itemRes] = await Promise.all([
+        const [schedRes, regRes, itemRes] = await db.batch<Record<string, unknown>>([
           db
             .prepare(
               `SELECT s.id, s.item_id, s.start_time, s.end_time, v.name AS venue_name, COALESCE(i.item_name_en, i.item_name_ml) AS item_name
@@ -2855,8 +2862,7 @@ rpcRoutes.post('/:fn', async (c) => {
                LEFT JOIN venues v ON v.id = s.venue_id
                WHERE s.festival_id = ? AND s.status != 'cancelled'`,
             )
-            .bind(festivalId)
-            .all<{ id: string; item_id: string; start_time: string; end_time: string; venue_name?: string | null; item_name?: string | null }>(),
+            .bind(festivalId),
           db
             .prepare(
               `SELECT r.item_id, r.is_group_registration, COALESCE(gm.participant_id, r.participant_id) AS pid, p.name AS participant_name, p.chest_number
@@ -2865,16 +2871,15 @@ rpcRoutes.post('/:fn', async (c) => {
                JOIN participants p ON p.id = COALESCE(gm.participant_id, r.participant_id)
                WHERE r.festival_id = ? AND r.status != 'rejected'`,
             )
-            .bind(festivalId)
-            .all<{ item_id: string; is_group_registration: number; pid: string; participant_name: string | null; chest_number: string | null }>(),
-          db
-            .prepare(`SELECT id, COALESCE(item_name_en, item_name_ml) AS item_name FROM items WHERE festival_id = ?`)
-            .bind(festivalId)
-            .all<{ id: string; item_name: string | null }>(),
+            .bind(festivalId),
+          db.prepare(`SELECT id, COALESCE(item_name_en, item_name_ml) AS item_name FROM items WHERE festival_id = ?`).bind(festivalId),
         ]);
-        const itemNames = new Map((itemRes.results ?? []).map((i) => [i.id, i.item_name]));
+        const schedules = schedRes.results as { id: string; item_id: string; start_time: string; end_time: string; venue_name?: string | null; item_name?: string | null }[];
+        const registrations = regRes.results as { item_id: string; is_group_registration: number; pid: string; participant_name: string | null; chest_number: string | null }[];
+        const items = itemRes.results as { id: string; item_name: string | null }[];
+        const itemNames = new Map(items.map((i) => [i.id, i.item_name]));
         const participantsByItem = new Map<string, { pid: string; name: string | null; chest_number: string | null; is_group: boolean }[]>();
-        for (const r of regRes.results ?? []) {
+        for (const r of registrations) {
           const list = participantsByItem.get(r.item_id) ?? [];
           list.push({ pid: r.pid, name: r.participant_name, chest_number: r.chest_number, is_group: Number(r.is_group_registration || 0) === 1 });
           participantsByItem.set(r.item_id, list);
@@ -2890,7 +2895,7 @@ rpcRoutes.post('/:fn', async (c) => {
         const conflicts: Record<string, unknown>[] = [];
         for (const cand of candidates) {
           const candParts = participantsByItem.get(cand.item_id) ?? [];
-          for (const ex of schedRes.results ?? []) {
+          for (const ex of schedules) {
             if (cand.exclude_schedule_id && ex.id === cand.exclude_schedule_id) continue;
             if (!overlaps(cand.start_time, cand.end_time, ex.start_time, ex.end_time)) continue;
             const exParts = participantsByItem.get(ex.item_id) ?? [];
