@@ -26,8 +26,8 @@ COMPANY_NAME = "JAMEE Labs"
 BASE_DOMAIN = "ourdomain.com"
 CORS_ORIGINS = "http://localhost:8081,http://localhost:3000,http://localhost:5173,http://127.0.0.1:8081,https://festevent.pages.dev,https://festevent.jameelabs.com,https://ourdomain.com"
 STORAGE_BUCKET_NAME = "festevent-assets"
-B2_BUCKET_NAME = ""
-B2_REGION = ""
+B2_BUCKET_NAME = "festevent-assets"
+B2_REGION = "eu-central-003"
 B2_CDN_DOMAIN = "files.jameelabs.com"
 
 [[d1_databases]]
