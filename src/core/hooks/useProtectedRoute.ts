@@ -49,7 +49,8 @@ export function useProtectedRoute() {
   const isStageVenuePortal = /^\/stage-management\/venue\/[0-9a-f-]{36}$/i.test(pathname);
   const isAnnouncerLink = /^\/announcer\/(?:session\/)?[0-9a-f]{64}\/?$/i.test(pathname);
   const isReadonlyPortal = /^\/festival-view\/[0-9a-f-]{36}\/?$/i.test(pathname);
-  const mustBlockCoreRoute = Boolean(initialized && user && isTeamLeader && !inTeamGroup && !isStageVenuePortal && !isReadonlyPortal && !isCandidatePublicRoute);
+  const isVerifyRoute = segments[0] === 'verify' || pathname === '/verify' || pathname.startsWith('/verify?');
+  const mustBlockCoreRoute = Boolean(initialized && user && isTeamLeader && !inTeamGroup && !isStageVenuePortal && !isReadonlyPortal && !isCandidatePublicRoute && !isVerifyRoute);
   const isInstalledAdmin = Boolean(user && role === 'admin' && !is_superadmin);
   const mainPortalRouteAllowed = !inTeamGroup
     && pathname !== '/team-leaders'
@@ -66,7 +67,7 @@ export function useProtectedRoute() {
   const teamManagementRouteAllowed = pathname === '/team-leaders' || segments[0] === '(auth)';
   const mainPortalRouteBlocked = !mainPortalRouteAllowed && segments[0] !== '(auth)' && !isAnnouncerLink;
   const teamLeaderRouteBlocked = !inTeamGroup;
-  const mustBlockInstalledPortalRoute = Boolean(initialized && !isReadonlyPortal && !isCandidatePublicRoute && (
+  const mustBlockInstalledPortalRoute = Boolean(initialized && !isReadonlyPortal && !isCandidatePublicRoute && !isVerifyRoute && (
     (!user && installedPortalMode === 'team-management' && !teamManagementRouteAllowed)
     || (!user && installedPortalMode === 'main' && mainPortalRouteBlocked)
     || (!user && installedPortalMode === 'team-leader' && teamLeaderRouteBlocked)
@@ -107,7 +108,7 @@ export function useProtectedRoute() {
   useEffect(() => {
     if (!initialized) return;
     if (isRecoveringTeamSession) return;
-    if (isReadonlyPortal) return;
+    if (isReadonlyPortal || isVerifyRoute) return;
 
     if (blockedAdminModule) {
       router.replace('/(admin)');
@@ -249,7 +250,7 @@ export function useProtectedRoute() {
       router.replace('/(public)');
       return;
     }
-  }, [user, role, tenant_id, is_superadmin, initialized, segments, pathname, isCandidatePublicRoute, isStageVenuePortal, isAnnouncerLink, isReadonlyPortal, inTeamGroup, inTeamLogin, isTeamLeader, installedPortalMode, isInstalledAdmin, mainPortalRouteAllowed, mainPortalRouteBlocked, mainPwaAdminRouteAllowed, teamManagementRouteAllowed, teamLeaderRouteBlocked, isRecoveringTeamSession, blockedAdminModule, blockedJudgePortal, blockedPublicModule, publicTenantId, publicFeatures.modules.public_page, publicFeatures.modules.public_leaderboard, publicSection, publicBoardRoute, publicFeatures.sections.public_page, router]);
+  }, [user, role, tenant_id, is_superadmin, initialized, segments, pathname, isCandidatePublicRoute, isStageVenuePortal, isAnnouncerLink, isReadonlyPortal, isVerifyRoute, inTeamGroup, inTeamLogin, isTeamLeader, installedPortalMode, isInstalledAdmin, mainPortalRouteAllowed, mainPortalRouteBlocked, mainPwaAdminRouteAllowed, teamManagementRouteAllowed, teamLeaderRouteBlocked, isRecoveringTeamSession, blockedAdminModule, blockedJudgePortal, blockedPublicModule, publicTenantId, publicFeatures.modules.public_page, publicFeatures.modules.public_leaderboard, publicSection, publicBoardRoute, publicFeatures.sections.public_page, router]);
 
   return mustBlockCoreRoute || mustBlockInstalledPortalRoute || isRecoveringTeamSession;
 }

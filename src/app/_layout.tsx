@@ -52,7 +52,7 @@ function AppLoadingScreen() {
   const logoutTeamLeader = useAuthStore((state) => state.logoutTeamLeader);
   const [logoutError, setLogoutError] = useState('');
   const segments = useSegments();
-  const isPublicRoute = segments[0] === '(public)' || segments[0] === 'candidate';
+  const isPublicRoute = segments[0] === '(public)' || segments[0] === 'candidate' || segments[0] === 'verify';
 
   if (teamRoute && teamSessionStatus === 'error') {
     return (
@@ -235,7 +235,7 @@ export default function RootLayout() {
   }, [fontsLoaded, fontError, initialized]);
 
   const isAnonPublicCandidateWeb = Platform.OS === 'web'
-    && (pathname === '/candidate-search' || pathname.startsWith('/candidate/'))
+    && (pathname === '/candidate-search' || pathname.startsWith('/candidate/') || pathname === '/verify')
     && typeof window !== 'undefined'
     && (() => {
       try {

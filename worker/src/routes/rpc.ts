@@ -2,6 +2,12 @@ import { Hono } from 'hono';
 import type { AppContext, D1DatabaseConnection } from '../types';
 import { hydrateRow } from './db';
 import { generateRandomHex, generateUuid, sha256Hex } from '../utils/crypto';
+import {
+  listFestivalAppeals,
+  resolveFestivalAppeal,
+  submitFestivalAppeal,
+  verifyCredentialQr,
+} from '../utils/appealsAndVerify';
 
 export const rpcRoutes = new Hono<AppContext>();
 
@@ -3053,6 +3059,26 @@ rpcRoutes.post('/:fn', async (c) => {
       case 'delete_festival_category_safely': {
         await db.prepare(`DELETE FROM festival_categories WHERE id = ?`).bind(asString(params.p_category_id)).run();
         data = { ok: true };
+        break;
+      }
+
+      case 'submit_festival_appeal': {
+        data = await submitFestivalAppeal(db, authUser, params);
+        break;
+      }
+
+      case 'list_festival_appeals': {
+        data = await listFestivalAppeals(db, authUser, params);
+        break;
+      }
+
+      case 'resolve_festival_appeal': {
+        data = await resolveFestivalAppeal(db, authUser, params);
+        break;
+      }
+
+      case 'verify_credential_qr': {
+        data = await verifyCredentialQr(db, params);
         break;
       }
 

@@ -5,10 +5,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import {
+  Award,
   BadgePlus,
   BarChart3,
   SlidersHorizontal,
   ClipboardList,
+  CreditCard,
+  Gavel,
   Medal,
   Image,
   Images,
@@ -39,6 +42,7 @@ import {
   Printer,
   Scale,
   Settings,
+  Sparkles,
   Trophy,
   UserCheck,
   Users,
@@ -110,6 +114,18 @@ const navItems: NavItem[] = [
     path: "/(admin)/schedule",
     icon: CalendarDays,
     match: (path) => path.includes("/schedule"),
+    children: [
+      {
+        label: "Schedule & Venues",
+        path: "/(admin)/schedule",
+        match: (path) => path.includes("/schedule") && !path.includes("/schedule/conflicts"),
+      },
+      {
+        label: "Auto-Schedule & Conflicts",
+        path: "/(admin)/schedule/conflicts",
+        match: (path) => path.includes("/schedule/conflicts"),
+      },
+    ],
   },
   {
     label: "Stage Management",
@@ -204,6 +220,13 @@ const navItems: NavItem[] = [
     ],
   },
   {
+    label: "Appeals",
+    shortLabel: "Appeals",
+    path: "/(admin)/appeals",
+    icon: Gavel,
+    match: (path) => path.includes("/appeals"),
+  },
+  {
     label: "Grace Marks",
     path: "/(admin)/grace-marks",
     icon: BadgePlus,
@@ -258,7 +281,33 @@ const navItems: NavItem[] = [
     label: "Reports & printouts",
     path: "/(admin)/reports",
     icon: Printer,
-    match: (path) => path.includes("/reports"),
+    match: (path) =>
+      path.includes("/reports") ||
+      path.includes("/certificates") ||
+      path.includes("/id-cards") ||
+      path.includes("/forms-exports"),
+    children: [
+      {
+        label: "Reports & Printouts",
+        path: "/(admin)/reports",
+        match: (path) => path.includes("/reports"),
+      },
+      {
+        label: "QR Certificates",
+        path: "/(admin)/certificates",
+        match: (path) => path.includes("/certificates"),
+      },
+      {
+        label: "ID Card Generator",
+        path: "/(admin)/id-cards",
+        match: (path) => path.includes("/id-cards"),
+      },
+      {
+        label: "Sheets Export & Forms",
+        path: "/(admin)/forms-exports",
+        match: (path) => path.includes("/forms-exports"),
+      },
+    ],
   },
   {
     label: "How To",
@@ -638,12 +687,15 @@ function TabletMenuSheet({ visible, onClose, pathname, items, onSidebar }: {
     } else if (Platform.OS !== 'web') void AsyncStorage.setItem('admin-tablet-menu-position-v1', value).catch(() => {});
   };
   const iconByLabel: Record<string, IconType> = {
+    'Schedule & Venues': CalendarDays, 'Auto-Schedule & Conflicts': Sparkles,
     'Team Leader Management': UserRoundCog, 'Smart Announcer': Mic, 'Festival Viewer': Eye,
     'Unit Rankings': BarChart3, 'Leaderboard Controls': SlidersHorizontal,
     'Item Results': ClipboardList, 'Individual Rankings': Medal, 'Poster Studio': Image,
     'Media Center': Images, 'Festival Calendar': Calendar, 'Categories': Tag, 'Item Activation': ListChecks,
     'Points & Grading': Calculator, 'Scoring Rules': Scale, 'Appearance': Palette,
     'AI Settings & API Keys': KeyRound,
+    'Reports & Printouts': Printer, 'QR Certificates': Award,
+    'ID Card Generator': CreditCard, 'Sheets Export & Forms': FileSpreadsheet,
   };
   const entries = items.flatMap(item => item.children?.length
     ? item.children.map(child => ({ ...child, icon: iconByLabel[child.label] || item.icon, badge: false }))

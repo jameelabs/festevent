@@ -20,7 +20,12 @@ export default function AdminLayout() {
       <Stack.Screen name="participants/manage-units" />
       <Stack.Screen name="participants/[id]/index" />
       <Stack.Screen name="schedule/index" />
+      <Stack.Screen name="schedule/conflicts" />
       <Stack.Screen name="reports/index" />
+      <Stack.Screen name="certificates" />
+      <Stack.Screen name="id-cards" />
+      <Stack.Screen name="appeals" />
+      <Stack.Screen name="forms-exports" />
       <Stack.Screen name="schedule/create" />
       <Stack.Screen name="schedule/venues" />
       <Stack.Screen name="schedule/[id]/checkin" />

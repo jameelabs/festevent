@@ -17,17 +17,24 @@ import { useRouter } from 'expo-router';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 import {
+  Award,
   BarChart3,
   Bell,
   Building2,
   Calendar,
   ChevronRight,
+  CreditCard,
+  FileSpreadsheet,
+  Gavel,
+  Globe,
+  Layers,
   ListFilter,
   Medal,
   Megaphone,
   PanelsTopLeft,
   RefreshCw,
   Settings,
+  Sparkles,
   Trophy,
   UserCheck,
   Users,
@@ -209,6 +216,28 @@ export default function AdminDashboardContent() {
   const [boardView, setBoardView] = useState<'board' | 'table' | 'insights'>('board');
   const [insightView, setInsightView] = useState<InsightView>('overview');
   const [drawerItem, setDrawerItem] = useState<WorkflowRow | null>(null);
+  const [dashboardMode, setDashboardMode] = useState<'simple' | 'advanced'>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        const saved = window.localStorage.getItem('admin-dashboard-mode-v1');
+        if (saved === 'simple' || saved === 'advanced') return saved;
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return 'advanced';
+  });
+
+  const handleDashboardModeChange = (mode: 'simple' | 'advanced') => {
+    setDashboardMode(mode);
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('admin-dashboard-mode-v1', mode);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
 
   const syncRegistry = usePageManagementStore((state) => state.syncRegistry);
   const fetchPages = usePageManagementStore((state) => state.fetchPages);
@@ -470,7 +499,52 @@ export default function AdminDashboardContent() {
             primaryActionId="dashboard-new-participant-btn"
             onPrimaryAction={() => router.push('/(admin)/participants/add' as any)}
             secondaryActions={
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <View
+                  accessibilityRole="tablist"
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    backgroundColor: isDark ? 'rgba(118,118,128,0.24)' : 'rgba(118,118,128,0.12)',
+                    borderRadius: 999,
+                    padding: 3,
+                    gap: 2,
+                  }}
+                >
+                  {(['simple', 'advanced'] as const).map((mode) => {
+                    const active = dashboardMode === mode;
+                    return (
+                      <TouchableOpacity
+                        key={mode}
+                        testID={`dashboard-mode-${mode}`}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => handleDashboardModeChange(mode)}
+                        style={{
+                          height: 30,
+                          paddingHorizontal: 11,
+                          borderRadius: 999,
+                          backgroundColor: active ? (isDark ? '#3A3A3C' : '#FFFFFF') : 'transparent',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          ...(active && Platform.OS === 'web'
+                            ? ({ boxShadow: '0 1px 4px rgba(0,0,0,0.12)' } as any)
+                            : {}),
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: active ? 'Outfit_600SemiBold' : 'Outfit_500Medium',
+                            fontSize: 12,
+                            color: active ? dashboardColors.text : dashboardColors.textMuted,
+                          }}
+                        >
+                          {mode === 'simple' ? 'Simple' : 'Advanced'}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
                 <TouchableOpacity
                   testID="dashboard-notifications-btn"
                   accessibilityRole="button"
@@ -562,6 +636,77 @@ export default function AdminDashboardContent() {
                 onPress={() => router.push('/(admin)/schedule' as any)}
               />
             </View>
+
+            {/* Advanced Mode: Operations, Credentials & Multi-Fest Quick Hub */}
+            {dashboardMode === 'advanced' && (
+              <View
+                style={{
+                  backgroundColor: dashboardColors.surface,
+                  borderWidth: 1,
+                  borderColor: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.06)',
+                  borderRadius: 16,
+                  padding: 18,
+                  marginBottom: 22,
+                  ...(Platform.OS === 'web'
+                    ? ({ boxShadow: isDark ? '0 4px 20px rgba(0,0,0,0.35)' : '0 2px 12px rgba(0,0,0,0.04)' } as any)
+                    : {}),
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
+                  <View>
+                    <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 15, color: dashboardColors.text }}>
+                      Festival Operations & Document Suite
+                    </Text>
+                    <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: dashboardColors.textMuted, marginTop: 2 }}>
+                      Quick launch for credentials, appeals, clash-free auto-scheduling, exports, sub-fests & custom domains
+                    </Text>
+                  </View>
+                  <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: dashboardColors.primarySoft }}>
+                    <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11, color: dashboardColors.primary }}>Advanced Mode</Text>
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                  {[
+                    { id: 'certificates', label: 'QR Certificates', sub: 'Print & verify awards', route: '/(admin)/certificates', icon: Award, tint: '#0C8B69', bg: isDark ? 'rgba(12,139,105,0.18)' : '#E4F6F0' },
+                    { id: 'id-cards', label: 'ID Card Generator', sub: 'Candidate & staff passes', route: '/(admin)/id-cards', icon: CreditCard, tint: '#007AFF', bg: isDark ? 'rgba(0,122,255,0.18)' : '#E8F2FF' },
+                    { id: 'appeals', label: 'Appeals Center', sub: 'Review team appeals', route: '/(admin)/appeals', icon: Gavel, tint: '#E85A28', bg: isDark ? 'rgba(232,90,40,0.18)' : '#FDEEE8' },
+                    { id: 'conflicts', label: 'Auto-Schedule', sub: 'Clash-free timetable', route: '/(admin)/schedule/conflicts', icon: Sparkles, tint: '#6E38B8', bg: isDark ? 'rgba(110,56,184,0.18)' : '#F2EBFA' },
+                    { id: 'forms-exports', label: 'Sheets & Forms', sub: 'Excel, CSV & A4 kits', route: '/(admin)/forms-exports', icon: FileSpreadsheet, tint: '#B57100', bg: isDark ? 'rgba(242,167,35,0.18)' : '#FEF4DF' },
+                    { id: 'subfests', label: 'Multi-Fest Calendar', sub: 'Sub-fests & editions', route: '/(admin)/settings/calendar', icon: Layers, tint: '#0B70B8', bg: isDark ? 'rgba(11,112,184,0.18)' : '#E6F2FA' },
+                    { id: 'domain', label: 'Website & Domain', sub: 'Public pages & links', route: '/(admin)/festival-viewer', icon: Globe, tint: '#0F766E', bg: isDark ? 'rgba(15,118,110,0.18)' : '#E6F7F5' },
+                  ].map((tool) => {
+                    const ToolIcon = tool.icon;
+                    return (
+                      <TouchableOpacity
+                        key={tool.id}
+                        accessibilityRole="button"
+                        onPress={() => router.push(tool.route as any)}
+                        style={{
+                          flexGrow: 1,
+                          flexBasis: isTablet ? 190 : 145,
+                          padding: 12,
+                          borderRadius: 12,
+                          borderWidth: 1,
+                          borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
+                          backgroundColor: dashboardColors.background,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 10,
+                        }}
+                      >
+                        <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: tool.bg, alignItems: 'center', justifyContent: 'center' }}>
+                          <ToolIcon size={16} color={tool.tint} />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 13, color: dashboardColors.text }}>{tool.label}</Text>
+                          <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11, color: dashboardColors.textMuted }}>{tool.sub}</Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
 
             {/* Operations Board Groups */}
             {boardView !== 'insights' && (
@@ -745,7 +890,7 @@ export default function AdminDashboardContent() {
             )}
 
             {/* Analytics & Insights Section */}
-            {boardView !== 'table' && (
+            {boardView !== 'table' && (dashboardMode === 'advanced' || boardView === 'insights') && (
               <>
                 <View
                   style={{

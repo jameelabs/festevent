@@ -161,6 +161,7 @@ function TeamLeaderNavigation() {
           <Stack.Screen name="results" />
           <Stack.Screen name="participants" />
           <Stack.Screen name="programs" />
+          <Stack.Screen name="appeals" />
           <Stack.Screen name="announcements" />
           <Stack.Screen name="profile" />
         </Stack>

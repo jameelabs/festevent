@@ -8,6 +8,7 @@ import { usePathname, useRouter } from "expo-router";
 import {
   CalendarDays,
   ClipboardList,
+  Gavel,
   Home,
   LogOut,
   Menu,
@@ -85,6 +86,12 @@ const navItems: NavItem[] = [
     path: "/team/programs",
     icon: ClipboardList,
     match: (path) => path.includes("/team/programs"),
+  },
+  {
+    label: "Appeals",
+    path: "/team/appeals",
+    icon: Gavel,
+    match: (path) => path.includes("/team/appeals"),
   },
   {
     label: "Announcements",

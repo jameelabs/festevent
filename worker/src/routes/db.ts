@@ -43,6 +43,7 @@ const ALLOWED_TABLES = new Set([
   'points_config_versions',
   'grace_workspaces',
   'grace_submissions',
+  'festival_appeals',
   'results',
   'festival_leaderboard_settings',
   'poster_templates',

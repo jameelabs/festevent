@@ -913,6 +913,33 @@ CREATE TABLE IF NOT EXISTS storage_objects (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+CREATE TABLE IF NOT EXISTS festival_appeals (
+  id TEXT PRIMARY KEY,
+  appeal_code TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  festival_id TEXT NOT NULL,
+  organisation_id TEXT,
+  organisation_name TEXT,
+  item_id TEXT,
+  item_name TEXT NOT NULL,
+  participant_id TEXT,
+  participant_name TEXT,
+  chest_number TEXT,
+  reason TEXT NOT NULL,
+  fee_receipt_ref TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  resolution_note TEXT,
+  submitted_by TEXT,
+  submitted_by_role TEXT,
+  resolved_by TEXT,
+  resolved_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_festival_appeals_tenant_festival
+  ON festival_appeals(tenant_id, festival_id, created_at DESC);
+
 -- ============================================================================
 -- 9. PUBLIC SQL VIEWS
 -- ============================================================================
