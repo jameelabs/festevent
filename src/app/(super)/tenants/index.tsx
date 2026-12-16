@@ -7,7 +7,7 @@ import { useRouter } from 'expo-router';
 import { useSuperAdmin } from '../../../core/hooks/useSuperAdmin';
 import { buildHierarchyRows, getHierarchyRoots } from '../hierarchySearch';
 import type { FestivalTemplate } from '../../../lib/repositories/provisioningRepository';
-import { FEATURE_FLAGS } from '../../../core/config/features';
+import { useOnboardingEnabled } from '../../../core/hooks/useOnboardingEnabled';
 import { apiClient } from '../../../core/config/apiClient';
 import Animated, { FadeInUp, FadeInDown } from 'react-native-reanimated';
 import {
@@ -93,6 +93,7 @@ function DetailModal({ visible, onClose, onComplete, org }: {
     setNameError('');
   }, [org?.tenant_id, org?.tenant_name, visible]);
   const { useDisableTenantAccess, useEnableTenantAccess, useResetRootTenantCredential, useTenantLeaderboardAgentPrompt } = useSuperAdmin();
+  const onboarding = useOnboardingEnabled();
   const disableMutation = useDisableTenantAccess();
   const enableMutation = useEnableTenantAccess();
   const resetMutation = useResetRootTenantCredential();
@@ -398,14 +399,21 @@ function DetailModal({ visible, onClose, onComplete, org }: {
               <Text style={{ color: C.text, fontFamily: "Outfit_400Regular", fontSize: 15, flex: 1 }}>
                 ••••••••
               </Text>
-              {FEATURE_FLAGS.ENABLE_ONBOARDING ? (
-                <TouchableOpacity onPress={handleResetPassword} disabled={busy}>
+              {onboarding.enabled ? (
+                <TouchableOpacity onPress={handleResetPassword} disabled={busy} accessibilityRole="button" accessibilityLabel="Reset admin password">
                   <RefreshCw size={18} color={C.muted} />
                 </TouchableOpacity>
               ) : (
-                <Text style={{ color: C.muted, fontFamily: "Outfit_400Regular", fontSize: 11 }}>
-                  Unavailable
-                </Text>
+                <TouchableOpacity
+                  onPress={onboarding.activate}
+                  accessibilityRole="button"
+                  accessibilityLabel="Activate onboarding to reset admin password"
+                  style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: C.accentBg, borderWidth: 1, borderColor: C.accent + '55' }}
+                >
+                  <Text style={{ color: C.accent, fontFamily: "Outfit_700Bold", fontSize: 11 }}>
+                    Activate
+                  </Text>
+                </TouchableOpacity>
               )}
             </View>
 
@@ -723,6 +731,7 @@ export default function TenantsManager() {
   const router = useRouter();
   
   const { useTenantAccounts, useProvisionRootTenant } = useSuperAdmin();
+  const onboarding = useOnboardingEnabled();
   const { data: orgsData, isLoading: loading, isError, error, refetch } = useTenantAccounts<Org>();
   const provisionMutation = useProvisionRootTenant();
   const orgs = (orgsData || []).map((o) => ({ ...o, org_type: (String(o.org_type ?? '').trim().toLowerCase() || 'unit') as OrgType }));
@@ -756,10 +765,15 @@ export default function TenantsManager() {
     const cfg = getOrgConfig(org.org_type);
     const hasAccess = !!org.tenant_id;
     const isDisabled = org.access_disabled === true;
-    const onboardingAllowed = FEATURE_FLAGS.ENABLE_ONBOARDING;
+    const onboardingAllowed = onboarding.enabled;
     const rowAction = hasAccess
       ? () => setDetailOrg(org)
-      : (onboardingAllowed ? () => setOnboardOrg(org) : undefined);
+      : (onboardingAllowed
+          ? () => setOnboardOrg(org)
+          : () => {
+              onboarding.activate();
+              setOnboardOrg(org);
+            });
     const collapsed = !filteredView && collapsedGroups.has(org.id);
     const childCount = node.children.length;
 
@@ -792,9 +806,27 @@ export default function TenantsManager() {
                 <ChevronRight size={16} color={C.muted} />
               </TouchableOpacity>
             ) : (
-              <TouchableOpacity onPress={rowAction} disabled={!onboardingAllowed} style={{ marginRight: 14, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, backgroundColor: C.border, flexDirection: 'row', alignItems: 'center', gap: 5 }} accessibilityLabel={`Onboard ${org.name}`}>
-                <ShieldAlert size={12} color={C.danger} />
-                <Text style={{ color: C.text, fontFamily: "Outfit_700Bold", fontSize: 11 }}>{onboardingAllowed ? 'Onboard' : 'Unavailable'}</Text>
+              <TouchableOpacity
+                onPress={rowAction}
+                accessibilityRole="button"
+                style={{
+                  marginRight: 14,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 20,
+                  backgroundColor: onboardingAllowed ? C.greenBg : C.accentBg,
+                  borderWidth: 1,
+                  borderColor: onboardingAllowed ? C.green + '45' : C.accent + '50',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                }}
+                accessibilityLabel={onboardingAllowed ? `Onboard ${org.name}` : `Activate onboarding and onboard ${org.name}`}
+              >
+                {onboardingAllowed ? <ShieldCheck size={12} color={C.green} /> : <ShieldAlert size={12} color={C.accent} />}
+                <Text style={{ color: onboardingAllowed ? C.green : C.accent, fontFamily: "Outfit_700Bold", fontSize: 11 }}>
+                  {onboardingAllowed ? 'Onboard' : 'Activate'}
+                </Text>
               </TouchableOpacity>
             )}
 
@@ -840,6 +872,49 @@ export default function TenantsManager() {
               <Text style={{ color: C.text, fontFamily: "Outfit_400Regular", fontSize: 13, lineHeight: 20 }}>
                 Tap <Text style={{ color: C.green }}>Active Tenant</Text> cards to view credentials. Tap <Text style={{ color: C.danger }}>Onboard</Text> to give an organisation portal access.
               </Text>
+            </View>
+            <View
+              style={{
+                marginTop: 12,
+                backgroundColor: onboarding.enabled ? C.greenBg : C.accentBg,
+                borderRadius: 12,
+                padding: 14,
+                borderWidth: 1,
+                borderColor: onboarding.enabled ? C.green + '45' : C.accent + '55',
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <View style={{ flex: 1, minWidth: 200 }}>
+                <Text style={{ color: onboarding.enabled ? C.green : C.accent, fontFamily: "Outfit_700Bold", fontSize: 13 }}>
+                  {onboarding.enabled ? 'Tenant onboarding active' : 'Onboarding is currently unavailable'}
+                </Text>
+                <Text style={{ color: C.text, fontFamily: "Outfit_400Regular", fontSize: 12, marginTop: 3, lineHeight: 18 }}>
+                  {onboarding.enabled
+                    ? 'Onboard and password reset actions are enabled on this frontend.'
+                    : 'Activate onboarding on the frontend to provision tenant accounts and reset credentials.'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={onboarding.enabled ? 'Deactivate onboarding' : 'Activate onboarding'}
+                onPress={onboarding.enabled ? onboarding.deactivate : onboarding.activate}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 9,
+                  borderRadius: 10,
+                  backgroundColor: onboarding.enabled ? C.surface : C.accent,
+                  borderWidth: 1,
+                  borderColor: onboarding.enabled ? C.green + '55' : C.accent,
+                }}
+              >
+                <Text style={{ color: onboarding.enabled ? C.green : '#0B1524', fontFamily: "Outfit_700Bold", fontSize: 12 }}>
+                  {onboarding.enabled ? 'Deactivate' : 'Activate Onboarding'}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
 

@@ -12,11 +12,12 @@ import { useOrganisations } from '../../../core/hooks/useOrganisations';
 import { ArrowLeft, Plus, Building2, User, Archive, ExternalLink, RefreshCw, RotateCcw, Trash2 } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SsfTableSkeleton } from '../../../components/ui/SsfSkeleton';
-import { FEATURE_FLAGS } from '../../../core/config/features';
+import { useOnboardingEnabled } from '../../../core/hooks/useOnboardingEnabled';
 import { WorkOsBoardHeader, WorkOsGroup, WorkOsStatusCell } from '@/components/ui/WorkOsBoard';
 
 export default function SubOrganisationsManager() {
   const router = useRouter();
+  const onboarding = useOnboardingEnabled();
   const { width, height } = useWindowDimensions();
   const isPhone = width < 640;
   const [cardsWidth, setCardsWidth] = useState(0);
@@ -244,9 +245,9 @@ export default function SubOrganisationsManager() {
             onSearchChange={setSearchQuery}
             searchPlaceholder="Search teams or admin accounts..."
             searchInputId="teams-search-input"
-            primaryActionLabel={FEATURE_FLAGS.ENABLE_ONBOARDING ? 'Add Team' : undefined}
+            primaryActionLabel={onboarding.enabled ? 'Add Team' : undefined}
             primaryActionId="teams-add-btn"
-            onPrimaryAction={FEATURE_FLAGS.ENABLE_ONBOARDING ? openCreateModal : undefined}
+            onPrimaryAction={onboarding.enabled ? openCreateModal : undefined}
             secondaryActions={
               <View
                 style={{
@@ -295,6 +296,49 @@ export default function SubOrganisationsManager() {
           />
 
           <View style={{ paddingHorizontal: width < 640 ? 12 : 24, paddingTop: 20, maxWidth: 1580, width: '100%', alignSelf: 'center' }}>
+            {!onboarding.enabled && (
+              <View
+                style={{
+                  marginBottom: 16,
+                  padding: 14,
+                  borderRadius: 14,
+                  backgroundColor: '#FEF4DF',
+                  borderWidth: 1,
+                  borderColor: 'rgba(148, 91, 0, 0.22)',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                }}
+              >
+                <View style={{ flex: 1, minWidth: 200 }}>
+                  <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 13, color: '#945B00' }}>
+                    Team onboarding unavailable
+                  </Text>
+                  <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: '#6E6E73', marginTop: 2 }}>
+                    Activate onboarding on the frontend to enable Add Team and password reset actions.
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={onboarding.activate}
+                  accessibilityRole="button"
+                  accessibilityLabel="Activate onboarding"
+                  style={{
+                    height: 36,
+                    paddingHorizontal: 14,
+                    borderRadius: 999,
+                    backgroundColor: '#945B00',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#FFFFFF' }}>
+                    Activate Onboarding
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
             {(showArchived ? isLoadingArchivedChildren : loading) ? (
               <SsfTableSkeleton rows={6} columns={3} compact />
             ) : (showArchived ? archivedChildOrganisationsError : childOrganisationsError) ? (
@@ -377,7 +421,7 @@ export default function SubOrganisationsManager() {
                           <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#FFFFFF' }}>Open</Text>
                         </TouchableOpacity>
                       )}
-                      {!showArchived && FEATURE_FLAGS.ENABLE_ONBOARDING && (
+                      {!showArchived && onboarding.enabled && (
                         <TouchableOpacity
                           onPress={() => handleResetPassword(org)}
                           accessibilityRole="button"
@@ -464,7 +508,7 @@ export default function SubOrganisationsManager() {
                       </View>
 
                       <View style={{ marginTop: 12, flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
-                        {!showArchived && FEATURE_FLAGS.ENABLE_ONBOARDING && (
+                        {!showArchived && onboarding.enabled && (
                           <TouchableOpacity
                             onPress={() => handleResetPassword(org)}
                             accessibilityRole="button"

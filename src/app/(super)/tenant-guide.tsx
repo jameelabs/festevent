@@ -3,7 +3,7 @@ import { Platform, ScrollView, Text, TouchableOpacity, useWindowDimensions, View
 import { useRouter } from 'expo-router';
 import { ArrowLeft, CheckCircle2, Info, ShieldCheck } from 'lucide-react-native';
 import { superAdminColor as coreColor } from '@/constants/superAdminTheme';
-import { FEATURE_FLAGS } from '@/core/config/features';
+import { useOnboardingEnabled } from '@/core/hooks/useOnboardingEnabled';
 
 const C = {
   bg: coreColor('#0B1524', 'background'),
@@ -36,6 +36,7 @@ export default function TenantGuide() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const compact = width < 640;
+  const onboarding = useOnboardingEnabled();
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ paddingBottom: 36 }}>
@@ -90,16 +91,39 @@ export default function TenantGuide() {
           </View>
         </View>
 
-        <View style={{ marginTop: 10, padding: 15, borderRadius: 12, backgroundColor: C.warningBg, borderWidth: 1, borderColor: `${C.warning}55`, flexDirection: 'row', gap: 10 }}>
-          <Info size={18} color={C.warning} style={{ marginTop: 1 }} />
-          <View style={{ flex: 1, gap: 5 }}>
-            <Text style={{ color: C.warning, fontFamily: "Outfit_700Bold", fontSize: 13 }}>If Onboard is unavailable</Text>
-            <Text style={{ color: C.text, fontFamily: "Outfit_400Regular", fontSize: 12, lineHeight: 18 }}>
-              {FEATURE_FLAGS.ENABLE_ONBOARDING
-                ? 'Tenant onboarding is enabled in this build. If Onboard is still unavailable for an organisation, refresh Tenant Accounts and check that the organisation has not already been linked to a tenant.'
-                : 'Tenant onboarding is disabled in this build. EXPO_PUBLIC_ENABLE_ONBOARDING defaults to off; the deployed app configuration must enable it for Onboard and credential-reset actions to appear.'}
-            </Text>
+        <View style={{ marginTop: 10, padding: 15, borderRadius: 12, backgroundColor: onboarding.enabled ? C.greenBg : C.warningBg, borderWidth: 1, borderColor: `${onboarding.enabled ? C.green : C.warning}55`, flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'stretch' : 'center', justifyContent: 'space-between', gap: 12 }}>
+          <View style={{ flexDirection: 'row', gap: 10, flex: 1 }}>
+            <Info size={18} color={onboarding.enabled ? C.green : C.warning} style={{ marginTop: 1 }} />
+            <View style={{ flex: 1, gap: 5 }}>
+              <Text style={{ color: onboarding.enabled ? C.green : C.warning, fontFamily: "Outfit_700Bold", fontSize: 13 }}>
+                {onboarding.enabled ? 'Onboarding is active' : 'If Onboard is unavailable'}
+              </Text>
+              <Text style={{ color: C.text, fontFamily: "Outfit_400Regular", fontSize: 12, lineHeight: 18 }}>
+                {onboarding.enabled
+                  ? 'Tenant onboarding and credential-reset actions are enabled. Refresh Tenant Accounts if an organisation still needs linking.'
+                  : 'Tenant onboarding is turned off by default in this build. Activate it on the frontend below to enable Onboard and credential-reset actions immediately.'}
+              </Text>
+            </View>
           </View>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={onboarding.enabled ? 'Deactivate onboarding' : 'Activate onboarding'}
+            onPress={onboarding.enabled ? onboarding.deactivate : onboarding.activate}
+            style={{
+              minHeight: 40,
+              paddingHorizontal: 14,
+              borderRadius: 10,
+              backgroundColor: onboarding.enabled ? C.surface : C.warning,
+              borderWidth: 1,
+              borderColor: onboarding.enabled ? `${C.green}55` : C.warning,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text style={{ color: onboarding.enabled ? C.green : '#0B1524', fontFamily: "Outfit_700Bold", fontSize: 12 }}>
+              {onboarding.enabled ? 'Deactivate' : 'Activate Onboarding'}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         <View style={{ flexDirection: compact ? 'column' : 'row', gap: 10, marginTop: 18 }}>
