@@ -8,6 +8,7 @@
     Tool: '#0C8B69',
     View: '#F2A723',
     Portal: '#E85A28',
+    Demo: '#0B70B8',
     Filter: '#0C8B69',
     Search: '#0B70B8',
     Brand: '#F3B5C2',
@@ -17,9 +18,8 @@
 
   const CATALOG = [
     ['explore live demo', 'Explore Live Demo', 'Open the live interactive Festevent demo festival microsite powered by Cloudflare D1.', 'View'],
-    ['open demo workspace', 'Open Demo Workspace', 'Sign in to explore the Festevent Admin, Team Leader, or Judge portals live.', 'Portal'],
-    ['start your festival', 'Launch Festival Workspace', 'Open the Festevent coordinator workspace to test festival workflows live.', 'Portal'],
-    ['open workspace', 'Open Admin Workspace', 'Go to the Festevent dashboard for participants, schedules, judging, and results.', 'Portal'],
+    ['open workspace', 'Open Workspace', 'Sign in to the Festevent Admin, Team Leader, or Judge workspace portals.', 'Portal'],
+    ['start your festival', 'Launch Festival Workspace', 'Open the Festevent coordinator workspace to run festival workflows live.', 'Portal'],
     ['sign in', 'Sign In to Festevent', 'Access Admin, Superadmin, Team Leader, or Judge portals with your credentials.', 'Portal'],
     ['portal sign in', 'Portal Sign In', 'Open the Festevent coordinator, team leader, or judge sign-in page.', 'Portal'],
     ['preview tenant template', 'Live Tenant Template', 'Inspect a working tenant festival microsite powered by your subdomain template.', 'View'],
@@ -50,6 +50,7 @@
     'select',
   ].join(',');
 
+  // Hover tooltip card
   const card = document.createElement('div');
   card.className = 'fest-tour-card';
   card.setAttribute('role', 'tooltip');
@@ -63,16 +64,42 @@
       </div>
       <p class="fest-tour-title"></p>
       <p class="fest-tour-desc"></p>
-      <div class="fest-tour-hint" hidden><span>Inspect Mode</span><span>Tap again to activate</span></div>
     </div>
     <div class="fest-tour-arrow"></div>
   `;
 
-  const banner = document.createElement('div');
-  banner.className = 'fest-tour-banner';
-  banner.innerHTML = `
-    <span>Tool Guide Mode ON — Hover or tap any button to inspect</span>
-    <button type="button">Done</button>
+  // Opera / Chrome-style Spotlight Flow Tour overlay
+  const flowBackdrop = document.createElement('div');
+  flowBackdrop.className = 'fest-flow-backdrop';
+  flowBackdrop.hidden = true;
+
+  const flowSpot = document.createElement('div');
+  flowSpot.className = 'fest-flow-spotlight';
+  flowSpot.hidden = true;
+
+  const flowCard = document.createElement('div');
+  flowCard.className = 'fest-flow-card';
+  flowCard.setAttribute('role', 'dialog');
+  flowCard.setAttribute('aria-modal', 'true');
+  flowCard.hidden = true;
+  flowCard.innerHTML = `
+    <div class="fest-flow-progress-track"><div class="fest-flow-progress-bar"></div></div>
+    <div class="fest-flow-body">
+      <div class="fest-flow-meta">
+        <span class="fest-flow-cat"><i class="fest-tour-dot fest-flow-dot"></i><span class="fest-flow-cat-text">Tour</span></span>
+        <span class="fest-flow-counter">Step 1 / 1</span>
+      </div>
+      <h3 class="fest-flow-title"></h3>
+      <p class="fest-flow-desc"></p>
+      <div class="fest-flow-dots"></div>
+    </div>
+    <div class="fest-flow-footer">
+      <button type="button" class="fest-flow-btn-ghost" data-flow-skip>Skip</button>
+      <div class="fest-flow-actions">
+        <button type="button" class="fest-flow-btn-secondary" data-flow-prev>Back</button>
+        <button type="button" class="fest-flow-btn-primary" data-flow-next>Next</button>
+      </div>
+    </div>
   `;
 
   const catDot = card.querySelector('.fest-tour-dot');
@@ -80,22 +107,33 @@
   const kbdEl = card.querySelector('.fest-tour-kbd');
   const titleEl = card.querySelector('.fest-tour-title');
   const descEl = card.querySelector('.fest-tour-desc');
-  const hintEl = card.querySelector('.fest-tour-hint');
   const arrowEl = card.querySelector('.fest-tour-arrow');
 
-  let inspectMode = false;
+  const flowProgressBar = flowCard.querySelector('.fest-flow-progress-bar');
+  const flowDot = flowCard.querySelector('.fest-flow-dot');
+  const flowCatText = flowCard.querySelector('.fest-flow-cat-text');
+  const flowCounter = flowCard.querySelector('.fest-flow-counter');
+  const flowTitle = flowCard.querySelector('.fest-flow-title');
+  const flowDesc = flowCard.querySelector('.fest-flow-desc');
+  const flowDots = flowCard.querySelector('.fest-flow-dots');
+  const flowSkipBtn = flowCard.querySelector('[data-flow-skip]');
+  const flowPrevBtn = flowCard.querySelector('[data-flow-prev]');
+  const flowNextBtn = flowCard.querySelector('[data-flow-next]');
+
+  let flowActive = false;
+  let flowSteps = [];
+  let flowIndex = 0;
   let activeTarget = null;
   let hoverTimer = 0;
-  let longPressTimer = 0;
-  let autoHideTimer = 0;
-  let lastInspectedTarget = null;
   let stashedTitleEl = null;
   let stashedTitleVal = '';
 
   function attachOverlay() {
     if (!document.body) return;
     if (!card.isConnected) document.body.appendChild(card);
-    if (!banner.isConnected) document.body.appendChild(banner);
+    if (!flowBackdrop.isConnected) document.body.appendChild(flowBackdrop);
+    if (!flowSpot.isConnected) document.body.appendChild(flowSpot);
+    if (!flowCard.isConnected) document.body.appendChild(flowCard);
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', attachOverlay, { once: true });
@@ -110,7 +148,7 @@
       el.getAttribute('title') ||
       el.textContent ||
       '';
-    return String(raw).replace(/\s+/g, ' ').replace(/[→←↓↑]/g, '').trim();
+    return String(raw).replace(/\s+/g, ' ').replace(/[→←↓↑↗]/g, '').trim();
   }
 
   function resolveTour(el) {
@@ -206,8 +244,8 @@
     card.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
   }
 
-  function showFor(el, showInspectHint) {
-    if (!el || !el.isConnected || el.closest('[data-tour-ignore="true"]')) return;
+  function showFor(el) {
+    if (flowActive || !el || !el.isConnected || el.closest('[data-tour-ignore="true"]')) return;
     attachOverlay();
     stashNativeTitle(el);
     activeTarget = el;
@@ -222,7 +260,6 @@
     }
     titleEl.textContent = info.title;
     descEl.textContent = info.desc;
-    hintEl.hidden = !showInspectHint;
     card.setAttribute('aria-hidden', 'false');
     card.style.top = '0px';
     card.style.left = '0px';
@@ -232,106 +269,231 @@
 
   function hideCard() {
     clearTimeout(hoverTimer);
-    clearTimeout(longPressTimer);
-    clearTimeout(autoHideTimer);
     restoreNativeTitle();
     activeTarget = null;
     card.classList.remove('is-visible');
     card.setAttribute('aria-hidden', 'true');
   }
 
-  function setInspectMode(next) {
-    inspectMode = Boolean(next);
-    lastInspectedTarget = null;
-    document.querySelectorAll('[data-tour-toggle]').forEach((btn) => {
-      btn.classList.toggle('is-tour-active', inspectMode);
-      btn.setAttribute('aria-pressed', String(inspectMode));
-    });
-    banner.classList.toggle('is-active', inspectMode);
-    if (!inspectMode) hideCard();
+  function isVisibleElement(el) {
+    if (!el || !el.isConnected) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width >= 10 && rect.height >= 10;
   }
 
-  banner.querySelector('button').addEventListener('click', () => setInspectMode(false));
+  function collectPublicFlowSteps() {
+    const nodes = Array.from(document.querySelectorAll('[data-tour-title]'));
+    const seen = new Set();
+    const list = [];
+    for (const el of nodes) {
+      if (el.id === 'festevent-wa-float' || el.hasAttribute('data-tour-toggle')) continue;
+      if (!isVisibleElement(el)) continue;
+      const info = resolveTour(el);
+      const key = info.title.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      list.push({ el, ...info });
+      if (list.length >= 8) break;
+    }
+    return list;
+  }
+
+  function positionFlowOverlay() {
+    if (!flowActive || !flowSteps[flowIndex]) return;
+    const step = flowSteps[flowIndex];
+    const rect = step.el.getBoundingClientRect();
+    const pad = 6;
+    const spotTop = Math.max(4, rect.top - pad);
+    const spotLeft = Math.max(4, rect.left - pad);
+    const spotWidth = Math.max(24, rect.width + pad * 2);
+    const spotHeight = Math.max(24, rect.height + pad * 2);
+
+    flowSpot.style.top = `${Math.round(spotTop)}px`;
+    flowSpot.style.left = `${Math.round(spotLeft)}px`;
+    flowSpot.style.width = `${Math.round(spotWidth)}px`;
+    flowSpot.style.height = `${Math.round(spotHeight)}px`;
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const cardW = flowCard.offsetWidth || Math.min(344, vw - 24);
+    const cardH = flowCard.offsetHeight || 196;
+    const margin = 14;
+    const gap = 16;
+
+    let top = spotTop + spotHeight + gap;
+    let left = spotLeft + spotWidth / 2 - cardW / 2;
+    if (top + cardH > vh - margin && spotTop - gap - cardH >= margin) {
+      top = spotTop - gap - cardH;
+    } else if (top + cardH > vh - margin) {
+      top = Math.max(margin, vh - cardH - margin);
+    }
+    left = Math.max(margin, Math.min(vw - cardW - margin, left));
+    flowCard.style.top = `${Math.round(top)}px`;
+    flowCard.style.left = `${Math.round(left)}px`;
+  }
+
+  function renderFlowStep() {
+    if (!flowActive || !flowSteps[flowIndex]) {
+      stopFlowTour();
+      return;
+    }
+    const step = flowSteps[flowIndex];
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    try {
+      step.el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center', inline: 'nearest' });
+    } catch {}
+
+    const pct = Math.round(((flowIndex + 1) / flowSteps.length) * 100);
+    flowProgressBar.style.width = `${pct}%`;
+    flowDot.style.background = CAT_COLORS[step.category] || '#0A84FF';
+    flowCatText.textContent = step.category || 'Tour';
+    flowCounter.textContent = `Step ${flowIndex + 1} / ${flowSteps.length}`;
+    flowTitle.textContent = step.title;
+    flowDesc.textContent = step.desc;
+    flowPrevBtn.disabled = flowIndex === 0;
+    flowNextBtn.textContent = flowIndex >= flowSteps.length - 1 ? 'Done' : 'Next';
+
+    flowDots.innerHTML = '';
+    flowSteps.forEach((s, idx) => {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'fest-flow-dot-btn';
+      dot.dataset.active = idx === flowIndex ? 'true' : 'false';
+      dot.setAttribute('aria-label', `Go to step ${idx + 1}: ${s.title}`);
+      dot.addEventListener('click', () => {
+        flowIndex = idx;
+        renderFlowStep();
+      });
+      flowDots.appendChild(dot);
+    });
+
+    positionFlowOverlay();
+    window.setTimeout(positionFlowOverlay, 260);
+  }
+
+  function startFlowTour() {
+    attachOverlay();
+    hideCard();
+    flowSteps = collectPublicFlowSteps();
+    if (flowSteps.length === 0) return;
+    flowActive = true;
+    flowIndex = 0;
+    flowBackdrop.hidden = false;
+    flowSpot.hidden = false;
+    flowCard.hidden = false;
+    document.querySelectorAll('[data-tour-toggle]').forEach((btn) => {
+      btn.classList.add('is-tour-active');
+      btn.setAttribute('aria-pressed', 'true');
+    });
+    renderFlowStep();
+  }
+
+  function stopFlowTour() {
+    flowActive = false;
+    flowBackdrop.hidden = true;
+    flowSpot.hidden = true;
+    flowCard.hidden = true;
+    document.querySelectorAll('[data-tour-toggle]').forEach((btn) => {
+      btn.classList.remove('is-tour-active');
+      btn.setAttribute('aria-pressed', 'false');
+    });
+  }
+
+  flowBackdrop.addEventListener('click', stopFlowTour);
+  flowSkipBtn.addEventListener('click', stopFlowTour);
+  flowPrevBtn.addEventListener('click', () => {
+    if (flowIndex > 0) {
+      flowIndex -= 1;
+      renderFlowStep();
+    }
+  });
+  flowNextBtn.addEventListener('click', () => {
+    if (flowIndex >= flowSteps.length - 1) {
+      stopFlowTour();
+    } else {
+      flowIndex += 1;
+      renderFlowStep();
+    }
+  });
 
   function findInteractive(node) {
     if (!node || !node.closest) return null;
     const match = node.closest(INTERACTIVE_SELECTOR);
-    if (!match || match.closest('.fest-tour-card') || match.closest('.fest-tour-banner')) return null;
+    if (!match || match.closest('.fest-tour-card') || match.closest('.fest-flow-card')) return null;
     if (match.hasAttribute('disabled') && !match.hasAttribute('data-tour-title')) return null;
     return match;
   }
 
   document.addEventListener('pointerover', (e) => {
-    if (e.pointerType === 'touch') return;
+    if (flowActive || e.pointerType === 'touch') return;
     const target = findInteractive(e.target);
     if (!target || target === activeTarget) return;
     clearTimeout(hoverTimer);
-    hoverTimer = window.setTimeout(() => showFor(target, false), inspectMode ? 90 : 260);
+    hoverTimer = window.setTimeout(() => showFor(target), 260);
   }, { passive: true });
 
   document.addEventListener('pointerout', (e) => {
-    if (e.pointerType === 'touch') return;
+    if (flowActive || e.pointerType === 'touch') return;
     const leaving = findInteractive(e.target);
     const entering = findInteractive(e.relatedTarget);
     if (leaving && leaving !== entering) {
       clearTimeout(hoverTimer);
-      if (leaving === activeTarget && !inspectMode) hideCard();
+      if (leaving === activeTarget) hideCard();
     }
   }, { passive: true });
 
   document.addEventListener('focusin', (e) => {
+    if (flowActive) return;
     const target = findInteractive(e.target);
-    if (target) showFor(target, false);
+    if (target) showFor(target);
   });
 
   document.addEventListener('focusout', () => {
-    if (!inspectMode) hideCard();
+    if (!flowActive) hideCard();
   });
-
-  document.addEventListener('touchstart', (e) => {
-    const target = findInteractive(e.target);
-    if (!target) return;
-    clearTimeout(longPressTimer);
-    longPressTimer = window.setTimeout(() => {
-      showFor(target, false);
-      clearTimeout(autoHideTimer);
-      autoHideTimer = window.setTimeout(hideCard, 4200);
-    }, 420);
-  }, { passive: true });
-
-  document.addEventListener('touchend', () => clearTimeout(longPressTimer), { passive: true });
-  document.addEventListener('touchmove', () => clearTimeout(longPressTimer), { passive: true });
 
   document.addEventListener('click', (e) => {
     const toggleBtn = e.target.closest?.('[data-tour-toggle]');
     if (toggleBtn) {
       e.preventDefault();
       e.stopPropagation();
-      setInspectMode(!inspectMode);
-      if (inspectMode) showFor(toggleBtn, false);
+      if (flowActive) stopFlowTour();
+      else startFlowTour();
       return;
     }
+    if (!flowActive) hideCard();
+  }, true);
 
-    if (inspectMode) {
-      const target = findInteractive(e.target);
-      if (target && target !== lastInspectedTarget && !target.closest('.fest-tour-banner')) {
-        e.preventDefault();
-        e.stopPropagation();
-        lastInspectedTarget = target;
-        showFor(target, true);
-        return;
+  document.addEventListener('keydown', (e) => {
+    if (!flowActive) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      stopFlowTour();
+    } else if (e.key === 'ArrowRight' || e.key === 'Enter') {
+      e.preventDefault();
+      if (flowIndex >= flowSteps.length - 1) stopFlowTour();
+      else {
+        flowIndex += 1;
+        renderFlowStep();
       }
-      lastInspectedTarget = null;
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (flowIndex > 0) {
+        flowIndex -= 1;
+        renderFlowStep();
+      }
     }
-
-    hideCard();
   }, true);
 
   window.addEventListener('scroll', () => {
-    if (activeTarget) positionCard(activeTarget);
+    if (flowActive) positionFlowOverlay();
+    else if (activeTarget) positionCard(activeTarget);
   }, { passive: true });
   window.addEventListener('resize', () => {
-    if (activeTarget) positionCard(activeTarget);
+    if (flowActive) positionFlowOverlay();
+    else if (activeTarget) positionCard(activeTarget);
   }, { passive: true });
 
   function mountFloatingWhatsApp() {
@@ -362,7 +524,9 @@
   }
 
   window.__festTour = {
-    toggle: () => setInspectMode(!inspectMode),
+    toggle: () => (flowActive ? stopFlowTour() : startFlowTour()),
+    start: startFlowTour,
+    stop: stopFlowTour,
     show: showFor,
     hide: hideCard,
   };

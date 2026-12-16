@@ -422,14 +422,14 @@ export function TeamLeaderAppShell({
               <TouchableOpacity
                 onPress={() => toggleToolTourMode()}
                 accessibilityRole="button"
-                accessibilityLabel="Tour Guide Mode"
+                accessibilityLabel="Tool Flow Tour"
                 accessibilityState={{ selected: tourActive }}
                 {...(Platform.OS === 'web'
                   ? ({
                       dataSet: {
                         tourToggle: 'true',
-                        tourTitle: 'Interactive Tool-Tour Mode',
-                        tourDesc: 'Turn on Inspect Mode (?) to touch or click any button and read its Photoshop-style description.',
+                        tourTitle: 'Tool Flow Tour',
+                        tourDesc: 'Launch a step-by-step spotlight walkthrough of the Team Leader workspace.',
                         tourCategory: 'Guide',
                         tourShortcut: '?',
                       },
@@ -514,8 +514,8 @@ export function TeamLeaderAppShell({
             <FesteventLogo size={40} borderRadius={20} />
           </TouchableOpacity>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <TouchableOpacity onPress={() => toggleToolTourMode()} accessibilityRole="button" accessibilityLabel="Tour Guide Mode" accessibilityState={{ selected: tourActive }}
-              {...(Platform.OS === 'web' ? ({ dataSet: { tourToggle: 'true', tourTitle: 'Interactive Tool-Tour Mode', tourDesc: 'Tap icons after enabling Tour Mode to see a short description before triggering.', tourCategory: 'Guide', tourShortcut: '?' } } as any) : {})}
+            <TouchableOpacity onPress={() => toggleToolTourMode()} accessibilityRole="button" accessibilityLabel="Tool Flow Tour" accessibilityState={{ selected: tourActive }}
+              {...(Platform.OS === 'web' ? ({ dataSet: { tourToggle: 'true', tourTitle: 'Tool Flow Tour', tourDesc: 'Launch a step-by-step spotlight walkthrough of the Team Leader workspace.', tourCategory: 'Guide', tourShortcut: '?' } } as any) : {})}
               style={{ ...iconGlassSurface, width: 42, height: 42, borderRadius: 21, backgroundColor: tourActive ? ui.colors.primarySoft : ui.colors.surfaceGlass, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: tourActive ? ui.colors.primary : ui.colors.border, shadowColor: ui.shadow.shadowColor, shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 }}>
               <HelpCircle size={18} color={tourActive ? ui.colors.primary : ui.colors.textMuted} />
             </TouchableOpacity>

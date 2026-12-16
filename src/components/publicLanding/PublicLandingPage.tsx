@@ -63,7 +63,7 @@ export function PublicLandingPage() {
             <Text style={[styles.heroTitle, isDesktop ? styles.heroTitleDesktop : styles.heroTitleMobile]}>Your Festival,{"\n"}Orchestrated{"\n"}Live.</Text>
             <Text style={styles.heroText}>Manage participants, competitions, schedules, judges, teams, and dedicated tenant festival sites from one calm Apple-clean desk.</Text>
             <View style={styles.heroActions}>
-              <TouchableOpacity onPress={goToLogin} style={styles.primaryButton}><Text style={styles.primaryButtonText}>Open Demo Workspace</Text><ArrowRight color="#fff" size={18} /></TouchableOpacity>
+              <TouchableOpacity onPress={goToLogin} style={styles.primaryButton}><Text style={styles.primaryButtonText}>Open Workspace ↗</Text><ArrowRight color="#fff" size={18} /></TouchableOpacity>
               <TouchableOpacity onPress={() => router.push('/(public)/leaderboard' as never)} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Explore Live Demo</Text></TouchableOpacity>
             </View>
           </View>

@@ -23,6 +23,7 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronRight,
+  FileSpreadsheet,
   LayoutDashboard,
   ListMusic,
   Globe2,
@@ -120,6 +121,13 @@ const navItems: NavItem[] = [
     path: "/(admin)/organisations",
     icon: Building2,
     match: (path) => path.includes("/organisations"),
+  },
+  {
+    label: "Bulk Import",
+    shortLabel: "Import",
+    path: "/(admin)/bulk-import",
+    icon: FileSpreadsheet,
+    match: (path) => path.includes("/bulk-import") || path.includes("/participants/import"),
   },
   ...(FEATURE_FLAGS.ENABLE_COMMUNICATION_CENTER
     ? [{
@@ -468,7 +476,7 @@ function DesktopSidebar({
         ><Menu size={17} color={iconColor} /></Pressable>}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Tour Guide Mode"
+          accessibilityLabel="Tool Flow Tour"
           accessibilityState={{ selected: tourActive }}
           onPress={() => toggleToolTourMode()}
           style={[
@@ -479,8 +487,8 @@ function DesktopSidebar({
             ? ({
                 dataSet: {
                   tourToggle: 'true',
-                  tourTitle: 'Interactive Tool-Tour Mode',
-                  tourDesc: 'Turn on Inspect Mode (?) to touch or click any button and read a friendly Photoshop-style guide.',
+                  tourTitle: 'Tool Flow Tour',
+                  tourDesc: 'Launch a step-by-step spotlight walkthrough of every key control on this screen.',
                   tourCategory: 'Guide',
                   tourShortcut: '?',
                 },

@@ -9,6 +9,7 @@ import { buildHierarchyRows, getHierarchyRoots } from '../hierarchySearch';
 import type { FestivalTemplate } from '../../../lib/repositories/provisioningRepository';
 import { useOnboardingEnabled } from '../../../core/hooks/useOnboardingEnabled';
 import { apiClient } from '../../../core/config/apiClient';
+import { TenantAdminAndDeletePanel } from '../../../components/super/TenantAdminAndDeletePanel';
 import Animated, { FadeInUp, FadeInDown } from 'react-native-reanimated';
 import {
   ArrowLeft, Users, ShieldCheck, ShieldAlert, X, RefreshCw, ChevronDown,
@@ -305,8 +306,9 @@ function DetailModal({ visible, onClose, onComplete, org }: {
       <View style={{ flex: 1, backgroundColor: coreAlpha('#000000', 0.75), justifyContent: 'flex-end' }}>
         <Animated.View entering={FadeInUp.duration(300)} style={{
           backgroundColor: C.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28,
-          padding: 24, borderTopWidth: 1, borderColor: C.border,
+          padding: 24, borderTopWidth: 1, borderColor: C.border, maxHeight: '90%',
         }}>
+          <ScrollView showsVerticalScrollIndicator={false}>
           {/* Header */}
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -521,6 +523,19 @@ function DetailModal({ visible, onClose, onComplete, org }: {
             )}
           </TouchableOpacity>
 
+          {/* Multi-Admin & Permanent Tenant Deletion Controls */}
+          <TenantAdminAndDeletePanel
+            tenantId={org.tenant_id}
+            organisationId={org.id}
+            tenantName={org.tenant_name || org.name}
+            colors={C}
+            onTenantDeleted={() => {
+              onClose();
+              onComplete();
+            }}
+            onAdminsChanged={onComplete}
+          />
+
           {/* Warning */}
           <View style={{ backgroundColor: coreAlpha(coreColor('#fbbf24', 'overlay'), 0.08), borderRadius: 12, padding: 12, borderWidth: 1, borderColor: C.accent + '30', flexDirection: 'row', gap: 8 }}>
             <Info size={16} color={C.accent} style={{ marginTop: 1 }} />
@@ -528,6 +543,7 @@ function DetailModal({ visible, onClose, onComplete, org }: {
               Use &quot;Open Login&quot; in a new tab to test without losing your superadmin session.
             </Text>
           </View>
+          </ScrollView>
         </Animated.View>
       </View>
     </Modal>
