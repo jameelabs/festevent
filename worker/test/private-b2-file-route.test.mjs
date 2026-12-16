@@ -12,13 +12,19 @@ function createApp(isPublic) {
       prepare(sql) {
         return {
           bind() {
+            const first = async () => (sql.includes('file_metadata') && isPublic ? { is_public: 1 } : null);
             return {
-              first: async () => sql.includes('file_metadata') && isPublic
-                ? { is_public: 1 }
-                : null,
+              first,
+              all: async () => {
+                const row = await first();
+                return { results: row ? [row] : [] };
+              },
             };
           },
         };
+      },
+      async batch(statements) {
+        return Promise.all(statements.map((stmt) => stmt.all()));
       },
     },
     JWT_SECRET: 'test-secret',
@@ -108,14 +114,14 @@ test('cache miss signs a private B2 request and caches public content for one ye
       await Promise.all(waitUntilPromises);
 
       assert.equal(response.status, 200);
-      assert.equal(response.headers.get('Cache-Control'), 'public, max-age=31536000');
+      assert.equal(response.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
       assert.equal(response.headers.get('Content-Type'), 'image/webp');
       assert.equal(await response.text(), 'poster-bytes');
       assert.equal(signedRequest.method, 'GET');
       assert.equal(signedRequest.url, 'https://s3.us-west-004.backblazeb2.com/private-bucket/festivals/f1/posters/a.webp');
       assert.match(signedRequest.headers.get('Authorization'), /^AWS4-HMAC-SHA256 Credential=test-key-id\//);
       assert.equal(cachedRequest.url, 'https://api.example/file/festivals/f1/posters/a.webp');
-      assert.equal(cachedResponse.headers.get('Cache-Control'), 'public, max-age=31536000');
+      assert.equal(cachedResponse.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
     });
   } finally {
     globalThis.fetch = originalFetch;

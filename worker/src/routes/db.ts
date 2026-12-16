@@ -1,6 +1,11 @@
 import { Hono } from 'hono';
 import type { AppContext, D1DatabaseConnection } from '../types';
 import { generateUuid } from '../utils/crypto';
+import {
+  ensureOrganisationsTenantIdNullable,
+  isOrganisationsTenantNotNullError,
+  resolveOrganisationInsertTenantId,
+} from '../utils/organisations';
 
 export const dbRoutes = new Hono<AppContext>();
 
@@ -717,6 +722,11 @@ dbRoutes.post('/:table', async (c) => {
       return c.json({ data: [], error: null });
     }
 
+    const authUser = c.get('user');
+    if (table === 'organisations' && !authUser) {
+      return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication required to create organisations.' } }, 401);
+    }
+
     const statements: D1PreparedStatement[] = [];
     const now = new Date().toISOString();
 
@@ -727,6 +737,21 @@ dbRoutes.post('/:table', async (c) => {
       }
       if (table === 'festival_calendar' && !row.created_at) {
         row.created_at = now;
+      }
+      if (table === 'organisations') {
+        let parentTenantId: string | null = null;
+        if (!authUser?.is_superadmin && !row.tenant_id && typeof row.parent_id === 'string' && row.parent_id.trim()) {
+          const parentRow = await c.env.DB
+            .prepare(`SELECT tenant_id FROM organisations WHERE id = ? LIMIT 1`)
+            .bind(row.parent_id.trim())
+            .first<{ tenant_id: string | null }>();
+          parentTenantId = parentRow?.tenant_id ?? null;
+        }
+        row.tenant_id = resolveOrganisationInsertTenantId({
+          row,
+          authUser,
+          parentTenantId,
+        });
       }
 
       const cols = Object.keys(row).map(assertValidIdentifier);
@@ -753,7 +778,21 @@ dbRoutes.post('/:table', async (c) => {
 
       statements.push(c.env.DB.prepare(sql).bind(...values));
     }
-    const insertResults = await c.env.DB.batch<Record<string, unknown>>(statements);
+    let insertResults: D1Result<Record<string, unknown>>[];
+    try {
+      insertResults = await c.env.DB.batch<Record<string, unknown>>(statements);
+    } catch (batchErr: any) {
+      if (table === 'organisations' && isOrganisationsTenantNotNullError(batchErr)) {
+        const migrated = await ensureOrganisationsTenantIdNullable(c.env.DB);
+        if (migrated) {
+          insertResults = await c.env.DB.batch<Record<string, unknown>>(statements);
+        } else {
+          throw batchErr;
+        }
+      } else {
+        throw batchErr;
+      }
+    }
     const insertedRows = insertResults.flatMap((result) => (result.results ?? []).map(hydrateRow));
 
     const parsedSelect = parseSelectSpec(body.select || '*');

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import {
+  buildOfflinePublicFallback,
   buildPortalManifest,
   injectTenantMeta,
   isLocalWorkerUrl,
@@ -100,4 +101,23 @@ test('rewriteMetroDevHtml enables asyncRoutes and disables reactCompiler in dev 
   const out = rewriteMetroDevHtml(html);
   assert.match(out, /transform\.asyncRoutes=true/);
   assert.doesNotMatch(out, /transform\.reactCompiler=true/);
+});
+
+test('buildOfflinePublicFallback returns clean schema-valid payloads when upstream API is unreachable', () => {
+  const tenantsUrl = new URL('http://localhost:3000/api/public-tenants');
+  const tenantsFallback = buildOfflinePublicFallback(resolvePublicApiProxy(tenantsUrl), tenantsUrl);
+  assert.equal(tenantsFallback.ok, true);
+  assert.deepEqual(tenantsFallback.tenants, []);
+  assert.equal(tenantsFallback.offlineFallback, true);
+
+  const tenantUrl = new URL('http://localhost:3000/api/public-tenant?slug=campus-2026');
+  const tenantFallback = buildOfflinePublicFallback(resolvePublicApiProxy(tenantUrl), tenantUrl);
+  assert.equal(tenantFallback.ok, true);
+  assert.equal(tenantFallback.tenant.subdomain, 'campus-2026');
+  assert.ok(Array.isArray(tenantFallback.leaderboard));
+
+  const standingsUrl = new URL('http://localhost:3000/api/campus-category-standings?tenant_id=t1&festival_id=f1');
+  const standingsFallback = buildOfflinePublicFallback(resolvePublicApiProxy(standingsUrl), standingsUrl);
+  assert.equal(standingsFallback.tenant_id, 't1');
+  assert.deepEqual(standingsFallback.rows, []);
 });

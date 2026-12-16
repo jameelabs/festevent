@@ -279,3 +279,98 @@ export function resolvePublicApiProxy(url, headers = {}, apiBase = DEFAULT_API_B
 
   return null;
 }
+
+export function buildOfflinePublicFallback(proxySpec, url) {
+  const pathname = url.pathname.replace(/\/+$/, '');
+  const now = new Date().toISOString();
+
+  if (pathname === '/api/public-tenants') {
+    return {
+      ok: true,
+      baseDomain: 'ourdomain.com',
+      tenants: [],
+      offlineFallback: true,
+    };
+  }
+
+  if (pathname === '/api/public-tenant') {
+    const slug = (url.searchParams.get('slug') || url.searchParams.get('subdomain') || 'festevent-2026')
+      .trim()
+      .toLowerCase();
+    return {
+      ok: true,
+      offlineFallback: true,
+      baseDomain: 'ourdomain.com',
+      tenant: {
+        id: 'fe-tenant-0001',
+        name: 'Festevent Arts & Cultural Campus 2026',
+        subdomain: slug || 'festevent-2026',
+        template_theme: 'apple-editorial',
+        site_accent_color: '#0B70B8',
+        site_tagline: 'Annual Campus Arts, Literature & Cultural Festival',
+        site_venue: 'Main Campus Auditorium & Halls',
+      },
+      festival: {
+        id: 'fe-fest-2026',
+        custom_name: 'Festevent Arts & Cultural Campus 2026',
+        festival_year: 2026,
+      },
+      stats: {
+        teams: 0,
+        publishedResults: 0,
+        schedules: 0,
+        participants: 0,
+      },
+      leaderboard: [],
+      publishedResults: [],
+      schedules: [],
+      media: [],
+    };
+  }
+
+  if (proxySpec?.kind === 'snapshot') {
+    return {
+      ok: true,
+      tenantId: proxySpec.tenantId || null,
+      festivalId: proxySpec.festivalId || null,
+      leaderboard: [],
+      results: [],
+      schedules: [],
+      categories: [],
+      individualStandings: [],
+      generatedAt: now,
+      offlineFallback: true,
+    };
+  }
+
+  if (proxySpec?.kind === 'version') {
+    return {
+      tenant_id: proxySpec.tenantId || null,
+      revision: 1,
+      checked_at: now,
+      offlineFallback: true,
+    };
+  }
+
+  if (proxySpec?.kind === 'media') {
+    return {
+      tenant_id: proxySpec.tenantId || null,
+      festival_id: proxySpec.festivalId || null,
+      enabled: true,
+      generated_at: now,
+      items: [],
+      offlineFallback: true,
+    };
+  }
+
+  if (proxySpec?.kind === 'campus-standings') {
+    return {
+      tenant_id: proxySpec.tenantId || null,
+      festival_id: proxySpec.festivalId || null,
+      rows: [],
+      offlineFallback: true,
+    };
+  }
+
+  return { ok: true, offlineFallback: true };
+}

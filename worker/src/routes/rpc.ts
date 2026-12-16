@@ -1957,19 +1957,121 @@ rpcRoutes.post('/:fn', async (c) => {
         break;
       }
 
+      case 'archive_child_organisation': {
+        if (!authUser || (!authUser.is_superadmin && authUser.role !== 'admin')) {
+          throw new Error('Admin access required to archive an organisation');
+        }
+        const orgId = asString(params.p_org_id);
+        if (!orgId) throw new Error('Organisation ID is required');
+        const orgRow = await db
+          .prepare(`SELECT id, tenant_id FROM organisations WHERE id = ? LIMIT 1`)
+          .bind(orgId)
+          .first<{ id: string; tenant_id: string | null }>();
+        if (!orgRow) throw new Error('Organisation not found');
+        if (!authUser.is_superadmin && orgRow.tenant_id && authUser.tenant_id !== orgRow.tenant_id) {
+          throw new Error('Cannot archive an organisation from another tenant');
+        }
+        await db
+          .prepare(`UPDATE organisations SET archived_at = ?, updated_at = ? WHERE id = ?`)
+          .bind(now, now, orgId)
+          .run();
+        data = { success: true, ok: true, id: orgId };
+        break;
+      }
+
+      case 'restore_child_organisation': {
+        if (!authUser || (!authUser.is_superadmin && authUser.role !== 'admin')) {
+          throw new Error('Admin access required to restore an organisation');
+        }
+        const orgId = asString(params.p_org_id);
+        if (!orgId) throw new Error('Organisation ID is required');
+        const orgRow = await db
+          .prepare(`SELECT id, tenant_id FROM organisations WHERE id = ? LIMIT 1`)
+          .bind(orgId)
+          .first<{ id: string; tenant_id: string | null }>();
+        if (!orgRow) throw new Error('Organisation not found');
+        if (!authUser.is_superadmin && orgRow.tenant_id && authUser.tenant_id !== orgRow.tenant_id) {
+          throw new Error('Cannot restore an organisation from another tenant');
+        }
+        await db
+          .prepare(`UPDATE organisations SET archived_at = NULL, updated_at = ? WHERE id = ?`)
+          .bind(now, orgId)
+          .run();
+        data = { success: true, ok: true, id: orgId };
+        break;
+      }
+
+      case 'delete_archived_organisation': {
+        if (!authUser || (!authUser.is_superadmin && authUser.role !== 'admin')) {
+          throw new Error('Admin access required to delete an organisation');
+        }
+        const orgId = asString(params.p_org_id);
+        if (!orgId) throw new Error('Organisation ID is required');
+        const orgRow = await db
+          .prepare(`SELECT id, tenant_id, archived_at FROM organisations WHERE id = ? LIMIT 1`)
+          .bind(orgId)
+          .first<{ id: string; tenant_id: string | null; archived_at: string | null }>();
+        if (!orgRow) throw new Error('Organisation not found');
+        if (!authUser.is_superadmin && orgRow.tenant_id && authUser.tenant_id !== orgRow.tenant_id) {
+          throw new Error('Cannot delete an organisation from another tenant');
+        }
+        if (!orgRow.archived_at) {
+          throw new Error('Archive the organisation before permanently deleting it');
+        }
+        const childCount = await db
+          .prepare(`SELECT COUNT(*) AS cnt FROM organisations WHERE parent_id = ?`)
+          .bind(orgId)
+          .first<{ cnt: number }>();
+        if (Number(childCount?.cnt ?? 0) > 0) {
+          throw new Error('Delete or reassign child organisations before permanently deleting this organisation');
+        }
+        await db.prepare(`DELETE FROM organisations WHERE id = ?`).bind(orgId).run();
+        data = { success: true, ok: true, id: orgId };
+        break;
+      }
+
       case 'enable_tenant_access': {
-        await db.prepare(`UPDATE tenants SET access_disabled = 0, access_disabled_reason = NULL, updated_at = ? WHERE id = ?`).bind(now, asString(params.p_tenant_id)).run();
-        data = { ok: true };
+        if (!authUser?.is_superadmin) {
+          throw new Error('Super admin access required');
+        }
+        let targetTenantId = asString(params.p_tenant_id);
+        const orgId = asString(params.p_org_id);
+        if (!targetTenantId && orgId) {
+          const orgRow = await db
+            .prepare(`SELECT tenant_id FROM organisations WHERE id = ? LIMIT 1`)
+            .bind(orgId)
+            .first<{ tenant_id: string | null }>();
+          targetTenantId = orgRow?.tenant_id ?? null;
+        }
+        if (!targetTenantId) throw new Error('Tenant not found for organisation');
+        await db
+          .prepare(`UPDATE tenants SET access_disabled = 0, access_disabled_reason = NULL, updated_at = ? WHERE id = ?`)
+          .bind(now, targetTenantId)
+          .run();
+        data = { success: true, ok: true, tenant_id: targetTenantId };
         break;
       }
 
       case 'disable_tenant_access':
       case 'revoke_tenant_access': {
+        if (!authUser?.is_superadmin) {
+          throw new Error('Super admin access required');
+        }
+        let targetTenantId = asString(params.p_tenant_id);
+        const orgId = asString(params.p_org_id);
+        if (!targetTenantId && orgId) {
+          const orgRow = await db
+            .prepare(`SELECT tenant_id FROM organisations WHERE id = ? LIMIT 1`)
+            .bind(orgId)
+            .first<{ tenant_id: string | null }>();
+          targetTenantId = orgRow?.tenant_id ?? null;
+        }
+        if (!targetTenantId) throw new Error('Tenant not found for organisation');
         await db
           .prepare(`UPDATE tenants SET access_disabled = 1, access_disabled_reason = ?, updated_at = ? WHERE id = ?`)
-          .bind(asString(params.p_reason) || 'Disabled by super admin', now, asString(params.p_tenant_id))
+          .bind(asString(params.p_reason) || 'Disabled by super admin', now, targetTenantId)
           .run();
-        data = { ok: true };
+        data = { success: true, ok: true, tenant_id: targetTenantId };
         break;
       }
 

@@ -28,14 +28,16 @@ jobs:
         working-directory: worker
       - run: npm run typecheck
         working-directory: worker
-      - run: npx wrangler d1 execute festevent-db --remote --file=./migrations/0001_tenant_ai_request_limits.sql
+      - run: npx wrangler d1 execute festevent-db-apac --remote --file=./migrations/0001_tenant_ai_request_limits.sql
         working-directory: worker
-      - run: npx wrangler d1 execute festevent-db --remote --file=./migrations/0002_public_file_cache_indexes.sql
+      - run: npx wrangler d1 execute festevent-db-apac --remote --file=./migrations/0002_public_file_cache_indexes.sql
+        working-directory: worker
+      - run: npx wrangler d1 execute festevent-db-apac --remote --file=./migrations/0003_organisations_nullable_tenant_id.sql
         working-directory: worker
       - name: Ensure Tenant BYOK AI key index exists in D1
         working-directory: worker
         run: >
-          npx wrangler d1 execute festevent-db --remote
+          npx wrangler d1 execute festevent-db-apac --remote
           --command "CREATE INDEX IF NOT EXISTS idx_system_api_keys_tenant_provider ON system_api_keys(tenant_id, provider, is_active);"
       - name: Deploy Cloudflare Worker
         working-directory: worker

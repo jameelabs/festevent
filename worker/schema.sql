@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS tenants (
 
 CREATE TABLE IF NOT EXISTS organisations (
   id TEXT PRIMARY KEY,
-  tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+  tenant_id TEXT REFERENCES tenants(id) ON DELETE SET NULL,
   name TEXT NOT NULL,
   org_type TEXT NOT NULL DEFAULT 'unit',
   parent_id TEXT,

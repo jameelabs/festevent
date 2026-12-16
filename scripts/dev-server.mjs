@@ -5,6 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import {
   DEFAULT_API_BASE,
+  buildOfflinePublicFallback,
   buildPortalManifest,
   injectTenantMeta,
   isLocalWorkerUrl,
@@ -27,6 +28,9 @@ const CONFIGURED_API_BASE = resolveEffectiveApiBase(
   DEFAULT_API_BASE,
 );
 let activeApiBase = CONFIGURED_API_BASE;
+let upstreamOfflineUntil = 0;
+let lastOfflineNoticeAt = 0;
+const UPSTREAM_RETRY_COOLDOWN_MS = 30_000;
 
 function isPortOpen(host, port, timeoutMs = 300) {
   return new Promise((resolve) => {
@@ -48,6 +52,9 @@ async function detectApiBase() {
     const localPort = Number.parseInt(parsed.port || '8787', 10);
     const reachable = await isPortOpen(parsed.hostname, localPort);
     activeApiBase = reachable ? CONFIGURED_API_BASE : DEFAULT_API_BASE;
+  } else if (!process.env.FESTEVENT_API_URL && !process.env.EXPO_PUBLIC_API_URL) {
+    const localWorkerOpen = await isPortOpen('127.0.0.1', 8787, 200);
+    activeApiBase = localWorkerOpen ? 'http://127.0.0.1:8787' : CONFIGURED_API_BASE;
   } else {
     activeApiBase = CONFIGURED_API_BASE;
   }
@@ -241,14 +248,36 @@ async function handlePublicApi(req, res, url) {
   const proxySpec = resolvePublicApiProxy(url, req.headers, activeApiBase);
   if (!proxySpec) return false;
 
+  const sendOfflineFallback = (reason) => {
+    const now = Date.now();
+    if (reason && now - lastOfflineNoticeAt > UPSTREAM_RETRY_COOLDOWN_MS) {
+      lastOfflineNoticeAt = now;
+      process.stdout.write(
+        `[festevent] Upstream API (${activeApiBase}) unreachable (${reason}); serving local dev fallback for ${url.pathname}\n`,
+      );
+    }
+    sendJson(res, 200, buildOfflinePublicFallback(proxySpec, url), {
+      'X-Festevent-Proxy': 'offline-fallback',
+    });
+    return true;
+  };
+
+  if (Date.now() < upstreamOfflineUntil) {
+    return sendOfflineFallback(null);
+  }
+
   try {
     const upstream = await fetch(proxySpec.targetUrl, {
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(5000),
       headers: { Accept: 'application/json' },
     });
 
     if (proxySpec.kind === 'passthrough') {
+      const contentType = String(upstream.headers.get('content-type') || '');
       const text = await upstream.text();
+      if (!upstream.ok && !contentType.includes('application/json')) {
+        return sendOfflineFallback(`HTTP ${upstream.status}`);
+      }
       res.writeHead(upstream.status, {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'private, no-store, max-age=0',
@@ -259,8 +288,7 @@ async function handlePublicApi(req, res, url) {
     }
 
     if (!upstream.ok) {
-      sendJson(res, upstream.status, { error: 'Public data is temporarily unavailable' });
-      return true;
+      return sendOfflineFallback(`HTTP ${upstream.status}`);
     }
 
     const data = await upstream.json();
@@ -300,9 +328,9 @@ async function handlePublicApi(req, res, url) {
       return true;
     }
   } catch (err) {
-    console.error(`[dev-server] API proxy failed for ${url.pathname}:`, err?.message || err);
-    sendJson(res, 503, { ok: false, error: 'Public data service is temporarily unavailable' });
-    return true;
+    upstreamOfflineUntil = Date.now() + UPSTREAM_RETRY_COOLDOWN_MS;
+    const reason = err?.cause?.code || err?.message || 'network error';
+    return sendOfflineFallback(reason);
   }
 
   return false;
