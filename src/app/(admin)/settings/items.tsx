@@ -1,7 +1,7 @@
 import { coreColor } from '@/constants/coreTheme';
 import { Modal } from '@/components/ui/CoreModal';
 import { ui } from '@/constants/designSystem';
-import { isGeneralCategoryCode } from '@/core/utils/generalCategory';
+import { isGeneralCategoryCode, isGeneralCategoryEnabled } from '@/core/utils/generalCategory';
 import React, { useState, useEffect, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, Text, ScrollView, Alert, TextInput, TouchableOpacity, useWindowDimensions, Platform } from 'react-native';
@@ -26,15 +26,16 @@ export default function ItemActivationSettings() {
   const { data: festival } = useActiveFestival();
   const isCollegeFest = festival?.festival_template === 'college_fest';
   const { data: collegeCategories = [], isLoading: categoriesLoading } = useFestivalCategories(
-    isCollegeFest ? festival?.id : undefined,
+    festival?.id,
     true,
   );
+  const generalEnabled = isGeneralCategoryEnabled(festival);
   const itemCategoryOptions = useMemo(() => {
-    if (!isCollegeFest || festival?.general_category_enabled !== true) {
+    if (!generalEnabled) {
       return collegeCategories.filter(category => !isGeneralCategoryCode(category.code));
     }
     return collegeCategories;
-  }, [collegeCategories, festival?.general_category_enabled, isCollegeFest]);
+  }, [collegeCategories, generalEnabled]);
   const { data: activeCodes, isLoading, error: activeItemsError, refetch: retryActiveItems } = useActiveItems(festival?.id);
   const { data: persistedItems = [], isLoading: persistedItemsLoading, error: selectableItemsError, refetch: retrySelectableItems } = useSelectableItems(festival?.id);
   const applyItemChanges = useApplyItemChanges(festival?.id);

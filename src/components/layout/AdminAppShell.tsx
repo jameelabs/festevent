@@ -43,6 +43,8 @@ import {
   UserCheck,
   Users,
   HelpCircle,
+  BookOpen,
+  Tag,
   X,
 } from "lucide-react-native";
 
@@ -221,6 +223,11 @@ const navItems: NavItem[] = [
           path.includes("/settings/calendar") || path.endsWith("/settings"),
       },
       {
+        label: "Categories",
+        path: "/(admin)/settings/categories",
+        match: (path) => path.includes("/settings/categories"),
+      },
+      {
         label: "Item Activation",
         path: "/(admin)/settings/items",
         match: (path) => path.includes("/settings/items"),
@@ -252,6 +259,13 @@ const navItems: NavItem[] = [
     path: "/(admin)/reports",
     icon: Printer,
     match: (path) => path.includes("/reports"),
+  },
+  {
+    label: "How To",
+    shortLabel: "How To",
+    path: "/(admin)/how-to",
+    icon: BookOpen,
+    match: (path) => path.includes("/how-to"),
   },
 ];
 
@@ -476,6 +490,27 @@ function DesktopSidebar({
         ><Menu size={17} color={iconColor} /></Pressable>}
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="How To User Manual"
+          accessibilityState={{ selected: pathname.includes('/how-to') }}
+          onPress={() => go('/(admin)/how-to')}
+          style={[
+            styles.railFooterButton,
+            pathname.includes('/how-to') && { backgroundColor: ui.colors.primarySoft, borderWidth: 1, borderColor: ui.colors.primary },
+          ]}
+          {...(Platform.OS === 'web'
+            ? ({
+                dataSet: {
+                  tourTitle: 'How To User Manual & Videos',
+                  tourDesc: 'Open the bilingual English & Malayalam step-by-step manual and video tutorials.',
+                  tourCategory: 'Guide',
+                },
+              } as any)
+            : {})}
+        >
+          <BookOpen size={17} color={pathname.includes('/how-to') ? ui.colors.primary : iconColor} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel="Tool Flow Tour"
           accessibilityState={{ selected: tourActive }}
           onPress={() => toggleToolTourMode()}
@@ -606,7 +641,7 @@ function TabletMenuSheet({ visible, onClose, pathname, items, onSidebar }: {
     'Team Leader Management': UserRoundCog, 'Smart Announcer': Mic, 'Festival Viewer': Eye,
     'Unit Rankings': BarChart3, 'Leaderboard Controls': SlidersHorizontal,
     'Item Results': ClipboardList, 'Individual Rankings': Medal, 'Poster Studio': Image,
-    'Media Center': Images, 'Festival Calendar': Calendar, 'Item Activation': ListChecks,
+    'Media Center': Images, 'Festival Calendar': Calendar, 'Categories': Tag, 'Item Activation': ListChecks,
     'Points & Grading': Calculator, 'Scoring Rules': Scale, 'Appearance': Palette,
     'AI Settings & API Keys': KeyRound,
   };

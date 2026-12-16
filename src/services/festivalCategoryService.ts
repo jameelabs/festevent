@@ -1,7 +1,14 @@
 import { festivalCategoryRepository } from '../lib/repositories/festivalCategoryRepository';
-import type { FestivalCategoryInput } from '../types/festivalCategory';
+import { normalizeDbBoolean } from '../core/utils/generalCategory';
+import type { FestivalCategory, FestivalCategoryInput } from '../types/festivalCategory';
 
 const CODE_PATTERN = /^[a-z][a-z0-9_]*$/;
+
+const normalizeCategoryRecord = (row: FestivalCategory): FestivalCategory => ({
+  ...row,
+  is_active: normalizeDbBoolean(row.is_active, true),
+  sort_order: Number.isFinite(Number(row.sort_order)) ? Number(row.sort_order) : 0,
+});
 
 export const generateCategoryCode = (name: string) => name
   .trim()
@@ -31,25 +38,25 @@ export const festivalCategoryService = {
   async list(festivalId: string, activeOnly = false) {
     const { data, error } = await festivalCategoryRepository.list(festivalId, activeOnly);
     if (error) friendlyError(error);
-    return data ?? [];
+    return (data ?? []).map(normalizeCategoryRecord);
   },
   async create(tenantId: string, festivalId: string, input: FestivalCategoryInput) {
     const { data, error } = await festivalCategoryRepository.create(tenantId, festivalId, validate(input));
     if (error) friendlyError(error);
     if (!data) throw new Error('The category was not returned after creation.');
-    return data;
+    return normalizeCategoryRecord(data);
   },
   async update(id: string, input: FestivalCategoryInput) {
     const { data, error } = await festivalCategoryRepository.update(id, validate(input));
     if (error) friendlyError(error);
     if (!data) throw new Error('The category was not returned after update.');
-    return data;
+    return normalizeCategoryRecord(data);
   },
   async setActive(id: string, isActive: boolean) {
     const { data, error } = await festivalCategoryRepository.setActive(id, isActive);
     if (error) friendlyError(error);
     if (!data) throw new Error('The category status was not returned after update.');
-    return data;
+    return normalizeCategoryRecord(data);
   },
   async remove(id: string) {
     const { data, error } = await festivalCategoryRepository.remove(id);

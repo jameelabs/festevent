@@ -40,6 +40,7 @@ export default function AdminLayout() {
       <Stack.Screen name="grace-marks/index" />
       <Stack.Screen name="smart-announcer/index" />
       <Stack.Screen name="festival-viewer" />
+      <Stack.Screen name="how-to" />
     </Stack>
   );
   if (isStandaloneStagePortal) return <CoreAppearanceProvider>{stack}</CoreAppearanceProvider>;

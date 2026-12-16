@@ -21,6 +21,7 @@ import {
   Users,
   UserCircle,
   HelpCircle,
+  BookOpen,
   X,
 } from "lucide-react-native";
 import { useAuthStore } from "@/core/store/authStore";
@@ -31,6 +32,7 @@ import { applyPortalPwaMetadata } from "@/core/utils/portalPwaMetadata";
 import { PwaUpdateNotice } from "@/components/pwa/PwaUpdateNotice";
 import { toggleToolTourMode, useToolTourMode } from "@/components/ui/RichTooltip";
 import { resolveToolTour } from "@/core/utils/toolTourCatalog";
+import { HowToManualView } from "@/components/help/HowToManualView";
 
 type IconType = React.ComponentType<{
   color?: string;
@@ -114,6 +116,7 @@ export function TeamLeaderAppShell({
   const insidePersistentShell = React.useContext(PersistentTeamShellContext);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const pathname = usePathname();
   const isFocused = useIsFocused();
   const router = useRouter();
@@ -420,6 +423,36 @@ export function TeamLeaderAppShell({
               style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
             >
               <TouchableOpacity
+                onPress={() => setManualOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="How To User Manual"
+                {...(Platform.OS === 'web'
+                  ? ({
+                      dataSet: {
+                        tourTitle: 'How To Manual & Videos',
+                        tourDesc: 'Open the English & Malayalam user guide and video tutorials for Team Leaders.',
+                        tourCategory: 'Guide',
+                      },
+                    } as any)
+                  : {})}
+                style={{
+                  ...iconGlassSurface,
+                  height: 38,
+                  paddingHorizontal: 12,
+                  borderRadius: 19,
+                  backgroundColor: ui.colors.surface,
+                  borderWidth: 1,
+                  borderColor: ui.colors.border,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 6,
+                }}
+              >
+                <BookOpen size={15} color={ui.colors.primary} />
+                <Text style={{ fontSize: 12, fontWeight: "600", color: ui.colors.text }}>How To</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
                 onPress={() => toggleToolTourMode()}
                 accessibilityRole="button"
                 accessibilityLabel="Tool Flow Tour"
@@ -499,6 +532,15 @@ export function TeamLeaderAppShell({
           )}
         </View>
         <PwaUpdateNotice accentColor={ui.colors.primaryStrong} />
+        <Modal visible={manualOpen} animationType="slide" onRequestClose={() => setManualOpen(false)}>
+          <View style={{ flex: 1, backgroundColor: ui.colors.background }}>
+            <HowToManualView
+              portal="team"
+              tenantId={context?.parent_tenant_id}
+              onClose={() => setManualOpen(false)}
+            />
+          </View>
+        </Modal>
       </View>
     );
   }
@@ -514,6 +556,12 @@ export function TeamLeaderAppShell({
             <FesteventLogo size={40} borderRadius={20} />
           </TouchableOpacity>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <TouchableOpacity onPress={() => setManualOpen(true)} accessibilityRole="button" accessibilityLabel="How To User Manual"
+              {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'How To Manual & Videos', tourDesc: 'Open the English & Malayalam user guide and video tutorials.', tourCategory: 'Guide' } } as any) : {})}
+              style={{ ...iconGlassSurface, height: 42, paddingHorizontal: 12, borderRadius: 21, backgroundColor: ui.colors.surfaceGlass, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderColor: ui.colors.border, shadowColor: ui.shadow.shadowColor, shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 }}>
+              <BookOpen size={16} color={ui.colors.primary} />
+              <Text style={{ fontSize: 12, fontWeight: '600', color: ui.colors.text }}>How To</Text>
+            </TouchableOpacity>
             <TouchableOpacity onPress={() => toggleToolTourMode()} accessibilityRole="button" accessibilityLabel="Tool Flow Tour" accessibilityState={{ selected: tourActive }}
               {...(Platform.OS === 'web' ? ({ dataSet: { tourToggle: 'true', tourTitle: 'Tool Flow Tour', tourDesc: 'Launch a step-by-step spotlight walkthrough of the Team Leader workspace.', tourCategory: 'Guide', tourShortcut: '?' } } as any) : {})}
               style={{ ...iconGlassSurface, width: 42, height: 42, borderRadius: 21, backgroundColor: tourActive ? ui.colors.primarySoft : ui.colors.surfaceGlass, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: tourActive ? ui.colors.primary : ui.colors.border, shadowColor: ui.shadow.shadowColor, shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 }}>
@@ -634,6 +682,15 @@ export function TeamLeaderAppShell({
         </View>
       </Modal>
       <PwaUpdateNotice accentColor={ui.colors.primaryStrong} bottomOffset={92} />
+      <Modal visible={manualOpen} animationType="slide" onRequestClose={() => setManualOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: ui.colors.background }}>
+          <HowToManualView
+            portal="team"
+            tenantId={context?.parent_tenant_id}
+            onClose={() => setManualOpen(false)}
+          />
+        </View>
+      </Modal>
     </View>
   );
 }
