@@ -12,6 +12,9 @@ export function isAllowedOrigin(origin: string, configuredOrigins?: string, base
     if (host === 'festevent.pages.dev' || host.endsWith('.festevent.pages.dev')) {
       return true;
     }
+    if (host === 'festevent.com' || host.endsWith('.festevent.com')) {
+      return true;
+    }
     if (host === 'ourdomain.com' || host.endsWith('.ourdomain.com')) {
       return true;
     }

@@ -46,6 +46,7 @@ import { SsfSelectMenu } from '../../../components/ui/SsfSelectMenu';
 import { FesteventLogo } from '../../../components/ui/FesteventLogo';
 import { codeLetterAt } from '../../../core/utils/codeLetters';
 import { buildJudgeEvaluationSheetPrintDocument } from '@/core/utils/judgeEvaluationSheetPrint';
+import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 
 function isEligibleJudgeSchedule(schedule: any): boolean {
   const status = normalizeScheduleLifecycleStatus(schedule?.status ?? 'scheduled');
@@ -100,6 +101,15 @@ export default function JudgesPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [eventSearchQuery, setEventSearchQuery] = useState('');
   const [panelErrorMessage, setPanelErrorMessage] = useState<string | null>(null);
+  const [actionFeedback, setActionFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    error?: string | null;
+    busy?: boolean;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   React.useEffect(() => {
     if (!selectedScheduleId) {
@@ -403,22 +413,15 @@ export default function JudgesPage() {
     }
   };
 
-  const handleQuickRemoveJudge = async (schedule: any, judgeIdToRemove: string) => {
+  const handleQuickRemoveJudge = (schedule: any, judgeIdToRemove: string) => {
     const judge = judges.find((item: any) => item.id === judgeIdToRemove);
     const eventName = schedule.items?.item_name_en || schedule.items?.item_name_ml || 'this event';
     const confirmationMessage =
       `Remove ${judge?.name || 'this judge'} from "${eventName}"? `
       + 'Any active access code for this event will be revoked.';
 
-    const showRemovalError = (message: string) => {
-      if (Platform.OS === 'web') {
-        window.alert(`Cannot Remove Judge: ${message}`);
-      } else {
-        Alert.alert('Cannot Remove Judge', message);
-      }
-    };
-
     const performRemoval = async (force = false): Promise<void> => {
+      setConfirmState((prev) => (prev ? { ...prev, busy: true, error: null } : prev));
       try {
         await removeJudgeFromSchedule.mutateAsync({
           scheduleId: schedule.id,
@@ -426,49 +429,40 @@ export default function JudgesPage() {
           force,
         });
         await fetchJudgeManagementData();
+        setConfirmState(null);
+        setActionFeedback({
+          tone: 'ok',
+          text: `Removed ${judge?.name || 'judge'} from "${eventName}".`,
+        });
       } catch (e: any) {
-        const message = e.message || 'Failed to remove judge';
+        const message = e?.message || 'Failed to remove judge.';
         if (!force && message.includes('FINAL_MARKS_CONFIRMATION_REQUIRED')) {
           const strictWarning =
             `${judge?.name || 'This judge'} has already submitted final marks for "${eventName}". `
             + 'Removing the judge will keep those marks in audit history but exclude them from result calculations. Continue?';
-
-          if (Platform.OS === 'web') {
-            if (window.confirm(strictWarning)) {
-              await performRemoval(true);
-            }
-          } else {
-            Alert.alert('Final Marks Already Submitted', strictWarning, [
-              { text: 'Cancel', style: 'cancel' },
-              {
-                text: 'Remove Anyway',
-                style: 'destructive',
-                onPress: () => performRemoval(true),
-              },
-            ]);
-          }
+          setConfirmState({
+            title: 'Final Marks Already Submitted',
+            message: strictWarning,
+            confirmLabel: 'Remove Anyway',
+            onConfirm: () => performRemoval(true),
+          });
           return;
         }
-        showRemovalError(message);
+        setConfirmState((prev) => (prev ? { ...prev, busy: false, error: message } : prev));
       }
     };
 
-    if (Platform.OS === 'web') {
-      if (window.confirm(confirmationMessage)) {
-        await performRemoval(false);
-      }
-      return;
-    }
-
-    Alert.alert('Remove Judge', confirmationMessage, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => performRemoval(false) },
-    ]);
+    setConfirmState({
+      title: 'Remove Judge from Event',
+      message: confirmationMessage,
+      confirmLabel: 'Remove Judge',
+      onConfirm: () => performRemoval(false),
+    });
   };
 
   const handleSave = async () => {
     if (!form.name.trim()) {
-      Alert.alert('Error', 'Judge name is required');
+      setActionFeedback({ tone: 'err', text: 'Judge name is required.' });
       return;
     }
     try {
@@ -479,44 +473,39 @@ export default function JudgesPage() {
           ? form.specialization.split(',').map(s => s.trim()).filter(Boolean)
           : [],
       });
+      const addedName = form.name.trim();
       setForm({ name: '', phone: '', specialization: '' });
       setIsAddModalOpen(false);
+      setActionFeedback({ tone: 'ok', text: `Judge "${addedName}" added to directory.` });
     } catch (e: any) {
-      Alert.alert('Error', e.message);
+      setActionFeedback({ tone: 'err', text: e?.message || 'Failed to add judge.' });
     }
   };
 
-  const handleDelete = async (id: string, name: string) => {
+  const handleDelete = (id: string, name: string) => {
     const message =
-      `Delete "${name}"? Judges with assignment, access-code, marks, or audit history cannot be deleted.`;
+      `Delete "${name}" permanently? Any unused access codes and event assignments will be cleared. Judges who have already submitted marks cannot be deleted.`;
 
-    const performDelete = async () => {
-      setDeletingJudgeId(id);
-      try {
-        await deleteJudge.mutateAsync(id);
-      } catch (deleteError: any) {
-        const errorText = deleteError?.message || 'Failed to delete judge.';
-        if (Platform.OS === 'web') {
-          window.alert(`Cannot Delete Judge: ${errorText}`);
-        } else {
-          Alert.alert('Cannot Delete Judge', errorText);
+    setConfirmState({
+      title: 'Delete Judge',
+      message,
+      confirmLabel: 'Delete Judge',
+      onConfirm: async () => {
+        setDeletingJudgeId(id);
+        setConfirmState((prev) => (prev ? { ...prev, busy: true, error: null } : prev));
+        try {
+          await deleteJudge.mutateAsync(id);
+          await fetchJudgeManagementData();
+          setConfirmState(null);
+          setActionFeedback({ tone: 'ok', text: `Judge "${name}" deleted successfully.` });
+        } catch (deleteError: any) {
+          const errorText = deleteError?.message || 'Failed to delete judge.';
+          setConfirmState((prev) => (prev ? { ...prev, busy: false, error: errorText } : prev));
+        } finally {
+          setDeletingJudgeId(null);
         }
-      } finally {
-        setDeletingJudgeId(null);
-      }
-    };
-
-    if (Platform.OS === 'web') {
-      if (window.confirm(message)) {
-        await performDelete();
-      }
-      return;
-    }
-
-    Alert.alert('Delete Judge', message, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: performDelete },
-    ]);
+      },
+    });
   };
 
   const openTokenModal = (judge: any, scheduleId: string = '') => {
@@ -796,7 +785,21 @@ export default function JudgesPage() {
         </View>
       </View>
 
-      <ScrollView className="flex-1 px-4 pt-4">
+      <ScrollView className="flex-1 px-4 pt-4" contentContainerStyle={{ paddingBottom: 112 }}>
+        {actionFeedback && (
+          <View
+            className={`mb-4 flex-row items-center justify-between gap-2 rounded-xl border p-3.5 ${
+              actionFeedback.tone === 'ok'
+                ? 'border-core-success-soft-emerald-200 bg-core-success-soft-emerald-50'
+                : 'border-core-danger-red-200 bg-core-danger-red-50'
+            }`}
+          >
+            <Text className="flex-1 font-poppins text-xs text-ui-text">{actionFeedback.text}</Text>
+            <TouchableOpacity onPress={() => setActionFeedback(null)} className="p-1">
+              <X size={14} color={ui.colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+        )}
         {pendingTokens.length > 0 && (
           <View className="mb-6 p-4 rounded-2xl bg-core-warning-action-yellow-400/10 border border-core-warning-yellow-400/30">
             <View className="flex-row items-center mb-3">
@@ -910,15 +913,20 @@ export default function JudgesPage() {
                       </TouchableOpacity>
                       <TouchableOpacity
                         onPress={() => handleDelete(judge.id, judge.name)}
-                        className="h-11 w-11 items-center justify-center rounded-lg border border-core-danger-soft-red-200 bg-core-surface-white"
+                        className="h-11 flex-row items-center justify-center rounded-lg border border-core-danger-soft-red-200 bg-core-surface-white px-3"
                         disabled={deletingJudgeId === judge.id}
                         accessibilityRole="button"
                         accessibilityLabel={`Delete judge ${judge.name}`}
                         accessibilityState={{ disabled: deletingJudgeId === judge.id, busy: deletingJudgeId === judge.id }}
                       >
-                        {deletingJudgeId === judge.id
-                          ? <ActivityIndicator size="small" color={coreColor('#EF4444', 'danger')} />
-                          : <Trash2 size={14} color={coreColor('#EF4444', 'danger')} />}
+                        {deletingJudgeId === judge.id ? (
+                          <ActivityIndicator size="small" color={coreColor('#EF4444', 'danger')} />
+                        ) : (
+                          <>
+                            <Trash2 size={14} color={coreColor('#EF4444', 'danger')} />
+                            <Text className="ml-1.5 font-poppins-bold text-xs text-core-danger-red-600">Delete</Text>
+                          </>
+                        )}
                       </TouchableOpacity>
                     </View>
                   </SsfCard>
@@ -1640,6 +1648,22 @@ export default function JudgesPage() {
           </View>
         </View>
       </Modal>
+
+      <ConfirmActionModal
+        visible={!!confirmState}
+        title={confirmState?.title || ''}
+        message={confirmState?.message || ''}
+        confirmLabel={confirmState?.confirmLabel || 'Confirm'}
+        tone="danger"
+        loading={!!confirmState?.busy}
+        errorMessage={confirmState?.error ?? null}
+        onCancel={() => {
+          if (!confirmState?.busy) setConfirmState(null);
+        }}
+        onConfirm={() => {
+          if (confirmState) void confirmState.onConfirm();
+        }}
+      />
     </View>
 
     {/* Assets are rendered off-screen so the print document can reuse the exact

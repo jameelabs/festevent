@@ -2,37 +2,37 @@
 
 :root {
   color-scheme: light;
-  --blue: #0B70B8;
-  --teal: #0C8B69;
-  --amber: #F2A723;
-  --coral: #E85A28;
-  --pink: #F3B5C2;
-  --purple: #0B70B8;
+  --blue: #F06A8A;
+  --teal: #5D9C48;
+  --amber: #FCD919;
+  --coral: #F06A8A;
+  --pink: #FCD919;
+  --purple: #9A7BB5;
   --red: #E85A28;
-  --green: #0C8B69;
-  --team-purple: #0B70B8;
-  --team-red: #E85A28;
-  --team-blue: #0B70B8;
-  --team-green: #0C8B69;
-  --team-yellow: #F2A723;
+  --green: #B1D577;
+  --team-purple: #9A7BB5;
+  --team-red: #F06A8A;
+  --team-blue: #9A7BB5;
+  --team-green: #B1D577;
+  --team-yellow: #FCD919;
 
-  --paper: #ECE7E8;
-  --paper-alt: #F2EDEE;
-  --charcoal: #1D1E20;
-  --charcoal-deep: #17181A;
-  --ink: #1D1E20;
-  --ink-muted: #5C5B5D;
-  --ink-light: #F4F0F0;
+  --paper: #FDF8F2;
+  --paper-alt: #F7EFE5;
+  --charcoal: #1B1A19;
+  --charcoal-deep: #151413;
+  --ink: #1B1A19;
+  --ink-muted: #5F5852;
+  --ink-light: #FDF8F2;
 
-  --glass-bg: rgba(255, 255, 255, 0.78);
-  --glass-bg-hover: rgba(255, 255, 255, 0.94);
-  --glass-surface: rgba(255, 255, 255, 0.88);
-  --glass-border: rgba(29, 30, 32, 0.1);
-  --glass-border-strong: rgba(29, 30, 32, 0.18);
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --glass-bg-hover: rgba(255, 255, 255, 0.98);
+  --glass-surface: rgba(255, 255, 255, 0.94);
+  --glass-border: rgba(27, 26, 25, 0.09);
+  --glass-border-strong: rgba(27, 26, 25, 0.16);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --gutter: clamp(16px, 4vw, 44px);
   --font-display: "Bricolage Grotesque", "Fredoka", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", sans-serif;
+  --font-ui: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
 }
 
 * {
@@ -85,9 +85,9 @@ button {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(54% 46% at 12% 14%, rgba(243, 181, 194, 0.28) 0%, transparent 72%),
-    radial-gradient(52% 44% at 88% 16%, rgba(11, 112, 184, 0.08) 0%, transparent 70%),
-    radial-gradient(48% 40% at 82% 86%, rgba(12, 139, 105, 0.07) 0%, transparent 72%),
+    radial-gradient(54% 46% at 12% 10%, rgba(240, 106, 138, 0.18) 0%, transparent 70%),
+    radial-gradient(50% 42% at 88% 12%, rgba(177, 213, 119, 0.22) 0%, transparent 68%),
+    radial-gradient(48% 40% at 82% 88%, rgba(154, 123, 181, 0.15) 0%, transparent 72%),
     linear-gradient(160deg, var(--paper) 0%, var(--paper-alt) 52%, var(--paper) 100%);
 }
 
@@ -106,7 +106,7 @@ button {
   right: 0;
   top: 0;
   height: 4px;
-  background: linear-gradient(90deg, var(--blue) 0%, var(--teal) 25%, var(--amber) 50%, var(--coral) 75%, var(--pink) 100%);
+  background: linear-gradient(90deg, #F06A8A 0%, #F48F6C 28%, #FCD919 56%, #B1D577 80%, #9A7BB5 100%);
 }
 
 /* ---------- Floating Apple Liquid Glass Pill Navbar ---------- */
@@ -143,13 +143,13 @@ button {
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: rgba(236, 231, 232, 0.78);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  backdrop-filter: blur(22px) saturate(180%);
+  background: rgba(253, 248, 242, 0.86);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  backdrop-filter: blur(22px) saturate(160%);
   box-shadow:
-    inset 0 0 0 1px rgba(29, 30, 32, 0.09),
-    inset 0 1px 0 rgba(255, 255, 255, 0.8),
-    0 18px 44px -20px rgba(29, 30, 32, 0.24);
+    inset 0 0 0 1px rgba(27, 26, 25, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 18px 44px -22px rgba(27, 26, 25, 0.18);
 }
 
 .sub-nav__brand {
@@ -954,20 +954,20 @@ body[data-page="results"] .glass-row small {
 }
 
 .glass-rank[data-rank="1"] {
-  background: var(--amber);
-  border-color: var(--amber);
+  background: #FCD919;
+  border-color: #FCD919;
   color: var(--charcoal);
 }
 
 .glass-rank[data-rank="2"] {
-  background: var(--blue);
-  border-color: var(--blue);
-  color: #fff;
+  background: #B1D577;
+  border-color: #B1D577;
+  color: var(--charcoal);
 }
 
 .glass-rank[data-rank="3"] {
-  background: var(--teal);
-  border-color: var(--teal);
+  background: #9A7BB5;
+  border-color: #9A7BB5;
   color: #fff;
 }
 

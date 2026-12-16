@@ -31,7 +31,7 @@ function extractSubdomain(request: Request, url: URL, baseDomain?: string): stri
   if (/^[0-9a-f]{8}\.festevent\.pages\.dev$/.test(host)) return null;
   if (host === 'main.festevent.pages.dev') return null;
 
-  const cleanBase = (baseDomain || 'ourdomain.com').trim().toLowerCase().replace(/^\.+/, '');
+  const cleanBase = (baseDomain || 'festevent.com').trim().toLowerCase().replace(/^\.+/, '');
   if (cleanBase && host === cleanBase) return null;
   if (cleanBase && host.endsWith(`.${cleanBase}`)) {
     const sub = host.slice(0, -1 * (cleanBase.length + 1)).split('.')[0];

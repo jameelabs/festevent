@@ -21,20 +21,20 @@ import { useTenantFeatures } from '../../../core/hooks/useTenantFeatures';
 import { PublicUnavailableScreen } from '../../../components/publicLanding/PublicUnavailableScreen';
 
 const P = {
-  page:    '#ECE7E8',
-  line:    'rgba(29,30,32,0.1)',
-  text:    '#1D1E20',
-  muted:   '#5C5B5D',
-  muted2:  'rgba(29,30,32,0.45)',
-  gold:    '#F2A723',
-  silver:  '#0B70B8',
-  bronze:  '#E85A28',
-  green:   '#0C8B69',
-  blue:    '#0B70B8',
-  cyan:    '#0C8B69',
-  magenta: '#F3B5C2',
-  glass:   'rgba(255,255,255,0.82)',
-  glassBorder: 'rgba(29,30,32,0.1)',
+  page:    '#FDF8F2',
+  line:    'rgba(27,26,25,0.09)',
+  text:    '#1B1A19',
+  muted:   '#5F5852',
+  muted2:  'rgba(27,26,25,0.48)',
+  gold:    '#C99700',
+  silver:  '#4D8A38',
+  bronze:  '#7E5DA0',
+  green:   '#4D8A38',
+  blue:    '#7E5DA0',
+  cyan:    '#4D8A38',
+  magenta: '#F06A8A',
+  glass:   '#FFFFFF',
+  glassBorder: 'rgba(27,26,25,0.1)',
 };
 
 const PAGE_SIZE = 10;
@@ -123,13 +123,15 @@ function aggregateIndividuals(results: any[]): IndividualRow[] {
 function RankBadge({ rank, accent, size = 'md' }: { rank: number; accent: string; size?: 'sm' | 'md' }) {
   const dim = size === 'sm' ? 32 : 40;
   const fs  = size === 'sm' ? 13 : 17;
+  const bg = rank === 1 ? '#FCD919' : rank === 2 ? '#B1D577' : rank === 3 ? '#9A7BB5' : '#F7EFE5';
+  const fg = rank === 3 ? '#FFFFFF' : '#1B1A19';
   return (
     <View style={[
-      { width: dim, height: dim, borderRadius: dim / 2, borderWidth: 1.5,
-        borderColor: accent, backgroundColor: `${accent}18`,
+      { width: dim, height: dim, borderRadius: dim / 2, borderWidth: 1,
+        borderColor: rank <= 3 ? 'rgba(27,26,25,0.1)' : `${accent}30`, backgroundColor: bg,
         alignItems: 'center', justifyContent: 'center' },
     ]}>
-      <Text style={{ fontFamily: "Outfit_700Bold", color: accent, fontSize: fs, lineHeight: fs + 2 }}>
+      <Text style={{ fontFamily: "Outfit_700Bold", color: fg, fontSize: fs, lineHeight: fs + 2, fontVariant: ['tabular-nums'] }}>
         {rank}
       </Text>
     </View>
@@ -204,8 +206,8 @@ function DesktopRow({ row, onPress }: { row: IndividualRow; onPress: () => void 
       onPress={onPress}
       style={({ pressed }) => [
         styles.desktopRow,
-        isTop3 && { borderLeftColor: row.accent, borderLeftWidth: 3 },
-        pressed && { opacity: 0.82 },
+        isTop3 && { backgroundColor: '#FDF8F2' },
+        pressed && { opacity: 0.85 },
       ]}
     >
       {/* Rank */}
@@ -345,11 +347,11 @@ export default function IndividualRankingsPublicPage() {
             <View style={styles.headerIconBox}>
               <Trophy size={isMobile ? 20 : 26} color="#1D1E20" />
             </View>
-            <View>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={[styles.pageTitle, isMobile && styles.pageTitleMobile]}>
                 Individual Rankings
               </Text>
-              <Text style={styles.pageSubtitle}>{festivalName} · Official public results</Text>
+              <Text style={styles.pageSubtitle} numberOfLines={2}>{festivalName} · Official public results</Text>
             </View>
           </View>
         </View>
@@ -408,9 +410,10 @@ export default function IndividualRankingsPublicPage() {
                 <Text style={styles.mobileStatLabel}>Ranked</Text>
               </View>
               <View style={styles.mobileStatDivider} />
-              <View style={[styles.mobileStat, { flex: 2 }]}>
-                <Text 
-                  style={[styles.mobileStatVal, { color: P.blue, paddingHorizontal: 4, fontSize: 14, textAlign: 'center' }]} 
+              <View style={[styles.mobileStat, { flex: 2, minWidth: 0 }]}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.mobileStatVal, { color: P.blue, paddingHorizontal: 4, fontSize: 14, textAlign: 'center' }]}
                 >
                   {allRows[0]?.name || '—'}
                 </Text>
@@ -533,10 +536,10 @@ const styles = StyleSheet.create({
   headerIconBox: {
     width: 48,
     height: 48,
-    borderRadius: 14,
-    backgroundColor: '#F3B5C2',
+    borderRadius: 16,
+    backgroundColor: '#FCD919',
     borderWidth: 1,
-    borderColor: 'rgba(29,30,32,0.1)',
+    borderColor: 'rgba(27,26,25,0.1)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -599,16 +602,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   catChipActive: {
-    backgroundColor: '#1D1E20',
-    borderColor: '#1D1E20',
+    backgroundColor: '#1B1A19',
+    borderColor: '#1B1A19',
   },
   catChipText: {
     fontFamily: "Outfit_700Bold",
-    color: '#5C5B5D',
+    color: '#5F5852',
     fontSize: 11.5,
   },
   catChipTextActive: {
-    color: '#F4F0F0',
+    color: '#FDF8F2',
   },
 
   stateBox: {
@@ -773,12 +776,12 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderBottomWidth: 1,
     borderBottomColor: P.glassBorder,
-    backgroundColor: '#F2EDEE',
+    backgroundColor: '#F7EFE5',
     gap: 12,
   },
   desktopHeadText: {
     fontFamily: "Outfit_700Bold",
-    color: '#5C5B5D',
+    color: '#5F5852',
     fontSize: 10.5,
     textTransform: 'uppercase',
   },

@@ -40,6 +40,7 @@ import {
   WorkOsStatusCell,
   WorkOsSummaryBar,
 } from '@/components/ui/WorkOsBoard';
+import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 
 const normalizeCategory = (value: string) => {
   const norm = value.trim().toUpperCase();
@@ -211,6 +212,9 @@ export default function ScheduleDashboard() {
   const [page, setPage] = React.useState(1);
   const [pageSize, setPageSize] = React.useState(25);
   const [scheduleViewMode, setScheduleViewMode] = React.useState<'table' | 'kanban'>('table');
+  const [pendingDeleteSchedule, setPendingDeleteSchedule] = React.useState<{ id: string; itemName: string } | null>(null);
+  const [isDeletingSchedule, setIsDeletingSchedule] = React.useState(false);
+  const [deleteScheduleError, setDeleteScheduleError] = React.useState<string | null>(null);
   const scheduleTimezone = React.useMemo(() => {
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'; }
     catch { return 'Asia/Kolkata'; }
@@ -823,45 +827,22 @@ export default function ScheduleDashboard() {
     }
   };
 
-  const handleDelete = async (id: string, itemName: string) => {
-    const confirmMsg = `Are you sure you want to delete the schedule for "${itemName}"? This action cannot be undone.`;
-    if (Platform.OS === 'web') {
-      if (!window.confirm(confirmMsg)) return;
-    } else {
-      let confirmed = false;
-      await new Promise<void>((resolve) => {
-        Alert.alert(
-          'Delete Schedule',
-          confirmMsg,
-          [
-            { text: 'Cancel', style: 'cancel', onPress: () => resolve() },
-            {
-              text: 'Delete',
-              style: 'destructive',
-              onPress: () => {
-                confirmed = true;
-                resolve();
-              }
-            }
-          ]
-        );
-      });
-      if (!confirmed) return;
-    }
+  const handleDelete = (id: string, itemName: string) => {
+    setDeleteScheduleError(null);
+    setPendingDeleteSchedule({ id, itemName });
+  };
 
+  const confirmDeleteSchedule = async () => {
+    if (!pendingDeleteSchedule) return;
+    setIsDeletingSchedule(true);
+    setDeleteScheduleError(null);
     try {
-      await deleteSchedule(id);
-      if (Platform.OS === 'web') {
-        window.alert('✅ Schedule deleted successfully!');
-      } else {
-        Alert.alert('Success', 'Schedule deleted successfully!');
-      }
+      await deleteSchedule(pendingDeleteSchedule.id);
+      setPendingDeleteSchedule(null);
     } catch (err: any) {
-      if (Platform.OS === 'web') {
-        window.alert('❌ Error: ' + err.message);
-      } else {
-        Alert.alert('Error', err.message);
-      }
+      setDeleteScheduleError(err?.message || 'Unable to delete schedule.');
+    } finally {
+      setIsDeletingSchedule(false);
     }
   };
 
@@ -1840,6 +1821,26 @@ export default function ScheduleDashboard() {
         enableOnSave={topicSetupInitialState?.enabled === false}
         onSaved={() => { void refetchSchedules(); }}
         onClose={closeScheduleTopics}
+      />
+      <ConfirmActionModal
+        visible={!!pendingDeleteSchedule}
+        title="Delete Schedule"
+        message={
+          pendingDeleteSchedule
+            ? `Are you sure you want to delete the schedule for "${pendingDeleteSchedule.itemName}"? This action cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete Schedule"
+        tone="danger"
+        loading={isDeletingSchedule}
+        errorMessage={deleteScheduleError}
+        onCancel={() => {
+          if (!isDeletingSchedule) {
+            setPendingDeleteSchedule(null);
+            setDeleteScheduleError(null);
+          }
+        }}
+        onConfirm={() => void confirmDeleteSchedule()}
       />
     </>
   );

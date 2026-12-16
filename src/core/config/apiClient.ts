@@ -985,4 +985,5 @@ export const apiClient = {
   },
 };
 
+export const api = apiClient;
 export type FesteventApiClient = typeof apiClient;

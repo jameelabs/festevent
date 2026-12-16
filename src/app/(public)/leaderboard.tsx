@@ -88,23 +88,23 @@ type ItemResultSection = {
 const PAGE_SIZE = 8;
 
 const palette = {
-  ink: '#1D1E20',
-  deep: '#17181A',
+  ink: '#1B1A19',
+  deep: '#151413',
   surface: '#FFFFFF',
-  page: '#ECE7E8',
-  line: 'rgba(29, 30, 32, 0.1)',
-  text: '#1D1E20',
-  muted: '#5C5B5D',
-  pink: '#F3B5C2',
-  magenta: '#E85A28',
-  yellow: '#F2A723',
-  orange: '#E85A28',
-  cyan: '#0B70B8',
-  green: '#0C8B69',
-  blue: '#0B70B8',
-  gold: '#F2A723',
-  silver: '#0B70B8',
-  bronze: '#E85A28',
+  page: '#FDF8F2',
+  line: 'rgba(27, 26, 25, 0.1)',
+  text: '#1B1A19',
+  muted: '#5F5852',
+  pink: '#FCD919',
+  magenta: '#F06A8A',
+  yellow: '#FCD919',
+  orange: '#F48F6C',
+  cyan: '#9A7BB5',
+  green: '#5D9C48',
+  blue: '#9A7BB5',
+  gold: '#FCD919',
+  silver: '#B1D577',
+  bronze: '#9A7BB5',
 };
 
 const titleCase = (value: string | null | undefined) => {
@@ -1274,7 +1274,7 @@ export function PublicLeaderboardExperience({ page = 'landing' }: { page?: Publi
   const tenantId = (Array.isArray(queryTenantId) ? queryTenantId[0] : queryTenantId) || authTenantId || '45a0c1a0-bda0-4806-8477-f3fd3d6dfbbe';
   const { settings: publicFeatures, isLoading: publicFeaturesLoading } = useTenantFeatures(tenantId, true);
 
-  if (publicFeaturesLoading) return <View style={{ flex: 1, backgroundColor: '#ECE7E8', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color="#0B70B8" /></View>;
+  if (publicFeaturesLoading) return <View style={{ flex: 1, backgroundColor: '#FDF8F2', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color="#1B1A19" /></View>;
 
   if (!publicFeatures.modules.public_page) {
     return <PublicUnavailableScreen title="Public page unavailable." message="The festival administrator has disabled the public page." />;
@@ -1289,16 +1289,16 @@ export function PublicLeaderboardExperience({ page = 'landing' }: { page?: Publi
   const TARGET_TENANT_ID = '45a0c1a0-bda0-4806-8477-f3fd3d6dfbbe';
   const CUSTOM_RENDERER_ENABLED = process.env.EXPO_PUBLIC_CUSTOM_RENDERER_ENABLED !== 'false';
 
-  if (tenantId === TARGET_TENANT_ID && CUSTOM_RENDERER_ENABLED) {
-    if (page === 'landing' && Platform.OS === 'web' && bypass_html !== 'true') {
+  if (Platform.OS === 'web' && CUSTOM_RENDERER_ENABLED) {
+    if (tenantId === TARGET_TENANT_ID && page === 'landing' && bypass_html !== 'true') {
       if (typeof window !== 'undefined') {
         window.location.replace('/explore');
       }
-      return <View style={{flex: 1, backgroundColor: '#ECE7E8'}} />;
+      return <View style={{ flex: 1, backgroundColor: '#FDF8F2' }} />;
     }
 
     return (
-      <CustomRendererErrorBoundary fallback={<View style={{ flex: 1, backgroundColor: '#ECE7E8', justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: '#1D1E20' }}>Something went wrong. Please reload.</Text></View>}>
+      <CustomRendererErrorBoundary fallback={<DefaultPublicLeaderboardExperience page={page} />}>
         <SahithyolsavLandingPage page={page as any} />
       </CustomRendererErrorBoundary>
     );
@@ -1314,7 +1314,7 @@ export default function PublicLeaderboard() {
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#ECE7E8',
+    backgroundColor: '#FDF8F2',
   },
   gradientBg: {
     flex: 1,
@@ -1408,7 +1408,7 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     minHeight: 34,
     borderRadius: 17,
-    backgroundColor: '#F3B5C2',
+    backgroundColor: '#FCD919',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 12,

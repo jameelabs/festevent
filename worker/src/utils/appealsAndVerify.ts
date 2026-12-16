@@ -306,6 +306,33 @@ export async function resolveFestivalAppeal(
   return updated;
 }
 
+export async function deleteFestivalAppeal(
+  db: D1DatabaseConnection,
+  authUser: AuthUser | null,
+  params: Record<string, unknown>,
+): Promise<{ ok: true; id: string }> {
+  if (!isAppealAdminUser(authUser)) {
+    throw new Error('Only Festival Admins can delete appeals.');
+  }
+  await ensureAppealsTable(db);
+
+  const appealId = asCleanText(params.p_appeal_id, 128);
+  if (!appealId) throw new Error('Appeal ID is required.');
+
+  const existing = await db
+    .prepare(`SELECT id, tenant_id FROM festival_appeals WHERE id = ? LIMIT 1`)
+    .bind(appealId)
+    .first<{ id: string; tenant_id: string }>();
+
+  if (!existing) throw new Error('Appeal record not found.');
+  if (!authUser!.is_superadmin && authUser!.tenant_id && existing.tenant_id !== authUser!.tenant_id) {
+    throw new Error('Not authorized to delete this appeal.');
+  }
+
+  await db.prepare(`DELETE FROM festival_appeals WHERE id = ?`).bind(appealId).run();
+  return { ok: true, id: appealId };
+}
+
 export interface VerifiedCredentialPayload {
   verified: boolean;
   type: 'certificate' | 'id_card';

@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Head from 'expo-router/head';
-import { BentoVideo } from './BentoVideo';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View } from 'react-native';
 import { useLocalSearchParams, useRouter, Link } from 'expo-router';
 import { useAuthStore } from '../../core/store/authStore';
 import { storageService } from '../../services/storage/storageService';
@@ -15,13 +14,22 @@ import { getCategoryLabel } from '../../constants/categories';
 import { formatScheduleTime } from '../../core/utils/scheduleTime';
 import { useTenantFeatures } from '../../core/hooks/useTenantFeatures';
 import { PublicUnavailableScreen } from './PublicUnavailableScreen';
+import {
+  buildTenantEditorialPalette,
+  EDITORIAL_IMAGES,
+} from '../../core/utils/publicEditorialTheme';
+import {
+  ScallopWaveDivider,
+  EditorialCurvyRibbon,
+  EditorialImageFrame,
+} from './EditorialWavePrimitives';
 
-const InitialLoader = ({ isReady }: { isReady: boolean }) => {
-  const [shouldRender, setShouldRender] = React.useState(true);
+const InitialLoader = ({ isReady, brandName }: { isReady: boolean; brandName: string }) => {
+  const [shouldRender, setShouldRender] = useState(true);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (isReady) {
-      const timer = setTimeout(() => setShouldRender(false), 500); // Wait for fade out animation
+      const timer = setTimeout(() => setShouldRender(false), 380);
       return () => clearTimeout(timer);
     }
   }, [isReady]);
@@ -29,289 +37,120 @@ const InitialLoader = ({ isReady }: { isReady: boolean }) => {
   if (!shouldRender) return null;
 
   return (
-    <div className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#ECE7E8] transition-opacity duration-500 ease-in-out ${isReady ? 'opacity-0' : 'opacity-100'}`}>
-      <div className="flex flex-col items-center gap-6 fade-in-up visible">
+    <div
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#FDF8F2] transition-opacity duration-500 ease-in-out ${
+        isReady ? 'opacity-0 pointer-events-none' : 'opacity-100'
+      }`}
+    >
+      <div className="flex flex-col items-center gap-5">
         <div className="flex items-center gap-2.5">
-          <img src="/brand/festevent-icon-192.png" alt="Festevent" className="w-10 h-10 rounded-xl border border-[#1D1E20]/10" />
-          <span className="text-3xl font-extrabold tracking-tight text-[#1D1E20]">festevent</span>
-          <span className="bg-[#F3B5C2] text-[#1D1E20] text-xs font-extrabold px-2.5 py-0.5 rounded-full">26</span>
-        </div>
-        <Swirling className="w-12 h-12 text-[#1D1E20]" />
-        <div className="flex gap-1.5">
-          <span className="w-4 h-1.5 rounded-full bg-[#0B70B8]" />
-          <span className="w-4 h-1.5 rounded-full bg-[#0C8B69]" />
-          <span className="w-4 h-1.5 rounded-full bg-[#F2A723]" />
-          <span className="w-4 h-1.5 rounded-full bg-[#E85A28]" />
-          <span className="w-4 h-1.5 rounded-full bg-[#F3B5C2]" />
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const VideoBackground = () => {
-  const [activeIndex, setActiveIndex] = useState(0);
-  // Store a list of which videos have been loaded at least once
-  const [loadedVideos, setLoadedVideos] = useState<number[]>([0]);
-
-  const videos = [
-    '/videos/leaderboard_1.mp4?v=1',
-    '/videos/leaderboard_2.mp4?v=1'
-  ];
-
-  useEffect(() => {
-    if (videos.length > 1) {
-      const interval = setInterval(() => {
-        setActiveIndex((prev) => {
-          const next = (prev + 1) % videos.length;
-          setLoadedVideos((loaded) => loaded.includes(next) ? loaded : [...loaded, next]);
-          return next;
-        });
-      }, 6000);
-      return () => clearInterval(interval);
-    }
-  }, [videos.length]);
-
-  return (
-    <>
-      {videos.map((src, index) => {
-        const isActive = index === activeIndex;
-        const isLoaded = loadedVideos.includes(index);
-        return (
-          <video
-            key={src}
-            // Only set src if it has been loaded
-            src={isLoaded ? src : undefined}
-            autoPlay
-            loop
-            muted
-            playsInline
-            preload="auto"
-            className="absolute inset-0 w-full h-full object-cover z-0 mix-blend-screen"
-            style={{ opacity: isActive ? 0.5 : 0, transition: 'opacity 1.5s ease-in-out' }}
+          <img
+            src="/brand/festevent-icon-192.png"
+            alt={brandName}
+            referrerPolicy="no-referrer"
+            className="w-10 h-10 rounded-xl border border-[#1B1A19]/10 object-cover"
           />
-        );
-      })}
-    </>
-  );
-};
-
-
-
-
-const PremiumScheduleCarousel = ({ schedules, onSelectSchedule }: any) => {
-  const scrollRef = React.useRef<HTMLDivElement>(null);
-  const [canScrollLeft, setCanScrollLeft] = React.useState(false);
-  const [canScrollRight, setCanScrollRight] = React.useState(true);
-
-  const getActiveIndex = () => {
-    const now = new Date();
-    let activeIdx = -1;
-    for (let i = 0; i < schedules.length; i++) {
-      const s = schedules[i];
-      if ((s.status || "").toLowerCase() === "ongoing") return i;
-      if (s.start_time && new Date(s.start_time) > now) {
-        if (activeIdx === -1) activeIdx = i;
-      }
-    }
-    return activeIdx !== -1 ? activeIdx : 0;
-  };
-  const activeIndex = getActiveIndex();
-
-  const handleScroll = () => {
-    if (!scrollRef.current) return;
-    const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
-    setCanScrollLeft(scrollLeft > 0);
-    setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 10);
-    
-    requestAnimationFrame(() => {
-      if (!scrollRef.current) return;
-      const container = scrollRef.current;
-      const containerRect = container.getBoundingClientRect();
-      const containerCenter = containerRect.left + container.clientWidth / 2;
-      const cards = container.querySelectorAll('.schedule-card-element');
-      
-      cards.forEach((card: any) => {
-        const rect = card.getBoundingClientRect();
-        const cardCenter = rect.left + rect.width / 2;
-        const dist = Math.abs(containerCenter - cardCenter);
-        const maxDist = container.clientWidth / 1.5;
-        
-        let scale = 1 - (dist / maxDist) * 0.15; 
-        if (scale < 0.85) scale = 0.85;
-        if (scale > 1) scale = 1;
-
-        let opacity = 1 - (dist / maxDist) * 0.4;
-        if (opacity < 0.5) opacity = 0.5;
-        if (opacity > 1) opacity = 1;
-
-        card.style.transform = `scale(${scale})`;
-        card.style.opacity = opacity.toString();
-      });
-    });
-  };
-
-  React.useEffect(() => {
-    handleScroll();
-    const container = scrollRef.current;
-    if (container) {
-      container.addEventListener("scroll", handleScroll, { passive: true });
-      window.addEventListener("resize", handleScroll, { passive: true });
-      setTimeout(handleScroll, 100);
-    }
-    return () => {
-      if (container) container.removeEventListener("scroll", handleScroll);
-      window.removeEventListener("resize", handleScroll);
-    };
-  }, [schedules]);
-
-  const scrollBy = (amount: number) => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollBy({ left: amount, behavior: "smooth" });
-    }
-  };
-
-  if (!schedules || schedules.length === 0) {
-    return (
-      <div className="w-full text-center py-16 bg-white/5 rounded-2xl border border-white/10 flex flex-col items-center justify-center backdrop-blur-sm max-w-[1400px] mx-auto">
-        <span className="material-symbols-outlined text-4xl text-white/20 mb-4" style={{fontSize:"48px"}}>event_busy</span>
-        <p className="text-slate-300 font-title-md">No events scheduled at the moment.</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="relative w-full group/carousel pb-8">
-      {/* Desktop Arrows */}
-      <button 
-        onClick={() => scrollBy(-400)}
-        className={`absolute left-2 md:left-4 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center transition-all hover:bg-monday-blue hover:border-monday-blue hover:scale-110 shadow-xl ${canScrollLeft ? "opacity-100 visible" : "opacity-0 invisible"}`}
-        aria-label="Previous events"
-      >
-        <span className="material-symbols-outlined" style={{fontSize: "24px"}}>chevron_left</span>
-      </button>
-
-      <button 
-        onClick={() => scrollBy(400)}
-        className={`absolute right-2 md:right-4 top-1/2 -translate-y-1/2 z-30 w-12 h-12 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center transition-all hover:bg-monday-blue hover:border-monday-blue hover:scale-110 shadow-xl ${canScrollRight ? "opacity-100 visible" : "opacity-0 invisible"}`}
-        aria-label="Next events"
-      >
-        <span className="material-symbols-outlined" style={{fontSize: "24px"}}>chevron_right</span>
-      </button>
-
-      {/* Scroll Container */}
-      <div 
-        ref={scrollRef}
-        className="flex gap-4 md:gap-6 overflow-x-auto snap-x snap-mandatory no-scrollbar px-4 md:px-8 py-12"
-        style={{ scrollBehavior: "smooth", WebkitOverflowScrolling: "touch" }}
-      >
-        {schedules.map((schedule: any, idx: number) => {
-          const isTimeActive = idx === activeIndex;
-          const bgId = (idx % 10) + 1;
-          const bgImage = `/images/schedule/bg-${bgId}.jpg`;
-          
-          let dateStr = "TBA";
-          let monthStr = "";
-          if (schedule.start_time) {
-            const d = new Date(schedule.start_time);
-            dateStr = d.getDate().toString().padStart(2, "0");
-            monthStr = d.toLocaleString("en-US", { month: "short" }).toUpperCase();
-          }
-
-          let timeStr = "TBA";
-          if (schedule.start_time) {
-            const start = formatScheduleTime(schedule.start_time);
-            timeStr = start;
-            if (schedule.end_time) {
-              const end = formatScheduleTime(schedule.end_time);
-              timeStr = `${start} - ${end}`;
-            }
-          }
-
-          const statusRaw = (schedule.status || "").toLowerCase();
-          const isOngoing = statusRaw === "ongoing";
-          const isCompleted = statusRaw === "completed";
-          const isPublished = schedule.is_published === true || statusRaw === "published";
-          const isPending = schedule.has_results === true || schedule.has_marks === true || ["mark submitted", "checking pending", "checking completed"].includes(statusRaw);
-          
-          let statusText = schedule.status || "SCHEDULED";
-          let statusStyle = "bg-monday-blue/20 text-[#60a5fa] border-[#60a5fa]/30"; 
-          
-          if (isPublished) { statusText = "PUBLISHED"; statusStyle = "bg-green-500/20 text-green-400 border-green-500/30"; }
-          else if (isPending) { statusText = "VERIFICATION PENDING"; statusStyle = "bg-[#c69a53]/20 text-[#c69a53] border-[#c69a53]/30"; }
-          else if (isCompleted) { statusText = "COMPLETED"; statusStyle = "bg-[#a9f5d0]/20 text-[#a9f5d0] border-[#a9f5d0]/30"; }
-          else if (isOngoing) { statusText = "STARTED"; statusStyle = "bg-error-container text-on-error-container border-error-container/50"; }
-
-          return (
-            <div 
-              key={idx}
-              onClick={() => onSelectSchedule(schedule)}
-              className={`schedule-card-element relative shrink-0 snap-center cursor-pointer group/card
-                w-[85vw] sm:w-[320px] md:w-[360px] h-[400px] rounded-[2rem] overflow-hidden shadow-2xl transition-shadow
-                ${isTimeActive ? "ring-2 ring-monday-blue/50 shadow-[0_0_40px_rgba(59,130,246,0.3)]" : "hover:ring-1 hover:ring-white/20"}
-              `}
-              style={{ transformOrigin: "center center", willChange: "transform, opacity" }}
-            >
-              <div 
-                className="absolute inset-0 bg-cover bg-center transition-transform duration-700 ease-out group-hover/card:scale-110"
-                style={{ backgroundImage: `url('${bgImage}')` }}
-              />
-              <div className="absolute inset-x-0 bottom-0 h-3/4 bg-gradient-to-t from-black via-black/80 to-transparent" />
-              <div className="absolute inset-0 rounded-[2rem] border border-white/10 group-hover/card:border-white/30 transition-colors pointer-events-none" />
-
-              <div className="relative h-full w-full p-6 flex flex-col justify-between z-10 pointer-events-none">
-                <div className="flex justify-between items-start">
-                  <div className="bg-black/60 backdrop-blur-md rounded-2xl p-3 border border-white/10 flex flex-col items-center justify-center min-w-[70px] shadow-lg">
-                    <span className="font-headline-lg font-bold text-white leading-none text-2xl">{dateStr}</span>
-                    <span className="text-[10px] uppercase tracking-widest text-monday-sky mt-1 font-bold">{monthStr}</span>
-                  </div>
-                  {isTimeActive && (
-                    <div className="bg-monday-blue/30 backdrop-blur-md w-10 h-10 rounded-full border border-monday-blue/50 flex items-center justify-center text-monday-blue shadow-[0_0_15px_rgba(59,130,246,0.5)]">
-                      <span className="material-symbols-outlined text-lg" style={{fontSize: "20px"}}>star</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-4 flex flex-col justify-end h-full">
-                  <div>
-                    <span className={`inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider mb-3 border backdrop-blur-md shadow-sm ${statusStyle}`}>
-                      {statusText}
-                    </span>
-                    <h3 className="font-title-lg text-2xl text-white font-bold leading-tight group-hover/card:text-monday-blue transition-colors line-clamp-2 drop-shadow-md">
-                      {schedule.items?.item_name_en || schedule.items?.name || "Event Item"}
-                    </h3>
-                    <p className="text-monday-sky text-xs font-semibold uppercase tracking-wider mt-2 opacity-90">
-                      {schedule.categories?.name || "General Category"}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-col gap-2 pt-4 border-t border-white/10">
-                    <div className="flex items-center gap-2 text-white/90 text-sm">
-                      <span className="material-symbols-outlined text-monday-blue" style={{fontSize: "16px"}}>location_on</span>
-                      <span className="truncate drop-shadow-sm">{schedule.venues?.name || `Stage ${(idx % 10) + 1}`}</span>
-                    </div>
-                    <div className="flex items-center gap-2 text-white/90 text-sm font-mono">
-                      <span className="material-symbols-outlined text-monday-blue" style={{fontSize: "16px"}}>schedule</span>
-                      <span className="drop-shadow-sm">{timeStr}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          );
-        })}
+          <span
+            className="text-2xl font-extrabold tracking-tight text-[#1B1A19]"
+            style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+          >
+            {brandName}
+          </span>
+        </div>
+        <Swirling className="w-10 h-10 text-[#1B1A19]" />
       </div>
     </div>
   );
 };
 
-export function SahithyolsavLandingPage({ page = 'landing', children }: { page?: 'landing' | 'schedule' | 'units' | 'items' | 'media', children?: React.ReactNode }) {
+function getScheduleStatusMeta(schedule: any): {
+  label: string;
+  title: string;
+  description: string;
+  accentBg: string;
+  accentInk: string;
+} {
+  const schedStatus = String(schedule?.status || '').toLowerCase();
+  const resStatus = String(schedule?.result_status || schedule?.items?.result_status || '').toLowerCase();
+  const isPublished =
+    schedule?.is_published === true ||
+    schedule?.items?.result_published === true ||
+    schedStatus === 'published' ||
+    resStatus === 'published';
+  const isPending =
+    schedule?.has_results === true ||
+    schedule?.has_marks === true ||
+    ['mark submitted', 'checking pending', 'checking completed', 'mark_submitted', 'checking_pending', 'checking_completed'].includes(schedStatus) ||
+    ['mark_submitted', 'checking_pending', 'checking_completed'].includes(resStatus);
+
+  if (isPublished) {
+    return {
+      label: 'Published',
+      title: 'Results Published',
+      description: 'Official scores for this programme are verified and live on the public scoreboard.',
+      accentBg: '#B1D577',
+      accentInk: '#1B1A19',
+    };
+  }
+  if (isPending) {
+    return {
+      label: 'Verifying',
+      title: 'Results Under Verification',
+      description: 'Judges have submitted marks; verification is in progress before publication.',
+      accentBg: '#FCD919',
+      accentInk: '#1B1A19',
+    };
+  }
+  if (schedStatus === 'ongoing') {
+    return {
+      label: 'Live Now',
+      title: 'Happening On Stage',
+      description: 'This competition session is currently underway at the assigned hall.',
+      accentBg: '#F06A8A',
+      accentInk: '#FFFFFF',
+    };
+  }
+  if (schedStatus === 'completed') {
+    return {
+      label: 'Completed',
+      title: 'Session Concluded',
+      description: 'Stage performances have finished and await final evaluation tally.',
+      accentBg: '#EFE8F6',
+      accentInk: '#1B1A19',
+    };
+  }
+  return {
+    label: schedule?.status || 'Scheduled',
+    title: 'Upcoming Session',
+    description: 'Scheduled on the official festival timetable.',
+    accentBg: '#F6EFE6',
+    accentInk: '#1B1A19',
+  };
+}
+
+export function SahithyolsavLandingPage({
+  page = 'landing',
+  children,
+}: {
+  page?: 'landing' | 'schedule' | 'units' | 'items' | 'media';
+  children?: React.ReactNode;
+}) {
   const router = useRouter();
-  const [searchTerm, setSearchTerm] = React.useState('');
-  const [selectedCategory, setSelectedCategory] = React.useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedSchedule, setSelectedSchedule] = useState<any>(null);
+  const [lightboxPosterUrl, setLightboxPosterUrl] = useState<string | null>(null);
+  const [activeFilter, setActiveFilter] = useState<string>('all');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
   const { tenant_id: queryTenantId } = useLocalSearchParams<{ tenant_id?: string }>();
   const { tenant_id: authTenantId } = useAuthStore();
-  const tenantId = (Array.isArray(queryTenantId) ? queryTenantId[0] : queryTenantId) || authTenantId || 'f87172d1-ed27-4db4-842c-cc00d3d56de2';
+  const tenantId =
+    (Array.isArray(queryTenantId) ? queryTenantId[0] : queryTenantId) ||
+    authTenantId ||
+    'f87172d1-ed27-4db4-842c-cc00d3d56de2';
+
   const { settings: publicFeatures, isLoading: publicFeaturesLoading } = useTenantFeatures(tenantId, true);
   const showPublicPage = publicFeatures.modules.public_page;
   const showPublicResults = showPublicPage && publicFeatures.sections.public_page.results;
@@ -322,8 +161,40 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
   const settingsQuery = useGetPublicLeaderboardSettings(tenantId);
   const festivalId = settingsQuery.data?.festival_id;
 
-  const publishedResultsQuery = usePublicPublishedResults(tenantId, festivalId, !publicFeaturesLoading && showPublicResults && !!tenantId && !!festivalId, true);
-  const organisationQuery = usePublicLeaderboard(tenantId, festivalId, !publicFeaturesLoading && showPublicBoard && !!tenantId && !!festivalId);
+  const tenantBrandingQuery = useQuery({
+    queryKey: ['public-tenant-branding', tenantId],
+    queryFn: async () => {
+      if (!tenantId) return null;
+      const { data, error } = await apiClient
+        .from('tenants')
+        .select('id, name, site_accent_color, site_tagline, site_venue, site_logo_url')
+        .eq('id', tenantId)
+        .maybeSingle();
+      if (error) return null;
+      return data as {
+        id?: string;
+        name?: string | null;
+        site_accent_color?: string | null;
+        site_tagline?: string | null;
+        site_venue?: string | null;
+        site_logo_url?: string | null;
+      } | null;
+    },
+    enabled: !!tenantId,
+    staleTime: 1000 * 60 * 5,
+  });
+
+  const publishedResultsQuery = usePublicPublishedResults(
+    tenantId,
+    festivalId,
+    !publicFeaturesLoading && showPublicResults && !!tenantId && !!festivalId,
+    true,
+  );
+  const organisationQuery = usePublicLeaderboard(
+    tenantId,
+    festivalId,
+    !publicFeaturesLoading && showPublicBoard && !!tenantId && !!festivalId,
+  );
   const scheduleQuery = usePublicSchedule(festivalId, tenantId, !publicFeaturesLoading && showPublicSchedule);
 
   const { data: generatedPosters = [] } = useQuery({
@@ -343,21 +214,38 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
         return true;
       });
       for (const asset of visibleAssets) {
-         if (asset.public_url && (asset.public_url.startsWith('b2://') || asset.public_url.startsWith('r2://'))) {
-            const objectKey = asset.public_url.replace(/^(?:b2|r2):\/\//, '');
-            try {
-              asset.resolved_url = await storageService.getPresignedUrl(objectKey, 'image/jpeg', 'download');
-            } catch(e) {}
-         } else {
+        if (asset.public_url && (asset.public_url.startsWith('b2://') || asset.public_url.startsWith('r2://'))) {
+          const objectKey = asset.public_url.replace(/^(?:b2|r2):\/\//, '');
+          try {
+            asset.resolved_url = await storageService.getPresignedUrl(objectKey, 'image/jpeg', 'download');
+          } catch {
             asset.resolved_url = asset.public_url;
-         }
+          }
+        } else {
+          asset.resolved_url = asset.public_url;
+        }
       }
       return visibleAssets;
     },
-    enabled: !publicFeaturesLoading && showPublicResults && page === 'items' && !!festivalId
+    enabled: !publicFeaturesLoading && showPublicResults && (page === 'items' || page === 'landing') && !!festivalId,
   });
 
-  const { availableCategories, filteredItemResults: groupedItemResults } = React.useMemo(() => {
+  const palette = useMemo(
+    () => buildTenantEditorialPalette(tenantBrandingQuery.data?.site_accent_color),
+    [tenantBrandingQuery.data?.site_accent_color],
+  );
+
+  const festivalTitle =
+    settingsQuery.data?.public_festival_name ||
+    tenantBrandingQuery.data?.name ||
+    'Festevent Festival';
+  const festivalTagline =
+    tenantBrandingQuery.data?.site_tagline ||
+    'Follow live standings, verified competition results, and stage schedules in real time.';
+  const festivalVenue = tenantBrandingQuery.data?.site_venue || 'Official Festival Grounds';
+  const brandLogo = tenantBrandingQuery.data?.site_logo_url || '/brand/festevent-icon-192.png';
+
+  const { availableCategories, filteredItemResults: groupedItemResults } = useMemo(() => {
     if (!publishedResultsQuery.data) return { availableCategories: [], filteredItemResults: [] };
     const grouped: Record<string, any> = {};
     const categories = new Set<string>();
@@ -372,7 +260,7 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
           result_id: r.result_id,
           item_name: r.item_name,
           category,
-          participants: []
+          participants: [],
         };
       }
       if (r.rank) {
@@ -381,1135 +269,1595 @@ export function SahithyolsavLandingPage({ page = 'landing', children }: { page?:
           chest_no: r.chest_number,
           position: r.rank,
           grade: r.grade,
-          organisation_name: r.organisation_name
+          organisation_name: r.organisation_name,
         });
       }
     });
-    const allItems = Object.values(grouped).sort((a: any, b: any) => a.item_name.localeCompare(b.item_name));
-    
-    const filtered = allItems.filter(item => {
-      const matchesSearch = searchTerm ? item.item_name?.toLowerCase().includes(searchTerm.toLowerCase()) : true;
+    const allItems = Object.values(grouped).sort((a: any, b: any) =>
+      String(a.item_name || '').localeCompare(String(b.item_name || '')),
+    );
+    const filtered = allItems.filter((item: any) => {
+      const matchesSearch = searchTerm
+        ? String(item.item_name || '').toLowerCase().includes(searchTerm.toLowerCase())
+        : true;
       const matchesCategory = selectedCategory ? item.category === selectedCategory : true;
       return matchesSearch && matchesCategory;
     });
-
     return {
       availableCategories: Array.from(categories).sort(),
-      filteredItemResults: filtered
+      filteredItemResults: filtered,
     };
   }, [publishedResultsQuery.data, searchTerm, selectedCategory]);
-  
-  // Initial Splash Screen Logic
-  const [isAppReady, setIsAppReady] = React.useState(false);
-  React.useEffect(() => {
-    // ONLY block on settings to show the Hero Section ASAP.
-    // The other queries (organisation, results, schedule) can load in the background.
-    const isDataLoaded = !settingsQuery.isLoading;
-    if (isDataLoaded) {
+
+  const [isAppReady, setIsAppReady] = useState(false);
+  useEffect(() => {
+    if (!settingsQuery.isLoading) {
       setIsAppReady(true);
     }
   }, [settingsQuery.isLoading]);
 
-  // Removed artificial transition delay. We now rely only on actual data loading states.
-  const isTransitioning = false;
-
-  const [selectedSchedule, setSelectedSchedule] = React.useState<any>(null);
-  const [activeFilter, setActiveFilter] = React.useState<string>('all');
-
-  const uniqueDates = React.useMemo(() => {
+  const uniqueDates = useMemo(() => {
     const dates = new Set<string>();
-    const schedules = scheduleQuery.data || [];
-    schedules.forEach((s: any) => {
-      if (s.start_time) {
-        dates.add(new Date(s.start_time).toDateString());
-      }
+    (scheduleQuery.data || []).forEach((s: any) => {
+      if (s.start_time) dates.add(new Date(s.start_time).toDateString());
     });
     return Array.from(dates).sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
   }, [scheduleQuery.data]);
 
-  const filterTabs = React.useMemo(() => {
+  const filterTabs = useMemo(() => {
     const tabs = [
       { id: 'all', label: 'All' },
       { id: 'today', label: 'Today' },
-      { id: 'tomorrow', label: 'Tomorrow' }
+      { id: 'tomorrow', label: 'Tomorrow' },
     ];
-    uniqueDates.forEach(dateStr => {
+    uniqueDates.forEach((dateStr) => {
       const formatted = new Date(dateStr).toLocaleDateString([], { month: 'short', day: 'numeric' });
       const isToday = dateStr === new Date().toDateString();
       const isTomorrow = dateStr === new Date(Date.now() + 86400000).toDateString();
-      if (!isToday && !isTomorrow) {
-        tabs.push({ id: dateStr, label: formatted });
-      }
+      if (!isToday && !isTomorrow) tabs.push({ id: dateStr, label: formatted });
     });
     return tabs;
   }, [uniqueDates]);
 
-  const filteredSchedules = React.useMemo(() => {
+  const filteredSchedules = useMemo(() => {
     const schedules = scheduleQuery.data || [];
     if (page === 'landing') {
-      const isFuture = (s: any) => s.status === 'Ongoing' || s.status === 'Upcoming' || (s.start_time && new Date(s.start_time).getTime() > Date.now());
-      const future = schedules.filter(isFuture).sort((a: any, b: any) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
-      const past = schedules.filter((s: any) => !isFuture(s)).sort((a: any, b: any) => new Date(b.start_time).getTime() - new Date(a.start_time).getTime());
-      return [...future, ...past].slice(0, 12);
+      const isFuture = (s: any) =>
+        s.status === 'Ongoing' ||
+        s.status === 'Upcoming' ||
+        (s.start_time && new Date(s.start_time).getTime() > Date.now());
+      const future = schedules
+        .filter(isFuture)
+        .sort((a: any, b: any) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
+      const past = schedules
+        .filter((s: any) => !isFuture(s))
+        .sort((a: any, b: any) => new Date(b.start_time).getTime() - new Date(a.start_time).getTime());
+      return [...future, ...past].slice(0, 6);
     }
-
-    // For schedule page: filter by active tab
     if (activeFilter === 'all') return schedules;
     if (activeFilter === 'today') {
-      return schedules.filter((s: any) => s.start_time && new Date(s.start_time).toDateString() === new Date().toDateString());
+      return schedules.filter(
+        (s: any) => s.start_time && new Date(s.start_time).toDateString() === new Date().toDateString(),
+      );
     }
     if (activeFilter === 'tomorrow') {
-      return schedules.filter((s: any) => s.start_time && new Date(s.start_time).toDateString() === new Date(Date.now() + 86400000).toDateString());
+      return schedules.filter(
+        (s: any) =>
+          s.start_time && new Date(s.start_time).toDateString() === new Date(Date.now() + 86400000).toDateString(),
+      );
     }
-    return schedules.filter((s: any) => s.start_time && new Date(s.start_time).toDateString() === activeFilter);
+    return schedules.filter(
+      (s: any) => s.start_time && new Date(s.start_time).toDateString() === activeFilter,
+    );
   }, [scheduleQuery.data, activeFilter, page]);
 
-
-  const [searchQuery, setSearchQuery] = useState('');
-  
   const [resolvedPosters, setResolvedPosters] = useState<string[]>([]);
   const [activePosterIdx, setActivePosterIdx] = useState(0);
-  const publicThemeConfig = (settingsQuery.data as unknown as { theme_config?: { team_point_posters?: string[] } } | undefined)?.theme_config;
+  const publicThemeConfig = (
+    settingsQuery.data as unknown as { theme_config?: { team_point_posters?: string[] } } | undefined
+  )?.theme_config;
 
-  React.useEffect(() => {
+  useEffect(() => {
     const rawPosters = showPublicMedia ? publicThemeConfig?.team_point_posters || [] : [];
     if (rawPosters.length === 0) {
       setResolvedPosters([]);
       return;
     }
-    
-    // Resolve storage object URLs
     const resolveUrls = async () => {
-      const urls = await Promise.all(rawPosters.map(async (p: string) => {
-        if (p.startsWith('b2://') || p.startsWith('r2://')) {
-          const key = p.replace(/^(?:b2|r2):\/\//, '');
-          try {
-             const signed = await storageService.getPresignedUrl(key, 'image/jpeg', 'download');
-             return signed;
-          } catch(e) {
-             return p;
+      const urls = await Promise.all(
+        rawPosters.map(async (p: string) => {
+          if (p.startsWith('b2://') || p.startsWith('r2://')) {
+            const key = p.replace(/^(?:b2|r2):\/\//, '');
+            try {
+              return await storageService.getPresignedUrl(key, 'image/jpeg', 'download');
+            } catch {
+              return p;
+            }
           }
-        }
-        return p;
-      }));
+          return p;
+        }),
+      );
       setResolvedPosters(urls);
     };
     resolveUrls();
   }, [publicThemeConfig?.team_point_posters, showPublicMedia]);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (resolvedPosters.length > 1) {
       const timer = setInterval(() => {
-        setActivePosterIdx(prev => (prev + 1) % resolvedPosters.length);
-      }, 4000);
+        setActivePosterIdx((prev) => (prev + 1) % resolvedPosters.length);
+      }, 4500);
       return () => clearInterval(timer);
     }
   }, [resolvedPosters.length]);
 
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
-
-  const handleSearch = (e: any) => {
+  const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      router.push(`/participant-result?tenant_id=${tenantId}&query=${encodeURIComponent(searchQuery.trim())}`);
+      router.push(
+        `/participant-result?tenant_id=${encodeURIComponent(tenantId)}&query=${encodeURIComponent(searchQuery.trim())}`,
+      );
     }
   };
 
-  // Ticker Logic
-  const tickerItems = useMemo(() => {
-    if (!publishedResultsQuery.data || publishedResultsQuery.data.length === 0) return ["Welcome to Festevent"];
-    return publishedResultsQuery.data.slice(0, 10).map((r: any) => {
-      const topWinner = r.participants?.find((p: any) => p.position === 1);
-      return `RESULT PUBLISHED: ${r.item_name} ${r.participant_category_code ? `(${r.participant_category_code})` : ''} - 1st Place: ${topWinner?.name || 'Announced'}`;
-    });
-  }, [publishedResultsQuery.data]);
-  
-  const tickerString = tickerItems.join(' | ');
-
-  // Schedule Logic
   const liveSchedules = useMemo(() => {
     if (!scheduleQuery.data) return [];
     return scheduleQuery.data
-      .filter((s: any) => s.status === 'Ongoing' || s.status === 'Upcoming')
+      .filter((s: any) => String(s.status || '').toLowerCase() === 'ongoing' || String(s.status || '').toLowerCase() === 'upcoming')
       .slice(0, 2);
   }, [scheduleQuery.data]);
 
-  // Leaderboard Logic
   const topUnits = useMemo(() => {
-    let data: any[] = organisationQuery.data || [];
-    if (data.length === 0) {
-      // Mock data for preview when no real data exists
-      data = [
-        { organisation_name: "Victoria", total_points: 0, first_place_count: 0, organisation_id: '1' },
-        { organisation_name: "Gloria", total_points: 0, first_place_count: 0, organisation_id: '2' },
-        { organisation_name: "Aurelia", total_points: 0, first_place_count: 0, organisation_id: '3' }
-      ];
-    }
-    
-    const maxPoints = Math.max(...data.map((r: any) => r.total_points), 1);
+    const data: any[] = organisationQuery.data || [];
+    const maxPoints = Math.max(...data.map((r: any) => Number(r.total_points || 0)), 1);
     return [...data]
-      .sort((a: any, b: any) => b.total_points - a.total_points)
-      .slice(0, page === 'units' ? undefined : 5) // Display all for units page, otherwise top 5
+      .sort((a: any, b: any) => Number(b.total_points || 0) - Number(a.total_points || 0))
+      .slice(0, page === 'units' ? undefined : 4)
       .map((unit: any, index: number) => ({
         ...unit,
         rank: index + 1,
-        percentage: Math.max((unit.total_points / maxPoints) * 100, 5) // At least 5% bar width
+        percentage: Math.max((Number(unit.total_points || 0) / maxPoints) * 100, 6),
       }));
   }, [organisationQuery.data, page]);
 
-  
-  const stats = React.useMemo(() => {
-    let campuses = 0;
-    let competitors = 0;
-
-    // Plan: Real campuses count
-    if (organisationQuery.data) {
-      campuses = organisationQuery.data.length;
-    }
-
-    // Plan: Real competitors count (falling back to 600 until registration API is integrated)
-    if (publishedResultsQuery.data && publishedResultsQuery.data.length > 0) {
-      const uniqueParticipants = new Set();
-      publishedResultsQuery.data.forEach(result => {
-        if ((result as any).participants) {
-          (result as any).participants.forEach((p: any) => uniqueParticipants.add(p.chest_no || p.name));
-        }
-      });
-      competitors = uniqueParticipants.size;
-    }
-
-    return { 
-      days: 40, // Hardcoded as requested
-      campuses: campuses > 0 ? campuses : 3, 
-      events: 72, // Hardcoded until items API is available publicly
-      competitors: competitors > 0 ? competitors : 600 
+  const stats = useMemo(() => {
+    const campuses = (organisationQuery.data || []).length;
+    const publishedCount = groupedItemResults.length;
+    const scheduleCount = (scheduleQuery.data || []).length;
+    const uniqueParticipants = new Set<string>();
+    (publishedResultsQuery.data || []).forEach((r: any) => {
+      if (r.chest_number || r.participant_name) {
+        uniqueParticipants.add(String(r.chest_number || r.participant_name));
+      }
+    });
+    return {
+      campuses,
+      publishedCount,
+      scheduleCount,
+      competitors: uniqueParticipants.size,
     };
-  }, [organisationQuery.data, publishedResultsQuery.data]);
+  }, [organisationQuery.data, groupedItemResults.length, scheduleQuery.data, publishedResultsQuery.data]);
 
-  const marqueeSchedules = React.useMemo(() => {
-    if (filteredSchedules.length === 0) return [];
-    const minCards = 12; // Ensure at least 12 cards to fill screen
-    const items = [];
-    while (items.length < minCards) {
-      items.push(...filteredSchedules);
-    }
-    // Duplicate once more to ensure seamless scroll animation
-    return [...items, ...items];
-  }, [filteredSchedules]);
-
-  // Determine if the current page's critical data is still loading
-  const isPageDataLoading = React.useMemo(() => {
+  const isPageDataLoading = useMemo(() => {
     if (settingsQuery.isLoading) return true;
     if (page === 'schedule' && scheduleQuery.isLoading) return true;
     if (page === 'units' && organisationQuery.isLoading) return true;
     if (page === 'items' && publishedResultsQuery.isLoading) return true;
     return false;
-  }, [page, settingsQuery.isLoading, scheduleQuery.isLoading, organisationQuery.isLoading, publishedResultsQuery.isLoading]);
+  }, [
+    page,
+    settingsQuery.isLoading,
+    scheduleQuery.isLoading,
+    organisationQuery.isLoading,
+    publishedResultsQuery.isLoading,
+  ]);
 
-  if (publicFeaturesLoading) return <View style={{ flex: 1, minHeight: '100vh' as any, backgroundColor: '#ECE7E8', alignItems: 'center', justifyContent: 'center' }}><Swirling className="w-16 h-16 text-[#1D1E20]" /></View>;
-  if (!showPublicPage) return <PublicUnavailableScreen title="Public page unavailable." message="The festival administrator has disabled the public page." />;
-  if ((page === 'schedule' && !showPublicSchedule)
-    || (page === 'units' && !showPublicBoard)
-    || (page === 'items' && !showPublicResults)
-    || (page === 'media' && !showPublicMedia)) {
-    return <PublicUnavailableScreen title="This public section is unavailable." message="The festival administrator has disabled this public section." />;
+  if (publicFeaturesLoading) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          minHeight: '100vh' as any,
+          backgroundColor: '#FDF8F2',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Swirling className="w-12 h-12 text-[#1B1A19]" />
+      </View>
+    );
+  }
+  if (!showPublicPage) {
+    return (
+      <PublicUnavailableScreen
+        title="Public page unavailable."
+        message="The festival administrator has disabled the public page."
+      />
+    );
+  }
+  if (
+    (page === 'schedule' && !showPublicSchedule) ||
+    (page === 'units' && !showPublicBoard) ||
+    (page === 'items' && !showPublicResults) ||
+    (page === 'media' && !showPublicMedia)
+  ) {
+    return (
+      <PublicUnavailableScreen
+        title="This public section is unavailable."
+        message="The festival administrator has disabled this public section."
+      />
+    );
   }
 
+  const leadingTeam = topUnits[0];
+  const liveStage = liveSchedules[0];
+  const heroPhotoSrc = resolvedPosters[0] || generatedPosters[0]?.resolved_url || EDITORIAL_IMAGES.hero;
+  const momentPhoto1 = resolvedPosters[0] || generatedPosters[0]?.resolved_url || EDITORIAL_IMAGES.stage;
+  const momentPhoto2 = resolvedPosters[1] || generatedPosters[1]?.resolved_url || EDITORIAL_IMAGES.crowd;
+  const latestBulletinResult = groupedItemResults[0];
+
+  const subpageMeta: Record<string, { eyebrow: string; title: string; subtitle: string }> = {
+    units: {
+      eyebrow: 'Official Championship Standings',
+      title: 'Team & House Rankings',
+      subtitle: 'Live overall points tallied directly from verified published results.',
+    },
+    items: {
+      eyebrow: 'Verified Verdicts',
+      title: 'Published Competition Results',
+      subtitle: 'Search by programme name or filter by category to inspect winners and grades.',
+    },
+    schedule: {
+      eyebrow: 'Clash-Free Timetable',
+      title: 'Festival Stage Schedule',
+      subtitle: 'Track upcoming stage times, venues, and live verification status.',
+    },
+    media: {
+      eyebrow: 'Official Press & Posters',
+      title: 'Festival Media & Gallery',
+      subtitle: 'Download high-resolution winner posters and stage photography.',
+    },
+  };
+
   return (
-    <div style={{ flex: 1, width: "100%", height: "100vh", overflowY: "auto", overflowX: "hidden" }} className="bg-[#ECE7E8] text-[#1D1E20] font-body-md antialiased relative">
-      {/* 5-color spectrum top hairline */}
-      <div className="h-1 w-full" style={{ background: 'linear-gradient(90deg, #0B70B8 0%, #0C8B69 25%, #F2A723 50%, #E85A28 75%, #F3B5C2 100%)' }} />
-      <InitialLoader isReady={isAppReady} />
+    <div
+      style={{
+        flex: 1,
+        width: '100%',
+        height: '100vh',
+        overflowY: 'auto',
+        overflowX: 'hidden',
+        backgroundColor: palette.canvas,
+        color: palette.ink,
+        fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
+      }}
+      className="antialiased relative"
+    >
+      <InitialLoader isReady={isAppReady} brandName={festivalTitle} />
+
       <Head>
-        <title>{settingsQuery.data?.public_festival_name || 'Festevent · by JAMEE Labs'}</title>
-        <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
-        <link href="https://fonts.googleapis.com" rel="preconnect"/>
-        <link crossOrigin="anonymous" href="https://fonts.gstatic.com" rel="preconnect"/>
-        <style>{`
-          .marquee-container { overflow: hidden; white-space: nowrap; }
-          .marquee-content { display: inline-block; animation: marquee 30s linear infinite; }
-          @keyframes marquee { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } }
-          .schedule-marquee-container { display: flex; overflow: hidden; width: 100%; position: relative; }
-          .schedule-marquee-track { display: flex; gap: 1.5rem; animation: schedule-marquee 90s linear infinite; width: max-content; }
-          .schedule-marquee-container:hover .schedule-marquee-track { animation-play-state: paused; }
-          @keyframes schedule-marquee { 0% { transform: translateX(0); } 100% { transform: translateX(calc(-50% - 0.75rem)); } }
-          .handjet-wrapper, .handjet-wrapper *:not(.material-symbols-outlined):not(.keep-font) {
-            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", sans-serif !important;
-          }
-          @media (prefers-reduced-motion: no-preference) {
-              .fade-in-up { opacity: 0; transform: translateY(30px); transition: opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1), transform 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
-              .fade-in-up.visible { opacity: 1; transform: translateY(0); }
-              .hover-lift { transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
-              .hover-lift:hover { transform: translateY(-2px); box-shadow: 0 14px 28px -12px rgba(29, 30, 32, 0.25); }
-              @keyframes subtle-motion {
-                  0%, 100% { color: #0B70B8; }
-                  50% { color: #0C8B69; }
-              }
-              .animate-subtle-motion { animation: subtle-motion 3s ease-in-out infinite; display: inline-block; }
-              .glass-text { color: #1D1E20; }
-          }
-          @media (prefers-reduced-motion: reduce) {
-              .fade-in-up { opacity: 1; transform: none; }
-              .hover-lift { transition: none; }
-              .hover-lift:hover { transform: none; }
-              .animate-subtle-motion { animation: none; }
-          }
-        `}</style>
+        <title>{festivalTitle} · Official Festival Portal</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+          rel="stylesheet"
+        />
       </Head>
 
-      {/* TopAppBar (Ticker) */}
-      <div className="bg-[#1D1E20] text-[#F4F0F0] font-label-sm text-label-sm uppercase tracking-widest docked full-width top-0 z-[60] h-9 flex items-center px-margin-desktop overflow-hidden whitespace-nowrap border-b border-[#2A2B2E]">
-        <div className="flex items-center md:gap-3 w-full max-w-container-max mx-auto px-2 md:px-0">
-            <span className="hidden md:block material-symbols-outlined text-[#F3B5C2] shrink-0 z-10" style={{fontVariationSettings:"'FILL' 1", fontSize: "16px"}}>sensors</span>
-            <div className="marquee-container flex-1 overflow-hidden relative" style={{ display: 'flex', alignItems: 'center' }}>
-              <span className="marquee-content whitespace-nowrap text-xs font-semibold">{tickerString}</span>
-            </div>
-          </div>
-      </div>
-
-      {/* Apple Liquid Glass TopNavBar */}
-      <nav className="sticky top-3 z-50 px-4 pt-3">
-        <div className="flex justify-between items-center px-5 py-3 max-w-[1220px] mx-auto rounded-full bg-[#ECE7E8]/80 backdrop-blur-xl border border-[#1D1E20]/10 shadow-sm">
-          <Link className="flex items-center gap-2.5 tracking-tight" href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}>
-            <img src="/brand/festevent-icon-192.png" alt="Festevent" className="h-8 w-8 rounded-lg border border-[#1D1E20]/10 object-cover" />
-            <span className="text-lg font-extrabold tracking-tight text-[#1D1E20]">festevent</span>
-            <span className="bg-[#F3B5C2] text-[#1D1E20] text-[11px] font-extrabold px-2 py-0.5 rounded-full">26</span>
+      {/* Clean 3-Zone Editorial Top Navigation */}
+      <header
+        className="sticky top-0 z-50 border-b border-[#1B1A19]/[0.06]"
+        style={{
+          backgroundColor: 'rgba(253, 248, 242, 0.9)',
+          backdropFilter: 'blur(18px)',
+          WebkitBackdropFilter: 'blur(18px)',
+        }}
+      >
+        <div className="max-w-[1240px] mx-auto px-3.5 sm:px-5 md:px-7 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 sm:gap-4">
+          <Link
+            href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}
+            className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink"
+          >
+            <img
+              src={brandLogo}
+              alt={festivalTitle}
+              referrerPolicy="no-referrer"
+              className="h-9 w-9 rounded-xl border border-[#1B1A19]/10 object-cover bg-white shrink-0"
+            />
+            <span
+              className="text-base sm:text-lg font-extrabold tracking-tight text-[#1B1A19] truncate max-w-[165px] sm:max-w-[230px]"
+              style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+            >
+              {festivalTitle}
+            </span>
           </Link>
-          <div className="hidden md:flex gap-2">
-            <Link className={`px-3.5 py-1.5 rounded-full font-semibold text-sm transition-colors ${page === 'landing' ? 'bg-[#1D1E20] text-[#F4F0F0]' : 'text-[#1D1E20]/75 hover:bg-[#1D1E20]/10'}`} href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}>Home</Link>
-            {showPublicSchedule && <Link className={`px-3.5 py-1.5 rounded-full font-semibold text-sm transition-colors ${page === 'schedule' ? 'bg-[#1D1E20] text-[#F4F0F0]' : 'text-[#1D1E20]/75 hover:bg-[#1D1E20]/10'}`} href={`/leaderboard/schedule?tenant_id=${tenantId}`}>Schedule</Link>}
-            {showPublicBoard && <>
-              <Link className={`px-3.5 py-1.5 rounded-full font-semibold text-sm transition-colors ${page === 'units' ? 'bg-[#1D1E20] text-[#F4F0F0]' : 'text-[#1D1E20]/75 hover:bg-[#1D1E20]/10'}`} href={`/leaderboard/unit-rankings?tenant_id=${tenantId}`}>Teams</Link>
-              <Link className="px-3.5 py-1.5 rounded-full font-semibold text-sm text-[#1D1E20]/75 hover:bg-[#1D1E20]/10 transition-colors" href={`/leaderboard/individual-rankings?tenant_id=${tenantId}`}>Individuals</Link>
-            </>}
-            {showPublicResults && <Link className={`px-3.5 py-1.5 rounded-full font-semibold text-sm transition-colors ${page === 'items' ? 'bg-[#1D1E20] text-[#F4F0F0]' : 'text-[#1D1E20]/75 hover:bg-[#1D1E20]/10'}`} href={`/leaderboard/item-results?tenant_id=${tenantId}`}>Results</Link>}
-            {showPublicMedia && <Link className={`px-3.5 py-1.5 rounded-full font-semibold text-sm transition-colors ${page === 'media' ? 'bg-[#1D1E20] text-[#F4F0F0]' : 'text-[#1D1E20]/75 hover:bg-[#1D1E20]/10'}`} href={`/leaderboard/media?tenant_id=${tenantId}`}>Posters</Link>}
-          </div>
-          <div className="flex items-center gap-3">
-            <Link href="/login" className="hidden md:inline-flex bg-[#1D1E20] text-[#F4F0F0] px-5 py-2 rounded-full font-bold text-xs tracking-wide hover:bg-[#0B70B8] transition-colors">Portal Sign In</Link>
-              <button 
-                className="md:hidden text-[#1D1E20] p-1.5 rounded-full bg-white/70 border border-[#1D1E20]/10"
-                onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              >
-                <span className="material-symbols-outlined text-2xl">
-                  {isMobileMenuOpen ? 'close' : 'menu'}
-                </span>
-              </button>
-          </div>
-        </div>
-      </nav>
 
-        {/* Mobile Menu Overlay */}
-        <div 
-          className={`md:hidden fixed inset-0 bg-black/95 backdrop-blur-3xl z-40 transition-all duration-300 ease-in-out flex flex-col pt-32 px-6 ${
-            isMobileMenuOpen ? 'opacity-100 translate-y-0 pointer-events-auto' : 'opacity-0 -translate-y-full pointer-events-none'
-          }`}
-        >
-          <div className="flex flex-col gap-6 font-['Handjet'] text-3xl uppercase tracking-widest">
-            <Link 
-              className={`transition-colors duration-200 border-b border-white/10 pb-4 ${page === 'landing' ? 'text-[#c69a53]' : 'text-white'}`} 
+          <nav
+            aria-label="Festival sections"
+            className="hidden md:flex items-center gap-1 p-1 rounded-full bg-white/85 border border-[#1B1A19]/10"
+          >
+            <Link
               href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}
-              onPress={() => setIsMobileMenuOpen(false)}
+              className={`px-3.5 py-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-colors ${
+                page === 'landing' ? 'bg-[#FCD919] text-[#1B1A19]' : 'text-[#5A5753] hover:text-[#1B1A19]'
+              }`}
             >
               Home
             </Link>
-            {showPublicSchedule && <Link
-              className={`transition-colors duration-200 border-b border-white/10 pb-4 ${page === 'schedule' ? 'text-[#c69a53]' : 'text-white'}`} 
-              href={`/leaderboard/schedule?tenant_id=${tenantId}`}
-              onPress={() => setIsMobileMenuOpen(false)}
+            {showPublicBoard && (
+              <Link
+                href={`/leaderboard/unit-rankings?tenant_id=${tenantId}`}
+                className={`px-3.5 py-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-colors ${
+                  page === 'units' ? 'bg-[#FCD919] text-[#1B1A19]' : 'text-[#5A5753] hover:text-[#1B1A19]'
+                }`}
+              >
+                Standings
+              </Link>
+            )}
+            {showPublicResults && (
+              <Link
+                href={`/leaderboard/item-results?tenant_id=${tenantId}`}
+                className={`px-3.5 py-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-colors ${
+                  page === 'items' ? 'bg-[#FCD919] text-[#1B1A19]' : 'text-[#5A5753] hover:text-[#1B1A19]'
+                }`}
+              >
+                Results
+              </Link>
+            )}
+            {showPublicSchedule && (
+              <Link
+                href={`/leaderboard/schedule?tenant_id=${tenantId}`}
+                className={`px-3.5 py-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-colors ${
+                  page === 'schedule' ? 'bg-[#FCD919] text-[#1B1A19]' : 'text-[#5A5753] hover:text-[#1B1A19]'
+                }`}
+              >
+                Schedule
+              </Link>
+            )}
+            {showPublicMedia && (
+              <Link
+                href={`/leaderboard/media?tenant_id=${tenantId}`}
+                className={`px-3.5 py-1.5 rounded-full text-sm font-bold whitespace-nowrap transition-colors ${
+                  page === 'media' ? 'bg-[#FCD919] text-[#1B1A19]' : 'text-[#5A5753] hover:text-[#1B1A19]'
+                }`}
+              >
+                Media
+              </Link>
+            )}
+          </nav>
+
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Link
+              href="/login"
+              className="hidden sm:inline-flex items-center justify-center h-10 px-5 rounded-full bg-[#1B1A19] text-[#FDF8F2] text-xs font-bold whitespace-nowrap hover:opacity-90 transition-opacity"
             >
-              Schedule
-            </Link>}
-            {showPublicBoard && <Link
-              className={`transition-colors duration-200 border-b border-white/10 pb-4 ${page === 'units' ? 'text-[#c69a53]' : 'text-white'}`} 
-              href={`/leaderboard/unit-rankings?tenant_id=${tenantId}`}
-              onPress={() => setIsMobileMenuOpen(false)}
+              Portal Login
+            </Link>
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              aria-label="Toggle navigation menu"
+              className="md:hidden w-11 h-11 rounded-full bg-white border border-[#1B1A19]/10 text-[#1B1A19] flex items-center justify-center"
             >
-              Teams
-            </Link>}
-            {showPublicBoard && <Link
-              className="transition-colors duration-200 border-b border-white/10 pb-4 text-white"
-              href={`/leaderboard/individual-rankings?tenant_id=${tenantId}`}
-              onPress={() => setIsMobileMenuOpen(false)}
-            >
-              Individuals
-            </Link>}
-            {showPublicResults && <Link
-              className={`transition-colors duration-200 border-b border-white/10 pb-4 ${page === 'items' ? 'text-[#c69a53]' : 'text-white'}`} 
-              href={`/leaderboard/item-results?tenant_id=${tenantId}`}
-              onPress={() => setIsMobileMenuOpen(false)}
-            >
-              Results
-            </Link>}
-            {showPublicMedia && <Link
-              className={`transition-colors duration-200 border-b border-white/10 pb-4 ${page === 'media' ? 'text-[#c69a53]' : 'text-white'}`} 
-              href={`/leaderboard/media?tenant_id=${tenantId}`}
-              onPress={() => setIsMobileMenuOpen(false)}
-            >
-              Posters
-            </Link>}
-            <button className="mt-8 bg-[#c69a53] text-black px-6 py-4 rounded-xl font-bold text-2xl uppercase tracking-widest shadow-sm">
-              Get In Touch
+              <span className="material-symbols-outlined text-xl">
+                {isMobileMenuOpen ? 'close' : 'menu'}
+              </span>
             </button>
           </div>
         </div>
+      </header>
 
-      <main>
+      {/* Mobile Navigation Drawer */}
+      {isMobileMenuOpen && (
+        <div className="md:hidden fixed inset-0 z-40 bg-[#FDF8F2] pt-24 px-5 pb-8 flex flex-col justify-between gap-6 overflow-y-auto">
+          <div className="flex flex-col gap-2">
+            {[
+              { label: 'Home', href: `/leaderboard?tenant_id=${tenantId}&bypass_html=true`, active: page === 'landing', show: true },
+              { label: 'Team Standings', href: `/leaderboard/unit-rankings?tenant_id=${tenantId}`, active: page === 'units', show: showPublicBoard },
+              { label: 'Individual Rankings', href: `/leaderboard/individual-rankings?tenant_id=${tenantId}`, active: false, show: showPublicBoard },
+              { label: 'Published Results', href: `/leaderboard/item-results?tenant_id=${tenantId}`, active: page === 'items', show: showPublicResults },
+              { label: 'Stage Schedule', href: `/leaderboard/schedule?tenant_id=${tenantId}`, active: page === 'schedule', show: showPublicSchedule },
+              { label: 'Media & Posters', href: `/leaderboard/media?tenant_id=${tenantId}`, active: page === 'media', show: showPublicMedia },
+            ]
+              .filter((item) => item.show)
+              .map((item) => (
+                <Link
+                  key={item.label}
+                  href={item.href}
+                  onPress={() => setIsMobileMenuOpen(false)}
+                  className={`px-5 py-4 rounded-2xl text-xl font-extrabold transition-colors ${
+                    item.active ? 'bg-[#FCD919] text-[#1B1A19]' : 'bg-white text-[#1B1A19] border border-[#1B1A19]/10'
+                  }`}
+                  style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                >
+                  {item.label}
+                </Link>
+              ))}
+          </div>
+          <div className="grid gap-2.5">
+            <Link
+              href={`/candidate-search?tenant_id=${tenantId}`}
+              onPress={() => setIsMobileMenuOpen(false)}
+              className="w-full py-3.5 rounded-full bg-[#B1D577] text-[#1B1A19] text-center font-bold text-sm"
+            >
+              Candidate Finder
+            </Link>
+            <Link
+              href="/login"
+              onPress={() => setIsMobileMenuOpen(false)}
+              className="w-full py-3.5 rounded-full bg-[#1B1A19] text-[#FDF8F2] text-center font-bold text-sm"
+            >
+              Portal Login
+            </Link>
+          </div>
+        </div>
+      )}
+
+      <main className="max-w-[1240px] mx-auto px-4 md:px-7 pt-4 pb-12">
         {isPageDataLoading && page !== 'landing' ? (
-          <div className="flex-1 min-h-[70vh] flex flex-col items-center justify-center gap-6 fade-in-up visible">
-            <Swirling className="w-16 h-16 text-white" />
-            <p className="font-['Handjet'] text-sm tracking-widest text-[#c69a53] uppercase animate-pulse">Loading Content...</p>
+          <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4">
+            <Swirling className="w-12 h-12 text-[#1B1A19]" />
+            <p className="text-sm font-bold text-[#5A5753]">Loading live festival feed…</p>
           </div>
         ) : (
           <>
-          {page === 'landing' && (<>{/* Hero Section */}
-        <section className="hidden md:block p-6 w-full max-w-full mx-auto fade-in-up visible hero-section">
-          <div className="relative w-full rounded-[2.5rem] overflow-hidden min-h-fit md:min-h-[85vh] flex items-center shadow-2xl border-[1.5px] border-white/10 ring-1 ring-white/5 bg-black shadow-[inset_0_0_40px_rgba(255,255,255,0.05)]">
-            
-            {/* Background Video using Load Manager */}
-            <VideoBackground />
-            
-            {/* Slight blur overlay and glassy inner border */}
-            <div className="absolute inset-0 backdrop-blur-[3px] bg-black/20 z-10 pointer-events-none"></div>
-            <div className="absolute inset-0 rounded-[2.5rem] border-[1px] border-white/10 z-10 pointer-events-none"></div>
-            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20 z-10 pointer-events-none"></div>
-            
-            {/* Top Right Logo Placeholder */}
-            <div className="absolute top-8 right-8 md:top-12 md:right-12 z-30">
-              <div className="relative w-20 h-20 md:w-28 md:h-28 rounded-full bg-black/10 backdrop-blur-sm border border-white/5 shadow-xl hover:scale-105 transition-transform duration-300 overflow-hidden">
-                <img 
-                  src="/brand/festevent-icon.svg"
-                  alt="Logo" 
-                  className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[95%] h-[95%] object-contain mix-blend-screen"
-                />
-              </div>
-            </div>
+            {/* LANDING PAGE WIREFRAME */}
+            {page === 'landing' && (
+              <div className="space-y-12 md:space-y-16">
+                {/* 1. Rounded Multi-Stop Tenant-Tinted Gradient Hero */}
+                <section
+                  className="relative rounded-t-[32px] overflow-hidden shadow-[0_28px_64px_-32px_rgba(27,26,25,0.28)]"
+                  style={{ background: palette.heroGradientCss }}
+                >
+                  <EditorialCurvyRibbon
+                    idSuffix="react-hero"
+                    phrases={[
+                      'Live Standings',
+                      'Verified Results',
+                      'Stage Schedule',
+                      'Cultural Moments',
+                      'Official Scoreboard',
+                    ]}
+                  />
 
-            {/* Left Aligned Content */}
-            <div className="relative z-20 w-full p-8 md:p-16 lg:p-24 flex flex-col items-start text-left max-w-4xl">
-              <div className="inline-flex items-center gap-2 bg-[#ffeedb]/10 text-[#f5d0a9] px-4 py-2 rounded-full mb-8 font-label-sm text-label-sm uppercase tracking-widest border border-[#f5d0a9]/20 shadow-sm backdrop-blur-sm">
-                <span className="w-2 h-2 rounded-full bg-[#f5d0a9]"></span>
-                ADSA ART FIESTA 2.0
-              </div>
-              
-              <h1 className="font-display-xl-mobile md:font-display-xl text-display-xl-mobile md:text-display-xl glass-text mb-6 leading-tight font-bold">
-                <span style={{fontFamily: "Barabara, sans-serif"}} className="uppercase tracking-wide">FESTEVENT</span><br />
-                Between <span className="text-[#009499] animate-subtle-motion drop-shadow-lg" style={{fontFamily:"Outfit_400Regular"}}>Pixels</span><br />
-                and <span className="text-[#009499] animate-subtle-motion drop-shadow-lg" style={{fontFamily:"Outfit_400Regular"}}>People</span>
-              </h1>
-              
-              <p className="font-body-lg text-body-lg text-white/80 mb-10 max-w-2xl leading-relaxed">
-                Where the eternal word meets the universal language of art. A celebration of sacred expression and creative excellence.
-              </p>
-              
-              <div className="flex flex-col sm:flex-row gap-4 justify-start items-center w-full sm:w-auto">
-                <a href="#leaderboard" className="hover-lift w-full sm:w-auto bg-monday-blue text-white px-8 py-4 rounded-full font-title-md text-title-md hover:bg-[#154a85] transition-all flex items-center justify-center gap-2 shadow-md">
-                  <span className="material-symbols-outlined">emoji_events</span>
-                  View Leaderboard
-                </a>
-                {showPublicSchedule && <a href="#live-schedule" className="hover-lift w-full sm:w-auto border border-white/20 text-white px-8 py-4 rounded-full font-title-md text-title-md hover:bg-[#333] transition-all flex items-center justify-center gap-2 bg-black/30 backdrop-blur-sm shadow-sm">
-                  <span className="material-symbols-outlined">calendar_today</span>
-                  Today&apos;s Schedule</a>}
-                  {showPublicResults && <Link href={`/leaderboard/item-results?tenant_id=${tenantId}`} className="hover-lift w-full sm:w-auto border border-[#c69a53]/40 text-[#c69a53] px-8 py-4 rounded-full font-title-md text-title-md hover:bg-[#c69a53]/10 transition-all flex items-center justify-center gap-2 bg-black/30 backdrop-blur-sm shadow-sm">
-                    <span className="material-symbols-outlined">format_list_numbered</span>
-                    Item Results
-                  </Link>}
-              </div>
-            </div>
-          </div>
-        </section>
+                  <div className="relative z-10 px-4 sm:px-8 md:px-12 pt-6 sm:pt-8 md:pt-12 pb-16 sm:pb-20 md:pb-24 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+                    {/* First: Hero Visual + Floating Live Highlight Card */}
+                    <div className="lg:col-span-5 min-w-0 flex flex-col gap-3.5 sm:gap-4">
+                      <div className="rounded-[24px] sm:rounded-[28px] overflow-hidden aspect-[4/3] border-[3px] sm:border-4 border-[#FDF8F2]/95 shadow-[0_24px_52px_-22px_rgba(27,26,25,0.34)] bg-white/30">
+                        <EditorialImageFrame
+                          src={heroPhotoSrc}
+                          alt={`${festivalTitle} sunlit pavilion and championship trophy`}
+                          fallbackTitle={festivalTitle}
+                          fallbackAccent={palette.brand}
+                          className="w-full h-full object-cover block"
+                        />
+                      </div>
 
-        {/* Mobile Hero Section */}
-        <section className="block md:hidden p-4 w-full mx-auto fade-in-up visible hero-section">
-          <div className="relative w-full rounded-[2.5rem] overflow-hidden min-h-[80vh] flex flex-col items-center justify-center shadow-2xl border-[1px] border-white/10 ring-1 ring-white/5 bg-black shadow-[inset_0_0_40px_rgba(255,255,255,0.05)]">
-            <VideoBackground />
-            <div className="absolute inset-0 backdrop-blur-[3px] bg-black/30 z-10 pointer-events-none"></div>
-            <div className="absolute inset-0 rounded-[2.5rem] border-[1px] border-white/10 z-10 pointer-events-none"></div>
-            <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-black/20 z-10 pointer-events-none"></div>
-            
-            <div className="relative z-20 w-full p-6 flex flex-col items-center text-center mt-12">
-              <div className="relative w-20 h-20 rounded-full bg-black/20 backdrop-blur-md border border-white/10 shadow-xl mb-6">
-                <img src="/brand/festevent-icon.svg" alt="Festevent logo" className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[90%] h-[90%] object-contain" />
-              </div>
+                      <div className="rounded-[22px] bg-white p-3 sm:p-3.5 border border-[#1B1A19]/10 shadow-[0_20px_44px_-22px_rgba(27,26,25,0.3)] flex flex-col xs:flex-row sm:flex-row items-stretch sm:items-center gap-3 sm:gap-3.5">
+                        <div className="w-full h-28 sm:w-20 sm:h-20 rounded-2xl overflow-hidden shrink-0 bg-[#F6EFE6]">
+                          <EditorialImageFrame
+                            src={momentPhoto1}
+                            alt="Gold championship trophies and stage instruments"
+                            fallbackTitle="Live"
+                            fallbackAccent={palette.brand}
+                            className="w-full h-full object-cover block"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <span className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#5A5753]">
+                            {leadingTeam ? 'Current #1 Leader' : liveStage ? 'On Stage Now' : 'Live Scoreboard'}
+                          </span>
+                          <p
+                            className="text-base font-extrabold text-[#1B1A19] truncate"
+                            style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                          >
+                            {leadingTeam
+                              ? leadingTeam.organisation_name || leadingTeam.name || 'Leading Team'
+                              : liveStage
+                                ? liveStage.items?.item_name_en || liveStage.items?.name || 'Active Session'
+                                : festivalTitle}
+                          </p>
+                          <p className="text-xs font-semibold text-[#5A5753] tabular-nums">
+                            {leadingTeam
+                              ? `${Number(leadingTeam.total_points || 0)} pts · ${Number(leadingTeam.first_place_count || 0)} first places`
+                              : liveStage
+                                ? liveStage.venues?.name || 'Main Stage'
+                                : 'Auto-synced verified scores'}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              router.push(
+                                showPublicBoard
+                                  ? `/leaderboard/unit-rankings?tenant_id=${tenantId}`
+                                  : `/leaderboard/item-results?tenant_id=${tenantId}`,
+                              )
+                            }
+                            className="mt-1 inline-flex items-center justify-center min-h-[36px] px-4 py-1.5 rounded-full bg-[#FCD919] text-[#1B1A19] text-xs font-extrabold"
+                          >
+                            View Standings
+                          </button>
+                        </div>
+                      </div>
+                    </div>
 
-              <div className="inline-flex items-center gap-2 bg-[#ffeedb]/10 text-[#f5d0a9] px-4 py-2 rounded-full mb-6 font-label-sm text-[10px] uppercase tracking-widest border border-[#f5d0a9]/20 shadow-sm backdrop-blur-sm">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#f5d0a9]"></span>
-                ADSA ART FIESTA 2.0
-              </div>
-              
-              <h1 className="text-[2.75rem] glass-text mb-4 leading-[1.1] font-bold">
-                <span style={{fontFamily: "Barabara, sans-serif"}} className="uppercase tracking-wide text-[2rem]">FESTEVENT</span><br />
-                Between <span className="text-[#009499] animate-subtle-motion drop-shadow-lg" style={{fontFamily:"Outfit_400Regular"}}>Pixels</span><br />
-                and <span className="text-[#009499] animate-subtle-motion drop-shadow-lg" style={{fontFamily:"Outfit_400Regular"}}>People</span>
-              </h1>
-              
-              <p className="text-white/70 text-xs mb-10 max-w-[260px] leading-relaxed">
-                Dive into the intersection of technology and humanity at the most anticipated art festival of the year.
-              </p>
-              
-              <div className="flex flex-col gap-3 w-full px-2">
-                <a href="#leaderboard" className="w-full bg-monday-blue text-white py-4 rounded-2xl font-bold text-sm hover:bg-[#154a85] transition-all flex items-center justify-center gap-2 shadow-md">
-                  <span className="material-symbols-outlined text-lg">emoji_events</span>
-                  View Leaderboard
-                </a>
-                {showPublicSchedule && <a href="#live-schedule" className="w-full border border-white/20 text-white py-4 rounded-2xl font-bold text-sm hover:bg-[#333] transition-all flex items-center justify-center gap-2 bg-black/30 backdrop-blur-sm shadow-sm">
-                  <span className="material-symbols-outlined text-lg">calendar_today</span>
-                  Live Schedule</a>}
-                  {showPublicResults && <Link href={`/leaderboard/item-results?tenant_id=${tenantId}`} className="w-full border border-[#c69a53]/40 text-[#c69a53] py-4 rounded-2xl font-bold text-sm hover:bg-[#c69a53]/10 transition-all flex items-center justify-center gap-2 bg-black/30 backdrop-blur-sm shadow-sm">
-                    <span className="material-symbols-outlined text-lg">format_list_numbered</span>
-                    Item Results
-                  </Link>}
-              </div>
-            </div>
-          </div>
-        </section>
+                    {/* Second: Official Live Festival Portal Widget */}
+                    <div
+                      className="lg:col-span-7 min-w-0 rounded-[24px] sm:rounded-[26px] p-5 sm:p-6 md:p-8 border border-white/75 shadow-[0_20px_44px_-26px_rgba(27,26,25,0.24)] space-y-4"
+                      style={{
+                        backgroundColor: 'rgba(253, 248, 242, 0.88)',
+                        backdropFilter: 'blur(18px)',
+                        WebkitBackdropFilter: 'blur(18px)',
+                      }}
+                    >
+                      <p className="text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.12em] text-[#5A5753] break-words">
+                        Official Live Festival Portal &middot; {festivalVenue}
+                      </p>
+                      <h1
+                        className="text-3xl sm:text-5xl md:text-[3.4rem] font-extrabold tracking-tight leading-[1.04] text-[#1B1A19] break-words"
+                        style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                      >
+                        {festivalTitle}
+                      </h1>
+                      <p className="text-sm sm:text-base text-[#443F3A] leading-relaxed max-w-xl">
+                        {festivalTagline}
+                      </p>
 
+                      <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                        <input
+                          type="search"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search chest number or participant name…"
+                          aria-label="Search participant"
+                          className="w-full sm:flex-1 h-12 px-5 rounded-full bg-white border border-[#1B1A19]/15 text-sm text-[#1B1A19] placeholder:text-[#7A726A] focus:outline-none focus:border-[#1B1A19]"
+                        />
+                        <button
+                          type="submit"
+                          className="w-full sm:w-auto h-12 px-6 rounded-full bg-[#FCD919] text-[#1B1A19] font-extrabold text-sm whitespace-nowrap border border-[#1B1A19]/10 hover:brightness-95 transition-all"
+                        >
+                          Find Candidate &rarr;
+                        </button>
+                      </form>
 
-        
+                      <div className="flex flex-wrap items-center gap-x-4 sm:gap-x-5 gap-y-2 pt-1 text-xs font-bold text-[#443F3A]">
+                        {showPublicBoard && (
+                          <Link href={`/leaderboard/unit-rankings?tenant_id=${tenantId}`} className="py-1 hover:underline">
+                            Team Standings &rarr;
+                          </Link>
+                        )}
+                        {showPublicBoard && (
+                          <Link href={`/leaderboard/individual-rankings?tenant_id=${tenantId}`} className="py-1 hover:underline">
+                            Individual Champions &rarr;
+                          </Link>
+                        )}
+                        {showPublicResults && (
+                          <Link href={`/leaderboard/item-results?tenant_id=${tenantId}`} className="py-1 hover:underline">
+                            Published Results &rarr;
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+                  </div>
 
-          </>)}
-          
-          {/* POST-HERO BACKGROUND WRAPPER */}
-          <div className="relative w-full bg-transparent">
-            {/* Background removed for uniformity */}
-            <div className="relative z-10 flex flex-col">
-              {page === 'landing' && (<>
-        {/* Stats Section */}
-        <div className="relative z-20 max-w-[1200px] w-full mx-auto px-4 mt-8 mb-20 fade-in-up visible">
-          <div className="bg-[#121212]/70 backdrop-blur-3xl border border-[#333] rounded-[2rem] p-6 md:p-10 flex flex-wrap items-center justify-between md:justify-around gap-6 shadow-2xl">
-            <div className="text-center">
-              <div className="text-3xl md:text-5xl font-['Handjet'] font-bold text-white mb-1">{stats.campuses}+</div>
-              <div className="text-[10px] md:text-xs uppercase tracking-[0.2em] text-white/50 font-bold">Teams</div>
-            </div>
-            <div className="hidden md:block w-px h-12 bg-[#333]"></div>
-            <div className="text-center">
-              <div className="text-3xl md:text-5xl font-['Handjet'] font-bold text-white mb-1">100+</div>
-              <div className="text-[10px] md:text-xs uppercase tracking-[0.2em] text-white/50 font-bold">Items</div>
-            </div>
-            <div className="hidden md:block w-px h-12 bg-[#333]"></div>
-            <div className="text-center">
-              <div className="text-3xl md:text-5xl font-['Handjet'] font-bold text-white mb-1">{stats.days}</div>
-              <div className="text-[10px] md:text-xs uppercase tracking-[0.2em] text-white/50 font-bold">Days of Digital</div>
-            </div>
-            <div className="hidden md:block w-px h-12 bg-[#333]"></div>
-            <div className="text-center">
-              <div className="text-3xl md:text-5xl font-['Handjet'] font-bold text-white mb-1">40+</div>
-              <div className="text-[10px] md:text-xs uppercase tracking-[0.2em] text-white/50 font-bold">Participants</div>
-            </div>
-          </div>
-        </div>
+                  <div className="absolute inset-x-0 bottom-[-1px] z-20">
+                    <ScallopWaveDivider fill={palette.canvas} height={38} />
+                  </div>
+                </section>
 
-        </>)}
-        {/* Live Schedule */}
-        {(page === 'landing' || page === 'schedule') && showPublicSchedule && (
-        
-          <section id="live-schedule" className="pt-4 md:pt-8 pb-section-gap max-w-full mx-auto fade-in-up visible handjet-wrapper overflow-hidden">
-            <div className="max-w-[1400px] mx-auto px-gutter flex justify-between items-end mb-8">
-              <div>
-                <h2 className="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg glass-text mb-2 font-bold">{page === 'schedule' ? 'Festival Schedule' : 'Event Schedule'}</h2>
-                <p className="font-body-lg text-body-lg text-slate-300">All scheduled programs across stages.</p>
-              </div>
-            </div>
-            
-            {page === 'schedule' && (
-              <div className="max-w-[1400px] mx-auto px-gutter flex flex-wrap gap-2 mb-8">
-                {filterTabs.map((tab) => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveFilter(tab.id)}
-                    className={`px-4 py-2 rounded-full font-title-sm text-title-sm transition-all ${
-                      activeFilter === tab.id 
-                        ? 'bg-monday-blue text-white shadow-md' 
-                        : 'bg-white/5 border border-white/10 text-white/70 hover:bg-white/10 hover:text-white'
-                    }`}
+                {/* 2. Centered Editorial Statement + Color-Block Bento Grid */}
+                <section className="space-y-8">
+                  <div className="max-w-2xl mx-auto text-center space-y-2.5">
+                    <h2
+                      className="text-3xl sm:text-4xl md:text-[2.6rem] font-extrabold tracking-tight leading-[1.1] text-[#1B1A19]"
+                      style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                    >
+                      Every stage, verdict, and celebration in one place{' '}
+                      <span className="inline-block px-3.5 py-1 rounded-full bg-[#FCD919] text-[#1B1A19] text-sm sm:text-base font-extrabold align-middle -rotate-3">
+                        live &amp; verified
+                      </span>
+                    </h2>
+                    <p className="text-sm sm:text-base text-[#5A5753] leading-relaxed">
+                      Real-time house points, verified grades, and clash-free schedules published directly from the official judging desk.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    {/* Sunshine Yellow Scoreboard Block */}
+                    <div className="md:col-span-5 rounded-[26px] p-6 md:p-7 bg-[#FCD919] text-[#1B1A19] flex flex-col justify-between gap-5">
+                      <div>
+                        <span className="text-xs font-extrabold uppercase tracking-[0.08em] opacity-70">
+                          Championship Race
+                        </span>
+                        <h3
+                          className="text-2xl md:text-3xl font-extrabold tracking-tight mt-1"
+                          style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                        >
+                          Live Scoreboard
+                        </h3>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-white/55">
+                        <div>
+                          <div
+                            className="text-3xl font-extrabold tabular-nums"
+                            style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                          >
+                            {stats.campuses}
+                          </div>
+                          <div className="text-xs font-bold opacity-75">Competing Teams</div>
+                        </div>
+                        <div>
+                          <div
+                            className="text-3xl font-extrabold tabular-nums"
+                            style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                          >
+                            {stats.publishedCount}
+                          </div>
+                          <div className="text-xs font-bold opacity-75">Published Results</div>
+                        </div>
+                      </div>
+                      <p className="text-sm leading-relaxed opacity-85">
+                        Scores are tallied automatically the instant judges verify and publish each item.
+                      </p>
+                    </div>
+
+                    {/* Photo Tile 1 */}
+                    <div className="md:col-span-4 rounded-[26px] overflow-hidden min-h-[200px] sm:min-h-[220px] aspect-[16/10] md:aspect-auto bg-[#F6EFE6]">
+                      <EditorialImageFrame
+                        src={EDITORIAL_IMAGES.stage}
+                        alt="Gold championship trophies and acoustic instruments"
+                        fallbackTitle="Stage & Trophies"
+                        fallbackAccent={palette.brand}
+                        className="w-full h-full object-cover block"
+                      />
+                    </div>
+
+                    {/* Tall Photo Tile 2 */}
+                    <div className="md:col-span-3 md:row-span-2 rounded-[26px] overflow-hidden min-h-[200px] sm:min-h-[240px] aspect-[16/10] md:aspect-auto bg-[#F6EFE6]">
+                      <EditorialImageFrame
+                        src={EDITORIAL_IMAGES.crowd}
+                        alt="Open-air festival amphitheater with colorful canopy ribbons"
+                        fallbackTitle="Festival Courtyard"
+                        fallbackAccent={palette.plum}
+                        className="w-full h-full object-cover block"
+                      />
+                    </div>
+
+                    {/* Wide Photo Tile 3 */}
+                    <div className="md:col-span-5 rounded-[26px] overflow-hidden min-h-[200px] sm:min-h-[220px] aspect-[16/10] md:aspect-auto bg-[#F6EFE6]">
+                      <EditorialImageFrame
+                        src={resolvedPosters[1] || EDITORIAL_IMAGES.hero}
+                        alt="Sunlit festival pavilion with silk drapes and lanterns"
+                        fallbackTitle="Festival Pavilion"
+                        fallbackAccent={palette.brand}
+                        className="w-full h-full object-cover block"
+                      />
+                    </div>
+
+                    {/* Matcha Lime Schedule Block */}
+                    <div className="md:col-span-4 rounded-[26px] p-6 md:p-7 bg-[#B1D577] text-[#1B1A19] flex flex-col justify-between gap-5">
+                      <div>
+                        <span className="text-xs font-extrabold uppercase tracking-[0.08em] opacity-70">
+                          Across Every Hall
+                        </span>
+                        <h3
+                          className="text-2xl md:text-3xl font-extrabold tracking-tight mt-1"
+                          style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                        >
+                          Active Programme
+                        </h3>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-white/55">
+                        <div>
+                          <div
+                            className="text-3xl font-extrabold tabular-nums"
+                            style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                          >
+                            {stats.scheduleCount}
+                          </div>
+                          <div className="text-xs font-bold opacity-75">Scheduled Slots</div>
+                        </div>
+                        <div>
+                          <div
+                            className="text-3xl font-extrabold tabular-nums"
+                            style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                          >
+                            {stats.competitors}
+                          </div>
+                          <div className="text-xs font-bold opacity-75">Ranked Entries</div>
+                        </div>
+                      </div>
+                      <p className="text-sm leading-relaxed opacity-85">
+                        Clash-free stage calls and real-time updates for participants and audiences.
+                      </p>
+                    </div>
+                  </div>
+                </section>
+
+                {/* 3. Wavy-Edge Tenant-Tinted Gradient Band: Leading Teams Podium */}
+                {showPublicBoard && (
+                  <section
+                    id="leaderboard"
+                    className="relative -mx-4 md:-mx-7 overflow-hidden"
+                    style={{ background: palette.bandGradientCss }}
                   >
-                    {tab.label}
-                  </button>
-                ))}
+                    <ScallopWaveDivider fill={palette.canvas} flip height={36} />
+                    <div className="max-w-[1184px] mx-auto px-5 md:px-10 py-10 md:py-14 space-y-8">
+                      <div className="flex flex-wrap items-end justify-between gap-4">
+                        <div style={{ color: palette.brandInk }}>
+                          <p className="text-xs font-extrabold uppercase tracking-[0.12em] opacity-85">
+                            Live Championship Podium
+                          </p>
+                          <h2
+                            className="text-3xl md:text-4xl font-extrabold tracking-tight mt-1"
+                            style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                          >
+                            Where Talent Meets The Podium
+                          </h2>
+                          <p className="text-sm opacity-90 mt-1">
+                            Top teams leading the overall standings right now.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => router.push(`/leaderboard/unit-rankings?tenant_id=${tenantId}`)}
+                          className="h-11 px-5 rounded-full bg-white/95 text-[#1B1A19] text-xs font-extrabold shadow-sm hover:bg-white transition-colors"
+                        >
+                          Full Standings &rarr;
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        {topUnits.length > 0 ? (
+                          topUnits.map((unit: any, idx: number) => {
+                            const rankColors = [
+                              { bg: '#FCD919', ink: '#1B1A19', label: '1st' },
+                              { bg: '#B1D577', ink: '#1B1A19', label: '2nd' },
+                              { bg: '#9A7BB5', ink: '#FFFFFF', label: '3rd' },
+                              { bg: '#F6EFE6', ink: '#1B1A19', label: `#${idx + 1}` },
+                            ];
+                            const badge = rankColors[idx] || rankColors[3];
+                            return (
+                              <button
+                                key={unit.organisation_id || idx}
+                                type="button"
+                                onClick={() => router.push(`/leaderboard/unit-rankings?tenant_id=${tenantId}`)}
+                                className="rounded-t-[56px] sm:rounded-t-[110px] rounded-b-[24px] bg-white/95 p-5 sm:p-6 text-center flex flex-col items-center gap-2.5 shadow-[0_20px_40px_-24px_rgba(27,26,25,0.34)] hover:-translate-y-1 transition-transform"
+                              >
+                                <span
+                                  className="w-[52px] h-[52px] rounded-full flex items-center justify-center text-base font-extrabold tabular-nums"
+                                  style={{
+                                    backgroundColor: badge.bg,
+                                    color: badge.ink,
+                                    fontFamily: '"Bricolage Grotesque", sans-serif',
+                                  }}
+                                >
+                                  {badge.label}
+                                </span>
+                                <span
+                                  className="text-lg font-extrabold text-[#1B1A19] leading-tight line-clamp-2"
+                                  style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                                >
+                                  {unit.organisation_name || unit.name || `Team ${idx + 1}`}
+                                </span>
+                                <span
+                                  className="text-3xl font-extrabold text-[#1B1A19] tabular-nums leading-none"
+                                  style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                                >
+                                  {Number(unit.total_points || 0)}
+                                </span>
+                                <span className="text-xs font-semibold text-[#5A5753] tabular-nums">
+                                  pts &middot; {Number(unit.first_place_count || 0)} gold
+                                </span>
+                              </button>
+                            );
+                          })
+                        ) : (
+                          <div className="col-span-full rounded-[24px] bg-white/95 p-8 text-center text-sm font-semibold text-[#5A5753]">
+                            Standings will appear here automatically once the first results are published.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <ScallopWaveDivider fill={palette.canvas} height={36} />
+                  </section>
+                )}
+
+                {/* 4. 3-Column Vertical Gallery & Live Moments Strip */}
+                <section className="space-y-6">
+                  <div className="max-w-xl mx-auto text-center space-y-2">
+                    <h2
+                      className="text-3xl md:text-4xl font-extrabold tracking-tight text-[#1B1A19]"
+                      style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                    >
+                      Captured, Shared, and Celebrated Live.
+                    </h2>
+                    <p className="text-sm text-[#5A5753]">
+                      Official winner posters, stage moments, and live announcements straight from the venue.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="relative rounded-[26px] overflow-hidden min-h-[280px] sm:min-h-[340px] border border-[#1B1A19]/10 bg-[#F6EFE6] flex flex-col justify-end">
+                      <EditorialImageFrame
+                        src={momentPhoto1}
+                        alt="Gold trophies and festival stage instruments"
+                        fallbackTitle="Stage & Trophies"
+                        fallbackAccent={palette.brand}
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                      <div className="relative z-10 p-5 bg-gradient-to-t from-black/80 via-black/35 to-transparent text-white">
+                        <span className="text-[11px] font-bold uppercase tracking-wider opacity-85">
+                          Festival Gallery
+                        </span>
+                        <h3
+                          className="text-lg font-extrabold mt-0.5"
+                          style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                        >
+                          Stage &amp; Trophy Spotlight
+                        </h3>
+                      </div>
+                    </div>
+
+                    <div
+                      className="rounded-[26px] p-6 sm:p-7 min-h-[260px] sm:min-h-[340px] flex flex-col justify-between gap-4"
+                      style={{
+                        background: `linear-gradient(155deg, ${palette.heroStops[0]} 0%, ${palette.heroStops[1]} 54%, ${palette.plum} 100%)`,
+                        color: palette.brandInk,
+                      }}
+                    >
+                      <span className="text-xs font-extrabold uppercase tracking-[0.1em] opacity-90">
+                        Live Festival Bulletin
+                      </span>
+                      <blockquote
+                        className="text-xl md:text-2xl font-bold leading-snug break-words"
+                        style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                      >
+                        {latestBulletinResult
+                          ? `“${latestBulletinResult.participants?.[0]?.name || 'Winner'} claimed top honors in ${latestBulletinResult.item_name}.”`
+                          : `“Celebrate ${festivalTitle} — transparent digital judging, instant standings, and clash-free stage timelines.”`}
+                      </blockquote>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold opacity-90">
+                        <span>
+                          {latestBulletinResult
+                            ? `${latestBulletinResult.participants?.[0]?.organisation_name || festivalVenue} · Verified`
+                            : `${festivalVenue} · Live Desk`}
+                        </span>
+                        {showPublicMedia && (
+                          <Link href={`/leaderboard/media?tenant_id=${tenantId}`} className="underline">
+                            Open Gallery &rarr;
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="relative rounded-[26px] overflow-hidden min-h-[280px] sm:min-h-[340px] border border-[#1B1A19]/10 bg-[#F6EFE6] flex flex-col justify-end">
+                      <EditorialImageFrame
+                        src={momentPhoto2}
+                        alt="Decorated open-air festival amphitheater with lanterns"
+                        fallbackTitle="Festival Courtyard"
+                        fallbackAccent={palette.plum}
+                        className="absolute inset-0 w-full h-full object-cover"
+                      />
+                      <div className="relative z-10 p-5 bg-gradient-to-t from-black/80 via-black/35 to-transparent text-white">
+                        <span className="text-[11px] font-bold uppercase tracking-wider opacity-85">
+                          Live Moments
+                        </span>
+                        <h3
+                          className="text-lg font-extrabold mt-0.5"
+                          style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                        >
+                          Festival Amphitheater &amp; Venue
+                        </h3>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* 5. Stage Schedule Preview Section */}
+                {showPublicSchedule && (
+                  <section id="live-schedule" className="space-y-6">
+                    <div className="flex flex-wrap items-end justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-extrabold uppercase tracking-[0.12em] text-[#5A5753]">
+                          Stage Flow &amp; Timings
+                        </p>
+                        <h2
+                          className="text-3xl md:text-4xl font-extrabold tracking-tight text-[#1B1A19] mt-1"
+                          style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                        >
+                          Upcoming Stages, Built For Clarity
+                        </h2>
+                      </div>
+                      <Link
+                        href={`/leaderboard/schedule?tenant_id=${tenantId}`}
+                        className="h-10 px-5 rounded-full bg-white border border-[#1B1A19]/15 text-[#1B1A19] text-xs font-extrabold inline-flex items-center hover:border-[#1B1A19]"
+                      >
+                        Full Timetable &rarr;
+                      </Link>
+                    </div>
+
+                    {filteredSchedules.length > 0 ? (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {filteredSchedules.map((schedule: any, idx: number) => {
+                          const cardTints = ['#FFF5B8', '#E5F2CE', '#EFE8F6'];
+                          const tint = cardTints[idx % cardTints.length];
+                          const status = getScheduleStatusMeta(schedule);
+                          const timeStr = schedule.start_time
+                            ? `${formatScheduleTime(schedule.start_time)}${schedule.end_time ? ` – ${formatScheduleTime(schedule.end_time)}` : ''}`
+                            : 'Time TBA';
+                          return (
+                            <button
+                              key={schedule.id || idx}
+                              type="button"
+                              onClick={() => setSelectedSchedule(schedule)}
+                              className="text-left rounded-[24px] p-5 border border-[#1B1A19]/10 flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-transform"
+                              style={{ backgroundColor: tint }}
+                            >
+                              <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[#1B1A19]">
+                                <span className="uppercase tracking-wider">{status.label}</span>
+                                <span className="opacity-70 truncate">
+                                  {schedule.venues?.name || `Stage ${idx + 1}`}
+                                </span>
+                              </div>
+                              <div>
+                                <h3
+                                  className="text-xl font-extrabold text-[#1B1A19] leading-snug"
+                                  style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                                >
+                                  {schedule.items?.item_name_en || schedule.items?.name || 'Programme Session'}
+                                </h3>
+                                <p className="text-xs font-semibold text-[#443F3A] mt-1">
+                                  {schedule.categories?.name || 'General Category'}
+                                </p>
+                              </div>
+                              <div className="pt-3 border-t border-[#1B1A19]/10 flex items-center justify-between text-xs font-bold text-[#1B1A19] tabular-nums">
+                                <span>{timeStr}</span>
+                                <span>Details &rarr;</span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="rounded-[24px] bg-white border border-dashed border-[#1B1A19]/20 p-10 text-center text-sm text-[#5A5753]">
+                        Stage timings will appear here as soon as sessions are scheduled.
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* 6. Soft Plum Split CTA */}
+                <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="rounded-[28px] p-7 md:p-9 bg-[#9A7BB5] text-white flex flex-col justify-between gap-5">
+                    <div className="space-y-2">
+                      <span className="text-xs font-extrabold uppercase tracking-[0.1em] opacity-90">
+                        Organizers &amp; Team Leaders
+                      </span>
+                      <h2
+                        className="text-2xl md:text-3xl font-extrabold tracking-tight leading-tight"
+                        style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                      >
+                        Manage Registrations, Judging &amp; Certificates
+                      </h2>
+                      <p className="text-sm opacity-90 leading-relaxed">
+                        Sign in to enter candidate rosters, check stage calls, or publish official results.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2.5">
+                      <Link
+                        href="/login"
+                        className="h-10 px-5 rounded-full bg-[#FCD919] text-[#1B1A19] text-xs font-extrabold inline-flex items-center"
+                      >
+                        Admin &amp; Judge Login
+                      </Link>
+                      <Link
+                        href="/team/login"
+                        className="h-10 px-5 rounded-full border border-white/60 text-white text-xs font-bold inline-flex items-center"
+                      >
+                        Team Leader Portal
+                      </Link>
+                    </div>
+                  </div>
+
+                  <div className="relative rounded-[28px] overflow-hidden min-h-[240px] bg-[#F6EFE6]">
+                    <EditorialImageFrame
+                      src={EDITORIAL_IMAGES.crowd}
+                      alt="Decorated open-air festival courtyard"
+                      fallbackTitle="Candidate Finder"
+                      fallbackAccent={palette.brand}
+                      className="absolute inset-0 w-full h-full object-cover"
+                    />
+                    <div className="relative z-10 h-full p-7 md:p-9 flex flex-col justify-end gap-2 bg-gradient-to-t from-black/80 via-black/35 to-transparent text-white">
+                      <span className="text-xs font-bold opacity-85">Looking for a participant?</span>
+                      <strong
+                        className="text-2xl font-extrabold leading-tight"
+                        style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                      >
+                        Verify Chest Numbers, Grades &amp; Certificates
+                      </strong>
+                      <Link
+                        href={`/candidate-search?tenant_id=${tenantId}`}
+                        className="mt-2 self-start h-10 px-5 rounded-full bg-[#FCD919] text-[#1B1A19] text-xs font-extrabold inline-flex items-center"
+                      >
+                        Open Candidate Finder &rarr;
+                      </Link>
+                    </div>
+                  </div>
+                </section>
               </div>
             )}
 
-            <div className="w-full relative">
-              <PremiumScheduleCarousel 
-                schedules={page === 'landing' ? marqueeSchedules : filteredSchedules} 
-                onSelectSchedule={setSelectedSchedule} 
-              />
-            </div>
-          </section>
-
-        )}
-
-        {/* Schedule Modal */}
-        {selectedSchedule && (
-          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setSelectedSchedule(null)}></div>
-            <div className="relative bg-[#1D1E20] border border-white/10 rounded-3xl max-w-lg w-full p-8 shadow-2xl animate-in zoom-in-95 duration-200">
-              <button 
-                onClick={() => setSelectedSchedule(null)}
-                className="absolute top-4 right-4 text-white/50 hover:text-white bg-white/5 hover:bg-white/10 rounded-full w-8 h-8 flex items-center justify-center transition-colors"
+            {/* SUBPAGE HEADER BANNER (units, items, schedule, media) */}
+            {page !== 'landing' && subpageMeta[page] && (
+              <section
+                className="relative rounded-t-[28px] overflow-hidden mb-8"
+                style={{ background: palette.bandGradientCss }}
               >
-                <span className="material-symbols-outlined text-lg">close</span>
-              </button>
-              
-              <div className="mb-6 pr-8">
-                <span className={`inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider mb-4 ${
-                  (selectedSchedule.status || '').toLowerCase() === 'ongoing' 
-                    ? 'bg-error-container text-on-error-container' 
-                    : (selectedSchedule.status || '').toLowerCase() === 'completed' 
-                      ? 'bg-[#a9f5d0]/20 text-[#a9f5d0]' 
-                      : (selectedSchedule.is_published === true || (selectedSchedule.status || '').toLowerCase() === 'published')
-                        ? 'bg-green-500/20 text-green-400'
-                        : (selectedSchedule.has_results === true || selectedSchedule.has_marks === true || ['mark submitted', 'checking pending', 'checking completed'].includes((selectedSchedule.status || '').toLowerCase()))
-                          ? 'bg-[#c69a53]/20 text-[#c69a53]'
-                          : 'bg-monday-blue/20 text-monday-blue'
-                }`}>
-                  {
-                    (selectedSchedule.is_published === true || (selectedSchedule.status || '').toLowerCase() === 'published') ? 'PUBLISHED' :
-                    (selectedSchedule.has_results === true || selectedSchedule.has_marks === true || ['mark submitted', 'checking pending', 'checking completed'].includes((selectedSchedule.status || '').toLowerCase())) ? 'VERIFICATION PENDING' :
-                    selectedSchedule.status || 'Scheduled'
-                  }
-                </span>
-                <h2 className="text-3xl font-bold text-white mb-2 leading-tight">{selectedSchedule.items?.item_name_en || selectedSchedule.items?.name || 'Event Item'}</h2>
-                {selectedSchedule.items?.category_name && (
-                  <p className="text-monday-blue text-sm font-bold uppercase tracking-wider">Category: {selectedSchedule.items?.category_name}</p>
-                )}
-              </div>
-              
-              {/* Dynamic Status Alert Block */}
-              {(() => {
-                let stage = {
-                  title: "Scheduled",
-                  description: "This event is scheduled but has not started yet.",
-                  bgColor: "bg-[#009499]/10", borderColor: "border-[#009499]/30", textColor: "text-[#009499]", icon: "schedule"
-                };
-
-                const schedStatus = (selectedSchedule.status || '').toLowerCase();
-                const resStatus = (selectedSchedule.result_status || selectedSchedule.items?.result_status || '').toLowerCase();
-                
-                const isPublished = selectedSchedule.is_published === true || selectedSchedule.items?.result_published || schedStatus === 'published' || resStatus === 'published';
-                const isUnderVerification = selectedSchedule.has_results === true || ['mark submitted', 'checking pending', 'checking completed', 'mark_submitted', 'checking_pending', 'checking_completed'].includes(schedStatus) || ['mark_submitted', 'checking_pending', 'checking_completed'].includes(resStatus);
-
-                if (isPublished) {
-                  stage = {
-                    title: "Results Published",
-                    description: "The results for this event are now available on the public leaderboard.",
-                    bgColor: "bg-green-500/10", borderColor: "border-green-500/30", textColor: "text-green-400", icon: "verified"
-                  };
-                } else if (isUnderVerification) {
-                  stage = {
-                    title: "Results Under Verification",
-                    description: "Results are currently being verified and will be published soon.",
-                    bgColor: "bg-[#c69a53]/10", borderColor: "border-[#c69a53]/30", textColor: "text-[#c69a53]", icon: "rule"
-                  };
-                } else if (schedStatus === 'completed') {
-                  stage = {
-                    title: "Competition Ended",
-                    description: "This event has successfully concluded. Awaiting evaluations.",
-                    bgColor: "bg-[#c69a53]/10", borderColor: "border-[#c69a53]/30", textColor: "text-[#c69a53]", icon: "task_alt"
-                  };
-                } else if (schedStatus === 'ongoing') {
-                  stage = {
-                    title: "Live Now",
-                    description: "This competition is currently happening at the venue.",
-                    bgColor: "bg-red-500/10", borderColor: "border-red-500/30", textColor: "text-red-400", icon: "sensors"
-                  };
-                }
-
-                return (
-                  <div className={`mb-6 ${stage.bgColor} border ${stage.borderColor} rounded-xl p-4 flex items-start gap-3 shadow-sm backdrop-blur-sm`}>
-                    <span className={`material-symbols-outlined ${stage.textColor}`}>{stage.icon}</span>
-                    <div>
-                      <div className={`${stage.textColor} font-bold text-sm`}>{stage.title}</div>
-                      <div className={`${stage.textColor} opacity-80 text-xs mt-1`}>{stage.description}</div>
-                    </div>
+                <div
+                  className="px-6 md:px-10 pt-8 md:pt-10 pb-14 flex flex-wrap items-end justify-between gap-4"
+                  style={{ color: palette.brandInk }}
+                >
+                  <div className="space-y-1.5 max-w-2xl">
+                    <p className="text-xs font-extrabold uppercase tracking-[0.12em] opacity-85">
+                      {subpageMeta[page].eyebrow}
+                    </p>
+                    <h1
+                      className="text-3xl md:text-5xl font-extrabold tracking-tight leading-[1.04]"
+                      style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                    >
+                      {subpageMeta[page].title}
+                    </h1>
+                    <p className="text-sm md:text-base opacity-90">{subpageMeta[page].subtitle}</p>
                   </div>
-                );
-              })()}
-
-              <div className="space-y-5 mb-8 bg-black/20 p-5 rounded-2xl border border-white/5">
-                <div className="flex items-start gap-4 text-slate-300">
-                  <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-white">location_on</span>
-                  </div>
-                  <div>
-                    <div className="text-white/60 text-xs uppercase tracking-widest mb-1">Venue</div>
-                    <div className="text-white font-medium text-lg">{selectedSchedule.venues?.name || 'TBA'}</div>
-                    {selectedSchedule.venues?.location && <div className="text-sm mt-1">{selectedSchedule.venues.location}</div>}
-                  </div>
+                  {page === 'units' && showPublicBoard && (
+                    <Link
+                      href={`/leaderboard/individual-rankings?tenant_id=${tenantId}`}
+                      className="h-10 px-5 rounded-full bg-white text-[#1B1A19] text-xs font-extrabold inline-flex items-center shadow-sm"
+                    >
+                      Individual Rankings &rarr;
+                    </Link>
+                  )}
                 </div>
-                
-                <div className="h-[1px] w-full bg-white/5"></div>
-                
-                <div className="flex items-start gap-4 text-slate-300">
-                  <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center shrink-0">
-                    <span className="material-symbols-outlined text-white">event</span>
-                  </div>
-                  <div>
-                    <div className="text-white/60 text-xs uppercase tracking-widest mb-1">Time & Date</div>
-                    <div className="text-white font-medium text-lg">
-                      {selectedSchedule.start_time ? formatScheduleTime(selectedSchedule.start_time) : 'TBA'}
-                      {selectedSchedule.end_time ? ` - ${formatScheduleTime(selectedSchedule.end_time)}` : ''}
-                    </div>
-                    <div className="text-sm mt-1">{selectedSchedule.start_time ? new Date(selectedSchedule.start_time).toLocaleDateString([], {weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'}) : ''}</div>
-                  </div>
+                <div className="absolute inset-x-0 bottom-[-1px]">
+                  <ScallopWaveDivider fill={palette.canvas} height={30} />
                 </div>
-                
-                {selectedSchedule.judges && (
-                  <>
-                    <div className="h-[1px] w-full bg-white/5"></div>
-                    <div className="flex items-start gap-4 text-slate-300">
-                      <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center shrink-0">
-                        <span className="material-symbols-outlined text-white">gavel</span>
-                      </div>
-                      <div>
-                        <div className="text-white/60 text-xs uppercase tracking-widest mb-1">Assigned Judges</div>
-                        <div className="text-white font-medium">
-                          {Array.isArray(selectedSchedule.judges) ? selectedSchedule.judges.map((j:any) => j.name || j).join(', ') : selectedSchedule.judges}
-                        </div>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-              
-              <button 
-                onClick={() => setSelectedSchedule(null)}
-                className="w-full bg-white hover:bg-gray-200 text-black py-4 rounded-xl font-bold transition-colors shadow-lg"
-              >
-                Close Details
-              </button>
-            </div>
-          </div>
-        )}
+              </section>
+            )}
 
-        {/* Top Leaderboard */}
-        {(page === 'landing' || page === 'units') && showPublicBoard && (
-        <section id="leaderboard" className={`py-section-gap px-gutter fade-in-up visible relative ${page === 'units' ? '' : 'border-none'}`}>
-          
-          {/* Subtle Glows in background like the image */}
-          <div className="absolute top-1/2 left-0 w-96 h-96 bg-[#1C5FA8]/10 rounded-full blur-[120px] -translate-y-1/2 pointer-events-none"></div>
-          <div className="absolute bottom-0 right-0 w-96 h-96 bg-[#1C5FA8]/10 rounded-full blur-[120px] pointer-events-none"></div>
-
-          <div className="max-w-[1200px] mx-auto">
-            {/* The main container */}
-            <div className="bg-[#121212]/70 backdrop-blur-3xl rounded-[2.5rem] border border-[#333] p-6 lg:p-12 relative overflow-hidden shadow-2xl flex flex-col">
-              <div className="hidden lg:flex w-full flex-row gap-12 relative z-10">
-              
-              {/* Left Side: Text and List */}
-              <div className="flex-1 relative z-10 flex flex-col justify-center">
-                {/* Rotated Badge removed */}
-                
-                <div className="pl-0 lg:pl-12">
-                  <h2 className="text-4xl md:text-5xl font-bold mb-4 leading-tight tracking-tight">
-                    <span className="glass-text">Team</span> <span className="inline-block bg-[#1C5FA8] text-white px-4 py-1 rounded-2xl -translate-y-1">Rankings</span>
-                  </h2>
-                  <p className="text-white/60 text-sm md:text-base mb-10 max-w-md leading-relaxed">
-                    Current point standings for the top institutions. Witness the creative and competitive spirit unfold on the grand stage.
-                  </p>
-
-                  {/* Top Teams List */}
-                  <div className="space-y-4 max-w-md">
-                    {topUnits.slice(0, 4).map((unit: any, idx: number) => (
-                      <div key={idx} className="flex items-center justify-between border border-[#333] bg-[#0A0A0A] hover:bg-[#1A1A1A] hover:border-[#444] transition-all rounded-[2rem] px-6 py-4 cursor-pointer group">
-                        <div className="flex items-center gap-6">
-                          <span className="font-['Handjet'] text-[#1C5FA8] text-3xl font-bold">
-                            {String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <span className="text-white font-semibold text-lg">
-                            {unit.name || unit.team_name || unit.organisation_name || `Team ${idx + 1}`}
+            {/* UNITS SUBPAGE */}
+            {page === 'units' && showPublicBoard && (
+              <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-8 space-y-3">
+                  {topUnits.length > 0 ? (
+                    topUnits.map((unit: any, idx: number) => {
+                      const rankBg =
+                        idx === 0 ? '#FCD919' : idx === 1 ? '#B1D577' : idx === 2 ? '#9A7BB5' : '#F6EFE6';
+                      const rankInk = idx === 2 ? '#FFFFFF' : '#1B1A19';
+                      return (
+                        <div
+                          key={unit.organisation_id || idx}
+                          className="rounded-[22px] bg-white border border-[#1B1A19]/10 p-4 sm:p-5 flex items-center justify-between gap-3 sm:gap-4"
+                        >
+                          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                            <span
+                              className="w-11 h-11 rounded-2xl flex items-center justify-center font-extrabold text-base tabular-nums shrink-0"
+                              style={{
+                                backgroundColor: rankBg,
+                                color: rankInk,
+                                fontFamily: '"Bricolage Grotesque", sans-serif',
+                              }}
+                            >
+                              {String(idx + 1).padStart(2, '0')}
+                            </span>
+                            <div className="min-w-0">
+                              <div
+                                className="text-lg font-extrabold text-[#1B1A19] truncate"
+                                style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                              >
+                                {unit.organisation_name || unit.name || `Team ${idx + 1}`}
+                              </div>
+                              <div className="text-xs font-semibold text-[#5A5753] tabular-nums">
+                                {Number(unit.first_place_count || 0)} 1st &middot;{' '}
+                                {Number(unit.second_place_count || 0)} 2nd &middot;{' '}
+                                {Number(unit.third_place_count || 0)} 3rd
+                              </div>
+                            </div>
+                          </div>
+                          <span
+                            className="px-4 py-1.5 rounded-full bg-[#FDF8F2] border border-[#1B1A19]/10 font-extrabold text-base text-[#1B1A19] tabular-nums shrink-0"
+                            style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                          >
+                            {Number(unit.total_points || 0)} pts
                           </span>
                         </div>
-                        <div className="flex items-center gap-4">
-                          <span className="text-white/50 text-sm font-medium">{unit.total_points} pts</span>
-                          <span className="material-symbols-outlined text-white/40 group-hover:text-white group-hover:translate-x-1 transition-all">arrow_forward</span>
-                        </div>
-                      </div>
-                    ))}
-                    {topUnits.length === 0 && (
-                      <div className="text-white/50 text-sm italic py-8 text-center border border-[#333] rounded-3xl bg-[#0A0A0A]">Leaderboard data will appear here once results are published.</div>
+                      );
+                    })
+                  ) : (
+                    <div className="rounded-[24px] bg-white border border-dashed border-[#1B1A19]/20 p-10 text-center text-sm text-[#5A5753]">
+                      Leaderboard standings will appear here once results are published.
+                    </div>
+                  )}
+                </div>
+
+                <aside className="lg:col-span-4 rounded-[26px] bg-white border border-[#1B1A19]/10 p-5 space-y-4">
+                  <div>
+                    <h2
+                      className="text-lg font-extrabold text-[#1B1A19]"
+                      style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                    >
+                      Team Point Posters
+                    </h2>
+                    <p className="text-xs text-[#5A5753]">Latest verified graphics from the media desk</p>
+                  </div>
+                  <div className="relative aspect-square rounded-2xl overflow-hidden bg-[#F6EFE6] border border-[#1B1A19]/10">
+                    {resolvedPosters.length > 0 ? (
+                      <>
+                        {resolvedPosters.map((url, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setLightboxPosterUrl(url)}
+                            className={`absolute inset-0 transition-opacity duration-700 ${
+                              idx === activePosterIdx ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'
+                            }`}
+                          >
+                            <img
+                              src={url}
+                              alt="Team point standings poster"
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                        ))}
+                        {resolvedPosters.length > 1 && (
+                          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex gap-1.5 bg-white/90 px-3 py-1.5 rounded-full border border-[#1B1A19]/10">
+                            {resolvedPosters.map((_, idx) => (
+                              <button
+                                key={idx}
+                                type="button"
+                                aria-label={`Show poster ${idx + 1}`}
+                                onClick={() => setActivePosterIdx(idx)}
+                                className={`h-2 rounded-full transition-all ${
+                                  idx === activePosterIdx ? 'w-5 bg-[#1B1A19]' : 'w-2 bg-[#1B1A19]/30'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <EditorialImageFrame
+                        src={EDITORIAL_IMAGES.stage}
+                        alt="Team point posters coming soon"
+                        fallbackTitle="Posters will appear here"
+                        fallbackAccent={palette.brand}
+                        className="w-full h-full object-cover"
+                      />
                     )}
                   </div>
-                </div>
-              </div>
+                </aside>
+              </section>
+            )}
 
-              {/* Right Side: Bento Grid */}
-              {page === 'landing' && (
-              <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 relative z-10">
-                {/* Main Large Image */}
-                <div className="col-span-1 md:col-span-1 md:row-span-2 rounded-[2.5rem] overflow-hidden bg-[#1A1A1A] relative h-[350px] md:h-auto group">
-                   <BentoVideo />
-                </div>
-
-                {/* Top Right Card */}
-                <div className="bg-[#181818] rounded-[2.5rem] border border-[#222] p-8 flex flex-col justify-center gap-6 items-center text-center shadow-lg hover:border-[#333] transition-colors">
-                  <p className="text-white/70 text-sm leading-relaxed">Ever wondered how the complete standings look?</p>
-                  <button onClick={() => router.push(`/leaderboard/unit-rankings?tenant_id=${tenantId}`)} className="flex items-center gap-3 text-white font-bold text-lg group/btn">
-                    See how
-                    <br/>they perform
-                    <div className="w-10 h-10 rounded-full bg-[#222] border border-[#333] flex items-center justify-center group-hover/btn:bg-[#1C5FA8] group-hover/btn:border-[#1C5FA8] transition-colors shrink-0">
-                      <span className="material-symbols-outlined text-sm">north_east</span>
-                    </div>
-                  </button>
-                </div>
-
-                {/* Bottom Right Highlight Card */}
-                <div className="bg-[#1C5FA8] rounded-[2.5rem] p-8 flex flex-col justify-between relative overflow-hidden group">
-                  <div className="absolute -right-12 -top-12 w-40 h-40 bg-white/10 rounded-full blur-3xl group-hover:bg-white/20 transition-colors"></div>
-                  
-                  <p className="text-white/90 text-sm mb-6 relative z-10 font-medium leading-relaxed">
-                    Looking for the leading champions who dominate the festival?
-                  </p>
-                  
-                  <div className="flex items-center justify-between relative z-10">
-                     <span className="text-white font-bold text-xl tracking-wide max-w-[100px]">
-                       Meet our leader
-                     </span>
-                     <button onClick={() => router.push(`/leaderboard/unit-rankings?tenant_id=${tenantId}`)} className="w-12 h-12 rounded-full bg-white text-[#1C5FA8] flex items-center justify-center shadow-md transform group-hover:scale-110 transition-transform shrink-0">
-                       <span className="material-symbols-outlined text-base font-bold">north_east</span>
-                     </button>
+            {/* ITEMS RESULTS SUBPAGE */}
+            {page === 'items' && showPublicResults && (
+              <section id="item-results" className="space-y-6">
+                <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+                  <div className="relative w-full md:max-w-md">
+                    <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-[#5A5753] text-lg">
+                      search
+                    </span>
+                    <input
+                      type="search"
+                      placeholder="Search by item name…"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="w-full h-12 rounded-full bg-white border border-[#1B1A19]/15 pl-11 pr-4 text-sm text-[#1B1A19] placeholder:text-[#7A726A] focus:outline-none focus:border-[#1B1A19]"
+                    />
                   </div>
-                </div>
 
-              </div>
-              )}
-
-              {/* Right Side: Team Point Posters (Units Page) */}
-              {page === 'units' && (
-              <div className="flex-1 relative z-10 flex flex-col justify-center items-center bg-[#1A1A1A]/40 rounded-[2.5rem] border border-[#333]/50 p-6 min-h-[400px]">
-                <div className="w-full text-center mb-6">
-                  <h3 className="text-xl font-bold text-white mb-2">Team Point Posters</h3>
-                  <p className="text-white/50 text-sm">Latest updates from the media center</p>
-                </div>
-                <div className="w-full max-w-sm aspect-square bg-[#0a0a0a] rounded-3xl border border-white/10 overflow-hidden relative shadow-2xl flex items-center justify-center group">
-                  {resolvedPosters.length > 0 ? (
-                    <>
-                      {resolvedPosters.map((url, idx) => (
-                        <div 
-                          key={idx} 
-                          className={`absolute inset-0 transition-opacity duration-1000 ${idx === activePosterIdx ? 'opacity-100 z-10' : 'opacity-0 z-0'}`}
-                        >
-                          <img src={url} alt="Team Points" className="w-full h-full object-cover" />
-                        </div>
-                      ))}
-                      {/* Carousel Indicators */}
-                      {resolvedPosters.length > 1 && (
-                        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2 z-20 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10">
-                          {resolvedPosters.map((_, idx) => (
-                            <button 
-                              key={idx}
-                              onClick={() => setActivePosterIdx(idx)}
-                              className={`w-2 h-2 rounded-full transition-all duration-300 ${idx === activePosterIdx ? 'bg-monday-blue w-4' : 'bg-white/40 hover:bg-white/60'}`}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center text-white/30 p-8 text-center gap-4">
-                       <span className="material-symbols-outlined text-5xl">imagesmode</span>
-                       <p>Posters will appear here</p>
-                    </div>
-                  )}
-                </div>
-              </div>
-              )}
-              </div>
-              
-              {/* Mobile Leaderboard Layout */}
-              <div className="flex lg:hidden flex-col w-full gap-8 relative z-10 mt-6">
-                <div className="text-center">
-                  <h2 className="text-4xl font-bold mb-3 leading-tight tracking-tight">
-                    <span className="glass-text">Team</span> <span className="inline-block bg-[#1C5FA8] text-white px-3 py-1 rounded-2xl -translate-y-1 text-xl">Rankings</span>
-                  </h2>
-                  <p className="text-white/60 text-xs leading-relaxed max-w-[280px] mx-auto">
-                    Current point standings for the top institutions.
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-3 w-full">
-                  {topUnits.slice(0,3).map((unit, index) => (
-                    <div key={index} className="flex items-center justify-between p-4 rounded-2xl bg-black/40 border border-[#222] backdrop-blur-md">
-                      <div className="flex items-center gap-4">
-                        <span className="text-[#1C5FA8] font-['Handjet'] font-bold text-3xl">{(index + 1).toString().padStart(2, '0')}</span>
-                        <span className="text-white font-bold text-base">{unit.title || unit.name || unit.organisation_name || `Team ${index + 1}`}</span>
-                      </div>
-                      <span className="text-white/70 text-xs font-bold bg-white/10 px-3 py-1 rounded-full">{unit.total_points || 0} pts</span>
-                    </div>
-                  ))}
-                  {topUnits.length === 0 && (
-                    <div className="text-white/50 text-sm italic py-6 text-center border border-[#333] rounded-2xl bg-black/40">Leaderboard data will appear here.</div>
-                  )}
-                </div>
-
-                {page === 'units' && (
-                <div className="w-full rounded-[2rem] overflow-hidden bg-[#1A1A1A] relative aspect-square border border-[#333] shadow-lg flex flex-col items-center justify-center">
-                  {resolvedPosters.length > 0 ? (
-                    <>
-                      {resolvedPosters.map((url, idx) => (
-                        <div 
-                          key={idx} 
-                          className={`absolute inset-0 transition-opacity duration-1000 ${idx === activePosterIdx ? 'opacity-100 z-10' : 'opacity-0 z-0'}`}
-                        >
-                          <img src={url} alt="Team Points" className="w-full h-full object-cover" />
-                        </div>
-                      ))}
-                      {resolvedPosters.length > 1 && (
-                        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2 z-20 bg-black/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/10">
-                          {resolvedPosters.map((_, idx) => (
-                            <button 
-                              key={idx}
-                              onClick={() => setActivePosterIdx(idx)}
-                              className={`w-2 h-2 rounded-full transition-all duration-300 ${idx === activePosterIdx ? 'bg-monday-blue w-4' : 'bg-white/40 hover:bg-white/60'}`}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center p-6 text-center">
-                      <span className="material-symbols-outlined text-4xl text-white/30 mb-2">imagesmode</span>
-                      <p className="text-white/30 text-sm">Team Posters</p>
-                    </div>
-                  )}
-                </div>
-                )}
-
-                {page === 'landing' && (
-                <div className="w-full rounded-[2rem] overflow-hidden bg-[#1A1A1A] relative h-[200px] border border-[#333] shadow-lg group">
-                  <BentoVideo />
-                </div>
-                )}
-
-                {page === 'landing' && (
-                <button onClick={() => router.push(`/leaderboard/unit-rankings?tenant_id=${tenantId}`)} className="w-full mt-2 bg-white text-[#1C5FA8] font-bold py-4 rounded-2xl shadow-xl flex items-center justify-center gap-2 hover:bg-gray-100 transition-colors">
-                  See full standings
-                  <span className="material-symbols-outlined text-lg">arrow_forward</span>
-                </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-        )}
-
-        {/* Item Results Section */}
-        {page === 'items' && showPublicResults && (
-        <section id="item-results" className="bg-transparent backdrop-blur-sm py-section-gap px-gutter border-white/10 fade-in-up visible">
-          <div className="max-w-container-max mx-auto">
-              <div className="text-center mb-10">
-                <h2 className="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg text-white mb-4">Published Results</h2>
-                <p className="font-body-lg text-body-lg text-slate-300">Latest competition results.</p>
-              </div>
-
-              {/* Search & Filter Controls */}
-              <div className="mb-10 flex flex-col md:flex-row gap-4 items-center justify-between">
-                <div className="relative w-full md:max-w-md">
-                  <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-white/40">search</span>
-                  <input 
-                    type="text" 
-                    placeholder="Search by item name..." 
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full bg-white/5 border border-white/10 rounded-full py-3 pl-11 pr-4 text-white placeholder-white/40 focus:outline-none focus:ring-2 focus:ring-monday-blue/50 transition-all"
-                  />
-                </div>
-                
-                {availableCategories.length > 0 && (
-                  <div className="flex items-center gap-2 overflow-x-auto w-full md:w-auto pb-2 md:pb-0 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-                    <button
-                      onClick={() => setSelectedCategory(null)}
-                      className={`whitespace-nowrap px-4 py-2 rounded-full border transition-all text-sm font-bold tracking-wider ${!selectedCategory ? 'bg-monday-blue text-black border-monday-blue' : 'bg-transparent text-white/70 border-white/20 hover:border-white/40 hover:text-white'}`}
-                    >
-                      ALL
-                    </button>
-                    {availableCategories.map((cat: string) => (
+                  {availableCategories.length > 0 && (
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1">
                       <button
-                        key={cat}
-                        onClick={() => setSelectedCategory(cat)}
-                        className={`whitespace-nowrap px-4 py-2 rounded-full border transition-all text-sm font-bold tracking-wider uppercase ${selectedCategory === cat ? 'bg-monday-blue text-black border-monday-blue' : 'bg-transparent text-white/70 border-white/20 hover:border-white/40 hover:text-white'}`}
+                        type="button"
+                        onClick={() => setSelectedCategory(null)}
+                        className={`whitespace-nowrap px-4 py-2 rounded-full text-xs font-extrabold transition-colors ${
+                          !selectedCategory
+                            ? 'bg-[#1B1A19] text-white'
+                            : 'bg-white border border-[#1B1A19]/15 text-[#5A5753] hover:text-[#1B1A19]'
+                        }`}
                       >
-                        {cat}
+                        All Categories
                       </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              
-              <div className="space-y-6">
-              {groupedItemResults.length > 0 ? groupedItemResults.map((result: any, idx: number) => {
-                const poster = generatedPosters.find(
-                  (p: any) =>
-                    p.event_id === result.item_id ||
-                    p.result_id === result.result_id ||
-                    (p.event_name && p.event_name === result.item_name)
-                );
-                return (
-                <div key={idx} className="bg-white/5 border border-white/10 rounded-xl p-6 shadow-md flex flex-col md:flex-row gap-6 items-center">
-                  <div className="flex-1 w-full">
-                    <div className="flex justify-between items-start mb-4 border-b border-white/10 pb-4">
-                      <div>
-                        <h3 className="text-xl font-bold text-white mb-1">{result.item_name}</h3>
-                        {result.category && <span className="text-monday-blue text-sm font-bold uppercase tracking-wider">{result.category}</span>}
-                      </div>
-                    </div>
-                    <div className="space-y-3">
-                      {result.participants.sort((a:any,b:any) => a.position - b.position).map((p: any, pIdx: number) => (
-                        <div key={pIdx} className="flex items-center gap-4 bg-black/20 p-3 rounded-lg border border-white/5">
-                          <div className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center font-bold ${p.position === 1 ? 'bg-[#FBBF24] text-black' : p.position === 2 ? 'bg-[#D1D5DB] text-black' : p.position === 3 ? 'bg-[#D97706] text-white' : 'bg-[#333] text-white'}`}>
-                            {p.position}
-                          </div>
-                          <div className="flex-1">
-                            <div className="font-bold text-white">{p.name || p.chest_no}</div>
-                            <div className="text-xs text-white/60">{p.organisation_name || ''} {p.grade ? ` • Grade: ${p.grade}` : ''}</div>
-                          </div>
-                        </div>
+                      {availableCategories.map((cat: string) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setSelectedCategory(cat)}
+                          className={`whitespace-nowrap px-4 py-2 rounded-full text-xs font-extrabold transition-colors ${
+                            selectedCategory === cat
+                              ? 'bg-[#FCD919] text-[#1B1A19]'
+                              : 'bg-white border border-[#1B1A19]/15 text-[#5A5753] hover:text-[#1B1A19]'
+                          }`}
+                        >
+                          {cat}
+                        </button>
                       ))}
-                    </div>
-                  </div>
-                  {poster && poster.resolved_url && (
-                    <div className="w-full md:w-1/3 flex flex-col items-center justify-center">
-                      <img src={poster.resolved_url} alt="Result Poster" className="w-full max-w-[280px] rounded-xl shadow-2xl border border-white/20 hover:scale-105 transition-transform cursor-pointer" onClick={() => window.open(poster.resolved_url, '_blank')} />
-                      <span className="text-xs text-white/40 mt-3 font-['Handjet'] tracking-widest uppercase">Official Result Poster</span>
                     </div>
                   )}
                 </div>
-              )}) : (
-                <div className="p-12 text-center text-slate-300 bg-white/5 rounded-xl border border-white/10">
-                  No results published yet.
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {groupedItemResults.length > 0 ? (
+                    groupedItemResults.map((result: any, idx: number) => {
+                      const poster = generatedPosters.find(
+                        (p: any) =>
+                          p.event_id === result.item_id ||
+                          p.result_id === result.result_id ||
+                          (p.event_name && p.event_name === result.item_name),
+                      );
+                      return (
+                        <article
+                          key={result.item_id || idx}
+                          className="rounded-[24px] bg-white border border-[#1B1A19]/10 p-5 flex flex-col sm:flex-row gap-5 items-start"
+                        >
+                          <div className="flex-1 w-full space-y-3">
+                            <div className="pb-3 border-b border-[#1B1A19]/[0.08]">
+                              {result.category && (
+                                <span className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#5A5753]">
+                                  {result.category}
+                                </span>
+                              )}
+                              <h3
+                                className="text-xl font-extrabold text-[#1B1A19] leading-snug"
+                                style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                              >
+                                {result.item_name}
+                              </h3>
+                            </div>
+                            <div className="space-y-2">
+                              {[...result.participants]
+                                .sort((a: any, b: any) => a.position - b.position)
+                                .map((p: any, pIdx: number) => {
+                                  const badgeBg =
+                                    p.position === 1
+                                      ? '#FCD919'
+                                      : p.position === 2
+                                        ? '#B1D577'
+                                        : p.position === 3
+                                          ? '#9A7BB5'
+                                          : '#F6EFE6';
+                                  const badgeInk = p.position === 3 ? '#FFFFFF' : '#1B1A19';
+                                  return (
+                                    <div
+                                      key={pIdx}
+                                      className="flex items-center gap-3 p-2.5 rounded-2xl bg-[#FDF8F2]"
+                                    >
+                                      <span
+                                        className="w-8 h-8 rounded-xl flex items-center justify-center font-extrabold text-xs tabular-nums shrink-0"
+                                        style={{ backgroundColor: badgeBg, color: badgeInk }}
+                                      >
+                                        #{p.position}
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="font-bold text-sm text-[#1B1A19] truncate">
+                                          {p.name || p.chest_no}
+                                        </div>
+                                        <div className="text-xs text-[#5A5753] truncate">
+                                          {p.organisation_name || ''}
+                                          {p.grade ? ` · Grade ${p.grade}` : ''}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                            </div>
+                          </div>
+
+                          {poster && poster.resolved_url && (
+                            <button
+                              type="button"
+                              onClick={() => setLightboxPosterUrl(poster.resolved_url)}
+                              className="w-full sm:w-36 shrink-0 flex flex-col items-center gap-2 group"
+                            >
+                              <img
+                                src={poster.resolved_url}
+                                alt={`${result.item_name} result poster`}
+                                referrerPolicy="no-referrer"
+                                className="w-full aspect-square rounded-2xl object-cover border border-[#1B1A19]/10 group-hover:scale-[1.02] transition-transform"
+                              />
+                              <span className="text-[11px] font-bold text-[#5A5753]">View Poster</span>
+                            </button>
+                          )}
+                        </article>
+                      );
+                    })
+                  ) : (
+                    <div className="col-span-full rounded-[24px] bg-white border border-dashed border-[#1B1A19]/20 p-10 text-center text-sm text-[#5A5753]">
+                      No published results match your current filter.
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          </div>
-        </section>
+              </section>
+            )}
+
+            {/* SCHEDULE SUBPAGE */}
+            {page === 'schedule' && showPublicSchedule && (
+              <section id="live-schedule" className="space-y-6">
+                <div className="flex flex-nowrap sm:flex-wrap gap-2 overflow-x-auto pb-1">
+                  {filterTabs.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveFilter(tab.id)}
+                      className={`shrink-0 whitespace-nowrap min-h-[40px] px-4 py-2 rounded-full text-xs font-extrabold transition-colors ${
+                        activeFilter === tab.id
+                          ? 'bg-[#1B1A19] text-white'
+                          : 'bg-white border border-[#1B1A19]/15 text-[#5A5753] hover:text-[#1B1A19]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {filteredSchedules.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {filteredSchedules.map((schedule: any, idx: number) => {
+                      const status = getScheduleStatusMeta(schedule);
+                      const timeStr = schedule.start_time
+                        ? `${formatScheduleTime(schedule.start_time)}${schedule.end_time ? ` – ${formatScheduleTime(schedule.end_time)}` : ''}`
+                        : 'Time TBA';
+                      const dateLabel = schedule.start_time
+                        ? new Date(schedule.start_time).toLocaleDateString([], { month: 'short', day: 'numeric' })
+                        : 'TBA';
+                      return (
+                        <button
+                          key={schedule.id || idx}
+                          type="button"
+                          onClick={() => setSelectedSchedule(schedule)}
+                          className="text-left rounded-[24px] bg-white border border-[#1B1A19]/10 p-5 flex flex-col justify-between gap-4 hover:-translate-y-0.5 transition-transform"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className="px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider"
+                              style={{ backgroundColor: status.accentBg, color: status.accentInk }}
+                            >
+                              {status.label}
+                            </span>
+                            <span className="text-xs font-bold text-[#5A5753] tabular-nums">{dateLabel}</span>
+                          </div>
+                          <div>
+                            <h3
+                              className="text-xl font-extrabold text-[#1B1A19] leading-snug"
+                              style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                            >
+                              {schedule.items?.item_name_en || schedule.items?.name || 'Programme Session'}
+                            </h3>
+                            <p className="text-xs font-semibold text-[#5A5753] mt-1">
+                              {schedule.categories?.name || 'General Category'}
+                            </p>
+                          </div>
+                          <div className="pt-3 border-t border-[#1B1A19]/[0.08] space-y-1 text-xs font-semibold text-[#443F3A] tabular-nums">
+                            <div>Venue: {schedule.venues?.name || `Stage ${idx + 1}`}</div>
+                            <div>Time: {timeStr}</div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-[24px] bg-white border border-dashed border-[#1B1A19]/20 p-10 text-center text-sm text-[#5A5753]">
+                    No scheduled sessions found for this date filter.
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* MEDIA CHILDREN SLOT */}
+            {children}
+          </>
         )}
 
-        {/* Festival Gallery (Bento Grid) */}
-        {false && page === 'landing' && (
-        <section className="px-gutter py-section-gap max-w-container-max mx-auto fade-in-up visible handjet-wrapper">
-          <h2 className="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg text-white mb-12 text-center">Festival Highlights</h2>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 auto-rows-[250px]">
-            {/* Item 1 - 2x2 Large */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 md:col-span-2 md:row-span-2 rounded-xl overflow-hidden relative group border border-white/10 shadow-md border-outline-variant/50">
-              <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
-              <img className="w-full h-full object-cover" data-alt="Exhibition" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC2hur9R9QCUF4RNNsDw8aIzfgK4nePkRKy3qxS69_zd6bCOnAL_VknVF6gKs_KEDrYfAjXaZPPO9dJCJR7Jf_MPCZj1WslcxEdpVz1kr5Ac3hCBvPrGqZDdGHzIrk3rVmqM-Rst6KMz9tDGceA7V2uQR2pz0XYCNm_wHiB6J7FCPgUVgkewF3dtKWZA7E82vb8serSapoyY0POVvlx6vImJOZBaGrootSvELASRr58K4bpphM8a6Q"/>
-              <div className="absolute bottom-6 left-6 z-20">
-                <span className="bg-monday-blue px-3 py-1 rounded text-xs font-label-sm text-label-sm uppercase tracking-wider text-white mb-2 inline-block shadow-sm">Exhibition</span>
-                <h3 className="font-title-md text-title-md text-white text-2xl font-bold shadow-sm">Digital Revelation</h3>
-              </div>
+        {/* Tenant-Tinted Sunset Footer */}
+        <footer
+          className="mt-14 rounded-[30px] p-7 md:p-10 text-[#1B1A19]"
+          style={{ background: palette.footerGradientCss }}
+        >
+          <div className="flex flex-col md:flex-row justify-between gap-8">
+            <div className="space-y-2 max-w-md">
+              <strong
+                className="text-2xl font-extrabold tracking-tight block"
+                style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+              >
+                {festivalTitle}
+              </strong>
+              <p className="text-sm text-[#1B1A19]/75 leading-relaxed">{festivalTagline}</p>
             </div>
-            {/* Item 2 - 1x1 Small */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 rounded-xl overflow-hidden relative group border border-white/10 shadow-md border-outline-variant/50">
-              <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
-              <img className="w-full h-full object-cover" data-alt="Calligraphy" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBk9KhsHmCPhzPZXq5wU4DKsYPV_558HpIqcjKqnFzIQpHrVP0OSPPL57tBkjo1iQ9AWQIcc0Qoytr0vj8OSTooDqZlJO2dke4xY1bZLKgUtmb-UU6cQCU_eH9kvCsa1mPEWNsHeZbGIFSPLrfqBOQqKCI8ag2OEoJEa1x6I4gQ7eWviRUl5BUPHGtMjB_ZUM3BIYkqNoHMXU0SFOWo8L7oMfKTqIE0Dr_0YqUsHnm2Nhn_pj9c7Ng"/>
-              <div className="absolute bottom-4 left-4 z-20">
-                <h3 className="font-title-md text-title-md text-white font-bold shadow-sm">Calligraphy</h3>
+            <div className="flex flex-wrap gap-10 text-sm font-bold">
+              <div className="flex flex-col gap-2">
+                <span className="text-[11px] font-extrabold uppercase tracking-[0.1em] opacity-60">Explore</span>
+                {showPublicBoard && (
+                  <Link href={`/leaderboard/unit-rankings?tenant_id=${tenantId}`} className="hover:underline">
+                    Team Standings
+                  </Link>
+                )}
+                {showPublicResults && (
+                  <Link href={`/leaderboard/item-results?tenant_id=${tenantId}`} className="hover:underline">
+                    Published Results
+                  </Link>
+                )}
+                {showPublicSchedule && (
+                  <Link href={`/leaderboard/schedule?tenant_id=${tenantId}`} className="hover:underline">
+                    Stage Schedule
+                  </Link>
+                )}
+                {showPublicMedia && (
+                  <Link href={`/leaderboard/media?tenant_id=${tenantId}`} className="hover:underline">
+                    Media &amp; Posters
+                  </Link>
+                )}
               </div>
-            </div>
-            {/* Item 3 - 1x1 Small */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 rounded-xl overflow-hidden relative group border border-white/10 shadow-sm">
-              <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
-              <img className="w-full h-full object-cover" data-alt="Poetry" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBlWdOx1GT_6qOiL3HZl5bMMZ5aHYVxUKF1eGXRLuiqbEoaDmWM7iIQYMs0PPePIwGfHJP0_kSdXD6c6MeuF405pzxPvgLy0iztBBrKhubgUyCAwFfzna8gx3ED5LWoQeaKCZWnCwSbRvGNjrL6lc0YDiZRUouj4Vh_wdAWsB1N5-Ggxwnwhfnwyhlr-0DsO_jKKw4yEGRifFh71JEefw1L26cHrwHojOzN1vFfZLz1-tut3vcNTF4"/>
-              <div className="absolute bottom-4 left-4 z-20">
-                <h3 className="font-title-md text-title-md text-white font-bold shadow-sm">Poetry</h3>
-              </div>
-            </div>
-            {/* Item 4 - 2x1 Wide */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 md:col-span-2 md:row-span-1 rounded-xl overflow-hidden relative group border border-white/10 shadow-sm">
-              <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
-              <img className="w-full h-full object-cover" data-alt="Digital Art" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBk9KhsHmCPhzPZXq5wU4DKsYPV_558HpIqcjKqnFzIQpHrVP0OSPPL57tBkjo1iQ9AWQIcc0Qoytr0vj8OSTooDqZlJO2dke4xY1bZLKgUtmb-UU6cQCU_eH9kvCsa1mPEWNsHeZbGIFSPLrfqBOQqKCI8ag2OEoJEa1x6I4gQ7eWviRUl5BUPHGtMjB_ZUM3BIYkqNoHMXU0SFOWo8L7oMfKTqIE0Dr_0YqUsHnm2Nhn_pj9c7Ng"/>
-              <div className="absolute bottom-4 left-4 z-20">
-                <h3 className="font-title-md text-title-md text-white font-bold shadow-sm">Digital Art</h3>
-              </div>
-            </div>
-            {/* Item 5 - 2x1 Wide */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 md:col-span-2 md:row-span-1 rounded-xl overflow-hidden relative group border border-white/10 shadow-sm">
-              <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
-              <img className="w-full h-full object-cover" data-alt="Music" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBlWdOx1GT_6qOiL3HZl5bMMZ5aHYVxUKF1eGXRLuiqbEoaDmWM7iIQYMs0PPePIwGfHJP0_kSdXD6c6MeuF405pzxPvgLy0iztBBrKhubgUyCAwFfzna8gx3ED5LWoQeaKCZWnCwSbRvGNjrL6lc0YDiZRUouj4Vh_wdAWsB1N5-Ggxwnwhfnwyhlr-0DsO_jKKw4yEGRifFh71JEefw1L26cHrwHojOzN1vFfZLz1-tut3vcNTF4"/>
-              <div className="absolute bottom-4 left-4 z-20">
-                <h3 className="font-title-md text-title-md text-white font-bold shadow-sm">Musical Ensemble</h3>
-              </div>
-            </div>
-            {/* Item 6 - 1x1 Small */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 rounded-xl overflow-hidden relative group border border-white/10 shadow-sm">
-              <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
-              <img className="w-full h-full object-cover" data-alt="Theatre" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC2hur9R9QCUF4RNNsDw8aIzfgK4nePkRKy3qxS69_zd6bCOnAL_VknVF6gKs_KEDrYfAjXaZPPO9dJCJR7Jf_MPCZj1WslcxEdpVz1kr5Ac3hCBvPrGqZDdGHzIrk3rVmqM-Rst6KMz9tDGceA7V2uQR2pz0XYCNm_wHiB6J7FCPgUVgkewF3dtKWZA7E82vb8serSapoyY0POVvlx6vImJOZBaGrootSvELASRr58K4bpphM8a6Q"/>
-              <div className="absolute bottom-4 left-4 z-20">
-                <h3 className="font-title-md text-title-md text-white font-bold shadow-sm">Live Theatre</h3>
-              </div>
-            </div>
-            {/* Item 7 - 1x1 Small */}
-            <div className="hover:-translate-y-1 transition-transform duration-300 rounded-xl overflow-hidden relative group border border-white/10 shadow-sm">
-              <div className="absolute inset-0 bg-black/30 group-hover:bg-black/10 transition-colors z-10"></div>
-              <img className="w-full h-full object-cover" data-alt="Storytelling" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBk9KhsHmCPhzPZXq5wU4DKsYPV_558HpIqcjKqnFzIQpHrVP0OSPPL57tBkjo1iQ9AWQIcc0Qoytr0vj8OSTooDqZlJO2dke4xY1bZLKgUtmb-UU6cQCU_eH9kvCsa1mPEWNsHeZbGIFSPLrfqBOQqKCI8ag2OEoJEa1x6I4gQ7eWviRUl5BUPHGtMjB_ZUM3BIYkqNoHMXU0SFOWo8L7oMfKTqIE0Dr_0YqUsHnm2Nhn_pj9c7Ng"/>
-              <div className="absolute bottom-4 left-4 z-20">
-                <h3 className="font-title-md text-title-md text-white font-bold shadow-sm">Storytelling</h3>
+              <div className="flex flex-col gap-2">
+                <span className="text-[11px] font-extrabold uppercase tracking-[0.1em] opacity-60">Portals</span>
+                <Link href="/login" className="hover:underline">
+                  Admin &amp; Judge Login
+                </Link>
+                <Link href="/team/login" className="hover:underline">
+                  Team Portal
+                </Link>
+                <Link href={`/candidate-search?tenant_id=${tenantId}`} className="hover:underline">
+                  Candidate Finder
+                </Link>
               </div>
             </div>
           </div>
-        </section>
-        )}
-            </div>
+          <div className="mt-7 pt-4 border-t border-[#1B1A19]/12 flex flex-wrap justify-between gap-2 text-xs font-semibold text-[#1B1A19]/70">
+            <span>&copy; {new Date().getFullYear()} {festivalTitle} &middot; Powered by Festevent</span>
+            <span>Live standings &middot; Verified results &middot; Stage schedules</span>
           </div>
-        </>
-        )}
+        </footer>
       </main>
 
-      
-        {/* Marquee Section */}
-        {page === 'landing' && (
-          <div className="w-full overflow-hidden bg-transparent py-16 border-t border-white/5">
-            <div className="flex whitespace-nowrap animate-marquee">
-              <span className="text-5xl md:text-7xl font-bold text-white/90 mx-4 font-['Handjet'] tracking-wider">Innovate <span className="text-[#1C5FA8] mx-2">+</span> Inspire <span className="text-[#c69a53] mx-2">+</span> Create <span className="text-[#1C5FA8] mx-2">+</span> Discover <span className="text-[#c69a53] mx-2">+</span></span>
-              <span className="text-5xl md:text-7xl font-bold text-white/90 mx-4 font-['Handjet'] tracking-wider">Innovate <span className="text-[#1C5FA8] mx-2">+</span> Inspire <span className="text-[#c69a53] mx-2">+</span> Create <span className="text-[#1C5FA8] mx-2">+</span> Discover <span className="text-[#c69a53] mx-2">+</span></span>
-            </div>
-          </div>
-        )}
+      {/* Schedule Detail Modal */}
+      {selectedSchedule && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-[#1B1A19]/60 backdrop-blur-sm"
+            onClick={() => setSelectedSchedule(null)}
+          />
+          <div className="relative bg-[#FDF8F2] border border-[#1B1A19]/15 rounded-[24px] sm:rounded-[28px] max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-7 shadow-2xl space-y-5">
+            <button
+              type="button"
+              onClick={() => setSelectedSchedule(null)}
+              aria-label="Close schedule details"
+              className="absolute top-5 right-5 w-9 h-9 rounded-full bg-white border border-[#1B1A19]/10 text-[#1B1A19] flex items-center justify-center"
+            >
+              <span className="material-symbols-outlined text-lg">close</span>
+            </button>
 
-        {children}
-        {/* Footer */}
-      <footer className="bg-black/40 backdrop-blur-md border-t border-white/5 full-width mt-12">
-        <div className="flex flex-col md:flex-row justify-between items-center px-gutter py-8 max-w-container-max mx-auto gap-6">
-          <div className="flex flex-col items-center md:items-start">
-            <a className="font-bold tracking-tighter inline-block" href="#">
-              <span className="text-2xl uppercase keep-font" style={{fontFamily:"Barabara, sans-serif",fontWeight:"normal",letterSpacing:"0.05em",color:"#c69a53"}}>FESTEVENT</span>
-            </a>
-            <p className="font-['Handjet'] text-sm text-white/50 mt-2">Art Rooted in Revelation. A celebration of the sacred and the beautiful.</p>
-          </div>
-          
-          <div className="flex gap-4">
-            <a href="#" className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/50 hover:text-white hover:bg-white/20 transition-all">
-              <span className="material-symbols-outlined text-xl">language</span>
-            </a>
-            <a href="#" className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/50 hover:text-white hover:bg-white/20 transition-all">
-              <span className="material-symbols-outlined text-xl">photo_camera</span>
-            </a>
-            <a href="#" className="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-white/50 hover:text-white hover:bg-white/20 transition-all">
-              <span className="material-symbols-outlined text-xl">play_circle</span>
-            </a>
-          </div>
-        </div>
-        
-        <div className="border-t border-white/5 py-4 px-gutter bg-transparent">
-          <div className="max-w-container-max mx-auto flex flex-col md:flex-row justify-between items-center gap-2">
-            <div className="font-['Handjet'] text-xs text-white/40">© {new Date().getFullYear()} Festevent. All rights reserved.</div>
-            <div className="flex gap-4 font-['Handjet'] text-xs text-white/40">
-              <a href="#" className="hover:text-white transition-colors">Privacy Policy</a>
-              <a href="#" className="hover:text-white transition-colors">Terms of Service</a>
+            {(() => {
+              const status = getScheduleStatusMeta(selectedSchedule);
+              return (
+                <>
+                  <div className="pr-10 space-y-2">
+                    <span
+                      className="inline-block px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider"
+                      style={{ backgroundColor: status.accentBg, color: status.accentInk }}
+                    >
+                      {status.label}
+                    </span>
+                    <h2
+                      className="text-2xl font-extrabold text-[#1B1A19] leading-tight"
+                      style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                    >
+                      {selectedSchedule.items?.item_name_en || selectedSchedule.items?.name || 'Event Item'}
+                    </h2>
+                    {selectedSchedule.items?.category_name && (
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-[#5A5753]">
+                        Category: {selectedSchedule.items.category_name}
+                      </p>
+                    )}
+                  </div>
+
+                  <div
+                    className="rounded-2xl p-4"
+                    style={{ backgroundColor: status.accentBg, color: status.accentInk }}
+                  >
+                    <div className="font-extrabold text-sm">{status.title}</div>
+                    <div className="text-xs opacity-85 mt-1">{status.description}</div>
+                  </div>
+                </>
+              );
+            })()}
+
+            <div className="rounded-2xl bg-white border border-[#1B1A19]/10 p-5 space-y-4">
+              <div>
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#5A5753]">Venue</div>
+                <div className="text-base font-bold text-[#1B1A19] mt-0.5">
+                  {selectedSchedule.venues?.name || 'TBA'}
+                </div>
+                {selectedSchedule.venues?.location && (
+                  <div className="text-xs text-[#5A5753] mt-0.5">{selectedSchedule.venues.location}</div>
+                )}
+              </div>
+              <div className="h-px bg-[#1B1A19]/10" />
+              <div>
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#5A5753]">
+                  Time &amp; Date
+                </div>
+                <div className="text-base font-bold text-[#1B1A19] mt-0.5 tabular-nums">
+                  {selectedSchedule.start_time ? formatScheduleTime(selectedSchedule.start_time) : 'TBA'}
+                  {selectedSchedule.end_time ? ` – ${formatScheduleTime(selectedSchedule.end_time)}` : ''}
+                </div>
+                {selectedSchedule.start_time && (
+                  <div className="text-xs text-[#5A5753] mt-0.5">
+                    {new Date(selectedSchedule.start_time).toLocaleDateString([], {
+                      weekday: 'long',
+                      year: 'numeric',
+                      month: 'long',
+                      day: 'numeric',
+                    })}
+                  </div>
+                )}
+              </div>
+              {selectedSchedule.judges && (
+                <>
+                  <div className="h-px bg-[#1B1A19]/10" />
+                  <div>
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#5A5753]">
+                      Assigned Judges
+                    </div>
+                    <div className="text-sm font-semibold text-[#1B1A19] mt-0.5">
+                      {Array.isArray(selectedSchedule.judges)
+                        ? selectedSchedule.judges.map((j: any) => j.name || j).join(', ')
+                        : selectedSchedule.judges}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
+
+            <button
+              type="button"
+              onClick={() => setSelectedSchedule(null)}
+              className="w-full h-12 rounded-full bg-[#1B1A19] text-[#FDF8F2] font-bold text-sm"
+            >
+              Close Details
+            </button>
           </div>
         </div>
-      </footer>
+      )}
+
+      {/* In-App Poster Lightbox Modal */}
+      {lightboxPosterUrl && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-[#1B1A19]/85 backdrop-blur-md"
+          onClick={() => setLightboxPosterUrl(null)}
+        >
+          <div
+            className="relative max-w-3xl w-full flex flex-col items-center gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxPosterUrl(null)}
+              aria-label="Close poster preview"
+              className="self-end h-10 px-4 rounded-full bg-white text-[#1B1A19] font-extrabold text-xs"
+            >
+              Close &times;
+            </button>
+            <img
+              src={lightboxPosterUrl}
+              alt="Published festival poster"
+              referrerPolicy="no-referrer"
+              className="max-h-[80vh] w-auto rounded-2xl shadow-2xl border border-white/20 object-contain"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
-
-
-
-
-
-
-
-
-
-
-

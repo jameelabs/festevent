@@ -157,7 +157,13 @@ export default function PublicMediaCenter() {
     return () => clearInterval(interval);
   }, [isFullscreen, posters.length]);
 
-  if (publicFeaturesLoading) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#ECE7E8' }}><ActivityIndicator size="large" color="#1D1E20" /></View>;
+  if (publicFeaturesLoading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FDF8F2' }}>
+        <ActivityIndicator size="large" color="#1B1A19" />
+      </View>
+    );
+  }
   if (!publicFeatures.modules.public_page || !publicFeatures.sections.public_page.media) {
     return <PublicUnavailableScreen title="Public media unavailable." message="The festival administrator has disabled the public media section." />;
   }
@@ -173,103 +179,161 @@ export default function PublicMediaCenter() {
 
   return (
     <>
-    <SahithyolsavLandingPage page="media">
-      <div className="w-full px-4 pb-24 relative z-10 pt-8">
-        <div className="max-w-[1200px] mx-auto">
-          
-          <div className="flex flex-col md:flex-row justify-between items-center mb-8 gap-4 bg-white/80 p-6 rounded-[26px] border border-[#1D1E20]/10 backdrop-blur-xl shadow-sm">
+      <SahithyolsavLandingPage page="media">
+        <div className="w-full pb-12 relative z-10">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4 bg-white p-5 rounded-[24px] border border-[#1B1A19]/10">
             <div>
-              <h1 className="text-3xl md:text-4xl font-extrabold text-[#1D1E20] mb-1 tracking-tight">Media Center</h1>
-              <p className="text-[#5C5B5D] text-sm">Download and share official festival photos and event media</p>
+              <h2
+                className="text-xl font-extrabold text-[#1B1A19] tracking-tight"
+                style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+              >
+                Official Posters &amp; Event Media
+              </h2>
+              <p className="text-[#5A5753] text-xs font-medium mt-0.5">
+                {posters.length > 0
+                  ? `${posters.length} published assets ready to download or present`
+                  : 'Download and share official festival photos and winner posters'}
+              </p>
             </div>
-            
-            <button 
-              onClick={() => setIsFullscreen(true)}
-              className="bg-[#1D1E20] hover:bg-[#0B70B8] text-[#F4F0F0] px-6 py-3 rounded-full flex items-center gap-2 font-bold transition-colors shadow-md"
-            >
-              <Play size={18} color="#F3B5C2" fill="#F3B5C2" />
-              Start Presentation
-            </button>
+
+            {posters.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsFullscreen(true)}
+                className="w-full sm:w-auto justify-center min-h-[44px] bg-[#FCD919] hover:brightness-95 text-[#1B1A19] px-5 py-2.5 rounded-full flex items-center gap-2 font-extrabold text-xs transition-all border border-[#1B1A19]/10"
+              >
+                <Play size={15} color="#1B1A19" fill="#1B1A19" />
+                Start Presentation
+              </button>
+            )}
           </div>
 
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-20 gap-4">
-               <ActivityIndicator size="large" color="#0B70B8" />
-               <p className="text-[#5C5B5D] text-lg font-semibold">Loading Posters...</p>
+              <ActivityIndicator size="large" color="#1B1A19" />
+              <p className="text-[#5A5753] text-sm font-bold">Loading published media…</p>
             </div>
           ) : posters.length === 0 ? (
-            <div className="text-center py-20 bg-white/75 rounded-3xl border border-[#1D1E20]/10">
-               <span className="material-symbols-outlined text-6xl text-[#5C5B5D]/40 mb-4">image_not_supported</span>
-               <h3 className="text-xl text-[#5C5B5D] font-semibold">No posters generated yet</h3>
+            <div className="text-center py-16 px-6 bg-white rounded-[26px] border border-dashed border-[#1B1A19]/20">
+              <span className="material-symbols-outlined text-5xl text-[#5A5753]/45 mb-3 block">
+                image_not_supported
+              </span>
+              <h3
+                className="text-lg text-[#1B1A19] font-extrabold"
+                style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+              >
+                No posters published yet
+              </h3>
+              <p className="text-xs text-[#5A5753] mt-1">
+                Official congratulation posters and stage highlights will appear here automatically.
+              </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
               {posters.map((poster, idx) => {
-                const thumbUrl = poster.resolutions.thumb || poster.resolutions.hd || poster.resolutions.standard || poster.resolutions.share || (Object.values(poster.resolutions)[0] as string);
-                const fullUrl = poster.download_url || poster.resolutions.hd || poster.resolutions.standard || thumbUrl;
+                const thumbUrl =
+                  poster.resolutions.thumb ||
+                  poster.resolutions.hd ||
+                  poster.resolutions.standard ||
+                  poster.resolutions.share ||
+                  (Object.values(poster.resolutions)[0] as string);
+                const fullUrl =
+                  poster.download_url || poster.resolutions.hd || poster.resolutions.standard || thumbUrl;
                 return (
-                  <div key={idx} className="bg-white/85 backdrop-blur-md border border-[#1D1E20]/10 rounded-[24px] overflow-hidden shadow-sm group hover:border-[#0B70B8] transition-all flex flex-col">
-                    <div className="aspect-square w-full relative bg-[#1D1E20]">
+                  <article
+                    key={poster.id || idx}
+                    className="bg-white border border-[#1B1A19]/10 rounded-[24px] overflow-hidden group hover:-translate-y-0.5 transition-transform flex flex-col"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveSlide(idx);
+                        setIsFullscreen(true);
+                      }}
+                      className="aspect-square w-full relative bg-[#F6EFE6] overflow-hidden block"
+                    >
                       {thumbUrl ? (
-                        <img src={thumbUrl} alt={poster.event_name} className="w-full h-full object-cover" />
+                        <img
+                          src={thumbUrl}
+                          alt={poster.event_name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                        />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center text-[#F4F0F0]/40">
-                          No Image
+                        <div className="w-full h-full flex items-center justify-center text-[#5A5753] text-xs font-bold">
+                          No Preview
                         </div>
                       )}
-                    </div>
-                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                      <h4 className="text-[#1D1E20] font-bold line-clamp-2 leading-tight">{poster.event_name}</h4>
-                      <button 
-                        onClick={() => handleDownload(fullUrl, `${poster.event_name}_media.webp`)}
-                        className="w-full bg-[#ECE7E8] hover:bg-[#1D1E20] text-[#1D1E20] hover:text-[#F4F0F0] py-2.5 rounded-full flex items-center justify-center gap-2 transition-colors border border-[#1D1E20]/10 font-bold text-sm"
+                    </button>
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <h4
+                        className="text-[#1B1A19] font-extrabold text-sm line-clamp-2 leading-snug"
+                        style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                       >
-                        <Download size={16} />
+                        {poster.event_name}
+                      </h4>
+                      <button
+                        type="button"
+                        onClick={() => handleDownload(fullUrl, `${poster.event_name}_media.webp`)}
+                        className="w-full bg-[#FDF8F2] hover:bg-[#FCD919] text-[#1B1A19] py-2.5 rounded-full flex items-center justify-center gap-2 transition-colors border border-[#1B1A19]/12 font-extrabold text-xs"
+                      >
+                        <Download size={14} />
                         <span>Download</span>
                       </button>
                     </div>
-                  </div>
-                )
+                  </article>
+                );
               })}
             </div>
           )}
         </div>
-      </div>
       </SahithyolsavLandingPage>
 
       {isFullscreen && (
-        <div className="fixed inset-0 z-[100] bg-black flex items-center justify-center">
-          <div className="absolute top-6 right-6 z-[110] flex gap-4">
-            <button 
+        <div className="fixed inset-0 z-[100] bg-[#1B1A19]/95 flex items-center justify-center">
+          <div className="absolute top-6 right-6 z-[110] flex gap-3">
+            <button
+              type="button"
               onClick={() => setIsFullscreen(false)}
-              className="w-12 h-12 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center backdrop-blur-md border border-white/10 transition-colors"
+              aria-label="Close presentation"
+              className="w-11 h-11 bg-white/15 hover:bg-white/25 rounded-full flex items-center justify-center backdrop-blur-md border border-white/15 transition-colors"
             >
-              <X size={24} color="white" />
+              <X size={22} color="white" />
             </button>
           </div>
-          
-          <div className="w-full h-full flex items-center justify-center p-8">
-             {posters.length > 0 && (() => {
-               const activePoster = posters[activeSlide];
-               const imgUrl = activePoster.resolutions.hd || activePoster.resolutions.standard || activePoster.resolutions.share || Object.values(activePoster.resolutions)[0] as string;
-               return (
-                 <div className="relative w-full h-full flex items-center justify-center animate-fade-in">
-                   <img 
-                     key={activeSlide} 
-                     src={imgUrl} 
-                     alt={activePoster.event_name} 
-                     className="max-w-full max-h-full object-contain drop-shadow-2xl rounded-2xl" 
-                   />
-                   <div className="absolute bottom-8 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-xl px-8 py-4 rounded-full border border-white/10">
-                     <p className="text-white font-bold text-xl tracking-wide">{activePoster.event_name}</p>
-                   </div>
-                 </div>
-               );
-             })()}
+
+          <div className="w-full h-full flex items-center justify-center p-4 sm:p-8">
+            {posters.length > 0 && (() => {
+              const activePoster = posters[activeSlide];
+              const imgUrl =
+                activePoster.resolutions.hd ||
+                activePoster.resolutions.standard ||
+                activePoster.resolutions.share ||
+                (Object.values(activePoster.resolutions)[0] as string);
+              return (
+                <div className="relative w-full h-full flex items-center justify-center">
+                  <img
+                    key={activeSlide}
+                    src={imgUrl}
+                    alt={activePoster.event_name}
+                    referrerPolicy="no-referrer"
+                    className="max-w-full max-h-full object-contain drop-shadow-2xl rounded-2xl"
+                  />
+                  <div className="absolute bottom-5 sm:bottom-8 left-1/2 -translate-x-1/2 max-w-[90vw] bg-[#FDF8F2] px-4 sm:px-6 py-2.5 sm:py-3 rounded-full border border-[#1B1A19]/15 shadow-lg">
+                    <p
+                      className="text-[#1B1A19] font-extrabold text-sm sm:text-base tracking-tight truncate"
+                      style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                    >
+                      {activePoster.event_name}
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
-      </>
+    </>
   );
 }
 

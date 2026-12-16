@@ -29,6 +29,7 @@ import {
   Globe,
   Layers,
   ListFilter,
+  LogOut,
   Medal,
   Megaphone,
   PanelsTopLeft,
@@ -54,6 +55,7 @@ import {
   WorkOsStatusCell,
   type WorkOsStatusColor,
 } from '@/components/ui/WorkOsBoard';
+import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 
 type DashboardIcon = React.ComponentType<{
   color?: string;
@@ -111,9 +113,9 @@ function MetricCard({ label, value, delta, accentColor, icon: Icon, iconBg, icon
         borderColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.06)',
         borderRadius: 16,
         flex: 1,
-        minWidth: 205,
-        minHeight: 112,
-        padding: 18,
+        minWidth: 155,
+        minHeight: 110,
+        padding: 16,
         justifyContent: 'space-between',
         ...(Platform.OS === 'web'
           ? ({
@@ -126,9 +128,9 @@ function MetricCard({ label, value, delta, accentColor, icon: Icon, iconBg, icon
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, minWidth: 0 }}>
           <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: accentColor }} />
-          <Text style={{ fontFamily: 'Outfit_600SemiBold', color: colors?.textMuted ?? '#6E6E73', fontSize: 12.5 }}>{label}</Text>
+          <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', color: colors?.textMuted ?? '#6E6E73', fontSize: 12.5 }}>{label}</Text>
         </View>
         <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center' }}>
           <Icon color={iconColor} size={17} strokeWidth={2.1} />
@@ -139,8 +141,8 @@ function MetricCard({ label, value, delta, accentColor, icon: Icon, iconBg, icon
           style={{
             fontFamily: 'Outfit_700Bold',
             color: colors?.text ?? '#1D1D1F',
-            fontSize: 30,
-            lineHeight: 34,
+            fontSize: 28,
+            lineHeight: 32,
             letterSpacing: -0.8,
             ...(Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : {}),
           }}
@@ -156,7 +158,7 @@ function MetricCard({ label, value, delta, accentColor, icon: Icon, iconBg, icon
 
   if (onPress) {
     return (
-      <TouchableOpacity accessibilityRole="button" onPress={onPress} activeOpacity={0.85} style={{ flex: 1, minWidth: 205 }}>
+      <TouchableOpacity accessibilityRole="button" onPress={onPress} activeOpacity={0.85} style={{ flex: 1, minWidth: 155 }}>
         {content}
       </TouchableOpacity>
     );
@@ -216,6 +218,8 @@ export default function AdminDashboardContent() {
   const [boardView, setBoardView] = useState<'board' | 'table' | 'insights'>('board');
   const [insightView, setInsightView] = useState<InsightView>('overview');
   const [drawerItem, setDrawerItem] = useState<WorkflowRow | null>(null);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const logout = useAuthStore((state) => state.logout);
   const [dashboardMode, setDashboardMode] = useState<'simple' | 'advanced'>(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       try {
@@ -593,6 +597,28 @@ export default function AdminDashboardContent() {
                   {isRefetching ? <ActivityIndicator size="small" color={dashboardColors.primary} /> : <RefreshCw size={14} color={dashboardColors.primary} />}
                   <Text style={{ color: dashboardColors.text, fontFamily: 'Outfit_600SemiBold', fontSize: 12.5 }}>
                     {isRefetching ? 'Syncing…' : 'Sync'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  testID="dashboard-logout-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel="Sign out"
+                  onPress={() => setLogoutModalOpen(true)}
+                  style={{
+                    height: 36,
+                    paddingHorizontal: 13,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: isDark ? 'rgba(248,113,113,0.35)' : '#FECACA',
+                    backgroundColor: isDark ? 'rgba(220,38,38,0.16)' : '#FEF2F2',
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                  }}
+                >
+                  <LogOut size={14} color={isDark ? '#FCA5A5' : '#DC2626'} />
+                  <Text style={{ color: isDark ? '#FCA5A5' : '#DC2626', fontFamily: 'Outfit_600SemiBold', fontSize: 12.5 }}>
+                    Logout
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -1171,6 +1197,20 @@ export default function AdminDashboardContent() {
             </View>
           )}
         </WorkOsSlideOverDrawer>
+
+        <ConfirmActionModal
+          visible={logoutModalOpen}
+          title="Sign out?"
+          message="Are you sure you want to sign out of your Festevent Admin workspace?"
+          confirmLabel="Sign Out"
+          tone="danger"
+          onCancel={() => setLogoutModalOpen(false)}
+          onConfirm={async () => {
+            setLogoutModalOpen(false);
+            await logout();
+            router.replace('/(auth)/login' as any);
+          }}
+        />
       </View>
     </PageAccessControl>
   );

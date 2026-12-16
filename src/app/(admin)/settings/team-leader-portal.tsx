@@ -21,6 +21,7 @@ import { SearchableCombobox } from '@/components/ui/SearchableCombobox';
 import { ChevronLeft, Search, Trash2, Users, Check, AlertCircle, Copy } from 'lucide-react-native';
 import { teamLeaderPortalService } from '@/services/teamLeaderPortalService';
 import { PortalManagementPage } from '@/components/layout/PortalManagementPage';
+import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 
 interface Participant {
   id: string;
@@ -103,6 +104,16 @@ export default function TeamLeaderPortalAdmin() {
   const [copiedCredential, setCopiedCredential] = useState<string | null>(null);
 
   const [openDropdown, setOpenDropdown] = useState<'participant' | 'team' | null>(null);
+  const [bannerFeedback, setBannerFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    tone: 'danger' | 'primary';
+    busy?: boolean;
+    error?: string | null;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   const copyCredential = async (rawValue: string | null | undefined, label: string, kind: TeamLeaderCredentialKind) => {
     if (!rawValue) return;
@@ -431,56 +442,48 @@ export default function TeamLeaderPortalAdmin() {
     }
   };
 
-  const handleResetPassword = async (assignment: Assignment, reissue = false) => {
+  const handleResetPassword = (assignment: Assignment, reissue = false) => {
     const title = reissue ? 'Reissue Team Leader Password' : 'Reset Team Leader Password';
     const message = `Generate a new six-digit temporary password for ${assignment.team_name}? The username will stay the same. The current password will stop working, and the leader must change the new password after signing in.`;
-    const notify = (notificationTitle: string, notificationMessage: string) => {
-      if (Platform.OS === 'web') {
-        window.alert(`${notificationTitle}\n\n${notificationMessage}`);
-      } else {
-        Alert.alert(notificationTitle, notificationMessage);
-      }
-    };
-    const reset = async () => {
-      try {
-        setResettingAssignmentId(assignment.id);
-        setResetCredentials(null);
-        if (!activeFestival?.id) throw new Error('No active festival is selected.');
-        const credentials = await teamLeaderPortalService.resetPassword(assignment.user_id, activeFestival.id);
-        if (tenantId) {
-          temporaryPasswordsByUser.set(temporaryPasswordKey(tenantId, activeFestival.id, assignment.user_id), credentials.password);
+
+    setConfirmDialog({
+      title,
+      message,
+      confirmLabel: reissue ? 'Reissue Password' : 'Reset Password',
+      tone: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog((prev) => (prev ? { ...prev, busy: true, error: null } : prev));
+        try {
+          setResettingAssignmentId(assignment.id);
+          setResetCredentials(null);
+          if (!activeFestival?.id) throw new Error('No active festival is selected.');
+          const credentials = await teamLeaderPortalService.resetPassword(assignment.user_id, activeFestival.id);
+          if (tenantId) {
+            temporaryPasswordsByUser.set(temporaryPasswordKey(tenantId, activeFestival.id, assignment.user_id), credentials.password);
+          }
+
+          setResetCredentials({
+            assignmentId: assignment.id,
+            username: credentials.username || assignment.leader_code,
+            password: credentials.password,
+          });
+
+          setAssignments((current) => current.map((row) => row.id === assignment.id
+            ? { ...row, password_state: 'pending_change' }
+            : row));
+
+          setConfirmDialog(null);
+          setBannerFeedback({
+            tone: 'ok',
+            text: `New temporary password generated for ${assignment.team_name}. Copy it from the team card below.`,
+          });
+        } catch (error: any) {
+          setConfirmDialog((prev) => (prev ? { ...prev, busy: false, error: error?.message || 'Please try again.' } : prev));
+        } finally {
+          setResettingAssignmentId(null);
         }
-
-        setResetCredentials({
-          assignmentId: assignment.id,
-          username: credentials.username || assignment.leader_code,
-          password: credentials.password,
-        });
-
-        setAssignments((current) => current.map((row) => row.id === assignment.id
-          ? { ...row, password_state: 'pending_change' }
-          : row));
-
-        notify(
-          reissue ? 'Temporary Password Reissued' : 'Password Reset Complete',
-          `A new temporary password was generated for ${assignment.team_name}. It is shown on that team's assignment card, where you can copy it. The leader must change it after signing in.`
-        );
-      } catch (error: any) {
-        notify(reissue ? 'Password reissue failed' : 'Password reset failed', error?.message || 'Please try again.');
-      } finally {
-        setResettingAssignmentId(null);
-      }
-    };
-
-    if (Platform.OS === 'web') {
-      if (window.confirm(`${title}\n\n${message}`)) await reset();
-      return;
-    }
-
-    Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: reissue ? 'Reissue password' : 'Reset Password', style: 'destructive', onPress: reset },
-    ]);
+      },
+    });
   };
 
   const handleParticipantSelect = useCallback((participant: Participant) => {
@@ -591,30 +594,31 @@ export default function TeamLeaderPortalAdmin() {
   };
 
   const handleRemove = (assignment: Assignment) => {
-    Alert.alert(
-      'Remove Assignment',
-      `Remove ${assignment.leader_name} from ${assignment.team_name}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const { error } = await apiClient
-                .from('team_leader_assignments')
-                .update({ status: 'revoked', revoked_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-                .eq('id', assignment.id)
-                .eq('status', 'active');
-              if (error) throw error;
-              loadData(true);
-            } catch {
-              Alert.alert('Error', 'Failed to remove assignment.');
-            }
-          },
-        },
-      ]
-    );
+    setConfirmDialog({
+      title: 'Remove Team Leader',
+      message: `Remove ${assignment.leader_name} as Team Leader for "${assignment.team_name}"? Their portal access for this team will be revoked immediately.`,
+      confirmLabel: 'Remove',
+      tone: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog((prev) => (prev ? { ...prev, busy: true, error: null } : prev));
+        try {
+          const { error } = await apiClient
+            .from('team_leader_assignments')
+            .update({ status: 'revoked', revoked_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+            .eq('id', assignment.id)
+            .eq('status', 'active');
+          if (error) throw error;
+          setConfirmDialog(null);
+          setBannerFeedback({
+            tone: 'ok',
+            text: `Removed ${assignment.leader_name} from ${assignment.team_name}.`,
+          });
+          await loadData(true);
+        } catch (err: any) {
+          setConfirmDialog((prev) => (prev ? { ...prev, busy: false, error: err?.message || 'Failed to remove assignment.' } : prev));
+        }
+      },
+    });
   };
 
   const filteredAssignments = assignments.filter(
@@ -636,6 +640,20 @@ export default function TeamLeaderPortalAdmin() {
         </TouchableOpacity>
       )}
     >
+      {bannerFeedback && (
+        <View
+          className={`mb-4 flex-row items-center justify-between rounded-xl border p-3 ${
+            bannerFeedback.tone === 'ok'
+              ? 'border-core-success-soft-emerald-200 bg-core-success-soft-emerald-50'
+              : 'border-core-danger-red-200 bg-core-danger-red-50'
+          }`}
+        >
+          <Text className="flex-1 text-xs font-medium text-foreground">{bannerFeedback.text}</Text>
+          <TouchableOpacity onPress={() => setBannerFeedback(null)} className="px-2 py-1">
+            <Text className="text-xs font-semibold text-muted-foreground">Dismiss</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       <Card
         style={{
@@ -908,9 +926,12 @@ export default function TeamLeaderPortalAdmin() {
                   </View>
                   <TouchableOpacity
                     onPress={() => handleRemove(assignment)}
-                    className="p-2"
+                    accessibilityRole="button"
+                    accessibilityLabel={`Remove ${assignment.leader_name} from ${assignment.team_name}`}
+                    className="ml-2 flex-row items-center rounded-lg border border-core-danger-red-200 bg-core-surface-white px-2.5 py-2"
                   >
-                    <Trash2 size={16} className="text-destructive" />
+                    <Trash2 size={15} color={coreColor('#DC2626', 'danger')} />
+                    <Text className="ml-1 text-xs font-semibold text-core-danger-red-700">Remove</Text>
                   </TouchableOpacity>
                 </View>
               ))}
@@ -918,6 +939,22 @@ export default function TeamLeaderPortalAdmin() {
           )}
         </CardContent>
       </Card>
+
+      <ConfirmActionModal
+        visible={!!confirmDialog}
+        title={confirmDialog?.title || ''}
+        message={confirmDialog?.message || ''}
+        confirmLabel={confirmDialog?.confirmLabel || 'Confirm'}
+        tone={confirmDialog?.tone || 'danger'}
+        loading={!!confirmDialog?.busy}
+        errorMessage={confirmDialog?.error ?? null}
+        onCancel={() => {
+          if (!confirmDialog?.busy) setConfirmDialog(null);
+        }}
+        onConfirm={() => {
+          if (confirmDialog) void confirmDialog.onConfirm();
+        }}
+      />
     </PortalManagementPage>
   );
 }

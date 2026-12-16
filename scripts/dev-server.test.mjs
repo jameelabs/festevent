@@ -24,7 +24,7 @@ test('parseRedirects reads clean 302 rules and ignores blanks/comments', () => {
   assert.equal(map.size, 2);
 });
 
-test('resolveStaticHtmlTarget resolves root, tenant query, /t/:slug/:tab, and clean pages', () => {
+test('resolveStaticHtmlTarget resolves root, tenant query, /:slug/:tab, /t/:slug/:tab, and clean pages', () => {
   assert.deepEqual(resolveStaticHtmlTarget(new URL('http://localhost:3000/')), {
     file: 'explore.html',
     tenantMeta: null,
@@ -33,6 +33,21 @@ test('resolveStaticHtmlTarget resolves root, tenant query, /t/:slug/:tab, and cl
   assert.deepEqual(resolveStaticHtmlTarget(new URL('http://localhost:3000/?tenant=campus-2026')), {
     file: 'tenant-template.html',
     tenantMeta: { slug: 'campus-2026' },
+  });
+
+  assert.deepEqual(resolveStaticHtmlTarget(new URL('http://localhost:3000/festevent-2026')), {
+    file: 'tenant-template.html',
+    tenantMeta: { slug: 'festevent-2026', tab: 'standings' },
+  });
+
+  assert.deepEqual(resolveStaticHtmlTarget(new URL('http://localhost:3000/festevent-2026/results')), {
+    file: 'tenant-template.html',
+    tenantMeta: { slug: 'festevent-2026', tab: 'results' },
+  });
+
+  assert.deepEqual(resolveStaticHtmlTarget(new URL('http://localhost:3000/festevent-2026/schedule')), {
+    file: 'tenant-template.html',
+    tenantMeta: { slug: 'festevent-2026', tab: 'schedules' },
   });
 
   assert.deepEqual(resolveStaticHtmlTarget(new URL('http://localhost:3000/t/festevent-2026/results')), {
@@ -53,6 +68,10 @@ test('resolveStaticHtmlTarget resolves root, tenant query, /t/:slug/:tab, and cl
   assert.equal(resolveStaticHtmlTarget(new URL('http://localhost:3000/login')), null);
   assert.equal(resolveStaticHtmlTarget(new URL('http://localhost:3000/admin')), null);
   assert.equal(resolveStaticHtmlTarget(new URL('http://localhost:3000/team/login')), null);
+  assert.equal(resolveStaticHtmlTarget(new URL('http://localhost:3000/leaderboard')), null);
+  assert.equal(resolveStaticHtmlTarget(new URL('http://localhost:3000/verify')), null);
+  assert.equal(resolveStaticHtmlTarget(new URL('http://localhost:3000/candidate-search')), null);
+  assert.equal(resolveStaticHtmlTarget(new URL('http://localhost:3000/festevent-2026/unknown')), null);
 });
 
 test('injectTenantMeta escapes attribute values and injects before </head>', () => {

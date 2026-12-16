@@ -58,6 +58,69 @@ const RESERVED_SUBDOMAINS = new Set([
   'festevent',
 ]);
 
+export const RESERVED_ROOT_PATHS = new Set([
+  ...RESERVED_SUBDOMAINS,
+  't',
+  'explore',
+  'campus',
+  'results',
+  'standings',
+  'individual',
+  'schedules',
+  'schedule',
+  'news',
+  'media',
+  'brochure',
+  'gallery',
+  'fest',
+  'tenant-template',
+  'login',
+  'team',
+  'judge',
+  'announcer',
+  'candidate',
+  'candidate-search',
+  'festival-view',
+  'leaderboard',
+  'participant-result',
+  'stage-topic-display',
+  'topic-display',
+  'unavailable',
+  'notifications',
+  'settings',
+  'unit-profile',
+  'verify',
+  'appeals',
+  'bulk-import',
+  'certificates',
+  'communication',
+  'festival-viewer',
+  'forms-exports',
+  'grace-marks',
+  'how-to',
+  'id-cards',
+  'judges',
+  'organisations',
+  'participants',
+  'reports',
+  'smart-announcer',
+  'stage-management',
+  'team-leaders',
+  'appearance',
+  'tenant-guide',
+  'tenant-settings',
+  'tenants',
+  'portal-manifest',
+  'brand',
+  'images',
+  'assets',
+  'videos',
+  'fonts',
+  'icons',
+  'node_modules',
+  '_expo',
+]);
+
 const VALID_TENANT_TABS = new Set(['standings', 'results', 'schedules', 'schedule', 'media']);
 
 export function escapeHtmlAttr(value) {
@@ -138,6 +201,31 @@ export function resolveStaticHtmlTarget(url) {
       file: `${pathname.slice(1)}.html`,
       tenantMeta: null,
     };
+  }
+
+  // Clean path-based tenant routes: festevent.com/<tenetfestivalname> and /<tenetfestivalname>/<tab>
+  const segments = pathname.replace(/^\/+/, '').split('/').filter(Boolean);
+  if (segments.length >= 1 && segments.length <= 2) {
+    const candidateSlug = String(segments[0] || '').trim().toLowerCase();
+    const isSlugLike =
+      !candidateSlug.includes('.') &&
+      /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/i.test(candidateSlug) &&
+      !RESERVED_ROOT_PATHS.has(candidateSlug);
+    if (isSlugLike) {
+      if (segments.length === 1) {
+        return {
+          file: 'tenant-template.html',
+          tenantMeta: { slug: candidateSlug, tab: 'standings' },
+        };
+      }
+      const rawTab = String(segments[1] || '').trim().toLowerCase();
+      if (VALID_TENANT_TABS.has(rawTab)) {
+        return {
+          file: 'tenant-template.html',
+          tenantMeta: { slug: candidateSlug, tab: rawTab === 'schedule' ? 'schedules' : rawTab },
+        };
+      }
+    }
   }
 
   return null;
@@ -287,7 +375,7 @@ export function buildOfflinePublicFallback(proxySpec, url) {
   if (pathname === '/api/public-tenants') {
     return {
       ok: true,
-      baseDomain: 'ourdomain.com',
+      baseDomain: 'festevent.com',
       tenants: [],
       offlineFallback: true,
     };
@@ -300,7 +388,7 @@ export function buildOfflinePublicFallback(proxySpec, url) {
     return {
       ok: true,
       offlineFallback: true,
-      baseDomain: 'ourdomain.com',
+      baseDomain: 'festevent.com',
       tenant: {
         id: 'fe-tenant-0001',
         name: 'Festevent Arts & Cultural Campus 2026',

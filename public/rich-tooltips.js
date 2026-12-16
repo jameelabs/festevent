@@ -496,8 +496,25 @@
     else if (activeTarget) positionCard(activeTarget);
   }, { passive: true });
 
+  function isHomeLandingPath() {
+    const cleanPath = String(window.location.pathname || '/').trim().replace(/\/+$/, '') || '/';
+    return (
+      cleanPath === '/' ||
+      cleanPath === '/index.html' ||
+      cleanPath === '/explore' ||
+      cleanPath === '/explore.html' ||
+      cleanPath === '/festevent' ||
+      cleanPath === '/festevent.html'
+    );
+  }
+
   function mountFloatingWhatsApp() {
-    if (document.getElementById('festevent-wa-float') || !document.body) return;
+    const existing = document.getElementById('festevent-wa-float');
+    if (!isHomeLandingPath()) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (existing || !document.body) return;
     const wa = document.createElement('a');
     wa.id = 'festevent-wa-float';
     wa.className = 'fest-wa-float';

@@ -3,6 +3,7 @@ import type { AppContext, D1DatabaseConnection } from '../types';
 import { hydrateRow } from './db';
 import { generateRandomHex, generateUuid, sha256Hex } from '../utils/crypto';
 import {
+  deleteFestivalAppeal,
   listFestivalAppeals,
   resolveFestivalAppeal,
   submitFestivalAppeal,
@@ -1240,8 +1241,40 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'delete_judge_safely': {
-        await db.prepare(`DELETE FROM judges WHERE id = ?`).bind(asString(params.p_judge_id)).run();
-        data = { ok: true };
+        if (!authUser) {
+          throw new Error('Authentication required to delete a judge.');
+        }
+        const judgeId = asString(params.p_judge_id);
+        if (!judgeId) throw new Error('Judge ID is required.');
+        const existingJudge = await db
+          .prepare(`SELECT id, tenant_id, name FROM judges WHERE id = ? LIMIT 1`)
+          .bind(judgeId)
+          .first<{ id: string; tenant_id: string | null; name: string | null }>();
+        if (!existingJudge) {
+          data = { ok: true };
+          break;
+        }
+        if (
+          !authUser.is_superadmin &&
+          authUser.tenant_id &&
+          existingJudge.tenant_id &&
+          existingJudge.tenant_id !== authUser.tenant_id
+        ) {
+          throw new Error('Not authorized to delete this judge.');
+        }
+        const markCountRow = await db
+          .prepare(`SELECT COUNT(*) AS cnt FROM mark_entries WHERE judge_id = ?`)
+          .bind(judgeId)
+          .first<{ cnt: number }>();
+        if (Number(markCountRow?.cnt || 0) > 0) {
+          throw new Error(
+            'This judge has already submitted marks. Remove their marks or keep them archived to preserve scoring history.',
+          );
+        }
+        await db.prepare(`DELETE FROM judge_tokens WHERE judge_id = ?`).bind(judgeId).run();
+        await db.prepare(`DELETE FROM schedule_judge_assignments WHERE judge_id = ?`).bind(judgeId).run();
+        await db.prepare(`DELETE FROM judges WHERE id = ?`).bind(judgeId).run();
+        data = { ok: true, id: judgeId };
         break;
       }
 
@@ -3077,6 +3110,11 @@ rpcRoutes.post('/:fn', async (c) => {
         break;
       }
 
+      case 'delete_festival_appeal': {
+        data = await deleteFestivalAppeal(db, authUser, params);
+        break;
+      }
+
       case 'verify_credential_qr': {
         data = await verifyCredentialQr(db, params);
         break;
@@ -3093,13 +3131,13 @@ rpcRoutes.post('/:fn', async (c) => {
         if (!row) throw new Error('Tenant not found');
         const hydrated = hydrateRow(row);
         const sub = String(hydrated.subdomain || hydrated.public_slug || 'festevent-2026').toLowerCase();
-        const baseDomain = c.env.BASE_DOMAIN || 'ourdomain.com';
+        const baseDomain = c.env.BASE_DOMAIN || 'festevent.com';
         data = {
           ...hydrated,
           subdomain: sub,
           base_domain: baseDomain,
-          subdomain_url: `https://${sub}.${baseDomain}`,
-          preview_url: `/t/${sub}`,
+          subdomain_url: `https://${baseDomain}/${sub}`,
+          preview_url: `/${sub}`,
         };
         break;
       }
@@ -3110,16 +3148,22 @@ rpcRoutes.post('/:fn', async (c) => {
         if (!authUser.is_superadmin && authUser.tenant_id !== requestedTenantId) {
           throw new Error('Not authorized to edit this tenant website');
         }
-        const reserved = new Set(['www', 'api', 'app', 'admin', 'portal', 'cdn', 'static', 'main', 'festevent']);
+        const reserved = new Set([
+          'www', 'api', 'app', 'admin', 'portal', 'cdn', 'static', 'main', 'festevent',
+          't', 'login', 'team', 'judge', 'announcer', 'explore', 'campus', 'results',
+          'standings', 'individual', 'schedules', 'schedule', 'news', 'media', 'brochure',
+          'gallery', 'fest', 'leaderboard', 'candidate', 'candidate-search', 'verify',
+          'festival-view', 'participant-result', 'settings', 'notifications', 'tenants',
+        ]);
         const rawSub = asString(params.p_subdomain ?? params.p_public_slug);
         let nextSub: string | null = null;
         if (rawSub !== null) {
           nextSub = rawSub.trim().toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '');
           if (!/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/.test(nextSub)) {
-            throw new Error('Subdomain must be 3–50 characters using lowercase letters, numbers, or hyphens.');
+            throw new Error('Festival URL slug must be 3–50 characters using lowercase letters, numbers, or hyphens.');
           }
           if (reserved.has(nextSub)) {
-            throw new Error(`Subdomain "${nextSub}" is reserved.`);
+            throw new Error(`Festival URL slug "${nextSub}" is reserved.`);
           }
           const collision = await db
             .prepare(`SELECT id FROM tenants WHERE (LOWER(subdomain) = ? OR LOWER(public_slug) = ?) AND id != ? LIMIT 1`)
@@ -3165,13 +3209,13 @@ rpcRoutes.post('/:fn', async (c) => {
           )
           .bind(requestedTenantId)
           .first<Record<string, unknown>>();
-        const baseDomain = c.env.BASE_DOMAIN || 'ourdomain.com';
+        const baseDomain = c.env.BASE_DOMAIN || 'festevent.com';
         data = {
           ...(updated ? hydrateRow(updated) : {}),
           subdomain: finalSub,
           base_domain: baseDomain,
-          subdomain_url: `https://${finalSub}.${baseDomain}`,
-          preview_url: `/t/${finalSub}`,
+          subdomain_url: `https://${baseDomain}/${finalSub}`,
+          preview_url: `/${finalSub}`,
         };
         break;
       }

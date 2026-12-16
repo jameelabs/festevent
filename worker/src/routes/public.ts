@@ -26,7 +26,7 @@ export function extractSubdomainFromHost(rawHost?: string | null, baseDomain?: s
   if (/^[0-9a-f]{8}\.festevent\.pages\.dev$/.test(host)) return null;
   if (host === 'main.festevent.pages.dev') return null;
 
-  const cleanBase = (baseDomain || 'ourdomain.com').trim().toLowerCase().replace(/^\.+/, '');
+  const cleanBase = (baseDomain || 'festevent.com').trim().toLowerCase().replace(/^\.+/, '');
   if (cleanBase && host === cleanBase) return null;
   if (cleanBase && host.endsWith(`.${cleanBase}`)) {
     const sub = host.slice(0, -1 * (cleanBase.length + 1)).split('.')[0];
@@ -238,7 +238,7 @@ publicRoutes.get('/snapshot', async (c) => {
 });
 
 publicRoutes.get('/tenants', async (c) => {
-  const baseDomain = c.env.BASE_DOMAIN || 'ourdomain.com';
+  const baseDomain = c.env.BASE_DOMAIN || 'festevent.com';
   const companyName = c.env.COMPANY_NAME || 'JAMEE Labs';
 
   const tenantsRes = await c.env.DB.prepare(
@@ -280,8 +280,8 @@ publicRoutes.get('/tenants', async (c) => {
     return {
       ...item,
       subdomain: sub,
-      subdomain_url: `https://${sub}.${baseDomain}`,
-      preview_path: `/t/${encodeURIComponent(sub)}`,
+      subdomain_url: `https://${baseDomain}/${encodeURIComponent(sub)}`,
+      preview_path: `/${encodeURIComponent(sub)}`,
     };
   });
 
@@ -294,7 +294,7 @@ publicRoutes.get('/tenants', async (c) => {
 });
 
 publicRoutes.get('/tenant-site', async (c) => {
-  const baseDomain = c.env.BASE_DOMAIN || 'ourdomain.com';
+  const baseDomain = c.env.BASE_DOMAIN || 'festevent.com';
   const companyName = c.env.COMPANY_NAME || 'JAMEE Labs';
 
   const { tenantId, festivalId, requestedSlug } = await resolveScope(c.env.DB, {
@@ -392,8 +392,8 @@ publicRoutes.get('/tenant-site', async (c) => {
     ok: true,
     baseDomain,
     companyName,
-    subdomainUrl: `https://${slug}.${baseDomain}`,
-    previewPath: `/t/${encodeURIComponent(slug)}`,
+    subdomainUrl: `https://${baseDomain}/${encodeURIComponent(slug)}`,
+    previewPath: `/${encodeURIComponent(slug)}`,
     revision: Number(rev?.revision ?? 1),
     generatedAt: rev?.updated_at ?? new Date().toISOString(),
     tenant: {

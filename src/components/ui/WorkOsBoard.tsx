@@ -6,6 +6,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
   type ViewStyle,
 } from 'react-native';
@@ -179,6 +180,8 @@ export function WorkOsBoardHeader({
 }) {
   const appearance = useCoreAppearance();
   const isDark = appearance?.isDark ?? false;
+  const { width } = useWindowDimensions();
+  const isPhone = width < 640;
   const avatarColors = ['#007AFF', '#0C8B69', '#F2A723', '#E85A28'];
 
   return (
@@ -190,8 +193,8 @@ export function WorkOsBoardHeader({
           backgroundColor: isDark ? 'rgba(28, 28, 30, 0.80)' : 'rgba(255, 255, 255, 0.78)',
           borderBottomWidth: 1,
           borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.06)',
-          paddingHorizontal: 24,
-          paddingTop: 18,
+          paddingHorizontal: isPhone ? 14 : 24,
+          paddingTop: isPhone ? 14 : 18,
           paddingBottom: 14,
           zIndex: 15,
         },
@@ -209,19 +212,19 @@ export function WorkOsBoardHeader({
       ]}
     >
       {/* Top Row: Apple Large Title + Avatar Stack + Actions */}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <View style={{ flex: 1, minWidth: 220 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+        <View style={{ flex: 1, minWidth: isPhone ? 180 : 220 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             {Platform.OS === 'web' ? (
               <h1
                 style={{
                   margin: 0,
                   fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Plus Jakarta Sans", sans-serif',
-                  fontSize: 26,
+                  fontSize: isPhone ? 21 : 26,
                   fontWeight: 700,
                   letterSpacing: '-0.028em',
                   color: isDark ? '#F5F5F7' : '#1D1D1F',
-                  lineHeight: '32px',
+                  lineHeight: isPhone ? '26px' : '32px',
                 }}
               >
                 {title}
@@ -231,7 +234,7 @@ export function WorkOsBoardHeader({
                 accessibilityRole="header"
                 style={{
                   fontFamily: 'Outfit_700Bold',
-                  fontSize: 24,
+                  fontSize: isPhone ? 20 : 24,
                   letterSpacing: -0.6,
                   color: WORKOS.ink,
                 }}
@@ -245,7 +248,7 @@ export function WorkOsBoardHeader({
             <Text
               style={{
                 fontFamily: 'Outfit_400Regular',
-                fontSize: 13,
+                fontSize: isPhone ? 12 : 13,
                 color: WORKOS.muted,
                 marginTop: 4,
               }}
@@ -420,17 +423,17 @@ export function WorkOsBoardHeader({
                 flexWrap: 'wrap',
                 gap: 8,
                 flex: 1,
-                justifyContent: views?.length ? 'flex-end' : 'flex-start',
-                minWidth: 220,
+                justifyContent: !isPhone && views?.length ? 'flex-end' : 'flex-start',
+                minWidth: isPhone ? '100%' : 200,
               }}
             >
               {onSearchChange ? (
                 <View
                   style={{
                     height: 36,
-                    minWidth: 200,
+                    minWidth: isPhone ? 0 : 180,
                     flex: 1,
-                    maxWidth: 320,
+                    maxWidth: isPhone ? '100%' : 320,
                     borderRadius: 12,
                     borderWidth: 1,
                     borderColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.06)',
@@ -583,15 +586,17 @@ export function WorkOsSummaryBar({
 }) {
   const appearance = useCoreAppearance();
   const isDark = appearance?.isDark ?? false;
+  const { width } = useWindowDimensions();
+  const isPhone = width < 640;
   if (total <= 0) return null;
   const nonZero = segments.filter((s) => s.count > 0);
   return (
     <View
       style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        paddingHorizontal: 16,
+        flexDirection: isPhone ? 'column' : 'row',
+        alignItems: isPhone ? 'stretch' : 'center',
+        gap: isPhone ? 8 : 12,
+        paddingHorizontal: isPhone ? 12 : 16,
         paddingVertical: 11,
         backgroundColor: isDark ? 'rgba(255, 255, 255, 0.025)' : 'rgba(245, 245, 247, 0.65)',
         borderTopWidth: 1,
@@ -601,7 +606,8 @@ export function WorkOsSummaryBar({
       <View
         accessibilityRole="progressbar"
         style={{
-          flex: 1,
+          flex: isPhone ? undefined : 1,
+          width: isPhone ? '100%' : undefined,
           height: 7,
           borderRadius: 999,
           overflow: 'hidden',

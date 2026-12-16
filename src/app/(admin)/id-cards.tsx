@@ -22,6 +22,7 @@ import {
   Printer,
   QrCode,
   Search,
+  Trash2,
 } from 'lucide-react-native';
 import { ui } from '@/constants/designSystem';
 import { SsfCard } from '@/components/ui/SsfCard';
@@ -210,7 +211,7 @@ export default function IdCardGeneratorScreen() {
               className="rounded-xl border border-ssf-border bg-ssf-bg px-3 py-2 font-poppins text-xs text-ssf-text"
             />
           </View>
-          <View className="flex-row gap-1.5">
+          <View className="flex-row flex-wrap gap-1.5">
             {(['Volunteer', 'Judge', 'Team Leader'] as const).map((role) => (
               <Pressable
                 key={role}
@@ -258,22 +259,43 @@ export default function IdCardGeneratorScreen() {
               <ActivityIndicator />
             ) : (
               <View className="gap-2">
-                {filteredCards.slice(0, 40).map((card) => (
-                  <TouchableOpacity
-                    key={card.id}
-                    onPress={() => setSelectedId(card.id)}
-                    className={`rounded-xl border p-3 ${
-                      previewCard?.id === card.id
-                        ? 'border-core-success-emerald-700 bg-core-success-soft-emerald-50'
-                        : 'border-ssf-border bg-core-surface-white'
-                    }`}
-                  >
-                    <Text className="font-poppins-bold text-xs text-ssf-text">{card.fullName}</Text>
-                    <Text className="mt-0.5 font-poppins text-[11px] text-ssf-text-muted">
-                      {card.roleLabel} · #{card.codeNumber} · {card.organisationName}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                {filteredCards.slice(0, 40).map((card) => {
+                  const isCustom = card.id.startsWith('pass-');
+                  return (
+                    <View
+                      key={card.id}
+                      className={`flex-row items-center rounded-xl border p-3 ${
+                        previewCard?.id === card.id
+                          ? 'border-core-success-emerald-700 bg-core-success-soft-emerald-50'
+                          : 'border-ssf-border bg-core-surface-white'
+                      }`}
+                    >
+                      <TouchableOpacity
+                        onPress={() => setSelectedId(card.id)}
+                        className="flex-1"
+                        style={{ minWidth: 0 }}
+                      >
+                        <Text className="font-poppins-bold text-xs text-ssf-text" numberOfLines={1}>{card.fullName}</Text>
+                        <Text className="mt-0.5 font-poppins text-[11px] text-ssf-text-muted" numberOfLines={1}>
+                          {card.roleLabel} · #{card.codeNumber} · {card.organisationName}
+                        </Text>
+                      </TouchableOpacity>
+                      {isCustom && (
+                        <TouchableOpacity
+                          onPress={() => {
+                            setCustomCards((prev) => prev.filter((c) => c.id !== card.id));
+                            if (selectedId === card.id) setSelectedId(null);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Delete pass for ${card.fullName}`}
+                          className="ml-2 rounded-lg border border-core-danger-red-200 bg-core-danger-red-50 p-1.5"
+                        >
+                          <Trash2 size={14} color={ui.colors.destructive} />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  );
+                })}
               </View>
             )}
           </SsfCard>

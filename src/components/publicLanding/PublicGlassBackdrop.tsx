@@ -2,58 +2,58 @@ import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
-export const FESTIVAL_BAND_COLORS = ['#0B70B8', '#0C8B69', '#F2A723', '#E85A28', '#F3B5C2'] as const;
+export const FESTIVAL_BAND_COLORS = ['#F06A8A', '#F48F6C', '#FCD919', '#B1D577', '#9A7BB5'] as const;
 
 export const PUBLIC_GLASS_THEME = {
-  bgDeep: '#ECE7E8',
-  ink: '#1D1E20',
-  inkMuted: '#5C5B5D',
-  glassBg: 'rgba(255, 255, 255, 0.78)',
+  bgDeep: '#FDF8F2',
+  ink: '#1B1A19',
+  inkMuted: '#5F5852',
+  glassBg: 'rgba(255, 255, 255, 0.88)',
   glassBgStrong: '#FFFFFF',
   glassSurface: '#FFFFFF',
-  glassBorder: 'rgba(29, 30, 32, 0.10)',
-  glassBorderStrong: 'rgba(29, 30, 32, 0.18)',
-  hairline: 'rgba(29, 30, 32, 0.08)',
-  surfaceSubtle: '#F2EDEE',
-  purple: '#F3B5C2',
-  purpleSoft: 'rgba(243, 181, 194, 0.24)',
-  purpleBorder: 'rgba(29, 30, 32, 0.14)',
-  purpleText: '#1D1E20',
-  red: '#E85A28',
-  redSoft: 'rgba(232, 90, 40, 0.10)',
-  redBorder: 'rgba(232, 90, 40, 0.28)',
-  redText: '#B83D12',
-  blue: '#0B70B8',
-  blueSoft: 'rgba(11, 112, 184, 0.10)',
-  blueBorder: 'rgba(11, 112, 184, 0.26)',
-  blueText: '#08538A',
-  green: '#0C8B69',
-  greenSoft: 'rgba(12, 139, 105, 0.11)',
-  greenBorder: 'rgba(12, 139, 105, 0.28)',
-  greenText: '#065F46',
-  amber: '#F2A723',
-  amberSoft: 'rgba(242, 167, 35, 0.16)',
-  amberBorder: 'rgba(242, 167, 35, 0.36)',
-  amberText: '#92400E',
-  dangerText: '#B83D12',
+  glassBorder: 'rgba(27, 26, 25, 0.09)',
+  glassBorderStrong: 'rgba(27, 26, 25, 0.16)',
+  hairline: 'rgba(27, 26, 25, 0.08)',
+  surfaceSubtle: '#F7EFE5',
+  purple: '#9A7BB5',
+  purpleSoft: 'rgba(154, 123, 181, 0.18)',
+  purpleBorder: 'rgba(154, 123, 181, 0.34)',
+  purpleText: '#583E72',
+  red: '#F06A8A',
+  redSoft: 'rgba(240, 106, 138, 0.14)',
+  redBorder: 'rgba(240, 106, 138, 0.32)',
+  redText: '#A82E4D',
+  blue: '#9A7BB5',
+  blueSoft: 'rgba(154, 123, 181, 0.14)',
+  blueBorder: 'rgba(154, 123, 181, 0.3)',
+  blueText: '#583E72',
+  green: '#5D9C48',
+  greenSoft: 'rgba(177, 213, 119, 0.34)',
+  greenBorder: 'rgba(93, 156, 72, 0.32)',
+  greenText: '#2E6220',
+  amber: '#FCD919',
+  amberSoft: 'rgba(252, 217, 25, 0.28)',
+  amberBorder: 'rgba(232, 184, 0, 0.44)',
+  amberText: '#6E5500',
+  dangerText: '#B42318',
 };
 
-export const webGlassSurface = (blurPx = 22) =>
+export const webGlassSurface = (blurPx = 20) =>
   Platform.OS === 'web'
     ? ({
-        backdropFilter: `blur(${blurPx}px) saturate(180%)`,
-        WebkitBackdropFilter: `blur(${blurPx}px) saturate(180%)`,
+        backdropFilter: `blur(${blurPx}px) saturate(150%)`,
+        WebkitBackdropFilter: `blur(${blurPx}px) saturate(150%)`,
         boxShadow:
-          '0 18px 42px -24px rgba(29, 30, 32, 0.18), 0 4px 12px -4px rgba(29, 30, 32, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.96)',
+          '0 18px 42px -24px rgba(27, 26, 25, 0.16), 0 4px 12px -4px rgba(27, 26, 25, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.96)',
       } as any)
     : {};
 
 export const webPrimaryGradient = Platform.OS === 'web'
   ? ({
-      backgroundImage: 'linear-gradient(135deg, #1D1E20, #2A2B2E)',
-      boxShadow: '0 14px 28px -12px rgba(29, 30, 32, 0.42)',
+      backgroundImage: 'linear-gradient(135deg, #1B1A19, #2E2B29)',
+      boxShadow: '0 14px 28px -12px rgba(27, 26, 25, 0.36)',
     } as any)
-  : { backgroundColor: '#1D1E20' };
+  : { backgroundColor: '#1B1A19' };
 
 export function FestivalAccentBar({ height = 5 }: { height?: number }) {
   return (
@@ -68,39 +68,33 @@ export function FestivalAccentBar({ height = 5 }: { height?: number }) {
 export function getPublicRankBadgeStyle(rank: number | null) {
   if (rank === 1) {
     return {
-      bg: Platform.OS === 'web'
-        ? { backgroundImage: 'linear-gradient(135deg, #FDE68A, #F2A723)' }
-        : { backgroundColor: 'rgba(242, 167, 35, 0.22)' },
-      borderColor: 'rgba(242, 167, 35, 0.5)',
-      textColor: '#1D1E20',
+      bg: { backgroundColor: '#FCD919' },
+      borderColor: 'rgba(27, 26, 25, 0.12)',
+      textColor: '#1B1A19',
     };
   }
   if (rank === 2) {
     return {
-      bg: Platform.OS === 'web'
-        ? { backgroundImage: 'linear-gradient(135deg, #DBEAFE, #BFDBFE)' }
-        : { backgroundColor: 'rgba(11, 112, 184, 0.14)' },
-      borderColor: 'rgba(11, 112, 184, 0.36)',
-      textColor: '#08538A',
+      bg: { backgroundColor: '#B1D577' },
+      borderColor: 'rgba(27, 26, 25, 0.12)',
+      textColor: '#1B1A19',
     };
   }
   if (rank === 3) {
     return {
-      bg: Platform.OS === 'web'
-        ? { backgroundImage: 'linear-gradient(135deg, #D1FAE5, #A7F3D0)' }
-        : { backgroundColor: 'rgba(12, 139, 105, 0.14)' },
-      borderColor: 'rgba(12, 139, 105, 0.38)',
-      textColor: '#065F46',
+      bg: { backgroundColor: '#9A7BB5' },
+      borderColor: 'rgba(154, 123, 181, 0.5)',
+      textColor: '#FFFFFF',
     };
   }
   return {
-    bg: { backgroundColor: '#ECE7E8' },
-    borderColor: 'rgba(29, 30, 32, 0.12)',
-    textColor: '#1D1E20',
+    bg: { backgroundColor: '#F7EFE5' },
+    borderColor: 'rgba(27, 26, 25, 0.1)',
+    textColor: '#1B1A19',
   };
 }
 
-const BG_COLORS = ['#ECE7E8', '#F2EDEE', '#ECE7E8', '#F2EDEE'] as const;
+const BG_COLORS = ['#FDF8F2', '#F7EFE5', '#FDF8F2', '#F7EFE5'] as const;
 const BG_LOCATIONS = [0, 0.38, 0.72, 1] as const;
 
 export function PublicGlassBackdrop({
@@ -129,9 +123,9 @@ export function PublicGlassBackdrop({
                       backgroundImage: [
                         `radial-gradient(62% 48% at 10% 12%, rgba(${teamColorRgb}, 0.2) 0%, rgba(${teamColorRgb}, 0.05) 54%, transparent 80%)`,
                         `radial-gradient(58% 46% at 92% 18%, rgba(${teamColorRgb}, 0.14) 0%, rgba(${teamColorRgb}, 0.04) 52%, transparent 78%)`,
-                        `radial-gradient(66% 52% at 52% 52%, rgba(${teamColorRgb}, 0.10) 0%, transparent 76%)`,
-                        `radial-gradient(60% 48% at 16% 88%, rgba(${teamColorRgb}, 0.16) 0%, rgba(${teamColorRgb}, 0.04) 54%, transparent 80%)`,
-                        `radial-gradient(62% 50% at 88% 86%, rgba(${teamColorRgb}, 0.18) 0%, rgba(${teamColorRgb}, 0.05) 54%, transparent 80%)`,
+                        `radial-gradient(66% 52% at 52% 52%, rgba(${teamColorRgb}, 0.09) 0%, transparent 76%)`,
+                        `radial-gradient(60% 48% at 16% 88%, rgba(${teamColorRgb}, 0.14) 0%, rgba(${teamColorRgb}, 0.04) 54%, transparent 80%)`,
+                        `radial-gradient(62% 50% at 88% 86%, rgba(${teamColorRgb}, 0.16) 0%, rgba(${teamColorRgb}, 0.05) 54%, transparent 80%)`,
                       ].join(', '),
                     } as any,
                   ] as any
@@ -142,46 +136,30 @@ export function PublicGlassBackdrop({
                   [
                     StyleSheet.absoluteFillObject,
                     {
-                      backgroundColor: 'rgba(236, 231, 232, 0.55)',
-                      backdropFilter: 'blur(26px) saturate(1.25)',
-                      WebkitBackdropFilter: 'blur(26px) saturate(1.25)',
+                      backgroundColor: 'rgba(253, 248, 242, 0.6)',
+                      backdropFilter: 'blur(24px) saturate(1.2)',
+                      WebkitBackdropFilter: 'blur(24px) saturate(1.2)',
                     } as any,
                   ] as any
                 }
               />
             </>
           ) : (
-            <>
-              <View
-                style={
-                  [
-                    StyleSheet.absoluteFillObject,
-                    {
-                      backgroundImage: [
-                        'linear-gradient(90deg, rgba(29, 30, 32, 0.03) 1px, transparent 1px)',
-                        'linear-gradient(rgba(29, 30, 32, 0.03) 1px, transparent 1px)',
-                      ].join(', '),
-                      backgroundSize: '56px 56px',
-                    } as any,
-                  ] as any
-                }
-              />
-              <View
-                style={
-                  [
-                    StyleSheet.absoluteFillObject,
-                    {
-                      backgroundImage: [
-                        'radial-gradient(54% 38% at 12% 8%, rgba(243, 181, 194, 0.34) 0%, transparent 72%)',
-                        'radial-gradient(50% 34% at 88% 12%, rgba(11, 112, 184, 0.09) 0%, transparent 72%)',
-                        'radial-gradient(48% 32% at 84% 86%, rgba(12, 139, 105, 0.08) 0%, transparent 72%)',
-                        'radial-gradient(46% 30% at 12% 84%, rgba(232, 90, 40, 0.07) 0%, transparent 72%)',
-                      ].join(', '),
-                    } as any,
-                  ] as any
-                }
-              />
-            </>
+            <View
+              style={
+                [
+                  StyleSheet.absoluteFillObject,
+                  {
+                    backgroundImage: [
+                      'radial-gradient(52% 38% at 12% 8%, rgba(240, 106, 138, 0.18) 0%, transparent 72%)',
+                      'radial-gradient(48% 34% at 88% 12%, rgba(177, 213, 119, 0.22) 0%, transparent 72%)',
+                      'radial-gradient(46% 32% at 84% 86%, rgba(154, 123, 181, 0.16) 0%, transparent 72%)',
+                      'radial-gradient(44% 30% at 14% 84%, rgba(252, 217, 25, 0.16) 0%, transparent 72%)',
+                    ].join(', '),
+                  } as any,
+                ] as any
+              }
+            />
           )
         ) : teamColorRgb ? (
           <>
@@ -199,20 +177,23 @@ export function PublicGlassBackdrop({
             <View
               style={[
                 StyleSheet.absoluteFillObject,
-                { backgroundColor: 'rgba(236, 231, 232, 0.52)' },
+                { backgroundColor: 'rgba(253, 248, 242, 0.56)' },
               ]}
             />
           </>
         ) : (
           <>
-            <View style={[styles.orb, styles.orbBlue]} />
-            <View style={[styles.orb, styles.orbEmerald]} />
-            <View style={[styles.orb, styles.orbPink]} />
+            <View style={[styles.orb, styles.orbCoral]} />
+            <View style={[styles.orb, styles.orbLime]} />
+            <View style={[styles.orb, styles.orbPlum]} />
           </>
         )}
         <View style={styles.horizonLine} />
       </View>
-      <View style={styles.contentLayer} {...(Platform.OS === 'web' ? { dataSet: { publicPortalReady: '1' } } : {})}>
+      <View
+        style={styles.contentLayer}
+        {...(Platform.OS === 'web' ? { dataSet: { publicPortalReady: '1' } } : {})}
+      >
         {children}
       </View>
     </View>
@@ -245,26 +226,26 @@ const styles = StyleSheet.create({
     position: 'absolute',
     borderRadius: 999,
   },
-  orbBlue: {
+  orbCoral: {
     top: -120,
-    left: '20%',
+    left: '16%',
     width: 420,
     height: 420,
-    backgroundColor: 'rgba(11, 112, 184, 0.08)',
+    backgroundColor: 'rgba(240, 106, 138, 0.14)',
   },
-  orbEmerald: {
+  orbLime: {
     top: 40,
     right: -120,
     width: 340,
     height: 340,
-    backgroundColor: 'rgba(12, 139, 105, 0.08)',
+    backgroundColor: 'rgba(177, 213, 119, 0.18)',
   },
-  orbPink: {
+  orbPlum: {
     bottom: -140,
     left: -100,
     width: 380,
     height: 380,
-    backgroundColor: 'rgba(243, 181, 194, 0.25)',
+    backgroundColor: 'rgba(154, 123, 181, 0.14)',
   },
   horizonLine: {
     position: 'absolute',
@@ -275,9 +256,9 @@ const styles = StyleSheet.create({
     ...(Platform.OS === 'web'
       ? ({
           backgroundImage:
-            'linear-gradient(90deg, #0B70B8 0%, #0C8B69 25%, #F2A723 50%, #E85A28 75%, #F3B5C2 100%)',
+            'linear-gradient(90deg, #F06A8A 0%, #F48F6C 28%, #FCD919 56%, #B1D577 80%, #9A7BB5 100%)',
         } as any)
-      : { backgroundColor: '#0B70B8' }),
+      : { backgroundColor: '#F06A8A' }),
   },
   contentLayer: {
     flex: 1,

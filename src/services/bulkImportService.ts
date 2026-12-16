@@ -2,12 +2,13 @@ import { Platform } from 'react-native';
 import * as XLSX from 'xlsx';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { api } from '../core/config/apiClient';
+import { apiClient } from '../core/config/apiClient';
 import {
   BULK_DATASET_SPECS,
   buildTemplateCsv,
   buildTemplateWorkbook,
   parseCsvText,
+  parseSpreadsheetBuffer,
   type BulkImportDataset,
   type BulkImportSummary,
   type BulkValidatedRow,
@@ -17,8 +18,26 @@ import {
 
 export * from './bulkImportCore';
 
+export async function parseUploadedWebFile(file: File): Promise<ParsedTableResult> {
+  const lowerName = (file.name || '').toLowerCase();
+  const isCsvLike =
+    lowerName.endsWith('.csv') ||
+    lowerName.endsWith('.txt') ||
+    file.type === 'text/csv' ||
+    file.type === 'text/plain';
+
+  if (isCsvLike && typeof file.text === 'function') {
+    const text = await file.text();
+    const cleaned = text.replace(/^\uFEFF/, '');
+    return parseCsvText(cleaned);
+  }
+
+  const buffer = await file.arrayBuffer();
+  return parseSpreadsheetBuffer(buffer);
+}
+
 export async function fetchGoogleSheetTable(sheetUrl: string): Promise<ParsedTableResult> {
-  const { data, error } = await api.functions.invoke('fetch-google-sheet', {
+  const { data, error } = await apiClient.functions.invoke('fetch-google-sheet', {
     body: { url: sheetUrl.trim() },
   });
 
@@ -98,30 +117,41 @@ export async function fetchBulkValidationContext(
 
   if (dataset === 'participants') {
     const [orgsRes, partsRes] = await Promise.all([
-      api.from('organisations').select('id, name, tenant_id').eq('tenant_id', tenantId),
-      api.from('participants').select('name, dob, chest_number').eq('tenant_id', tenantId).eq('festival_id', festivalId),
+      apiClient.from('organisations').select('id, name, tenant_id').eq('tenant_id', tenantId),
+      apiClient
+        .from('participants')
+        .select('name, dob, chest_number')
+        .eq('tenant_id', tenantId)
+        .eq('festival_id', festivalId),
     ]);
     ctx.organisations = (orgsRes.data || []) as any[];
     ctx.existingParticipants = (partsRes.data || []) as any[];
   } else if (dataset === 'items') {
-    const itemsRes = await api
+    const itemsRes = await apiClient
       .from('items')
       .select('id, item_code, item_name_en, item_name_ml')
       .eq('tenant_id', tenantId)
       .eq('festival_id', festivalId);
     ctx.existingItems = (itemsRes.data || []) as any[];
   } else if (dataset === 'venues') {
-    const venuesRes = await api
+    const venuesRes = await apiClient
       .from('venues')
       .select('id, name')
-      .eq('tenant_id', tenantId)
-      .eq('festival_id', festivalId);
+      .eq('tenant_id', tenantId);
     ctx.existingVenues = (venuesRes.data || []) as any[];
   } else if (dataset === 'schedules') {
     const [itemsRes, venuesRes, schedRes] = await Promise.all([
-      api.from('items').select('id, item_code, item_name_en, item_name_ml').eq('tenant_id', tenantId).eq('festival_id', festivalId),
-      api.from('venues').select('id, name').eq('tenant_id', tenantId).eq('festival_id', festivalId),
-      api.from('schedules').select('venue_id, start_time, end_time').eq('tenant_id', tenantId).eq('festival_id', festivalId),
+      apiClient
+        .from('items')
+        .select('id, item_code, item_name_en, item_name_ml')
+        .eq('tenant_id', tenantId)
+        .eq('festival_id', festivalId),
+      apiClient.from('venues').select('id, name').eq('tenant_id', tenantId),
+      apiClient
+        .from('schedules')
+        .select('venue_id, start_time, end_time')
+        .eq('tenant_id', tenantId)
+        .eq('festival_id', festivalId),
     ]);
     ctx.existingItems = (itemsRes.data || []) as any[];
     ctx.existingVenues = (venuesRes.data || []) as any[];
@@ -148,19 +178,39 @@ export async function commitBulkImport(
     }));
 
   let imported = 0;
-  const CHUNK_SIZE = 40;
+  const CHUNK_SIZE = 30;
 
   for (let i = 0; i < ready.length; i += CHUNK_SIZE) {
-    const chunk = ready.slice(i, i + CHUNK_SIZE).map((r) => r.payload!);
-    const { data, error } = await api.from(dataset).insert(chunk).select('id');
-    if (error) {
-      throw new Error(error.message || `Failed to insert ${dataset} batch.`);
+    const batchRows = ready.slice(i, i + CHUNK_SIZE);
+    const chunk = batchRows.map((r) => r.payload!);
+    const { data, error } = await apiClient.from(dataset).insert(chunk).select('id');
+    if (!error) {
+      imported += Array.isArray(data) ? data.length : chunk.length;
+      continue;
     }
-    imported += Array.isArray(data) ? data.length : chunk.length;
+
+    // Fallback to row-by-row insert so valid rows still commit and exact failing rows are reported
+    for (const row of batchRows) {
+      const singleRes = await apiClient.from(dataset).insert(row.payload!).select('id');
+      if (singleRes.error) {
+        failed.push({
+          rowNumber: row.rowNumber,
+          label: row.displayPrimary,
+          reasons: [singleRes.error.message || `Failed to save ${dataset} record`],
+        });
+      } else {
+        imported += 1;
+      }
+    }
+  }
+
+  if (imported === 0 && ready.length > 0 && failed.length > 0) {
+    const firstReason = failed[failed.length - 1]?.reasons?.[0] || `Could not save ${dataset} records.`;
+    throw new Error(firstReason);
   }
 
   try {
-    await api.from('import_sessions').insert({
+    await apiClient.from('import_sessions').insert({
       tenant_id: tenantId,
       festival_id: festivalId,
       import_type: dataset,

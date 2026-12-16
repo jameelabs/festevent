@@ -1,17 +1,26 @@
 {
   "version": 1,
   "include": [
-    "/",
-    "/t/*",
-    "/api/app-update-notes",
-    "/api/campus-category-standings",
-    "/api/public-media",
-    "/api/public-snapshot",
-    "/api/public-tenant",
-    "/api/public-tenants",
-    "/api/public-version",
-    "/portal-manifest",
-    "/schedule"
+    "/*"
   ],
-  "exclude": []
+  "exclude": [
+    "/assets/*",
+    "/brand/*",
+    "/images/*",
+    "/videos/*",
+    "/_expo/*",
+    "/favicon.ico",
+    "/robots.txt",
+    "/manifest.json",
+    "/sw.js",
+    "/*.css",
+    "/*.js",
+    "/*.png",
+    "/*.jpg",
+    "/*.jpeg",
+    "/*.svg",
+    "/*.webp",
+    "/*.ico",
+    "/*.woff2"
+  ]
 }

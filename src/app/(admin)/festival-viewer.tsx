@@ -48,7 +48,7 @@ export default function FestivalViewerSettings() {
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   const [subdomain, setSubdomain] = useState('festevent-2026');
-  const [baseDomain, setBaseDomain] = useState('ourdomain.com');
+  const [baseDomain, setBaseDomain] = useState('festevent.com');
   const [templateTheme, setTemplateTheme] = useState<TemplateThemeId>('apple-editorial');
   const [tagline, setTagline] = useState('');
   const [venue, setVenue] = useState('');
@@ -85,17 +85,17 @@ export default function FestivalViewerSettings() {
   }, [loadSiteSettings]);
 
   const effectiveSlug = normalizeSubdomainInput(subdomain) || 'festevent-2026';
-  const subdomainUrl = `https://${effectiveSlug}.${baseDomain}`;
-  const previewPath = `/t/${effectiveSlug}`;
+  const subdomainUrl = `https://${baseDomain}/${effectiveSlug}`;
+  const previewPath = `/${effectiveSlug}`;
   const previewFullUrl = Platform.OS === 'web' && typeof window !== 'undefined'
     ? `${window.location.origin}${previewPath}`
-    : `https://festevent.pages.dev${previewPath}`;
+    : `https://${baseDomain}${previewPath}`;
 
   const handleSaveSiteSettings = async () => {
     if (!tenantId) return;
     const cleanedSlug = normalizeSubdomainInput(subdomain).replace(/-+$/, '');
     if (cleanedSlug.length < 3) {
-      setSiteError('Subdomain must be at least 3 characters using lowercase letters, numbers, or hyphens.');
+      setSiteError('Festival URL slug must be at least 3 characters using lowercase letters, numbers, or hyphens.');
       return;
     }
     const cleanHex = /^#[0-9A-Fa-f]{6}$/.test(accentColor.trim()) ? accentColor.trim().toUpperCase() : '#0B70B8';
@@ -115,7 +115,7 @@ export default function FestivalViewerSettings() {
       if (rpcErr) throw rpcErr;
       if (updated?.subdomain) setSubdomain(updated.subdomain);
       if (updated?.site_accent_color) setAccentColor(updated.site_accent_color);
-      setSiteNotice(`Published microsite settings for ${cleanedSlug}.${baseDomain}`);
+      setSiteNotice(`Published microsite settings for ${baseDomain}/${cleanedSlug}`);
     } catch (err: any) {
       setSiteError(err?.message || 'Failed to save microsite settings.');
     } finally {
@@ -131,7 +131,7 @@ export default function FestivalViewerSettings() {
         setTimeout(() => setCopiedUrl(false), 1800);
       }
     } catch {
-      setSiteNotice(`Public subdomain URL: ${subdomainUrl}`);
+      setSiteNotice(`Public festival URL: ${subdomainUrl}`);
     }
   };
 
@@ -155,23 +155,23 @@ export default function FestivalViewerSettings() {
             <Globe size={18} color={ui.colors.primary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.siteTitle}>Public Festival Website & Subdomain</Text>
+            <Text style={styles.siteTitle}>Public Festival Website &amp; URL</Text>
             <Text style={styles.siteSubtitle}>
-              JAMEE Labs hosts a dedicated live microsite for every festival tenant under {baseDomain}
+              JAMEE Labs hosts a dedicated live microsite for every festival tenant at {baseDomain}/{effectiveSlug}
             </Text>
           </View>
         </View>
         <View style={styles.headerActions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Copy subdomain URL"
+            accessibilityLabel="Copy festival URL"
             onPress={() => void handleCopyUrl()}
             style={styles.secondaryBtn}
             {...(Platform.OS === 'web'
               ? ({
                   dataSet: {
-                    tourTitle: 'Copy Subdomain URL',
-                    tourDesc: 'Copies your festival’s branded subdomain web address so you can share it in invites and posters.',
+                    tourTitle: 'Copy Festival URL',
+                    tourDesc: 'Copies your festival’s public web address so you can share it in invites and posters.',
                     tourCategory: 'Website',
                   },
                 } as any)
@@ -198,7 +198,7 @@ export default function FestivalViewerSettings() {
               : {})}
           >
             <ExternalLink size={14} color={ui.colors.onPrimary} />
-            <Text style={styles.previewBtnText}>Preview /t/{effectiveSlug}</Text>
+            <Text style={styles.previewBtnText}>Preview /{effectiveSlug}</Text>
           </Pressable>
         </View>
       </View>
@@ -206,7 +206,7 @@ export default function FestivalViewerSettings() {
       <View style={styles.urlBanner}>
         <Sparkles size={14} color={ui.colors.primary} />
         <Text style={styles.urlBannerText} numberOfLines={1}>
-          Live Subdomain: <Text style={styles.urlStrong}>{subdomainUrl}</Text>  ·  Instant Route: <Text style={styles.urlStrong}>{previewPath}</Text>
+          Live URL: <Text style={styles.urlStrong}>{subdomainUrl}</Text>  ·  Instant Route: <Text style={styles.urlStrong}>{previewPath}</Text>
         </Text>
       </View>
 
@@ -219,10 +219,13 @@ export default function FestivalViewerSettings() {
         <View style={styles.formGrid}>
           <View style={styles.fieldRow}>
             <View style={styles.fieldCol}>
-              <Text style={styles.fieldLabel}>TENANT SUBDOMAIN</Text>
+              <Text style={styles.fieldLabel}>FESTIVAL URL SLUG</Text>
               <View style={styles.subdomainWrap}>
+                <View style={styles.domainPrefix}>
+                  <Text style={styles.domainPrefixText}>{baseDomain}/</Text>
+                </View>
                 <TextInput
-                  accessibilityLabel="Tenant subdomain"
+                  accessibilityLabel="Festival URL slug"
                   value={subdomain}
                   onChangeText={val => setSubdomain(normalizeSubdomainInput(val))}
                   placeholder="your-festival"
@@ -231,9 +234,6 @@ export default function FestivalViewerSettings() {
                   autoCorrect={false}
                   style={styles.subdomainInput}
                 />
-                <View style={styles.domainSuffix}>
-                  <Text style={styles.domainSuffixText}>.{baseDomain}</Text>
-                </View>
               </View>
             </View>
 
@@ -350,7 +350,7 @@ export default function FestivalViewerSettings() {
                 ? ({
                     dataSet: {
                       tourTitle: 'Publish Microsite Changes',
-                      tourDesc: 'Saves your subdomain slug, template preset, tagline, venue, and accent color to live edge D1.',
+                      tourDesc: 'Saves your festival URL slug, template preset, tagline, venue, and accent color to live edge D1.',
                       tourCategory: 'Website',
                     },
                   } as any)
@@ -532,15 +532,15 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit_600SemiBold',
     fontSize: 13,
   },
-  domainSuffix: {
+  domainPrefix: {
     paddingHorizontal: 12,
     minHeight: 40,
     justifyContent: 'center',
     backgroundColor: ui.colors.surfaceMuted,
-    borderLeftWidth: 1,
-    borderLeftColor: ui.colors.border,
+    borderRightWidth: 1,
+    borderRightColor: ui.colors.border,
   },
-  domainSuffixText: {
+  domainPrefixText: {
     color: ui.colors.textMuted,
     fontFamily: 'Outfit_600SemiBold',
     fontSize: 12.5,

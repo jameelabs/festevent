@@ -20,11 +20,13 @@ import {
   Gavel,
   Plus,
   Search,
+  Trash2,
   XCircle,
 } from 'lucide-react-native';
 import { ui } from '@/constants/designSystem';
 import { SsfCard } from '@/components/ui/SsfCard';
 import { SsfButton } from '@/components/ui/SsfButton';
+import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import { useFestival } from '@/core/hooks/useFestival';
 import { useAuthStore } from '@/core/store/authStore';
 import { appealsService, type AppealStatus, type FestivalAppeal } from '@/services/appealsService';
@@ -56,6 +58,8 @@ export default function AdminAppealsScreen() {
   const [newReceipt, setNewReceipt] = useState('');
   const [newReason, setNewReason] = useState('');
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<FestivalAppeal | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const appealsQuery = useQuery({
     queryKey: ['admin-appeals', tenantId, festival?.id],
@@ -115,6 +119,20 @@ export default function AdminAppealsScreen() {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (appealId: string) => appealsService.delete(appealId),
+    onSuccess: () => {
+      const code = pendingDelete?.appeal_code || 'Appeal';
+      setPendingDelete(null);
+      setDeleteError(null);
+      setFeedback({ tone: 'ok', text: `${code} deleted permanently.` });
+      void invalidate();
+    },
+    onError: (err) => {
+      setDeleteError(err instanceof Error ? err.message : 'Unable to delete appeal.');
+    },
+  });
+
   const appeals = useMemo(() => appealsQuery.data ?? [], [appealsQuery.data]);
   const counts = useMemo(
     () => ({
@@ -158,7 +176,7 @@ export default function AdminAppealsScreen() {
       }}
     >
       <View className="mb-5 flex-row flex-wrap items-center justify-between gap-3">
-        <View>
+        <View style={{ flex: 1, minWidth: 240 }}>
           <View className="flex-row items-center gap-2">
             <Gavel size={22} color={ui.colors.primary} />
             <Text className="font-poppins-bold text-2xl text-ssf-text">Appeals Management</Text>
@@ -167,7 +185,7 @@ export default function AdminAppealsScreen() {
             Review formal appeals submitted by Team Leaders, record jury committee decisions, and link approved appeals to Grace Marks.
           </Text>
         </View>
-        <View className="flex-row gap-2">
+        <View className="flex-row flex-wrap gap-2">
           <TouchableOpacity
             onPress={() => router.push('/(admin)/grace-marks' as any)}
             className="flex-row items-center rounded-xl border border-ssf-border bg-core-surface-white px-3.5 py-2.5"
@@ -258,7 +276,7 @@ export default function AdminAppealsScreen() {
                 className="mb-2 rounded-xl border border-ssf-border bg-ssf-bg p-3 font-poppins text-xs text-ssf-text"
               />
             </View>
-            <View className="w-36">
+            <View className={isWide ? 'w-36' : 'w-full'}>
               <Text className="mb-1 font-poppins-bold text-xs text-ssf-text">Chest No.</Text>
               <TextInput
                 value={newChest}
@@ -319,7 +337,7 @@ export default function AdminAppealsScreen() {
             </Pressable>
           ))}
         </View>
-        <View className="min-w-[220px] flex-row items-center rounded-xl border border-ssf-border bg-core-surface-white px-3 py-2">
+        <View className="min-w-[200px] flex-1 max-w-[360px] flex-row items-center rounded-xl border border-ssf-border bg-core-surface-white px-3 py-2">
           <Search size={14} color={ui.colors.textMuted} />
           <TextInput
             value={search}
@@ -420,12 +438,48 @@ export default function AdminAppealsScreen() {
                     <XCircle size={14} color={ui.colors.destructive} />
                     <Text className="ml-1.5 font-poppins-bold text-xs text-core-danger-red-700">Reject</Text>
                   </TouchableOpacity>
+                  <TouchableOpacity
+                    disabled={deleteMutation.isPending}
+                    onPress={() => {
+                      setDeleteError(null);
+                      setPendingDelete(appeal);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete appeal ${appeal.appeal_code}`}
+                    className="flex-row items-center rounded-xl border border-core-danger-red-200 bg-core-surface-white px-3 py-2"
+                  >
+                    <Trash2 size={14} color={ui.colors.destructive} />
+                    <Text className="ml-1.5 font-poppins-bold text-xs text-core-danger-red-700">Delete</Text>
+                  </TouchableOpacity>
                 </View>
               </SsfCard>
             );
           })}
         </View>
       )}
+
+      <ConfirmActionModal
+        visible={!!pendingDelete}
+        title="Delete Appeal"
+        message={
+          pendingDelete
+            ? `Permanently delete appeal ${pendingDelete.appeal_code} for "${pendingDelete.item_name}"? This action cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete Appeal"
+        tone="danger"
+        loading={deleteMutation.isPending}
+        errorMessage={deleteError}
+        onCancel={() => {
+          if (!deleteMutation.isPending) {
+            setPendingDelete(null);
+            setDeleteError(null);
+          }
+        }}
+        onConfirm={() => {
+          if (pendingDelete) deleteMutation.mutate(pendingDelete.id);
+        }}
+      />
     </ScrollView>
   );
 }

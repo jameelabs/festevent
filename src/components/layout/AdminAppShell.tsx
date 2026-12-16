@@ -340,17 +340,18 @@ function DesktopSidebar({
   items,
   layout = 'desktop',
   onBottomNavigation,
+  onRequestLogout,
 }: {
   pathname: string;
   items: NavItem[];
   layout?: 'tablet' | 'desktop';
   onBottomNavigation?: () => void;
+  onRequestLogout: () => void;
 }) {
   const router = useRouter();
-  const { logout, user } = useAuthStore();
+  const { user } = useAuthStore();
   const appearance = useCoreAppearance();
   const sidebarAppearance = useSidebarAppearance();
-  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [tabletExpanded, setTabletExpanded] = useState(false);
   const { height } = useWindowDimensions();
@@ -598,71 +599,31 @@ function DesktopSidebar({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Sign out"
-          onPress={() => setLogoutConfirmOpen(true)}
-          style={styles.railFooterButton}
+          onPress={onRequestLogout}
+          style={[
+            styles.railFooterButton,
+            tablet && tabletExpanded && { width: 'auto', paddingHorizontal: 12, flexDirection: 'row', gap: 6, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' },
+          ]}
           {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Sign Out Safely', tourDesc: 'End your Festevent Admin session and return to login.', tourCategory: 'Account' } } as any) : {})}
-        ><LogOut size={17} color={iconColor} /></Pressable>
+        >
+          <LogOut size={16} color={tablet && tabletExpanded ? '#DC2626' : iconColor} />
+          {tablet && tabletExpanded ? (
+            <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#DC2626' }}>Sign out</Text>
+          ) : null}
+        </Pressable>
         {user && <View accessibilityLabel="Signed in" accessible style={styles.accountStatus}><View style={styles.accountStatusDot} /></View>}
       </View>
-      <Modal
-        visible={logoutConfirmOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setLogoutConfirmOpen(false)}
-      >
-        <View style={styles.confirmationRoot}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Cancel sign out"
-            onPress={() => setLogoutConfirmOpen(false)}
-            style={[
-              styles.confirmationScrim,
-              Platform.OS === 'web' ? ({ backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' } as any) : undefined,
-            ]}
-          />
-          <View
-            accessibilityViewIsModal
-            accessibilityLabel="Confirm sign out"
-            {...(Platform.OS === 'web' ? ({ dataSet: { coreGlass: 'sheet' } } as any) : {})}
-            style={styles.confirmationCard}
-          >
-            <Text style={styles.confirmationTitle}>Sign out?</Text>
-            <Text style={styles.confirmationMessage}>
-              Are you sure you want to sign out of this account?
-            </Text>
-            <View style={styles.confirmationActions}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setLogoutConfirmOpen(false)}
-                style={[styles.confirmationButton, styles.confirmationCancelButton]}
-              >
-                <Text style={styles.confirmationCancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setLogoutConfirmOpen(false);
-                  void logout();
-                }}
-                style={[styles.confirmationButton, styles.confirmationSignOutButton]}
-              >
-                <Text style={styles.confirmationSignOutText}>Sign out</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
 
-function MobileMenuSheet(props: { visible: boolean; onClose: () => void; pathname: string; items: NavItem[]; onSidebar: () => void }) {
+function MobileMenuSheet(props: { visible: boolean; onClose: () => void; pathname: string; items: NavItem[]; onSidebar: () => void; onRequestLogout: () => void }) {
   const { width } = useWindowDimensions();
   return isAdminTablet(width) ? <TabletMenuSheet {...props} /> : <PhoneMenuSheet {...props} />;
 }
 
-function TabletMenuSheet({ visible, onClose, pathname, items, onSidebar }: {
-  visible: boolean; onClose: () => void; pathname: string; items: NavItem[]; onSidebar: () => void;
+function TabletMenuSheet({ visible, onClose, pathname, items, onSidebar, onRequestLogout }: {
+  visible: boolean; onClose: () => void; pathname: string; items: NavItem[]; onSidebar: () => void; onRequestLogout: () => void;
 }) {
   const router = useRouter();
   const { width, height } = useWindowDimensions();
@@ -727,14 +688,33 @@ function TabletMenuSheet({ visible, onClose, pathname, items, onSidebar }: {
             })}
           </View>
         </ScrollView>
-        <View style={styles.menuFooter}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Switch to sidebar navigation" onPress={() => { onClose(); onSidebar(); }} style={styles.navigationToggle}><PanelsTopLeft size={16} color={ui.colors.primaryText} /><Text style={styles.navigationToggleText}>Switch to sidebar</Text></TouchableOpacity></View>
+        <View style={[styles.menuFooter, { flexDirection: 'row', gap: 10 }]}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Switch to sidebar navigation"
+            onPress={() => { onClose(); onSidebar(); }}
+            style={[styles.navigationToggle, { flex: 1 }]}
+          >
+            <PanelsTopLeft size={16} color={ui.colors.primaryText} />
+            <Text style={styles.navigationToggleText}>Switch to sidebar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Sign out"
+            onPress={() => { onClose(); setTimeout(() => onRequestLogout(), 120); }}
+            style={[styles.navigationToggle, styles.logoutFooterButton]}
+          >
+            <LogOut size={16} color="#DC2626" />
+            <Text style={styles.logoutFooterText}>Sign out</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     </View>
   </Modal>;
 }
 
-function PhoneMenuSheet({ visible, onClose, pathname, items, onSidebar }: {
-  visible: boolean; onClose: () => void; pathname: string; items: NavItem[]; onSidebar: () => void;
+function PhoneMenuSheet({ visible, onClose, pathname, items, onSidebar, onRequestLogout }: {
+  visible: boolean; onClose: () => void; pathname: string; items: NavItem[]; onSidebar: () => void; onRequestLogout: () => void;
 }) {
   const router = useRouter();
   const { width, height } = useWindowDimensions();
@@ -785,7 +765,26 @@ function PhoneMenuSheet({ visible, onClose, pathname, items, onSidebar }: {
           </View>)}
           </View>
         </ScrollView>
-        <View style={styles.menuFooter}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Switch to sidebar navigation" onPress={() => { onClose(); onSidebar(); }} style={styles.navigationToggle}><PanelsTopLeft size={16} color={ui.colors.primaryText} /><Text style={styles.navigationToggleText}>Switch to sidebar</Text></TouchableOpacity></View>
+        <View style={[styles.menuFooter, { flexDirection: 'row', gap: 10 }]}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Switch to sidebar navigation"
+            onPress={() => { onClose(); onSidebar(); }}
+            style={[styles.navigationToggle, { flex: 1 }]}
+          >
+            <PanelsTopLeft size={16} color={ui.colors.primaryText} />
+            <Text style={styles.navigationToggleText}>Sidebar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Sign out"
+            onPress={() => { onClose(); setTimeout(() => onRequestLogout(), 120); }}
+            style={[styles.navigationToggle, styles.logoutFooterButton, { flex: 1 }]}
+          >
+            <LogOut size={16} color="#DC2626" />
+            <Text style={styles.logoutFooterText}>Sign out</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     </View>
   </Modal>;
@@ -968,10 +967,13 @@ function TabletFloatingBar({
 
 export function AdminAppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const tenantId = useAuthStore((state) => state.tenant_id);
+  const logout = useAuthStore((state) => state.logout);
   const { settings: tenantFeatures } = useTenantFeatures(tenantId);
   const { width, height } = useWindowDimensions();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const navigationMode = adminNavigationMode(width);
   const [mobilePreference, setMobilePreference] = useState<'bottom' | 'sidebar'>(() => {
     if (Platform.OS !== 'web' || typeof localStorage === 'undefined') return 'bottom';
@@ -1003,6 +1005,12 @@ export function AdminAppShell({ children }: { children: React.ReactNode }) {
     return applyPortalPwaMetadata(pathname === '/team-leaders' ? 'team-management' : 'admin');
   }, [pathname]);
 
+  const handleConfirmLogout = async () => {
+    setLogoutConfirmOpen(false);
+    await logout();
+    router.replace('/(auth)/login' as any);
+  };
+
   return (
     <View style={styles.shell}>
       <JudgeApprovalToast />
@@ -1012,6 +1020,7 @@ export function AdminAppShell({ children }: { children: React.ReactNode }) {
           items={visibleNavItems}
           layout={navigationMode === 'desktop' ? 'desktop' : 'tablet'}
           onBottomNavigation={navigationMode === 'desktop' ? undefined : () => setMobileNavigation('bottom')}
+          onRequestLogout={() => setLogoutConfirmOpen(true)}
         />
       )}
       <View style={styles.shellMain}>
@@ -1045,9 +1054,55 @@ export function AdminAppShell({ children }: { children: React.ReactNode }) {
             onClose={() => setMenuOpen(false)}
             items={visibleNavItems}
             onSidebar={() => setMobileNavigation('sidebar')}
+            onRequestLogout={() => setLogoutConfirmOpen(true)}
           />
         </>
       )}
+      <Modal
+        visible={logoutConfirmOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLogoutConfirmOpen(false)}
+      >
+        <View style={styles.confirmationRoot}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cancel sign out"
+            onPress={() => setLogoutConfirmOpen(false)}
+            style={[
+              styles.confirmationScrim,
+              Platform.OS === 'web' ? ({ backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' } as any) : undefined,
+            ]}
+          />
+          <View
+            accessibilityViewIsModal
+            accessibilityLabel="Confirm sign out"
+            {...(Platform.OS === 'web' ? ({ dataSet: { coreGlass: 'sheet' } } as any) : {})}
+            style={styles.confirmationCard}
+          >
+            <Text style={styles.confirmationTitle}>Sign out?</Text>
+            <Text style={styles.confirmationMessage}>
+              Are you sure you want to sign out of this account?
+            </Text>
+            <View style={styles.confirmationActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setLogoutConfirmOpen(false)}
+                style={[styles.confirmationButton, styles.confirmationCancelButton]}
+              >
+                <Text style={styles.confirmationCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void handleConfirmLogout()}
+                style={[styles.confirmationButton, styles.confirmationSignOutButton]}
+              >
+                <Text style={styles.confirmationSignOutText}>Sign out</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <PwaUpdateNotice bottomOffset={showSidebar ? 16 : 92} />
       <AdminCodeReleasePushPrompt />
     </View>
@@ -1526,8 +1581,10 @@ const styles = StyleSheet.create({
   menuEntryText: { color: ui.colors.text, fontFamily: "Outfit_500Medium", fontSize: 11, textAlign: "center" },
   menuEntryTextActive: { color: ui.colors.primaryText, fontFamily: "Outfit_600SemiBold" },
   menuFooter: { paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: ui.colors.border },
-  navigationToggle: { minHeight: 42, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 12, backgroundColor: ui.colors.primarySoft },
+  navigationToggle: { minHeight: 42, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 12, backgroundColor: ui.colors.primarySoft },
   navigationToggleText: { color: ui.colors.primaryText, fontFamily: "Outfit_600SemiBold", fontSize: 12.5 },
+  logoutFooterButton: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' },
+  logoutFooterText: { color: '#DC2626', fontFamily: "Outfit_600SemiBold", fontSize: 12.5 },
   menuGrid: {
     padding: 16,
     flexDirection: "row",

@@ -293,11 +293,11 @@ function DetailModal({ visible, onClose, onComplete, org }: {
   ).toLowerCase();
 
   const handleOpenFestivalSite = () => {
-    const path = `/t/${siteSlug}`;
+    const path = `/${siteSlug}`;
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.open(path, '_blank', 'noopener,noreferrer');
     } else {
-      void Linking.openURL(`https://festevent.pages.dev${path}`);
+      void Linking.openURL(`https://festevent.com${path}`);
     }
   };
 
@@ -361,10 +361,10 @@ function DetailModal({ visible, onClose, onComplete, org }: {
               <TouchableOpacity
                 onPress={handleOpenFestivalSite}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.accentBg, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5, borderWidth: 1, borderColor: C.accent + '45' }}
-                {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Tenant Subdomain', tourDesc: `Opens the JAMEE Labs template microsite hosted for ${siteSlug}.ourdomain.com.`, tourCategory: 'Superadmin' } } as any) : {})}
+                {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Festival URL', tourDesc: `Opens the JAMEE Labs template microsite hosted at festevent.com/${siteSlug}.`, tourCategory: 'Superadmin' } } as any) : {})}
               >
                 <Globe size={12} color={C.accent} />
-                <Text style={{ color: C.accent, fontFamily: "Outfit_700Bold", fontSize: 12 }}>{siteSlug}.ourdomain.com</Text>
+                <Text style={{ color: C.accent, fontFamily: "Outfit_700Bold", fontSize: 12 }}>festevent.com/{siteSlug}</Text>
                 <ExternalLink size={11} color={C.accent} />
               </TouchableOpacity>
             )}
@@ -484,11 +484,11 @@ function DetailModal({ visible, onClose, onComplete, org }: {
             <TouchableOpacity
               onPress={handleOpenFestivalSite}
               style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: C.accentBg, padding: 13, borderRadius: 12, borderWidth: 1, borderColor: C.accent + '50', marginBottom: 12 }}
-              {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Open Festival Site', tourDesc: `Opens ${siteSlug}.ourdomain.com microsite preview at /t/${siteSlug}.`, tourCategory: 'Superadmin' } } as any) : {})}
+              {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Open Festival Site', tourDesc: `Opens festevent.com/${siteSlug} microsite preview at /${siteSlug}.`, tourCategory: 'Superadmin' } } as any) : {})}
             >
               <Globe size={16} color={C.accent} />
               <Text style={{ color: C.accent, fontFamily: "Outfit_700Bold", fontSize: 13 }}>
-                Open Festival Site (/t/{siteSlug})
+                Open Festival Site (/{siteSlug})
               </Text>
               <ExternalLink size={14} color={C.accent} />
             </TouchableOpacity>

@@ -213,7 +213,7 @@ export default function QrCertificatesScreen() {
       <SsfCard className="mb-5 p-4">
         <View className="flex-row flex-wrap items-center justify-between gap-3">
           {/* Mode toggle */}
-          <View className="flex-row rounded-xl border border-ssf-border bg-ssf-bg p-1">
+          <View className="flex-row flex-wrap gap-1 rounded-xl border border-ssf-border bg-ssf-bg p-1">
             <Pressable
               onPress={() => setMode('achievement')}
               className={`rounded-lg px-3 py-1.5 ${mode === 'achievement' ? 'bg-core-surface-white' : ''}`}

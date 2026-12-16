@@ -1,68 +1,405 @@
 <!doctype html>
-<html lang="en" data-theme="apple-editorial">
+<html lang="en" data-theme="editorial-bloom">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Festival Portal &middot; Festevent by JAMEE Labs</title>
-    <meta name="theme-color" content="#ECE7E8" />
+    <meta name="theme-color" content="#FDF8F2" />
     <link rel="icon" type="image/png" sizes="48x48" href="/brand/favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/brand/apple-touch-icon-180.png" />
-    <link rel="stylesheet" href="/rich-tooltips.css?v=20261213a" />
-    <link rel="stylesheet" href="/tenant-template.css?v=20261213a" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    />
+    <link rel="stylesheet" href="/rich-tooltips.css?v=20261216a" />
+    <link rel="stylesheet" href="/tenant-template.css?v=20261216a" />
     <script src="/festival-curtain.js?v=20261212a"></script>
     <script src="/rich-tooltips.js?v=20261213a" defer></script>
-    <script src="/tenant-template.js?v=20261213a" defer></script>
+    <script src="/tenant-template.js?v=20261216a" defer></script>
   </head>
   <body>
-    <div class="t-spectrum" aria-hidden="true"></div>
-
     <header class="t-nav">
-      <a class="t-brand" href="/" data-tour-title="Platform Home" data-tour-desc="Visit Festevent by JAMEE Labs to manage or launch festival sites.">
-        <img id="t-logo" src="/brand/festevent-icon-192.png" alt="Festival logo" width="32" height="32" />
-        <strong id="t-nav-title">Loading Festival…</strong>
-        <span class="t-domain-pill" id="t-subdomain-pill">festevent.ourdomain.com</span>
-      </a>
-      <div class="t-nav-actions">
-        <button type="button" class="t-pill-btn" data-tour-toggle="1" data-tour-title="Tool Guide Mode" data-tour-desc="Turn on Photoshop-style descriptions on hover or tap for every button and icon." data-tour-category="Help" aria-pressed="false">?</button>
-        <button type="button" class="t-pill-btn" id="t-refresh" data-tour-title="Refresh Live Feed" data-tour-desc="Reload live standings, results, and schedule updates for this festival." data-tour-category="Tool">Refresh</button>
-        <a class="t-pill-btn t-pill-btn--primary" href="/login" data-tour-title="Portal Login" data-tour-desc="Sign in as Admin, Team Leader, or Judge for this festival." data-tour-category="Portal">Portal Login</a>
+      <div class="t-nav-inner">
+        <a
+          class="t-brand"
+          href="/"
+          data-tour-title="Platform Home"
+          data-tour-desc="Visit Festevent by JAMEE Labs to manage or launch festival sites."
+        >
+          <img
+            id="t-logo"
+            src="/brand/festevent-icon-192.png"
+            alt="Festival logo"
+            width="34"
+            height="34"
+            referrerpolicy="no-referrer"
+          />
+          <span class="t-brand-copy">
+            <strong id="t-nav-title">Loading Festival…</strong>
+            <span class="t-domain-note" id="t-subdomain-pill">festevent.com/festival</span>
+          </span>
+        </a>
+
+        <nav class="t-nav-links" aria-label="Primary sections">
+          <button type="button" class="t-nav-link" data-jump-tab="standings">Standings</button>
+          <button type="button" class="t-nav-link" data-jump-tab="results">Results</button>
+          <button type="button" class="t-nav-link" data-jump-tab="schedules">Schedule</button>
+          <button type="button" class="t-nav-link" data-jump-tab="media">Media</button>
+        </nav>
+
+        <div class="t-nav-actions">
+          <button
+            type="button"
+            class="t-icon-btn"
+            data-tour-toggle="1"
+            data-tour-title="Tool Guide Mode"
+            data-tour-desc="Turn on helpful descriptions on hover or tap for every button and icon."
+            data-tour-category="Help"
+            aria-pressed="false"
+            aria-label="Toggle guide mode"
+          >
+            ?
+          </button>
+          <button
+            type="button"
+            class="t-icon-btn"
+            id="t-refresh"
+            data-tour-title="Refresh Live Feed"
+            data-tour-desc="Reload live standings, results, and schedule updates for this festival."
+            data-tour-category="Tool"
+            aria-label="Refresh live feed"
+            title="Refresh live feed"
+          >
+            &#8635;
+          </button>
+          <a
+            class="t-cta-btn"
+            href="/login"
+            data-tour-title="Portal Login"
+            data-tour-desc="Sign in as Admin, Team Leader, or Judge for this festival."
+            data-tour-category="Portal"
+          >
+            Portal Login
+          </a>
+        </div>
       </div>
+      <nav class="t-mobile-nav" aria-label="Mobile sections">
+        <button type="button" class="t-mobile-nav-link is-active" data-jump-tab="standings">Standings</button>
+        <button type="button" class="t-mobile-nav-link" data-jump-tab="results">Results</button>
+        <button type="button" class="t-mobile-nav-link" data-jump-tab="schedules">Schedule</button>
+        <button type="button" class="t-mobile-nav-link" data-jump-tab="media">Media</button>
+      </nav>
     </header>
 
-    <main class="t-wrap">
-      <section class="t-hero">
-        <div class="t-hero-card" id="t-hero-card">
-          <div class="t-hero-top">
-            <span class="t-live-badge"><i aria-hidden="true"></i><span id="t-live-label">Live Festival Microsite</span></span>
-            <span class="t-meta-chip" id="t-theme-chip">Powered by Festevent · JAMEE Labs</span>
+    <main class="t-page">
+      <!-- 1. Rounded Multi-Stop Tenant-Tinted Gradient Hero with Curvy Ribbon & Scalloped Bottom -->
+      <section class="t-hero-shell" aria-label="Festival highlight">
+        <div class="t-hero-stage" id="t-hero-card">
+          <svg
+            class="t-curvy-ribbon"
+            viewBox="0 0 1200 320"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <path
+                id="t-hero-ribbon-path"
+                d="M -30 250 C 120 270, 110 70, 290 74 C 460 78, 430 230, 620 218 C 800 206, 790 66, 970 92 C 1100 110, 1140 165, 1240 142"
+              />
+            </defs>
+            <use
+              href="#t-hero-ribbon-path"
+              fill="none"
+              stroke="#FDF8F2"
+              stroke-width="34"
+              stroke-linecap="round"
+            />
+            <text
+              fill="#1B1A19"
+              font-size="13"
+              font-weight="700"
+              letter-spacing="0.06em"
+              font-family="Plus Jakarta Sans, sans-serif"
+            >
+              <textPath href="#t-hero-ribbon-path" startOffset="3%">
+                Live Standings &nbsp;&bull;&nbsp; Verified Results &nbsp;&bull;&nbsp; Stage Schedule &nbsp;&bull;&nbsp; Cultural Moments &nbsp;&bull;&nbsp; Official Scoreboard &nbsp;&bull;&nbsp; Live Standings &nbsp;&bull;&nbsp; Verified Results
+              </textPath>
+            </text>
+          </svg>
+
+          <div class="t-hero-grid">
+            <div class="t-hero-visual-col">
+              <div class="t-hero-portrait-frame">
+                <img
+                  id="t-hero-photo"
+                  src="/images/editorial/festival-hero.jpg"
+                  alt="Sunlit festival pavilion with colorful silk drapes and championship trophy"
+                  referrerpolicy="no-referrer"
+                />
+              </div>
+
+              <div class="t-hero-highlight" id="t-hero-highlight">
+                <img
+                  id="t-highlight-thumb"
+                  class="t-highlight-thumb"
+                  src="/images/editorial/festival-stage.jpg"
+                  alt="Gold festival championship trophies and stage instruments"
+                  referrerpolicy="no-referrer"
+                />
+                <div class="t-highlight-body">
+                  <span class="t-highlight-kicker" id="t-highlight-kicker">Current Leader</span>
+                  <strong id="t-highlight-title">Syncing scoreboard…</strong>
+                  <span class="t-highlight-sub" id="t-highlight-sub">Live points updated automatically</span>
+                  <button type="button" class="t-yellow-btn" id="t-highlight-btn" data-jump-tab="standings">
+                    View Standings
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="t-hero-copy">
+              <p class="t-hero-eyebrow" id="t-live-label">Official Live Festival Portal</p>
+              <h1 id="t-title">Loading festival…</h1>
+              <p class="t-tagline" id="t-tagline">
+                Fetching live standings, schedules, and published competition results.
+              </p>
+              <div class="t-meta-row" id="t-meta-row"></div>
+
+              <div class="t-search-row">
+                <input
+                  id="t-filter-input"
+                  class="t-search-input"
+                  type="search"
+                  placeholder="Search teams, results, stages, or candidates…"
+                  aria-label="Filter festival data"
+                />
+                <a
+                  id="t-candidate-link"
+                  class="t-search-cta"
+                  href="/candidate-search"
+                  data-tour-title="Candidate Finder"
+                  data-tour-desc="Search individual participants by chest number or name in this festival."
+                  data-tour-category="Search"
+                >
+                  Find Candidate &rarr;
+                </a>
+              </div>
+            </div>
           </div>
-          <div>
-            <h1 id="t-title">Loading festival…</h1>
-            <p class="t-tagline" id="t-tagline">Fetching live standings, schedules, and published competition results.</p>
+
+          <svg
+            class="t-wave-bottom"
+            viewBox="0 0 1200 64"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M0,34 Q37.5,4 75,34 T150,34 T225,34 T300,34 T375,34 T450,34 T525,34 T600,34 T675,34 T750,34 T825,34 T900,34 T975,34 T1050,34 T1125,34 T1200,34 L1200,64 L0,64 Z"
+              fill="#FDF8F2"
+            />
+          </svg>
+        </div>
+      </section>
+
+      <!-- 2. Centered Editorial Statement + Asymmetric Color-Block Bento Grid -->
+      <section class="t-section t-editorial-intro" aria-label="Festival overview">
+        <div class="t-statement">
+          <h2>
+            Follow every stage, point, and celebration in real time
+            <span class="t-tilted-note">live &amp; verified</span>
+          </h2>
+          <p>
+            Official standings, published competition verdicts, and live stage timelines curated directly from the festival control desk.
+          </p>
+        </div>
+
+        <div class="t-bento-grid" id="t-kpis">
+          <div class="t-bento-card t-bento-card--yellow">
+            <div class="t-bento-top">
+              <span class="t-bento-kicker">Championship Race</span>
+              <h3>Live Scoreboard</h3>
+            </div>
+            <div class="t-bento-stats">
+              <div>
+                <strong id="kpi-teams">—</strong>
+                <span>Competing Teams</span>
+              </div>
+              <div>
+                <strong id="kpi-results">—</strong>
+                <span>Published Results</span>
+              </div>
+            </div>
+            <p class="t-bento-copy">
+              Every verified grade and rank flows straight into overall house totals the moment judges publish.
+            </p>
           </div>
-          <div class="t-meta-row" id="t-meta-row"></div>
-          <div class="t-kpis" id="t-kpis">
-            <div class="t-kpi"><strong id="kpi-teams">—</strong><span>Competing Teams</span></div>
-            <div class="t-kpi"><strong id="kpi-results">—</strong><span>Published Results</span></div>
-            <div class="t-kpi"><strong id="kpi-schedules">—</strong><span>Scheduled Programs</span></div>
-            <div class="t-kpi"><strong id="kpi-participants">—</strong><span>Participants</span></div>
-          </div>
-          <div class="t-search-row">
-            <input id="t-filter-input" class="t-search-input" type="search" placeholder="Filter standings, competition results, venues, or participants…" aria-label="Filter festival data" />
-            <a id="t-candidate-link" class="t-pill-btn" href="/candidate-search" data-tour-title="Candidate Finder" data-tour-desc="Search individual participants by chest number or name in this tenant." data-tour-category="Search">Find Candidate →</a>
+
+          <figure class="t-bento-photo">
+            <img
+              id="t-bento-photo-1"
+              src="/images/editorial/festival-stage.jpg"
+              alt="Gold championship trophies and acoustic stage instruments"
+              referrerpolicy="no-referrer"
+            />
+          </figure>
+
+          <figure class="t-bento-photo t-bento-photo--tall">
+            <img
+              id="t-bento-photo-2"
+              src="/images/editorial/festival-crowd.jpg"
+              alt="Open-air festival amphitheater decorated with ribbons and lanterns"
+              referrerpolicy="no-referrer"
+            />
+          </figure>
+
+          <figure class="t-bento-photo t-bento-photo--wide">
+            <img
+              id="t-bento-photo-3"
+              src="/images/editorial/festival-hero.jpg"
+              alt="Sunlit festival pavilion with decorative canopies and lanterns"
+              referrerpolicy="no-referrer"
+            />
+          </figure>
+
+          <div class="t-bento-card t-bento-card--lime">
+            <div class="t-bento-top">
+              <span class="t-bento-kicker">Across Every Stage</span>
+              <h3>Active Programme</h3>
+            </div>
+            <div class="t-bento-stats">
+              <div>
+                <strong id="kpi-schedules">—</strong>
+                <span>Scheduled Programs</span>
+              </div>
+              <div>
+                <strong id="kpi-participants">—</strong>
+                <span>Participants</span>
+              </div>
+            </div>
+            <p class="t-bento-copy">
+              Clash-free stage timings, hall calls, and candidate chest rosters synced across venues.
+            </p>
           </div>
         </div>
       </section>
 
-      <section aria-label="Festival scoreboard and schedule">
+      <!-- 3. Wavy-Edge Tenant-Tinted Gradient Showcase Band: Leading Teams Podium -->
+      <section class="t-wavy-band-wrap" aria-label="Top leading teams">
+        <div class="t-wavy-band">
+          <svg
+            class="t-wave-top"
+            viewBox="0 0 1200 64"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M0,30 Q37.5,60 75,30 T150,30 T225,30 T300,30 T375,30 T450,30 T525,30 T600,30 T675,30 T750,30 T825,30 T900,30 T975,30 T1050,30 T1125,30 T1200,30 L1200,0 L0,0 Z"
+              fill="#FDF8F2"
+            />
+          </svg>
+
+          <div class="t-wavy-inner">
+            <div class="t-wavy-head">
+              <div>
+                <p class="t-wavy-eyebrow">Live Championship Podium</p>
+                <h2>Where Talent Meets The Podium</h2>
+                <p class="t-wavy-sub">Top houses leading the overall standings right now.</p>
+              </div>
+              <button type="button" class="t-outline-light-btn" data-jump-tab="standings">
+                Full Leaderboard &rarr;
+              </button>
+            </div>
+
+            <div class="t-podium-grid" id="t-podium-grid">
+              <div class="t-arch-card">
+                <span class="t-arch-rank">#1</span>
+                <strong>Loading standings…</strong>
+                <span class="t-arch-meta">Syncing verified points</span>
+              </div>
+            </div>
+          </div>
+
+          <svg
+            class="t-wave-bottom"
+            viewBox="0 0 1200 64"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M0,34 Q37.5,4 75,34 T150,34 T225,34 T300,34 T375,34 T450,34 T525,34 T600,34 T675,34 T750,34 T825,34 T900,34 T975,34 T1050,34 T1125,34 T1200,34 L1200,64 L0,64 Z"
+              fill="#FDF8F2"
+            />
+          </svg>
+        </div>
+      </section>
+
+      <!-- 4. 3-Column Vertical Gallery & Live Moments Strip -->
+      <section class="t-section" aria-label="Gallery and live moments">
+        <div class="t-centered-head">
+          <h2>Captured, Shared, and Celebrated Live.</h2>
+          <p>
+            Official winner posters, stage photography, and real-time festival highlights from across the venue.
+          </p>
+        </div>
+        <div class="t-moments-grid" id="t-moments-grid"></div>
+      </section>
+
+      <!-- 5. Interactive Scoreboard, Published Results, Schedule & Media Explorer -->
+      <section class="t-section t-explorer" id="t-explorer" aria-label="Festival scoreboard and schedule">
         <div class="t-tabs-wrap">
           <div class="t-segs" role="tablist" aria-label="Festival sections">
-            <button type="button" class="t-seg is-active" data-tab="standings" role="tab" aria-selected="true" data-tour-title="Standings Tab" data-tour-desc="View live overall team and house championship points." data-tour-category="View">Standings</button>
-            <button type="button" class="t-seg" data-tab="results" role="tab" aria-selected="false" data-tour-title="Results Tab" data-tour-desc="Browse published winners, ranks, grades, and points awarded." data-tour-category="View">Published Results</button>
-            <button type="button" class="t-seg" data-tab="schedules" role="tab" aria-selected="false" data-tour-title="Schedule Tab" data-tour-desc="Inspect competition stage times, halls, and live status." data-tour-category="View">Schedule</button>
-            <button type="button" class="t-seg" data-tab="media" role="tab" aria-selected="false" data-tour-title="Media Tab" data-tour-desc="Browse published posters and media assets for this festival." data-tour-category="View">Media</button>
+            <button
+              type="button"
+              class="t-seg is-active"
+              data-tab="standings"
+              role="tab"
+              aria-selected="true"
+              data-tour-title="Standings Tab"
+              data-tour-desc="View live overall team and house championship points."
+              data-tour-category="View"
+            >
+              Standings
+            </button>
+            <button
+              type="button"
+              class="t-seg"
+              data-tab="results"
+              role="tab"
+              aria-selected="false"
+              data-tour-title="Results Tab"
+              data-tour-desc="Browse published winners, ranks, grades, and points awarded."
+              data-tour-category="View"
+            >
+              Published Results
+            </button>
+            <button
+              type="button"
+              class="t-seg"
+              data-tab="schedules"
+              role="tab"
+              aria-selected="false"
+              data-tour-title="Schedule Tab"
+              data-tour-desc="Inspect competition stage times, halls, and live status."
+              data-tour-category="View"
+            >
+              Schedule
+            </button>
+            <button
+              type="button"
+              class="t-seg"
+              data-tab="media"
+              role="tab"
+              aria-selected="false"
+              data-tour-title="Media Tab"
+              data-tour-desc="Browse published posters and media assets for this festival."
+              data-tour-category="View"
+            >
+              Media
+            </button>
           </div>
-          <span class="t-meta-chip" id="t-updated-at">Syncing…</span>
+          <span class="t-sync-note" id="t-updated-at">Syncing…</span>
         </div>
 
         <div id="t-panel" aria-live="polite">
@@ -70,12 +407,64 @@
         </div>
       </section>
 
-      <footer class="t-footer">
-        <span id="t-footer-brand">Powered by Festevent · A JAMEE Labs Service</span>
-        <div style="display:flex;gap:14px;flex-wrap:wrap;">
-          <a href="/" data-tour-title="JAMEE Labs Platform" data-tour-desc="Explore the Festevent SaaS platform homepage.">Festevent Home</a>
-          <a href="/login" data-tour-title="Admin Sign In" data-tour-desc="Manage this festival in the workspace.">Admin Login</a>
-          <a href="/team/login" data-tour-title="Team Leader Login" data-tour-desc="Open the team leader portal.">Team Portal</a>
+      <!-- 6. Soft Plum Split CTA + Tenant-Tinted Sunset Footer -->
+      <section class="t-section t-split-cta" aria-label="Festival portals">
+        <div class="t-plum-card">
+          <span class="t-plum-kicker">Organizers &amp; Team Leaders</span>
+          <h2>Ready To Manage Or Check Your Team Roster?</h2>
+          <p>
+            Sign in to register candidates, view stage calls, download QR certificates, or publish official results.
+          </p>
+          <div class="t-plum-actions">
+            <a class="t-yellow-btn" href="/login">Admin &amp; Judge Login</a>
+            <a class="t-plum-ghost-btn" href="/team/login">Team Leader Portal</a>
+          </div>
+        </div>
+
+        <div class="t-visual-cta-card">
+          <img
+            src="/images/editorial/festival-crowd.jpg"
+            alt="Decorated festival courtyard amphitheater"
+            referrerpolicy="no-referrer"
+          />
+          <div class="t-visual-cta-overlay">
+            <span>Looking for a participant?</span>
+            <strong>Search by Chest Number or Name</strong>
+            <a id="t-footer-candidate-link" class="t-yellow-btn" href="/candidate-search">
+              Open Candidate Finder &rarr;
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <footer class="t-footer-wrap">
+        <div class="t-footer-card">
+          <div class="t-footer-top">
+            <div class="t-footer-brand-block">
+              <strong id="t-footer-title">Festevent Festival</strong>
+              <p id="t-footer-brand">Powered by Festevent · A JAMEE Labs Service</p>
+            </div>
+            <div class="t-footer-cols">
+              <div>
+                <span>Explore</span>
+                <button type="button" data-jump-tab="standings">Standings</button>
+                <button type="button" data-jump-tab="results">Published Results</button>
+                <button type="button" data-jump-tab="schedules">Stage Schedule</button>
+                <button type="button" data-jump-tab="media">Media &amp; Posters</button>
+              </div>
+              <div>
+                <span>Portals</span>
+                <a href="/">Festevent Home</a>
+                <a href="/login">Admin Login</a>
+                <a href="/team/login">Team Portal</a>
+                <a href="/candidate-search">Candidate Finder</a>
+              </div>
+            </div>
+          </div>
+          <div class="t-footer-bottom">
+            <span id="t-theme-chip">Official Tenant Microsite</span>
+            <span>Live scores &middot; Verified results &middot; Real-time schedule</span>
+          </div>
         </div>
       </footer>
     </main>

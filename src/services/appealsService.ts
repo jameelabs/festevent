@@ -86,4 +86,11 @@ export const appealsService = {
     if (error) throw new Error(error.message || 'Unable to update appeal.');
     return data as FestivalAppeal;
   },
+
+  async delete(appealId: string): Promise<void> {
+    const { error } = await apiClient.rpc('delete_festival_appeal', {
+      p_appeal_id: appealId,
+    });
+    if (error) throw new Error(error.message || 'Unable to delete appeal.');
+  },
 };

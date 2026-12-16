@@ -14,6 +14,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SsfTableSkeleton } from '../../../components/ui/SsfSkeleton';
 import { useOnboardingEnabled } from '../../../core/hooks/useOnboardingEnabled';
 import { WorkOsBoardHeader, WorkOsGroup, WorkOsStatusCell } from '@/components/ui/WorkOsBoard';
+import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 
 export default function SubOrganisationsManager() {
   const router = useRouter();
@@ -61,6 +62,16 @@ export default function SubOrganisationsManager() {
   const [usernameEdited, setUsernameEdited] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [attemptKey, setAttemptKey] = useState('');
+  const [bannerFeedback, setBannerFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [confirmDialog, setConfirmDialog] = useState<{
+    title: string;
+    message: string;
+    confirmLabel: string;
+    tone: 'danger' | 'primary';
+    busy?: boolean;
+    error?: string | null;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   // Auto-suggest logic
   useEffect(() => {
@@ -87,96 +98,94 @@ export default function SubOrganisationsManager() {
   };
 
   const handleArchiveOrg = (org: any) => {
-    const msg = `Archive "${org.name}"? This archives the organisation and preserves participant, registration, result and festival history.`;
-    const doArchive = async () => {
-      try {
-        await archiveOrganisation(org.id);
-        if (Platform.OS === 'web') window.alert('Organisation archived. History preserved.');
-        else Alert.alert('Success', 'Organisation archived. History preserved.');
-      } catch (err: any) {
-        if (Platform.OS === 'web') window.alert('Archive failed: ' + err.message);
-        else Alert.alert('Error', err.message);
-      }
-    };
-
-    if (Platform.OS === 'web') {
-      if (window.confirm(msg)) doArchive();
-    } else {
-      Alert.alert('Archive Team', msg, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Archive', style: 'destructive', onPress: doArchive },
-      ]);
-    }
+    setConfirmDialog({
+      title: 'Archive Team',
+      message: `Archive "${org.name}"? This archives the organisation and preserves participant, registration, result and festival history.`,
+      confirmLabel: 'Archive Team',
+      tone: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog((prev) => (prev ? { ...prev, busy: true, error: null } : prev));
+        try {
+          await archiveOrganisation(org.id);
+          setConfirmDialog(null);
+          setBannerFeedback({ tone: 'ok', text: `"${org.name}" archived. Festival history preserved.` });
+        } catch (err: any) {
+          setConfirmDialog((prev) => (prev ? { ...prev, busy: false, error: err?.message || 'Archive failed.' } : prev));
+        }
+      },
+    });
   };
 
-  const handleRestoreOrg = async (org: any) => {
-    const message = `Reactivate “${org.name}”? It will be visible in the active organisation list again.`;
-    const proceed = Platform.OS === 'web'
-      ? window.confirm(message)
-      : await new Promise<boolean>((resolve) => Alert.alert('Reactivate team', message, [
-          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-          { text: 'Reactivate', onPress: () => resolve(true) },
-        ]));
-    if (!proceed) return;
-    try {
-      await restoreOrganisation(org.id);
-    } catch (err: any) {
-      if (Platform.OS === 'web') window.alert(`Reactivation failed: ${err.message}`);
-      else Alert.alert('Error', err.message);
-    }
+  const handleRestoreOrg = (org: any) => {
+    setConfirmDialog({
+      title: 'Restore Team',
+      message: `Reactivate “${org.name}”? It will be visible in the active organisation list again.`,
+      confirmLabel: 'Restore Team',
+      tone: 'primary',
+      onConfirm: async () => {
+        setConfirmDialog((prev) => (prev ? { ...prev, busy: true, error: null } : prev));
+        try {
+          await restoreOrganisation(org.id);
+          setConfirmDialog(null);
+          setBannerFeedback({ tone: 'ok', text: `"${org.name}" restored to active teams.` });
+        } catch (err: any) {
+          setConfirmDialog((prev) => (prev ? { ...prev, busy: false, error: err?.message || 'Restore failed.' } : prev));
+        }
+      },
+    });
   };
 
-  const handleDeleteArchivedOrg = async (org: any) => {
-    const message = `Permanently delete “${org.name}”? This cannot be undone. The operation will be blocked if the organisation has child organisations or linked records.`;
-    const proceed = Platform.OS === 'web'
-      ? window.confirm(message)
-      : await new Promise<boolean>((resolve) => Alert.alert('Permanently delete', message, [
-          { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-          { text: 'Delete permanently', style: 'destructive', onPress: () => resolve(true) },
-        ]));
-    if (!proceed) return;
-    try {
-      await deleteArchivedOrganisation(org.id);
-    } catch (err: any) {
-      if (Platform.OS === 'web') window.alert(`Delete failed: ${err.message}`);
-      else Alert.alert('Delete failed', err.message);
-    }
+  const handleDeleteArchivedOrg = (org: any) => {
+    setConfirmDialog({
+      title: 'Delete Team Permanently',
+      message: `Permanently delete “${org.name}”? This cannot be undone. The operation will be blocked if the organisation has child organisations or linked records.`,
+      confirmLabel: 'Delete Permanently',
+      tone: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog((prev) => (prev ? { ...prev, busy: true, error: null } : prev));
+        try {
+          await deleteArchivedOrganisation(org.id);
+          setConfirmDialog(null);
+          setBannerFeedback({ tone: 'ok', text: `"${org.name}" deleted permanently.` });
+        } catch (err: any) {
+          setConfirmDialog((prev) => (prev ? { ...prev, busy: false, error: err?.message || 'Delete failed.' } : prev));
+        }
+      },
+    });
   };
 
   const handleResetPassword = (org: any) => {
-    const msg = `Reset password for "${org.name}"? A new temporary password will be shown once.`;
-    const doReset = async () => {
-      try {
-        const res = await resetCredential(org.id);
-        const tempPass = res?.temporary_password;
-        const loginId = res?.login_identifier || org.admin_email || '—';
-        const auditNote = res?.audit_recorded === false ? '\n\nWARNING: the password was reset but the audit record could not be written.' : '';
-        const displayMsg = `Password reset successful!\n\nLogin Identifier: ${loginId}\nTemporary password: ${tempPass}${auditNote}\n\nThis password is shown once and is not stored. Deliver it securely to the admin and ask them to change it.`;
-        if (Platform.OS === 'web') {
-          if (navigator.clipboard?.writeText) {
-            navigator.clipboard.writeText(`Login Identifier: ${loginId}\nTemporary password: ${tempPass}`);
+    setConfirmDialog({
+      title: 'Reset Admin Password',
+      message: `Reset password for "${org.name}"? A new temporary password will be generated and copied to your clipboard.`,
+      confirmLabel: 'Reset Password',
+      tone: 'danger',
+      onConfirm: async () => {
+        setConfirmDialog((prev) => (prev ? { ...prev, busy: true, error: null } : prev));
+        try {
+          const res = await resetCredential(org.id);
+          const tempPass = res?.temporary_password;
+          const loginId = res?.login_identifier || org.admin_email || '—';
+          const copyText = `Login Identifier: ${loginId}\nTemporary password: ${tempPass}`;
+          if (Platform.OS === 'web' && navigator.clipboard?.writeText) {
+            try {
+              await navigator.clipboard.writeText(copyText);
+            } catch {
+              // ignore clipboard errors in sandboxed iframes
+            }
+          } else if (Platform.OS !== 'web') {
+            Clipboard.setString(copyText);
           }
-          window.alert(displayMsg);
-        } else {
-          Alert.alert('Credential reset complete', displayMsg, [
-            { text: 'Copy credentials', onPress: () => Clipboard.setString(`Login Identifier: ${loginId}\nTemporary password: ${tempPass}`) },
-            { text: 'Done' },
-          ]);
+          setConfirmDialog(null);
+          setBannerFeedback({
+            tone: 'ok',
+            text: `Password reset for "${org.name}" · Login: ${loginId} · Temp password: ${tempPass}`,
+          });
+        } catch (err: any) {
+          setConfirmDialog((prev) => (prev ? { ...prev, busy: false, error: err?.message || 'Reset failed.' } : prev));
         }
-      } catch (err: any) {
-        if (Platform.OS === 'web') window.alert('Reset failed: ' + err.message);
-        else Alert.alert('Error', err.message);
-      }
-    };
-
-    if (Platform.OS === 'web') {
-      if (window.confirm(msg)) doReset();
-    } else {
-      Alert.alert('Reset Password', msg, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Reset', style: 'destructive', onPress: doReset },
-      ]);
-    }
+      },
+    });
   };
 
   const handleCreate = async () => {
@@ -212,16 +221,10 @@ export default function SubOrganisationsManager() {
 
       const tempPass = result?.temporary_password;
       const loginId = result?.login_identifier || result?.admin_email;
-      const displayMsg = `Team created and linked!\n\nLogin Identifier: ${loginId}\nUsername: ${result?.username || normalizedUsername}\nTemporary password: ${tempPass}`;
-
-      if (Platform.OS === 'web') {
-        window.alert(displayMsg);
-      } else {
-        Alert.alert('Team created', `${displayMsg}\n\nThis password is shown once and is not stored.`, [
-          { text: 'Copy credentials', onPress: () => Clipboard.setString(`Login Identifier: ${loginId}\nTemporary password: ${tempPass}`) },
-          { text: 'Done' },
-        ]);
-      }
+      setBannerFeedback({
+        tone: 'ok',
+        text: `Team created · Login: ${loginId} · Username: ${result?.username || normalizedUsername} · Temp password: ${tempPass}`,
+      });
     } catch (err: any) {
       setErrorMsg(err.message);
     }
@@ -296,6 +299,29 @@ export default function SubOrganisationsManager() {
           />
 
           <View style={{ paddingHorizontal: width < 640 ? 12 : 24, paddingTop: 20, maxWidth: 1580, width: '100%', alignSelf: 'center' }}>
+            {bannerFeedback && (
+              <View
+                style={{
+                  marginBottom: 16,
+                  padding: 13,
+                  borderRadius: 12,
+                  backgroundColor: bannerFeedback.tone === 'ok' ? '#ECFDF5' : '#FEF2F2',
+                  borderWidth: 1,
+                  borderColor: bannerFeedback.tone === 'ok' ? '#A7F3D0' : '#FECACA',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                }}
+              >
+                <Text style={{ flex: 1, fontFamily: 'Outfit_500Medium', fontSize: 12.5, color: bannerFeedback.tone === 'ok' ? '#065F46' : '#991B1B' }}>
+                  {bannerFeedback.text}
+                </Text>
+                <TouchableOpacity onPress={() => setBannerFeedback(null)} style={{ paddingHorizontal: 6, paddingVertical: 4 }}>
+                  <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#6E6E73' }}>Dismiss</Text>
+                </TouchableOpacity>
+              </View>
+            )}
             {!onboarding.enabled && (
               <View
                 style={{
@@ -608,6 +634,22 @@ export default function SubOrganisationsManager() {
           </View>
         </View>
       </Modal>
+
+      <ConfirmActionModal
+        visible={!!confirmDialog}
+        title={confirmDialog?.title || ''}
+        message={confirmDialog?.message || ''}
+        confirmLabel={confirmDialog?.confirmLabel || 'Confirm'}
+        tone={confirmDialog?.tone || 'danger'}
+        loading={!!confirmDialog?.busy}
+        errorMessage={confirmDialog?.error ?? null}
+        onCancel={() => {
+          if (!confirmDialog?.busy) setConfirmDialog(null);
+        }}
+        onConfirm={() => {
+          if (confirmDialog) void confirmDialog.onConfirm();
+        }}
+      />
     </View>
   );
 }

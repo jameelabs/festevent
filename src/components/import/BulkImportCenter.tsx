@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -7,7 +7,9 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import {
   AlertCircle,
@@ -29,7 +31,7 @@ import { ui } from '@/constants/designSystem';
 import { useAuthStore } from '@/core/store/authStore';
 import { useFestival } from '@/core/hooks/useFestival';
 import { useGoBack } from '@/core/hooks/useGoBack';
-import { api } from '@/core/config/apiClient';
+import { apiClient } from '@/core/config/apiClient';
 import {
   autoMapColumns,
   BULK_DATASET_SPECS,
@@ -38,7 +40,9 @@ import {
   downloadBulkTemplate,
   fetchBulkValidationContext,
   fetchGoogleSheetTable,
+  parseCsvText,
   parseSpreadsheetBuffer,
+  parseUploadedWebFile,
   validateBulkRows,
   type BulkImportDataset,
   type BulkImportSummary,
@@ -64,12 +68,16 @@ export function BulkImportCenter({
   backHref = '/(admin)',
 }: BulkImportCenterProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
+  const isNarrow = width < 640;
+  const webFileInputRef = useRef<HTMLInputElement | null>(null);
   const goBack = useGoBack(backHref);
   const { tenant_id: authTenantId, user } = useAuthStore();
   const tenantId = authTenantId || '';
 
   const { useActiveFestival } = useFestival();
-  const { data: activeFestival } = useActiveFestival();
+  const { data: activeFestival, isLoading: isLoadingFestival } = useActiveFestival();
   const festivalId = activeFestival?.id || '';
 
   const [dataset, setDataset] = useState<BulkImportDataset>(initialDataset);
@@ -97,7 +105,7 @@ export function BulkImportCenter({
 
   useEffect(() => {
     if (!tenantId) return;
-    api
+    apiClient
       .from('organisations')
       .select('id, name')
       .eq('tenant_id', tenantId)
@@ -174,8 +182,28 @@ export function BulkImportCenter({
     await runValidation(dataset, parsedRows, autoMapped);
   };
 
+  const handleWebFileSelected = async (file: File | null | undefined) => {
+    if (!file) return;
+    setErrorMessage(null);
+    setBusy(true);
+    try {
+      const parsed = await parseUploadedWebFile(file);
+      await ingestParsedTable(parsed.headers, parsed.rows, file.name || 'Uploaded spreadsheet');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Could not read the selected file. Please use .xlsx, .xls, or .csv.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handlePickFile = async () => {
     setErrorMessage(null);
+    if (Platform.OS === 'web' && webFileInputRef.current) {
+      webFileInputRef.current.value = '';
+      webFileInputRef.current.click();
+      return;
+    }
+
     setBusy(true);
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -194,10 +222,17 @@ export function BulkImportCenter({
         return;
       }
 
-      const file = result.assets[0];
+      const file = result.assets[0] as any;
+      if (file.file instanceof File) {
+        const parsed = await parseUploadedWebFile(file.file);
+        await ingestParsedTable(parsed.headers, parsed.rows, file.name || 'Uploaded spreadsheet');
+        return;
+      }
       const response = await fetch(file.uri);
-      const buffer = await response.arrayBuffer();
-      const parsed = parseSpreadsheetBuffer(buffer);
+      const lowerName = String(file.name || '').toLowerCase();
+      const parsed = lowerName.endsWith('.csv') || lowerName.endsWith('.txt')
+        ? parseCsvText((await response.text()).replace(/^\uFEFF/, ''))
+        : parseSpreadsheetBuffer(await response.arrayBuffer());
       await ingestParsedTable(parsed.headers, parsed.rows, file.name || 'Uploaded spreadsheet');
     } catch (err: any) {
       setErrorMessage(err?.message || 'Could not read the selected file. Please use .xlsx, .xls, or .csv.');
@@ -244,6 +279,11 @@ export function BulkImportCenter({
     try {
       const result = await commitBulkImport(dataset, validatedRows, tenantId, festivalId, user?.id || null);
       setSummary(result);
+      void queryClient.invalidateQueries({ queryKey: [dataset] });
+      void queryClient.invalidateQueries({ queryKey: ['participants'] });
+      void queryClient.invalidateQueries({ queryKey: ['items'] });
+      void queryClient.invalidateQueries({ queryKey: ['venues'] });
+      void queryClient.invalidateQueries({ queryKey: ['schedules'] });
     } catch (err: any) {
       setErrorMessage(err?.message || 'Import failed while saving records.');
     } finally {
@@ -284,21 +324,37 @@ export function BulkImportCenter({
 
   return (
     <View style={{ flex: 1, backgroundColor: ui.colors.background }}>
+      {/* Hidden native web file input for 100% reliable browser & iframe uploads */}
+      {Platform.OS === 'web' ? (
+        <input
+          ref={webFileInputRef}
+          type="file"
+          accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const picked = e.target.files?.[0];
+            void handleWebFileSelected(picked);
+            e.target.value = '';
+          }}
+        />
+      ) : null}
+
       {/* Top Bar */}
       <View
         style={{
           flexDirection: 'row',
+          flexWrap: 'wrap',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingHorizontal: 20,
-          paddingVertical: 14,
+          paddingHorizontal: isNarrow ? 14 : 20,
+          paddingVertical: isNarrow ? 12 : 14,
           backgroundColor: ui.colors.surface,
           borderBottomWidth: 1,
           borderBottomColor: ui.colors.border,
-          gap: 12,
+          gap: 10,
         }}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 220 }}>
           <TouchableOpacity
             onPress={goBack}
             accessibilityRole="button"
@@ -316,12 +372,12 @@ export function BulkImportCenter({
           >
             <ArrowLeft size={18} color={ui.colors.text} />
           </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 19, color: ui.colors.text }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: isNarrow ? 17 : 19, color: ui.colors.text }}>
               Bulk Import Center
             </Text>
-            <Text style={{ fontSize: 12.5, color: ui.colors.textMuted, marginTop: 1 }}>
-              Download templates and import Participants, Items, Venues, or Schedules via Excel, CSV, or Google Sheets
+            <Text style={{ fontSize: 12, color: ui.colors.textMuted, marginTop: 1 }}>
+              Import Participants, Items, Venues, or Schedules via Excel, CSV, or Google Sheets
             </Text>
           </View>
         </View>
@@ -340,12 +396,34 @@ export function BulkImportCenter({
               {activeFestival.custom_name}
             </Text>
           </View>
+        ) : !isLoadingFestival && !festivalId ? (
+          <View
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: 8,
+              backgroundColor: 'rgba(217, 119, 6, 0.12)',
+              borderWidth: 1,
+              borderColor: 'rgba(217, 119, 6, 0.35)',
+            }}
+          >
+            <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#B45309' }}>
+              No active festival selected
+            </Text>
+          </View>
         ) : null}
       </View>
 
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ padding: 20, maxWidth: 1120, width: '100%', alignSelf: 'center', gap: 16 }}
+        contentContainerStyle={{
+          padding: isNarrow ? 14 : 20,
+          paddingBottom: 120,
+          maxWidth: 1120,
+          width: '100%',
+          alignSelf: 'center',
+          gap: 16,
+        }}
       >
         {/* 4-Dataset Segmented Selector */}
         <View
@@ -675,7 +753,7 @@ export function BulkImportCenter({
                   autoCorrect={false}
                   style={{
                     flex: 1,
-                    minWidth: 260,
+                    minWidth: isNarrow ? 180 : 260,
                     backgroundColor: ui.colors.background,
                     borderWidth: 1,
                     borderColor: ui.colors.border,
@@ -1116,8 +1194,8 @@ export function BulkImportCenter({
                       ? '/(admin)/participants'
                       : summary.dataset === 'items'
                       ? '/(admin)/settings/items'
-                      : summary.dataset === 'schedules'
-                      ? '/(admin)/schedule'
+                      : summary.dataset === 'venues'
+                      ? '/(admin)/schedule/venues'
                       : '/(admin)/schedule';
                   router.push(targetPath as never);
                 }}
