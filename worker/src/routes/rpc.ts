@@ -58,7 +58,8 @@ function isRpcGeneralCode(code: string): boolean {
 
 type RpcFestivalCategory = { code: string; is_general: number; eligible_category_codes: string[] };
 
-async function loadFestivalCategoriesForRpc(db: D1DatabaseConnection, festivalId: string): Promise<RpcFestivalCategory[]> {
+async function loadFestivalCategoriesForRpc(db: D1DatabaseConnection, festivalId: string | null | undefined): Promise<RpcFestivalCategory[]> {
+  if (!festivalId) return [];
   try {
     const res = await db
       .prepare(`SELECT code, is_general, eligible_category_codes FROM festival_categories WHERE festival_id = ?`)
@@ -1945,7 +1946,7 @@ rpcRoutes.post('/:fn', async (c) => {
         }
         const completedSet = new Set(comp.map((completion) => completion.item_id));
         const allCategories = new Set<string>();
-        const festCats = await loadFestivalCategoriesForRpc(db, ctx.festival_id);
+        const festCats = await loadFestivalCategoriesForRpc(db, festivalId);
 
         const allOptions = (itemsRes.results ?? []).map((raw) => {
           const item = hydrateRow(raw);
@@ -2421,7 +2422,7 @@ rpcRoutes.post('/:fn', async (c) => {
           data = [];
           break;
         }
-        const festCats = await loadFestivalCategoriesForRpc(db, ctx.festival_id);
+        const festCats = await loadFestivalCategoriesForRpc(db, String(ctx.festival_id));
         const item = await db
           .prepare(`SELECT category_codes, gender FROM items WHERE id = ? LIMIT 1`)
           .bind(itemId)
