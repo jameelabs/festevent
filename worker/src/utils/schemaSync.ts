@@ -1,0 +1,267 @@
+import type { D1DatabaseConnection } from '../types';
+
+export interface ColumnMigrationSpec {
+  name: string;
+  definition: string;
+}
+
+export interface UniqueIndexSpec {
+  name: string;
+  columns: string[];
+}
+
+export const TABLE_COLUMN_MIGRATIONS: Record<string, ColumnMigrationSpec[]> = {
+  festival_calendar: [
+    { name: 'general_category_enabled', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'chest_number_category_range', definition: `TEXT DEFAULT '100'` },
+    { name: 'chest_number_template', definition: `TEXT DEFAULT 'category'` },
+    { name: 'gender_mode', definition: `TEXT DEFAULT 'both'` },
+    { name: 'team_leader_on_stage_locked', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'team_leader_off_stage_locked', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'team_leader_substitution_locked', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'category_trophy_mode', definition: `TEXT DEFAULT 'standard'` },
+    { name: 'program_intake_status', definition: `TEXT DEFAULT 'open'` },
+  ],
+  festival_categories: [
+    { name: 'is_general', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'eligible_category_codes', definition: `TEXT NOT NULL DEFAULT '[]'` },
+    { name: 'archived_at', definition: 'TEXT' },
+  ],
+  registrations: [
+    { name: 'checkin_cancelled', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'general_division', definition: 'TEXT' },
+    { name: 'raw_group_members', definition: `TEXT DEFAULT '[]'` },
+    { name: 'substage_label', definition: 'TEXT' },
+  ],
+  group_members: [
+    { name: 'member_order', definition: 'INTEGER DEFAULT 0' },
+    { name: 'is_locked', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  ],
+  scoring_rules: [
+    { name: 'event_name', definition: 'TEXT' },
+    { name: 'event_name_ml', definition: 'TEXT' },
+    { name: 'total_marks', definition: 'REAL DEFAULT 100' },
+    { name: 'time_limit', definition: 'TEXT' },
+    { name: 'guidelines', definition: 'TEXT' },
+  ],
+  scoring_criteria: [
+    { name: 'scoring_rule_id', definition: 'TEXT' },
+    { name: 'rule_id', definition: 'TEXT' },
+    { name: 'item_id', definition: 'TEXT' },
+    { name: 'max_score', definition: 'REAL NOT NULL DEFAULT 25' },
+    { name: 'marks', definition: 'REAL DEFAULT 25' },
+    { name: 'weight', definition: 'REAL DEFAULT 1' },
+    { name: 'sort_order', definition: 'INTEGER DEFAULT 0' },
+  ],
+  festival_leaderboard_settings: [
+    { name: 'is_public_visible', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'auto_refresh_enabled', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'auto_refresh_interval', definition: 'INTEGER NOT NULL DEFAULT 300' },
+    { name: 'show_rank_movement', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'show_timestamps', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'show_grade_summary', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'is_frozen', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'preview_visibility', definition: `TEXT DEFAULT 'draft'` },
+    { name: 'poster_enabled', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'certificate_enabled', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'poster_top_count', definition: 'INTEGER NOT NULL DEFAULT 3' },
+    { name: 'show_individual_rankings', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'show_competition_points_grades', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'show_competition_grades', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'show_competition_points', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'show_all_grade_winners', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'show_category_top_scorers', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'show_candidate_points_grades', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'limit_public_results', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'team_point_status', definition: 'TEXT' },
+    { name: 'public_festival_name', definition: 'TEXT' },
+  ],
+  poster_templates: [
+    { name: 'aspect_ratio', definition: `TEXT DEFAULT '1:1'` },
+    { name: 'layers', definition: `TEXT DEFAULT '[]'` },
+    { name: 'field_mappings', definition: `TEXT DEFAULT '{}'` },
+    { name: 'schema_version', definition: `TEXT DEFAULT '1.0'` },
+    { name: 'version', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'status', definition: `TEXT DEFAULT 'draft'` },
+    { name: 'category', definition: 'TEXT' },
+    { name: 'background_transform', definition: 'TEXT' },
+  ],
+  generated_assets: [
+    { name: 'event_id', definition: 'TEXT' },
+    { name: 'event_name', definition: 'TEXT' },
+    { name: 'visibility_status', definition: `TEXT DEFAULT 'published'` },
+    { name: 'is_current', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'render_hash', definition: 'TEXT' },
+    { name: 'result_no', definition: 'INTEGER' },
+    { name: 'generation_id', definition: 'TEXT' },
+    { name: 'updated_at', definition: 'TEXT' },
+  ],
+  generated_posters: [
+    { name: 'template_version', definition: 'INTEGER DEFAULT 1' },
+    { name: 'file_url', definition: 'TEXT' },
+    { name: 'object_key', definition: 'TEXT' },
+    { name: 'leaderboard_snapshot', definition: `TEXT DEFAULT '{}'` },
+  ],
+  poster_approval_requests: [
+    { name: 'template_id', definition: 'TEXT' },
+    { name: 'updated_at', definition: 'TEXT' },
+  ],
+  notifications: [
+    { name: 'message', definition: 'TEXT' },
+    { name: 'type', definition: `TEXT DEFAULT 'info'` },
+    { name: 'priority', definition: `TEXT DEFAULT 'normal'` },
+  ],
+  notification_logs: [
+    { name: 'notification_id', definition: 'TEXT' },
+    { name: 'user_id', definition: 'TEXT' },
+    { name: 'delivered_at', definition: 'TEXT' },
+  ],
+  user_notification_tokens: [
+    { name: 'device_type', definition: 'TEXT' },
+    { name: 'last_seen', definition: 'TEXT' },
+  ],
+  admin_web_push_subscriptions: [
+    { name: 'subscription', definition: `TEXT DEFAULT '{}'` },
+    { name: 'updated_at', definition: 'TEXT' },
+  ],
+  system_events: [
+    { name: 'event_metadata', definition: `TEXT DEFAULT '{}'` },
+  ],
+  export_jobs: [
+    { name: 'progress', definition: 'REAL DEFAULT 0' },
+    { name: 'retry_count', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'error_message', definition: 'TEXT' },
+    { name: 'payload', definition: `TEXT DEFAULT '{}'` },
+  ],
+  participant_unit_batches: [
+    { name: 'target_unit_id', definition: 'TEXT' },
+    { name: 'total_records', definition: 'INTEGER DEFAULT 0' },
+    { name: 'processed_count', definition: 'INTEGER DEFAULT 0' },
+    { name: 'last_processed_participant_id', definition: 'TEXT' },
+    { name: 'success_count', definition: 'INTEGER DEFAULT 0' },
+    { name: 'skipped_count', definition: 'INTEGER DEFAULT 0' },
+    { name: 'failed_count', definition: 'INTEGER DEFAULT 0' },
+    { name: 'notes', definition: 'TEXT' },
+    { name: 'started_at', definition: 'TEXT' },
+    { name: 'completed_at', definition: 'TEXT' },
+  ],
+  participant_unit_audit_logs: [
+    { name: 'old_unit_id', definition: 'TEXT' },
+    { name: 'new_unit_id', definition: 'TEXT' },
+    { name: 'changed_at', definition: 'TEXT' },
+  ],
+  file_metadata: [
+    { name: 'asset_type', definition: 'TEXT' },
+  ],
+};
+
+export const TABLE_UNIQUE_INDEX_MIGRATIONS: Record<string, UniqueIndexSpec[]> = {
+  festival_teams: [
+    { name: 'idx_festival_teams_festival_org', columns: ['festival_id', 'organisation_id'] },
+  ],
+  festival_leaderboard_settings: [
+    { name: 'idx_fls_tenant_festival', columns: ['tenant_id', 'festival_id'] },
+  ],
+  user_notification_tokens: [
+    { name: 'idx_user_notification_tokens_user_token', columns: ['user_id', 'token'] },
+  ],
+};
+
+const syncedTables = new Set<string>();
+const inFlightSync = new Map<string, Promise<void>>();
+
+export function resetSchemaSyncCache(): void {
+  syncedTables.clear();
+  inFlightSync.clear();
+}
+
+export function isMissingSchemaFeatureError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err ?? '');
+  return (
+    /no such column/i.test(message) ||
+    /has no column named/i.test(message) ||
+    /ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint/i.test(message)
+  );
+}
+
+async function createUniqueIndexSafely(
+  db: D1DatabaseConnection,
+  table: string,
+  spec: UniqueIndexSpec,
+): Promise<void> {
+  const colsSql = spec.columns.map((col) => `"${col}"`).join(', ');
+  const createSql = `CREATE UNIQUE INDEX IF NOT EXISTS "${spec.name}" ON "${table}"(${colsSql})`;
+  try {
+    await db.prepare(createSql).run();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err ?? '');
+    if (/UNIQUE constraint failed/i.test(message)) {
+      // Remove older duplicate rows preserving the newest rowid before creating the unique index.
+      const dedupeSql = `DELETE FROM "${table}" WHERE rowid NOT IN (SELECT MAX(rowid) FROM "${table}" GROUP BY ${colsSql})`;
+      await db.prepare(dedupeSql).run();
+      await db.prepare(createSql).run();
+    } else {
+      throw err;
+    }
+  }
+}
+
+export async function ensureTableSchema(
+  db: D1DatabaseConnection,
+  table: string,
+  force = false,
+): Promise<void> {
+  const columnSpecs = TABLE_COLUMN_MIGRATIONS[table];
+  const indexSpecs = TABLE_UNIQUE_INDEX_MIGRATIONS[table];
+  if (!columnSpecs && !indexSpecs) return;
+
+  if (!force && syncedTables.has(table)) return;
+  if (!force && inFlightSync.has(table)) {
+    await inFlightSync.get(table);
+    return;
+  }
+
+  const run = (async () => {
+    try {
+      if (columnSpecs && columnSpecs.length > 0) {
+        const info = await db.prepare(`PRAGMA table_info('${table}')`).all<{ name: string }>();
+        const existingCols = new Set((info.results ?? []).map((col) => String(col.name)));
+        if (existingCols.size > 0) {
+          for (const spec of columnSpecs) {
+            if (existingCols.has(spec.name)) continue;
+            try {
+              await db.prepare(`ALTER TABLE "${table}" ADD COLUMN "${spec.name}" ${spec.definition}`).run();
+              existingCols.add(spec.name);
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : String(err ?? '');
+              if (!/duplicate column name/i.test(msg)) {
+                throw err;
+              }
+            }
+          }
+
+          if (table === 'festival_calendar' && existingCols.has('chest_number_category_range')) {
+            await db
+              .prepare(
+                `UPDATE festival_calendar SET chest_number_category_range = '100' WHERE chest_number_category_range IS NULL OR TRIM(chest_number_category_range) IN ('', '{}')`,
+              )
+              .run();
+          }
+        }
+      }
+
+      if (indexSpecs && indexSpecs.length > 0) {
+        for (const spec of indexSpecs) {
+          await createUniqueIndexSafely(db, table, spec);
+        }
+      }
+
+      syncedTables.add(table);
+    } finally {
+      inFlightSync.delete(table);
+    }
+  })();
+
+  inFlightSync.set(table, run);
+  await run;
+}

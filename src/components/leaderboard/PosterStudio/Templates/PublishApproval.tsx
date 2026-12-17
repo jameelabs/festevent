@@ -11,7 +11,7 @@ const isUUID = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab]
 export default function PublishApproval() {
   const { publishStatus, setPublishStatus } = useTemplateStore();
   const activeTemplate = useTemplateStore((s) => s.activeTemplate);
-  const { user, role, is_superadmin } = useAuthStore();
+  const { user, role, is_superadmin, tenant_id } = useAuthStore();
   const enqueue = useOfflineStore((s) => s.enqueue);
 
   // A template is only publishable if it has isPublishable:true AND a valid UUID
@@ -39,6 +39,7 @@ export default function PublishApproval() {
     };
 
     const mutation = {
+      ...(tenant_id ? { tenant_id } : {}),
       template_id: activeTemplate.id,
       requested_by: user.id,
       status: 'pending',

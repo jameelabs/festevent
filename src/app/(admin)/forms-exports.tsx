@@ -101,15 +101,18 @@ export default function FormsAndSheetsExportScreen() {
       } else {
         const { data } = await apiClient
           .from('vw_public_schedule')
-          .select('item_name, venue_name, scheduled_start, scheduled_end, status')
+          .select('item_name_en, item_name_ml, venue_name, start_time, end_time, status')
           .eq('festival_id', festival.id)
           .limit(1000)
           .returns<Record<string, unknown>[]>();
         rows = data ?? [];
       }
 
+      const festivalDisplayName =
+        festival.custom_name?.trim() ||
+        `${festival.level || 'festival'}-${festival.festival_year || ''}`.replace(/-+$/, '');
       const result = exportRowsToSpreadsheet({
-        filenameBase: `${festival.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${dataset}`,
+        filenameBase: `${festivalDisplayName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${dataset}`,
         sheetName: dataset.toUpperCase(),
         rows,
         format,
@@ -127,7 +130,10 @@ export default function FormsAndSheetsExportScreen() {
     setBusyKey(formId);
     setNotice(null);
     try {
-      await printReadyFestivalForm(formId, festival.name);
+      const festivalDisplayName =
+        festival.custom_name?.trim() ||
+        `${festival.level || 'festival'} ${festival.festival_year || ''}`.trim();
+      await printReadyFestivalForm(formId, festivalDisplayName);
       setNotice('Opened printable A4 form.');
     } catch (err) {
       setNotice(err instanceof Error ? err.message : 'Unable to open print preview.');

@@ -143,14 +143,18 @@ export default function ScoringRulesList() {
 
           for (let i = 0; i < importedCriteria.length; i++) {
             const criterion = importedCriteria[i];
+            const parsedMarks = parseInt(criterion.marks);
             const criterionPayload = {
               name: criterion.name.trim(),
-              marks: parseInt(criterion.marks),
+              marks: parsedMarks,
+              max_score: parsedMarks,
               sort_order: criterion.sort_order ?? i,
             };
             const result = oldCriteria[i]
               ? await scoringRuleRepository.updateCriterion(oldCriteria[i].id, criterionPayload)
               : await scoringRuleRepository.createCriterion({
+                  tenant_id: tenantId,
+                  scoring_rule_id: savedRuleId,
                   rule_id: savedRuleId,
                   ...criterionPayload,
                 });

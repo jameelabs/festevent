@@ -9,6 +9,7 @@ import {
   submitFestivalAppeal,
   verifyCredentialQr,
 } from '../utils/appealsAndVerify';
+import { ensureTableSchema } from '../utils/schemaSync';
 
 export const rpcRoutes = new Hono<AppContext>();
 
@@ -1688,6 +1689,7 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'get_public_leaderboard_settings': {
+        await ensureTableSchema(db, 'festival_leaderboard_settings');
         const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
           db,
           asString(params.p_tenant_id),
@@ -2065,6 +2067,7 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'super_get_tenant_control_data': {
+        await ensureTableSchema(db, 'festival_calendar');
         const tenantId = asString(params.p_tenant_id) || 'fe-tenant-0001';
         const [tenantResult, settingsResult, orgs, festivals] = await db.batch<Record<string, unknown>>([
           db.prepare(`SELECT * FROM tenants WHERE id = ? LIMIT 1`).bind(tenantId),

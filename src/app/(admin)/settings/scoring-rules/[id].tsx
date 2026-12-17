@@ -53,7 +53,11 @@ export default function EditScoringRule() {
           total_marks: data.total_marks?.toString() || '',
           entry_mode: data.entry_mode === 'total_only' ? 'total_only' : 'criteria',
         });
-        setCriteria(data.scoring_criteria?.sort((a: any, b: any) => a.sort_order - b.sort_order) || []);
+        setCriteria(
+          (data.scoring_criteria || [])
+            .map((c: any) => ({ ...c, marks: c.marks ?? c.max_score ?? '' }))
+            .sort((a: any, b: any) => a.sort_order - b.sort_order),
+        );
       }
     } catch (e: any) {
       Alert.alert('Error', e.message);
@@ -132,19 +136,24 @@ export default function EditScoringRule() {
 
         for (let i = 0; i < criteria.length; i++) {
           const c = criteria[i];
+          const parsedMarks = parseInt(c.marks);
           if (isEditingOriginal && oldCriteriaIds.has(c.id)) {
             const { error } = await scoringRuleRepository.updateCriterion(c.id, {
               name: c.name.trim(),
-              marks: parseInt(c.marks),
+              marks: parsedMarks,
+              max_score: parsedMarks,
               sort_order: i,
             });
             if (error) throw error;
             retainedIds.add(c.id);
           } else {
             const { error } = await scoringRuleRepository.createCriterion({
+              tenant_id: tenantId,
+              scoring_rule_id: savedRuleId,
               rule_id: savedRuleId,
               name: c.name.trim(),
-              marks: parseInt(c.marks),
+              marks: parsedMarks,
+              max_score: parsedMarks,
               sort_order: i,
             });
             if (error) throw error;

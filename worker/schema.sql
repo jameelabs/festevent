@@ -138,7 +138,12 @@ CREATE TABLE IF NOT EXISTS festival_calendar (
   source TEXT DEFAULT 'manual',
   festival_template TEXT DEFAULT 'festevent',
   general_category_enabled INTEGER NOT NULL DEFAULT 1,
-  chest_number_category_range TEXT DEFAULT '{}',
+  chest_number_category_range TEXT DEFAULT '100',
+  chest_number_template TEXT DEFAULT 'category',
+  gender_mode TEXT DEFAULT 'both',
+  team_leader_on_stage_locked INTEGER NOT NULL DEFAULT 0,
+  team_leader_off_stage_locked INTEGER NOT NULL DEFAULT 0,
+  team_leader_substitution_locked INTEGER NOT NULL DEFAULT 0,
   category_trophy_mode TEXT DEFAULT 'standard',
   program_intake_status TEXT DEFAULT 'open',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -178,6 +183,7 @@ CREATE TABLE IF NOT EXISTS festival_teams (
 );
 
 CREATE INDEX IF NOT EXISTS idx_festival_teams_festival ON festival_teams(festival_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_festival_teams_festival_org ON festival_teams(festival_id, organisation_id);
 
 CREATE TABLE IF NOT EXISTS team_leader_assignments (
   id TEXT PRIMARY KEY,
@@ -315,6 +321,7 @@ CREATE TABLE IF NOT EXISTS registrations (
   raw_group_members TEXT DEFAULT '[]',
   substage_label TEXT,
   checkin_status TEXT DEFAULT 'pending',
+  checkin_cancelled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -328,6 +335,7 @@ CREATE TABLE IF NOT EXISTS group_members (
   id TEXT PRIMARY KEY,
   registration_id TEXT NOT NULL REFERENCES registrations(id) ON DELETE CASCADE,
   participant_id TEXT NOT NULL REFERENCES participants(id) ON DELETE CASCADE,
+  member_order INTEGER DEFAULT 0,
   is_locked INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -514,6 +522,11 @@ CREATE TABLE IF NOT EXISTS scoring_rules (
   festival_id TEXT,
   item_id TEXT,
   item_type TEXT,
+  event_name TEXT,
+  event_name_ml TEXT,
+  total_marks REAL DEFAULT 100,
+  time_limit TEXT,
+  guidelines TEXT,
   entry_mode TEXT DEFAULT 'criteria',
   max_mark REAL DEFAULT 100,
   pass_mark REAL DEFAULT 40,
@@ -525,11 +538,13 @@ CREATE TABLE IF NOT EXISTS scoring_rules (
 
 CREATE TABLE IF NOT EXISTS scoring_criteria (
   id TEXT PRIMARY KEY,
-  tenant_id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL DEFAULT '',
   scoring_rule_id TEXT,
+  rule_id TEXT,
   item_id TEXT,
   name TEXT NOT NULL,
   max_score REAL NOT NULL DEFAULT 25,
+  marks REAL DEFAULT 25,
   weight REAL DEFAULT 1,
   sort_order INTEGER DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -630,7 +645,28 @@ CREATE TABLE IF NOT EXISTS festival_leaderboard_settings (
   tenant_id TEXT NOT NULL,
   festival_id TEXT NOT NULL UNIQUE,
   public_enabled INTEGER NOT NULL DEFAULT 1,
+  is_public_visible INTEGER NOT NULL DEFAULT 1,
   ranking_mode TEXT NOT NULL DEFAULT 'points',
+  auto_refresh_enabled INTEGER NOT NULL DEFAULT 0,
+  auto_refresh_interval INTEGER NOT NULL DEFAULT 300,
+  show_rank_movement INTEGER NOT NULL DEFAULT 1,
+  show_timestamps INTEGER NOT NULL DEFAULT 1,
+  show_grade_summary INTEGER NOT NULL DEFAULT 1,
+  is_frozen INTEGER NOT NULL DEFAULT 0,
+  preview_visibility TEXT DEFAULT 'draft',
+  poster_enabled INTEGER NOT NULL DEFAULT 1,
+  certificate_enabled INTEGER NOT NULL DEFAULT 1,
+  poster_top_count INTEGER NOT NULL DEFAULT 3,
+  show_individual_rankings INTEGER NOT NULL DEFAULT 1,
+  show_competition_points_grades INTEGER NOT NULL DEFAULT 1,
+  show_competition_grades INTEGER NOT NULL DEFAULT 1,
+  show_competition_points INTEGER NOT NULL DEFAULT 1,
+  show_all_grade_winners INTEGER NOT NULL DEFAULT 1,
+  show_category_top_scorers INTEGER NOT NULL DEFAULT 1,
+  show_candidate_points_grades INTEGER NOT NULL DEFAULT 1,
+  limit_public_results INTEGER NOT NULL DEFAULT 0,
+  team_point_status TEXT,
+  public_festival_name TEXT,
   show_item_results INTEGER NOT NULL DEFAULT 1,
   show_participant_standings INTEGER NOT NULL DEFAULT 1,
   show_schedule_public INTEGER NOT NULL DEFAULT 1,
@@ -643,6 +679,9 @@ CREATE TABLE IF NOT EXISTS festival_leaderboard_settings (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_fls_tenant_festival
+  ON festival_leaderboard_settings(tenant_id, festival_id);
+
 CREATE TABLE IF NOT EXISTS poster_templates (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
@@ -651,8 +690,16 @@ CREATE TABLE IF NOT EXISTS poster_templates (
   template_type TEXT DEFAULT 'result',
   width INTEGER DEFAULT 1080,
   height INTEGER DEFAULT 1080,
+  aspect_ratio TEXT DEFAULT '1:1',
   canvas_json TEXT DEFAULT '{}',
+  layers TEXT DEFAULT '[]',
+  field_mappings TEXT DEFAULT '{}',
+  schema_version TEXT DEFAULT '1.0',
+  version INTEGER NOT NULL DEFAULT 1,
+  status TEXT DEFAULT 'draft',
+  category TEXT,
   background_url TEXT,
+  background_transform TEXT,
   preview_url TEXT,
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
@@ -664,8 +711,12 @@ CREATE TABLE IF NOT EXISTS generated_assets (
   tenant_id TEXT NOT NULL,
   festival_id TEXT,
   item_id TEXT,
+  event_id TEXT,
+  event_name TEXT,
   result_id TEXT,
+  result_no INTEGER,
   template_id TEXT,
+  generation_id TEXT,
   asset_type TEXT DEFAULT 'poster',
   title TEXT,
   storage_path TEXT,
@@ -674,9 +725,13 @@ CREATE TABLE IF NOT EXISTS generated_assets (
   mime_type TEXT DEFAULT 'image/jpeg',
   file_size INTEGER,
   status TEXT DEFAULT 'ready',
+  visibility_status TEXT DEFAULT 'published',
   public_visible INTEGER NOT NULL DEFAULT 1,
+  is_current INTEGER NOT NULL DEFAULT 1,
+  render_hash TEXT,
   metadata TEXT DEFAULT '{}',
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
 CREATE TABLE IF NOT EXISTS generated_posters (
@@ -685,22 +740,28 @@ CREATE TABLE IF NOT EXISTS generated_posters (
   festival_id TEXT,
   item_id TEXT,
   template_id TEXT,
+  template_version INTEGER DEFAULT 1,
   storage_path TEXT,
   public_url TEXT,
+  file_url TEXT,
+  object_key TEXT,
+  leaderboard_snapshot TEXT DEFAULT '{}',
   status TEXT DEFAULT 'ready',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
 CREATE TABLE IF NOT EXISTS poster_approval_requests (
   id TEXT PRIMARY KEY,
-  tenant_id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL DEFAULT '',
   festival_id TEXT,
   asset_id TEXT,
+  template_id TEXT,
   requested_by TEXT,
   status TEXT DEFAULT 'pending',
   reviewed_by TEXT,
   reviewed_at TEXT,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
 CREATE TABLE IF NOT EXISTS public_snapshot_revisions (
@@ -720,7 +781,10 @@ CREATE TABLE IF NOT EXISTS notifications (
   tenant_id TEXT NOT NULL,
   user_id TEXT,
   title TEXT NOT NULL,
-  body TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  message TEXT,
+  type TEXT DEFAULT 'info',
+  priority TEXT DEFAULT 'normal',
   category TEXT DEFAULT 'general',
   is_read INTEGER NOT NULL DEFAULT 0,
   payload TEXT DEFAULT '{}',
@@ -729,14 +793,17 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE TABLE IF NOT EXISTS notification_logs (
   id TEXT PRIMARY KEY,
-  tenant_id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL DEFAULT '',
   festival_id TEXT,
-  title TEXT NOT NULL,
-  body TEXT NOT NULL,
+  notification_id TEXT,
+  user_id TEXT,
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
   channel TEXT DEFAULT 'push',
   target_scope TEXT DEFAULT 'all',
   sent_by TEXT,
   status TEXT DEFAULT 'sent',
+  delivered_at TEXT,
   metadata TEXT DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -747,16 +814,23 @@ CREATE TABLE IF NOT EXISTS user_notification_tokens (
   tenant_id TEXT,
   token TEXT NOT NULL,
   platform TEXT DEFAULT 'web',
+  device_type TEXT,
+  last_seen TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_user_notification_tokens_user_token
+  ON user_notification_tokens(user_id, token);
 
 CREATE TABLE IF NOT EXISTS admin_web_push_subscriptions (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
   user_id TEXT,
   endpoint TEXT NOT NULL UNIQUE,
+  subscription TEXT DEFAULT '{}',
   p256dh TEXT,
   auth TEXT,
+  updated_at TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
@@ -789,6 +863,7 @@ CREATE TABLE IF NOT EXISTS system_events (
   severity TEXT DEFAULT 'info',
   message TEXT,
   payload TEXT DEFAULT '{}',
+  event_metadata TEXT DEFAULT '{}',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
@@ -796,8 +871,12 @@ CREATE TABLE IF NOT EXISTS export_jobs (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
   festival_id TEXT,
-  job_type TEXT NOT NULL,
+  job_type TEXT NOT NULL DEFAULT 'poster_export',
   status TEXT DEFAULT 'completed',
+  progress REAL DEFAULT 0,
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  error_message TEXT,
+  payload TEXT DEFAULT '{}',
   file_url TEXT,
   object_key TEXT,
   requested_by TEXT,
@@ -824,8 +903,18 @@ CREATE TABLE IF NOT EXISTS participant_unit_batches (
   tenant_id TEXT NOT NULL,
   festival_id TEXT,
   organisation_id TEXT,
+  target_unit_id TEXT,
   status TEXT DEFAULT 'applied',
   affected_count INTEGER DEFAULT 0,
+  total_records INTEGER DEFAULT 0,
+  processed_count INTEGER DEFAULT 0,
+  last_processed_participant_id TEXT,
+  success_count INTEGER DEFAULT 0,
+  skipped_count INTEGER DEFAULT 0,
+  failed_count INTEGER DEFAULT 0,
+  notes TEXT,
+  started_at TEXT,
+  completed_at TEXT,
   created_by TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
@@ -837,6 +926,9 @@ CREATE TABLE IF NOT EXISTS participant_unit_audit_logs (
   participant_id TEXT NOT NULL,
   previous_organisation_id TEXT,
   new_organisation_id TEXT,
+  old_unit_id TEXT,
+  new_unit_id TEXT,
+  changed_at TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
@@ -891,6 +983,7 @@ CREATE TABLE IF NOT EXISTS file_metadata (
   file_url TEXT,
   bucket_name TEXT DEFAULT 'festevent-assets',
   content_type TEXT,
+  asset_type TEXT,
   file_size INTEGER,
   visibility TEXT DEFAULT 'public',
   uploaded_by TEXT,
@@ -1017,9 +1110,12 @@ SELECT
   s.venue_id,
   s.start_time,
   s.end_time,
+  s.start_time AS scheduled_start,
+  s.end_time AS scheduled_end,
   s.status,
   s.is_postponed,
   i.item_code,
+  COALESCE(i.item_name_en, i.item_name_ml) AS item_name,
   COALESCE(i.item_name_en, i.item_name_ml) AS item_name_en,
   i.item_name_ml,
   i.category_codes,

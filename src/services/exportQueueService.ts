@@ -87,6 +87,7 @@ export const useExportQueueStore = create<ExportQueueStore>((set, get) => ({
         .insert({
           tenant_id: payload.tenantId,
           festival_id: payload.festivalId,
+          job_type: 'poster_export',
           payload,
           status: 'queued',
         })

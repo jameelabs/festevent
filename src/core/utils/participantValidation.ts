@@ -385,7 +385,7 @@ export async function validateNoDuplicate(
   let query = apiClient
     .from('participants')
     .select('id')
-    .eq('unit_org_id', unitOrgId);
+    .eq('organisation_id', unitOrgId);
 
   if (phone) {
     query = query.or(`name.eq.${name},phone.eq.${phone}`);

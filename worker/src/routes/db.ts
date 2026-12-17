@@ -6,6 +6,7 @@ import {
   isOrganisationsTenantNotNullError,
   resolveOrganisationInsertTenantId,
 } from '../utils/organisations';
+import { ensureTableSchema, isMissingSchemaFeatureError } from '../utils/schemaSync';
 
 export const dbRoutes = new Hono<AppContext>();
 
@@ -102,6 +103,12 @@ const JSON_COLUMNS = new Set([
   'user_metadata',
   'app_metadata',
   'eligible_category_codes',
+  'layers',
+  'field_mappings',
+  'background_transform',
+  'leaderboard_snapshot',
+  'subscription',
+  'event_metadata',
 ]);
 
 const BOOLEAN_COLUMNS = new Set([
@@ -111,6 +118,9 @@ const BOOLEAN_COLUMNS = new Set([
   'notification_enabled',
   'access_disabled',
   'general_category_enabled',
+  'team_leader_on_stage_locked',
+  'team_leader_off_stage_locked',
+  'team_leader_substitution_locked',
   'is_verified',
   'is_locked',
   'is_terminated',
@@ -135,35 +145,33 @@ const BOOLEAN_COLUMNS = new Set([
   'published',
   'public_visible',
   'public_enabled',
+  'auto_refresh_enabled',
+  'show_rank_movement',
+  'show_timestamps',
+  'show_grade_summary',
+  'is_frozen',
+  'poster_enabled',
+  'certificate_enabled',
+  'show_individual_rankings',
+  'show_competition_points_grades',
+  'show_competition_grades',
+  'show_competition_points',
+  'show_all_grade_winners',
+  'show_category_top_scorers',
+  'show_candidate_points_grades',
+  'limit_public_results',
   'show_item_results',
   'show_participant_standings',
   'show_schedule_public',
   'show_media_public',
   'show_candidate_search',
+  'is_current',
+  'checkin_cancelled',
   'is_read',
   'is_completed',
   'criteria_scoring_enabled',
   'main_admin_dashboard_enabled',
 ]);
-
-let festivalCategoriesMigrated = false;
-
-async function ensureFestivalCategoriesGeneralColumns(db: D1DatabaseConnection) {
-  if (festivalCategoriesMigrated) return;
-  try {
-    const info = await db.prepare(`PRAGMA table_info('festival_categories')`).all<{ name: string }>();
-    const cols = new Set((info.results ?? []).map((r) => String(r.name)));
-    if (!cols.has('is_general')) {
-      await db.prepare(`ALTER TABLE festival_categories ADD COLUMN is_general INTEGER NOT NULL DEFAULT 0`).run();
-    }
-    if (!cols.has('eligible_category_codes')) {
-      await db.prepare(`ALTER TABLE festival_categories ADD COLUMN eligible_category_codes TEXT NOT NULL DEFAULT '[]'`).run();
-    }
-    festivalCategoriesMigrated = true;
-  } catch {
-    // Ignore if already migrated concurrently
-  }
-}
 
 const IDENTIFIER_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
@@ -187,6 +195,16 @@ function assertValidIdentifier(col: string): string {
 export function hydrateRow(row: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(row)) {
+    if (key === 'chest_number_category_range') {
+      if (value === null || value === undefined || value === '' || value === '{}') {
+        out[key] = 100;
+        continue;
+      }
+      const parsed = typeof value === 'string' ? (() => { try { return JSON.parse(value); } catch { return value; } })() : value;
+      const numeric = Number(parsed);
+      out[key] = numeric === 1000 ? 1000 : 100;
+      continue;
+    }
     if (value === null || value === undefined) {
       out[key] = null;
       continue;
@@ -210,6 +228,10 @@ export function hydrateRow(row: Record<string, unknown>): Record<string, unknown
 }
 
 function serializeValue(key: string, value: unknown): unknown {
+  if (key === 'chest_number_category_range') {
+    const numeric = Number(value);
+    return numeric === 1000 ? '1000' : '100';
+  }
   if (value === undefined || value === null) return null;
   if (typeof value === 'boolean') return value ? 1 : 0;
   if (JSON_COLUMNS.has(key) && typeof value !== 'string') {
@@ -352,6 +374,8 @@ function inferForeignKey(parentTable: string, rel: RelationSpec): { direction: '
     team_leader_assignments: { festival_teams: 'festival_team_id', users: 'user_id', profiles: 'user_id' },
     attendance: { participants: 'participant_id', schedules: 'schedule_id' },
     generated_assets: { items: 'item_id', results: 'result_id', poster_templates: 'template_id' },
+    notification_logs: { notifications: 'notification_id' },
+    participant_unit_audit_logs: { participants: 'participant_id', organisations: 'previous_organisation_id' },
   };
 
   const direct = belongsToMap[parentTable]?.[rel.table];
@@ -374,6 +398,8 @@ function inferForeignKey(parentTable: string, rel: RelationSpec): { direction: '
     profiles: 'user_id',
     results: 'result_id',
     poster_templates: 'template_id',
+    notifications: 'notification_id',
+    scoring_rules: 'scoring_rule_id',
   };
 
   if (singularMap[rel.table]) {
@@ -497,6 +523,7 @@ async function hydrateRelations(
   let currentRows = rows;
 
   for (const rel of relations) {
+    await ensureTableSchema(db, rel.table);
     const fk = inferForeignKey(parentTable, rel);
     const parsedNested = parseSelectSpec(rel.select);
     const nestedRelFilters = relationFilters.filter(
@@ -648,9 +675,7 @@ function parseQueryPayload(c: { req: { query: (k: string) => string | undefined 
 dbRoutes.get('/:table', async (c) => {
   try {
     const table = assertValidTable(c.req.param('table'));
-    if (table === 'festival_categories') {
-      await ensureFestivalCategoriesGeneralColumns(c.env.DB);
-    }
+    await ensureTableSchema(c.env.DB, table);
     const q = parseQueryPayload(c);
     const parsedSelect = parseSelectSpec(q.select);
 
@@ -669,12 +694,22 @@ dbRoutes.get('/:table', async (c) => {
 
     const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
-    let totalCount: number | null = null;
-    if (q.head) {
+    const runCountQuery = async () => {
       const countRow = await c.env.DB.prepare(`SELECT COUNT(*) AS cnt FROM "${table}" ${whereSql}`)
         .bind(...bindings)
         .first<{ cnt: number }>();
-      totalCount = Number(countRow?.cnt ?? 0);
+      return Number(countRow?.cnt ?? 0);
+    };
+
+    let totalCount: number | null = null;
+    if (q.head) {
+      try {
+        totalCount = await runCountQuery();
+      } catch (err) {
+        if (!isMissingSchemaFeatureError(err)) throw err;
+        await ensureTableSchema(c.env.DB, table, true);
+        totalCount = await runCountQuery();
+      }
       return c.json({ data: null, count: totalCount, error: null });
     }
 
@@ -689,18 +724,27 @@ dbRoutes.get('/:table', async (c) => {
     const offsetSql = q.offset !== undefined ? `OFFSET ${Math.max(0, Math.floor(q.offset))}` : '';
 
     const sql = `SELECT * FROM "${table}" ${whereSql} ${orderSql} ${limitSql} ${offsetSql}`;
-    const selectStatement = c.env.DB.prepare(sql).bind(...bindings);
+    const executeSelect = async () => {
+      const selectStatement = c.env.DB.prepare(sql).bind(...bindings);
+      if (q.count === 'exact') {
+        const [countResult, selectResult] = await c.env.DB.batch<Record<string, unknown>>([
+          c.env.DB.prepare(`SELECT COUNT(*) AS cnt FROM "${table}" ${whereSql}`).bind(...bindings),
+          selectStatement,
+        ]);
+        const countRow = countResult.results[0] as { cnt: number } | undefined;
+        totalCount = Number(countRow?.cnt ?? 0);
+        return selectResult;
+      }
+      return await selectStatement.all<Record<string, unknown>>();
+    };
+
     let rowsResult: D1Result<Record<string, unknown>>;
-    if (q.count === 'exact') {
-      const [countResult, selectResult] = await c.env.DB.batch<Record<string, unknown>>([
-        c.env.DB.prepare(`SELECT COUNT(*) AS cnt FROM "${table}" ${whereSql}`).bind(...bindings),
-        selectStatement,
-      ]);
-      const countRow = countResult.results[0] as { cnt: number } | undefined;
-      totalCount = Number(countRow?.cnt ?? 0);
-      rowsResult = selectResult;
-    } else {
-      rowsResult = await selectStatement.all<Record<string, unknown>>();
+    try {
+      rowsResult = await executeSelect();
+    } catch (err) {
+      if (!isMissingSchemaFeatureError(err)) throw err;
+      await ensureTableSchema(c.env.DB, table, true);
+      rowsResult = await executeSelect();
     }
     let rows = (rowsResult.results ?? []).map(hydrateRow);
 
@@ -732,9 +776,7 @@ dbRoutes.get('/:table', async (c) => {
 dbRoutes.post('/:table', async (c) => {
   try {
     const table = assertValidTable(c.req.param('table'));
-    if (table === 'festival_categories') {
-      await ensureFestivalCategoriesGeneralColumns(c.env.DB);
-    }
+    await ensureTableSchema(c.env.DB, table);
     const body = (await c.req.json().catch(() => ({}))) as {
       rows?: Record<string, unknown>[] | Record<string, unknown>;
       upsert?: boolean;
@@ -765,6 +807,33 @@ dbRoutes.post('/:table', async (c) => {
       }
       if (table === 'festival_calendar' && !row.created_at) {
         row.created_at = now;
+      }
+      if (table === 'export_jobs' && !row.job_type) {
+        row.job_type = 'poster_export';
+      }
+      if (table === 'poster_approval_requests' && row.tenant_id === undefined) {
+        row.tenant_id = authUser?.tenant_id ?? '';
+      }
+      if (table === 'scoring_criteria') {
+        if (row.tenant_id === undefined) {
+          row.tenant_id = authUser?.tenant_id ?? '';
+        }
+        if (!row.scoring_rule_id && typeof row.rule_id === 'string' && row.rule_id.trim()) {
+          row.scoring_rule_id = row.rule_id;
+        }
+        if (row.max_score === undefined && row.marks !== undefined) {
+          row.max_score = row.marks;
+        }
+      }
+      if (table === 'notification_logs') {
+        if (row.tenant_id === undefined) {
+          row.tenant_id = authUser?.tenant_id ?? '';
+        }
+        if (row.title === undefined) row.title = '';
+        if (row.body === undefined) row.body = '';
+      }
+      if (table === 'notifications' && row.body === undefined) {
+        row.body = typeof row.message === 'string' ? row.message : '';
       }
       if (table === 'organisations') {
         let parentTenantId: string | null = null;
@@ -817,6 +886,9 @@ dbRoutes.post('/:table', async (c) => {
         } else {
           throw batchErr;
         }
+      } else if (isMissingSchemaFeatureError(batchErr)) {
+        await ensureTableSchema(c.env.DB, table, true);
+        insertResults = await c.env.DB.batch<Record<string, unknown>>(statements);
       } else {
         throw batchErr;
       }
@@ -846,9 +918,7 @@ dbRoutes.post('/:table', async (c) => {
 dbRoutes.patch('/:table', async (c) => {
   try {
     const table = assertValidTable(c.req.param('table'));
-    if (table === 'festival_categories') {
-      await ensureFestivalCategoriesGeneralColumns(c.env.DB);
-    }
+    await ensureTableSchema(c.env.DB, table);
     const body = (await c.req.json().catch(() => ({}))) as {
       values?: Record<string, unknown>;
       filters?: FilterItem[];
@@ -857,7 +927,15 @@ dbRoutes.patch('/:table', async (c) => {
       maybeSingle?: boolean;
     };
 
-    const updates = body.values ?? {};
+    const updates = { ...(body.values ?? {}) };
+    if (table === 'scoring_criteria') {
+      if (!updates.scoring_rule_id && typeof updates.rule_id === 'string' && updates.rule_id.trim()) {
+        updates.scoring_rule_id = updates.rule_id;
+      }
+      if (updates.max_score === undefined && updates.marks !== undefined) {
+        updates.max_score = updates.marks;
+      }
+    }
     const filters = body.filters ?? [];
     const cols = Object.keys(updates).map(assertValidIdentifier);
     if (cols.length === 0) {
@@ -877,7 +955,14 @@ dbRoutes.patch('/:table', async (c) => {
     }
 
     const sql = `UPDATE "${table}" SET ${setSql} WHERE ${whereClauses.join(' AND ')} RETURNING *`;
-    const res = await c.env.DB.prepare(sql).bind(...bindings).all<Record<string, unknown>>();
+    let res: D1Result<Record<string, unknown>>;
+    try {
+      res = await c.env.DB.prepare(sql).bind(...bindings).all<Record<string, unknown>>();
+    } catch (patchErr) {
+      if (!isMissingSchemaFeatureError(patchErr)) throw patchErr;
+      await ensureTableSchema(c.env.DB, table, true);
+      res = await c.env.DB.prepare(sql).bind(...bindings).all<Record<string, unknown>>();
+    }
     let rows = (res.results ?? []).map(hydrateRow);
 
     const parsedSelect = parseSelectSpec(body.select || '*');
@@ -905,6 +990,7 @@ dbRoutes.patch('/:table', async (c) => {
 dbRoutes.delete('/:table', async (c) => {
   try {
     const table = assertValidTable(c.req.param('table'));
+    await ensureTableSchema(c.env.DB, table);
     const body = (await c.req.json().catch(() => ({}))) as {
       filters?: FilterItem[];
       select?: string;
@@ -922,7 +1008,14 @@ dbRoutes.delete('/:table', async (c) => {
     }
 
     const sql = `DELETE FROM "${table}" WHERE ${whereClauses.join(' AND ')} RETURNING *`;
-    const res = await c.env.DB.prepare(sql).bind(...bindings).all<Record<string, unknown>>();
+    let res: D1Result<Record<string, unknown>>;
+    try {
+      res = await c.env.DB.prepare(sql).bind(...bindings).all<Record<string, unknown>>();
+    } catch (delErr) {
+      if (!isMissingSchemaFeatureError(delErr)) throw delErr;
+      await ensureTableSchema(c.env.DB, table, true);
+      res = await c.env.DB.prepare(sql).bind(...bindings).all<Record<string, unknown>>();
+    }
     const rows = (res.results ?? []).map(hydrateRow);
     return c.json({ data: rows, error: null });
   } catch (err: any) {

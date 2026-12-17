@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppContext, D1DatabaseConnection } from '../types';
 import { hydrateRow } from './db';
+import { ensureTableSchema } from '../utils/schemaSync';
 
 export const publicRoutes = new Hono<AppContext>();
 
@@ -188,6 +189,10 @@ publicRoutes.get('/snapshot', async (c) => {
       .bind(tenantId),
   ];
   if (festivalId) {
+    await Promise.all([
+      ensureTableSchema(c.env.DB, 'festival_calendar'),
+      ensureTableSchema(c.env.DB, 'festival_leaderboard_settings'),
+    ]);
     statements.push(
       c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId),
       c.env.DB.prepare(`SELECT * FROM festival_leaderboard_settings WHERE festival_id = ? LIMIT 1`).bind(festivalId),
@@ -326,7 +331,12 @@ publicRoutes.get('/tenant-site', async (c) => {
     )
       .bind(tenantId),
   ];
+  await ensureTableSchema(c.env.DB, 'generated_assets');
   if (festivalId) {
+    await Promise.all([
+      ensureTableSchema(c.env.DB, 'festival_calendar'),
+      ensureTableSchema(c.env.DB, 'festival_leaderboard_settings'),
+    ]);
     statements.push(
       c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId),
       c.env.DB.prepare(`SELECT * FROM festival_leaderboard_settings WHERE festival_id = ? LIMIT 1`).bind(festivalId),

@@ -75,9 +75,9 @@ export default function AutoScheduleAndConflictsScreen() {
     queryFn: async () => {
       const { data } = await apiClient
         .from('schedules')
-        .select('id, item_id, venue_id, scheduled_start, scheduled_end, status')
+        .select('id, item_id, venue_id, start_time, end_time, status')
         .eq('festival_id', festival!.id)
-        .order('scheduled_start')
+        .order('start_time')
         .returns<any[]>();
       return data ?? [];
     },
@@ -126,8 +126,8 @@ export default function AutoScheduleAndConflictsScreen() {
         item_name: itemMap.get(row.item_id) || 'Programme',
         venue_id: row.venue_id ?? null,
         venue_name: (row.venue_id && venueMap.get(row.venue_id)) || 'Unassigned Venue',
-        scheduled_start: row.scheduled_start,
-        scheduled_end: row.scheduled_end,
+        scheduled_start: row.start_time ?? row.scheduled_start,
+        scheduled_end: row.end_time ?? row.scheduled_end,
         status: row.status,
       })),
     [schedulesQuery.data, itemMap, venueMap],
@@ -165,8 +165,8 @@ export default function AutoScheduleAndConflictsScreen() {
       const { error } = await apiClient
         .from('schedules')
         .update({
-          scheduled_start: nextSlot.scheduled_start,
-          scheduled_end: nextSlot.scheduled_end,
+          start_time: nextSlot.scheduled_start,
+          end_time: nextSlot.scheduled_end,
         })
         .eq('id', target.id);
       if (error) throw new Error(error.message);
@@ -216,11 +216,12 @@ export default function AutoScheduleAndConflictsScreen() {
           festival_id: festival.id,
           item_id: slot.item.id,
           venue_id: slot.venue.id,
-          scheduled_start: slot.scheduled_start,
-          scheduled_end: slot.scheduled_end,
+          start_time: slot.scheduled_start,
+          end_time: slot.scheduled_end,
           status: 'scheduled',
         });
-        if (!error) createdCount += 1;
+        if (error) throw new Error(error.message);
+        createdCount += 1;
       }
       setProposals([]);
       setFeedback({
