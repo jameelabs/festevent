@@ -6,7 +6,7 @@ import { FesteventLogo } from '../ui/FesteventLogo';
 
 export function PublicUnavailableScreen({ title = 'This public page is unavailable.', message }: { title?: string; message?: string }) {
   return (
-    <View style={{ flex: 1, minHeight: Platform.OS === 'web' ? '100vh' as any : undefined, backgroundColor: '#ECE7E8', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+    <View style={{ flex: 1, minHeight: Platform.OS === 'web' ? '100dvh' as any : undefined, backgroundColor: '#ECE7E8', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
       <View style={{ width: '100%', maxWidth: 460, backgroundColor: '#FFFFFF', borderColor: 'rgba(29, 30, 32, 0.12)', borderWidth: 1, borderRadius: 24, overflow: 'hidden', ...(Platform.OS === 'web' ? { boxShadow: '0 20px 50px -24px rgba(29, 30, 32, 0.22)' } as any : {}) }}>
         <FestivalAccentBar height={5} />
         <View style={{ padding: 26, gap: 12 }}>

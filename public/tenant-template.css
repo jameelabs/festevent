@@ -87,10 +87,12 @@ button {
 
 .t-brand {
   justify-self: start;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .t-brand img {
@@ -106,7 +108,9 @@ button {
 .t-brand-copy {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 .t-brand-copy strong {
@@ -245,7 +249,13 @@ button {
   margin: 0 auto;
   padding: 12px clamp(14px, 3vw, 28px) max(48px, env(safe-area-inset-bottom));
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(28px, 5vw, 56px);
+}
+
+.t-page > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* ---------- 1. Multi-Stop Gradient Hero Stage ---------- */
@@ -277,13 +287,16 @@ button {
   z-index: 2;
   display: grid;
   grid-template-columns: minmax(290px, 0.92fr) minmax(0, 1.08fr);
-  align-items: center;
-  gap: clamp(22px, 3.6vw, 44px);
+  align-items: start;
+  gap: clamp(16px, 2.6vw, 24px) clamp(22px, 3.6vw, 44px);
 }
 
 .t-hero-copy {
+  grid-column: 2;
+  grid-row: 1;
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   color: var(--t-ink);
   background: rgba(253, 248, 242, 0.86);
@@ -383,9 +396,13 @@ button {
 }
 
 .t-hero-visual-col {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: stretch;
   min-width: 0;
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -393,7 +410,9 @@ button {
   position: relative;
   border-radius: 28px;
   overflow: hidden;
-  aspect-ratio: 4 / 3;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
   background: rgba(255, 255, 255, 0.25);
   border: 4px solid rgba(253, 248, 242, 0.92);
   box-shadow: 0 26px 56px -24px rgba(27, 26, 25, 0.34);
@@ -407,6 +426,9 @@ button {
 }
 
 .t-hero-highlight {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
   display: grid;
   grid-template-columns: 82px minmax(0, 1fr);
   align-items: center;
@@ -499,15 +521,19 @@ button {
 
 /* ---------- 2. Centered Statement & Color-Block Bento ---------- */
 .t-section {
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(20px, 3vw, 30px);
 }
 
 .t-statement {
   text-align: center;
-  max-width: 720px;
+  width: min(720px, 100%);
+  min-width: 0;
   margin: 0 auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
 }
 
@@ -671,8 +697,10 @@ button {
 
 .t-wavy-inner {
   width: min(1184px, 100%);
+  min-width: 0;
   margin: 0 auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 26px;
 }
 
@@ -729,11 +757,13 @@ button {
 
 .t-arch-card {
   position: relative;
+  min-width: 0;
   border-radius: 110px 110px 24px 24px;
   background: rgba(255, 255, 255, 0.96);
   color: var(--t-ink);
   padding: 26px 20px 22px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   text-align: center;
   gap: 10px;
@@ -777,6 +807,8 @@ button {
   font-size: 1.08rem;
   font-weight: 800;
   line-height: 1.2;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .t-arch-points {
@@ -905,6 +937,8 @@ button {
 }
 
 .t-tabs-wrap {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -913,6 +947,8 @@ button {
 }
 
 .t-segs {
+  min-width: 0;
+  max-width: 100%;
   display: inline-flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -950,7 +986,9 @@ button {
 }
 
 .t-panel-grid {
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -1042,11 +1080,13 @@ button {
 }
 
 .t-card {
+  min-width: 0;
   padding: 20px;
   border-radius: 22px;
   background: #fff;
   border: 1px solid var(--t-border);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   align-content: start;
 }
@@ -1056,6 +1096,7 @@ button {
   font-size: 1.08rem;
   font-weight: 800;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .t-status-text {
@@ -1187,11 +1228,13 @@ button {
 }
 
 .t-footer-card {
+  min-width: 0;
   border-radius: 30px;
   padding: clamp(24px, 3.6vw, 40px);
   background: var(--t-footer-grad);
   color: var(--t-ink);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 
@@ -1272,9 +1315,18 @@ button {
     display: flex;
   }
   .t-hero-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .t-hero-visual-col,
+  .t-hero-copy,
+  .t-hero-highlight {
+    grid-column: auto;
+    grid-row: auto;
+    align-self: auto;
   }
   .t-hero-portrait-frame {
+    height: auto;
+    min-height: 0;
     aspect-ratio: 16 / 10;
   }
   .t-bento-card--yellow,
@@ -1512,12 +1564,18 @@ button {
   }
 }
 
-@media (max-width: 390px) {
+@media (max-width: 420px) {
   .t-nav-actions {
-    gap: 5px;
+    gap: 6px;
   }
   .t-icon-btn[data-tour-toggle="1"] {
     display: none;
+  }
+}
+
+@media (max-width: 390px) {
+  .t-nav-actions {
+    gap: 5px;
   }
   .t-hero-highlight {
     grid-template-columns: 1fr;

@@ -1287,9 +1287,8 @@ export function PublicLeaderboardExperience({ page = 'landing' }: { page?: Publi
   }
 
   const TARGET_TENANT_ID = '45a0c1a0-bda0-4806-8477-f3fd3d6dfbbe';
-  const CUSTOM_RENDERER_ENABLED = process.env.EXPO_PUBLIC_CUSTOM_RENDERER_ENABLED !== 'false';
 
-  if (Platform.OS === 'web' && CUSTOM_RENDERER_ENABLED) {
+  if (Platform.OS === 'web') {
     if (tenantId === TARGET_TENANT_ID && page === 'landing' && bypass_html !== 'true') {
       if (typeof window !== 'undefined') {
         window.location.replace('/explore');

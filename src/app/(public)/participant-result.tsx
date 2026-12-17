@@ -52,7 +52,7 @@ export default function ParticipantResultPage() {
   if (!participantResultsEnabled) return <PublicUnavailableScreen title="Participant results unavailable." message="The festival administrator has disabled participant results." />;
 
   return (
-    <div style={{ flex: 1, width: "100%", minHeight: "100dvh", overflowX: "clip", backgroundColor: "#ECE7E8", color: "#1D1E20" }} className="antialiased">
+    <div style={{ flex: 1, width: "100%", height: "100%", minHeight: "100dvh", overflowY: "auto", overflowX: "hidden", WebkitOverflowScrolling: "touch", backgroundColor: "#ECE7E8", color: "#1D1E20" }} className="antialiased">
       <Head>
         <title>Search Results · Festevent</title>
         <meta name="description" content="Search published competition results and standings on Festevent." />

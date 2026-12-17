@@ -524,8 +524,11 @@ export function SahithyolsavLandingPage({
       style={{
         flex: 1,
         width: '100%',
+        height: '100%',
         minHeight: '100dvh',
-        overflowX: 'clip',
+        overflowY: 'auto',
+        overflowX: 'hidden',
+        WebkitOverflowScrolling: 'touch',
         backgroundColor: palette.canvas,
         color: palette.ink,
         fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
@@ -700,7 +703,7 @@ export function SahithyolsavLandingPage({
       )}
 
       <main
-        className="max-w-[1240px] mx-auto px-3.5 sm:px-5 lg:px-7 pt-3 sm:pt-4"
+        className="max-w-[1240px] mx-auto px-3.5 sm:px-5 lg:px-7 pt-3 sm:pt-4 overflow-x-clip"
         style={{ paddingBottom: 'max(3rem, env(safe-area-inset-bottom))' }}
       >
         {isPageDataLoading && page !== 'landing' ? (
@@ -715,7 +718,7 @@ export function SahithyolsavLandingPage({
               <div className="space-y-12 md:space-y-16">
                 {/* 1. Rounded Multi-Stop Tenant-Tinted Gradient Hero */}
                 <section
-                  className="relative rounded-t-[32px] overflow-hidden shadow-[0_28px_64px_-32px_rgba(27,26,25,0.28)]"
+                  className="relative rounded-t-[24px] sm:rounded-t-[32px] overflow-hidden shadow-[0_28px_64px_-32px_rgba(27,26,25,0.28)]"
                   style={{ background: palette.heroGradientCss }}
                 >
                   <EditorialCurvyRibbon
@@ -729,10 +732,10 @@ export function SahithyolsavLandingPage({
                     ]}
                   />
 
-                  <div className="relative z-10 px-4 sm:px-8 md:px-12 pt-6 sm:pt-8 md:pt-12 pb-16 sm:pb-20 md:pb-24 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
-                    {/* First: Hero Visual + Floating Live Highlight Card */}
-                    <div className="lg:col-span-5 min-w-0 flex flex-col gap-3.5 sm:gap-4">
-                      <div className="rounded-[24px] sm:rounded-[28px] overflow-hidden aspect-[4/3] border-[3px] sm:border-4 border-[#FDF8F2]/95 shadow-[0_24px_52px_-22px_rgba(27,26,25,0.34)] bg-white/30">
+                  <div className="relative z-10 px-3.5 sm:px-8 md:px-12 pt-5 sm:pt-8 md:pt-12 pb-14 sm:pb-20 md:pb-24 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-x-8 lg:gap-y-5 items-start">
+                    {/* First: Hero Visual */}
+                    <div className="lg:col-span-5 lg:row-span-2 lg:self-stretch min-w-0">
+                      <div className="rounded-[20px] sm:rounded-[28px] overflow-hidden aspect-[4/3] lg:aspect-auto lg:h-full lg:min-h-[340px] border-[3px] sm:border-4 border-[#FDF8F2]/95 shadow-[0_24px_52px_-22px_rgba(27,26,25,0.34)] bg-white/30">
                         <EditorialImageFrame
                           src={heroPhotoSrc}
                           alt={`${festivalTitle} sunlit pavilion and championship trophy`}
@@ -741,58 +744,11 @@ export function SahithyolsavLandingPage({
                           className="w-full h-full object-cover block"
                         />
                       </div>
-
-                      <div className="rounded-[22px] bg-white p-3 sm:p-3.5 border border-[#1B1A19]/10 shadow-[0_20px_44px_-22px_rgba(27,26,25,0.3)] flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-3.5">
-                        <div className="w-full h-28 sm:w-20 sm:h-20 rounded-2xl overflow-hidden shrink-0 bg-[#F6EFE6]">
-                          <EditorialImageFrame
-                            src={momentPhoto1}
-                            alt="Gold championship trophies and stage instruments"
-                            fallbackTitle="Live"
-                            fallbackAccent={palette.brand}
-                            className="w-full h-full object-cover block"
-                          />
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <span className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#5A5753]">
-                            {leadingTeam ? 'Current #1 Leader' : liveStage ? 'On Stage Now' : 'Live Scoreboard'}
-                          </span>
-                          <p
-                            className="text-base font-extrabold text-[#1B1A19] truncate"
-                            style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
-                          >
-                            {leadingTeam
-                              ? leadingTeam.organisation_name || leadingTeam.name || 'Leading Team'
-                              : liveStage
-                                ? liveStage.items?.item_name_en || liveStage.items?.name || 'Active Session'
-                                : festivalTitle}
-                          </p>
-                          <p className="text-xs font-semibold text-[#5A5753] tabular-nums">
-                            {leadingTeam
-                              ? `${Number(leadingTeam.total_points || 0)} pts · ${Number(leadingTeam.first_place_count || 0)} first places`
-                              : liveStage
-                                ? liveStage.venues?.name || 'Main Stage'
-                                : 'Auto-synced verified scores'}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              router.push(
-                                showPublicBoard
-                                  ? `/leaderboard/unit-rankings?tenant_id=${tenantId}`
-                                  : `/leaderboard/item-results?tenant_id=${tenantId}`,
-                              )
-                            }
-                            className="mt-1 inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-full bg-[#FCD919] text-[#1B1A19] text-xs font-extrabold"
-                          >
-                            View Standings
-                          </button>
-                        </div>
-                      </div>
                     </div>
 
                     {/* Second: Official Live Festival Portal Widget */}
                     <div
-                      className="lg:col-span-7 min-w-0 rounded-[22px] sm:rounded-[26px] p-4 sm:p-6 md:p-8 border border-white/75 shadow-[0_20px_44px_-26px_rgba(27,26,25,0.24)] space-y-4"
+                      className="lg:col-span-7 min-w-0 rounded-[20px] sm:rounded-[26px] p-4 sm:p-6 md:p-8 border border-white/75 shadow-[0_20px_44px_-26px_rgba(27,26,25,0.24)] space-y-4"
                       style={{
                         backgroundColor: 'rgba(253, 248, 242, 0.88)',
                         backdropFilter: 'blur(18px)',
@@ -803,7 +759,7 @@ export function SahithyolsavLandingPage({
                         Official Live Festival Portal &middot; {festivalVenue}
                       </p>
                       <h1
-                        className="text-[1.75rem] sm:text-4xl md:text-5xl lg:text-[3.4rem] font-extrabold tracking-tight leading-[1.04] text-[#1B1A19] break-words text-balance"
+                        className="text-[1.7rem] sm:text-4xl md:text-5xl lg:text-[3.4rem] font-extrabold tracking-tight leading-[1.04] text-[#1B1A19] break-words text-balance"
                         style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                       >
                         {festivalTitle}
@@ -845,6 +801,54 @@ export function SahithyolsavLandingPage({
                             Published Results &rarr;
                           </Link>
                         )}
+                      </div>
+                    </div>
+
+                    {/* Third: Current #1 Leader Card (after Official Live Festival Portal) */}
+                    <div className="lg:col-span-7 min-w-0 rounded-[20px] sm:rounded-[22px] bg-white p-3 sm:p-3.5 border border-[#1B1A19]/10 shadow-[0_20px_44px_-22px_rgba(27,26,25,0.3)] flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-3.5">
+                      <div className="w-full h-28 sm:w-20 sm:h-20 rounded-2xl overflow-hidden shrink-0 bg-[#F6EFE6]">
+                        <EditorialImageFrame
+                          src={momentPhoto1}
+                          alt="Gold championship trophies and stage instruments"
+                          fallbackTitle="Live"
+                          fallbackAccent={palette.brand}
+                          className="w-full h-full object-cover block"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <span className="block text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#5A5753]">
+                          {leadingTeam ? 'Current #1 Leader' : liveStage ? 'On Stage Now' : 'Live Scoreboard'}
+                        </span>
+                        <p
+                          className="text-base font-extrabold text-[#1B1A19] truncate"
+                          style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
+                        >
+                          {leadingTeam
+                            ? leadingTeam.organisation_name || leadingTeam.name || 'Leading Team'
+                            : liveStage
+                              ? liveStage.items?.item_name_en || liveStage.items?.name || 'Active Session'
+                              : festivalTitle}
+                        </p>
+                        <p className="text-xs font-semibold text-[#5A5753] tabular-nums">
+                          {leadingTeam
+                            ? `${Number(leadingTeam.total_points || 0)} pts · ${Number(leadingTeam.first_place_count || 0)} first places`
+                            : liveStage
+                              ? liveStage.venues?.name || 'Main Stage'
+                              : 'Auto-synced verified scores'}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            router.push(
+                              showPublicBoard
+                                ? `/leaderboard/unit-rankings?tenant_id=${tenantId}`
+                                : `/leaderboard/item-results?tenant_id=${tenantId}`,
+                            )
+                          }
+                          className="mt-1 inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-full bg-[#FCD919] text-[#1B1A19] text-xs font-extrabold"
+                        >
+                          View Standings
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -1220,7 +1224,7 @@ export function SahithyolsavLandingPage({
                                   {schedule.categories?.name || 'General Category'}
                                 </p>
                               </div>
-                              <div className="pt-3 border-t border-[#1B1A19]/10 flex items-center justify-between text-xs font-bold text-[#1B1A19] tabular-nums">
+                              <div className="pt-3 border-t border-[#1B1A19]/10 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#1B1A19] tabular-nums">
                                 <span>{timeStr}</span>
                                 <span>Details &rarr;</span>
                               </div>
@@ -1238,13 +1242,13 @@ export function SahithyolsavLandingPage({
 
                 {/* 6. Soft Plum Split CTA */}
                 <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="rounded-[28px] p-7 md:p-9 bg-[#9A7BB5] text-white flex flex-col justify-between gap-5">
+                  <div className="rounded-[24px] sm:rounded-[28px] p-5 sm:p-7 md:p-9 bg-[#9A7BB5] text-white flex flex-col justify-between gap-5">
                     <div className="space-y-2">
                       <span className="text-xs font-extrabold uppercase tracking-[0.1em] opacity-90">
                         Organizers &amp; Team Leaders
                       </span>
                       <h2
-                        className="text-2xl md:text-3xl font-extrabold tracking-tight leading-tight"
+                        className="text-2xl md:text-3xl font-extrabold tracking-tight leading-tight text-balance"
                         style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                       >
                         Manage Registrations, Judging &amp; Certificates
@@ -1253,23 +1257,23 @@ export function SahithyolsavLandingPage({
                         Sign in to enter candidate rosters, check stage calls, or publish official results.
                       </p>
                     </div>
-                    <div className="flex flex-wrap gap-2.5">
+                    <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
                       <Link
                         href="/login"
-                        className="h-10 px-5 rounded-full bg-[#FCD919] text-[#1B1A19] text-xs font-extrabold inline-flex items-center"
+                        className="min-h-[44px] px-5 rounded-full bg-[#FCD919] text-[#1B1A19] text-xs font-extrabold inline-flex items-center justify-center"
                       >
                         Admin &amp; Judge Login
                       </Link>
                       <Link
                         href="/team/login"
-                        className="h-10 px-5 rounded-full border border-white/60 text-white text-xs font-bold inline-flex items-center"
+                        className="min-h-[44px] px-5 rounded-full border border-white/60 text-white text-xs font-bold inline-flex items-center justify-center"
                       >
                         Team Leader Portal
                       </Link>
                     </div>
                   </div>
 
-                  <div className="relative rounded-[28px] overflow-hidden min-h-[240px] bg-[#F6EFE6]">
+                  <div className="relative rounded-[24px] sm:rounded-[28px] overflow-hidden min-h-[240px] bg-[#F6EFE6]">
                     <EditorialImageFrame
                       src={EDITORIAL_IMAGES.crowd}
                       alt="Decorated open-air festival courtyard"
@@ -1277,17 +1281,17 @@ export function SahithyolsavLandingPage({
                       fallbackAccent={palette.brand}
                       className="absolute inset-0 w-full h-full object-cover"
                     />
-                    <div className="relative z-10 h-full p-7 md:p-9 flex flex-col justify-end gap-2 bg-gradient-to-t from-black/80 via-black/35 to-transparent text-white">
+                    <div className="relative z-10 h-full p-5 sm:p-7 md:p-9 flex flex-col justify-end gap-2 bg-gradient-to-t from-black/80 via-black/35 to-transparent text-white">
                       <span className="text-xs font-bold opacity-85">Looking for a participant?</span>
                       <strong
-                        className="text-2xl font-extrabold leading-tight"
+                        className="text-xl sm:text-2xl font-extrabold leading-tight"
                         style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                       >
                         Verify Chest Numbers, Grades &amp; Certificates
                       </strong>
                       <Link
                         href={`/candidate-search?tenant_id=${tenantId}`}
-                        className="mt-2 self-start h-10 px-5 rounded-full bg-[#FCD919] text-[#1B1A19] text-xs font-extrabold inline-flex items-center"
+                        className="mt-2 self-stretch sm:self-start min-h-[44px] px-5 rounded-full bg-[#FCD919] text-[#1B1A19] text-xs font-extrabold inline-flex items-center justify-center"
                       >
                         Open Candidate Finder &rarr;
                       </Link>
