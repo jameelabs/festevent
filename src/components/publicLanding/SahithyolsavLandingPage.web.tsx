@@ -524,9 +524,8 @@ export function SahithyolsavLandingPage({
       style={{
         flex: 1,
         width: '100%',
-        height: '100vh',
-        overflowY: 'auto',
-        overflowX: 'hidden',
+        minHeight: '100dvh',
+        overflowX: 'clip',
         backgroundColor: palette.canvas,
         color: palette.ink,
         fontFamily: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
@@ -554,7 +553,7 @@ export function SahithyolsavLandingPage({
           WebkitBackdropFilter: 'blur(18px)',
         }}
       >
-        <div className="max-w-[1240px] mx-auto px-3.5 sm:px-5 md:px-7 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 sm:gap-4">
+        <div className="max-w-[1240px] mx-auto px-3.5 sm:px-5 lg:px-7 py-2.5 sm:py-3 flex items-center justify-between gap-2.5 sm:gap-4">
           <Link
             href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}
             className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink"
@@ -566,7 +565,7 @@ export function SahithyolsavLandingPage({
               className="h-9 w-9 rounded-xl border border-[#1B1A19]/10 object-cover bg-white shrink-0"
             />
             <span
-              className="text-base sm:text-lg font-extrabold tracking-tight text-[#1B1A19] truncate max-w-[165px] sm:max-w-[230px]"
+              className="text-base sm:text-lg font-extrabold tracking-tight text-[#1B1A19] truncate max-w-[165px] sm:max-w-[260px] lg:max-w-[230px]"
               style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
             >
               {festivalTitle}
@@ -575,7 +574,7 @@ export function SahithyolsavLandingPage({
 
           <nav
             aria-label="Festival sections"
-            className="hidden md:flex items-center gap-1 p-1 rounded-full bg-white/85 border border-[#1B1A19]/10"
+            className="hidden lg:flex items-center gap-1 p-1 rounded-full bg-white/85 border border-[#1B1A19]/10"
           >
             <Link
               href={`/leaderboard?tenant_id=${tenantId}&bypass_html=true`}
@@ -638,7 +637,7 @@ export function SahithyolsavLandingPage({
               type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               aria-label="Toggle navigation menu"
-              className="md:hidden w-11 h-11 rounded-full bg-white border border-[#1B1A19]/10 text-[#1B1A19] flex items-center justify-center"
+              className="lg:hidden w-11 h-11 rounded-full bg-white border border-[#1B1A19]/10 text-[#1B1A19] flex items-center justify-center"
             >
               <span className="material-symbols-outlined text-xl">
                 {isMobileMenuOpen ? 'close' : 'menu'}
@@ -648,9 +647,12 @@ export function SahithyolsavLandingPage({
         </div>
       </header>
 
-      {/* Mobile Navigation Drawer */}
+      {/* Mobile & Tablet Navigation Drawer */}
       {isMobileMenuOpen && (
-        <div className="md:hidden fixed inset-0 z-40 bg-[#FDF8F2] pt-24 px-5 pb-8 flex flex-col justify-between gap-6 overflow-y-auto">
+        <div
+          className="lg:hidden fixed inset-0 z-40 bg-[#FDF8F2] pt-20 sm:pt-24 px-4 sm:px-6 flex flex-col justify-between gap-6 overflow-y-auto"
+          style={{ paddingBottom: 'max(2rem, env(safe-area-inset-bottom))' }}
+        >
           <div className="flex flex-col gap-2">
             {[
               { label: 'Home', href: `/leaderboard?tenant_id=${tenantId}&bypass_html=true`, active: page === 'landing', show: true },
@@ -666,7 +668,8 @@ export function SahithyolsavLandingPage({
                   key={item.label}
                   href={item.href}
                   onPress={() => setIsMobileMenuOpen(false)}
-                  className={`px-5 py-4 rounded-2xl text-xl font-extrabold transition-colors ${
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className={`px-5 py-3.5 sm:py-4 rounded-2xl text-lg sm:text-xl font-extrabold transition-colors ${
                     item.active ? 'bg-[#FCD919] text-[#1B1A19]' : 'bg-white text-[#1B1A19] border border-[#1B1A19]/10'
                   }`}
                   style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
@@ -679,14 +682,16 @@ export function SahithyolsavLandingPage({
             <Link
               href={`/candidate-search?tenant_id=${tenantId}`}
               onPress={() => setIsMobileMenuOpen(false)}
-              className="w-full py-3.5 rounded-full bg-[#B1D577] text-[#1B1A19] text-center font-bold text-sm"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="w-full min-h-[46px] flex items-center justify-center py-3 rounded-full bg-[#B1D577] text-[#1B1A19] text-center font-bold text-sm"
             >
               Candidate Finder
             </Link>
             <Link
               href="/login"
               onPress={() => setIsMobileMenuOpen(false)}
-              className="w-full py-3.5 rounded-full bg-[#1B1A19] text-[#FDF8F2] text-center font-bold text-sm"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="w-full min-h-[46px] flex items-center justify-center py-3 rounded-full bg-[#1B1A19] text-[#FDF8F2] text-center font-bold text-sm"
             >
               Portal Login
             </Link>
@@ -694,7 +699,10 @@ export function SahithyolsavLandingPage({
         </div>
       )}
 
-      <main className="max-w-[1240px] mx-auto px-4 md:px-7 pt-4 pb-12">
+      <main
+        className="max-w-[1240px] mx-auto px-3.5 sm:px-5 lg:px-7 pt-3 sm:pt-4"
+        style={{ paddingBottom: 'max(3rem, env(safe-area-inset-bottom))' }}
+      >
         {isPageDataLoading && page !== 'landing' ? (
           <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4">
             <Swirling className="w-12 h-12 text-[#1B1A19]" />
@@ -734,7 +742,7 @@ export function SahithyolsavLandingPage({
                         />
                       </div>
 
-                      <div className="rounded-[22px] bg-white p-3 sm:p-3.5 border border-[#1B1A19]/10 shadow-[0_20px_44px_-22px_rgba(27,26,25,0.3)] flex flex-col xs:flex-row sm:flex-row items-stretch sm:items-center gap-3 sm:gap-3.5">
+                      <div className="rounded-[22px] bg-white p-3 sm:p-3.5 border border-[#1B1A19]/10 shadow-[0_20px_44px_-22px_rgba(27,26,25,0.3)] flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-3.5">
                         <div className="w-full h-28 sm:w-20 sm:h-20 rounded-2xl overflow-hidden shrink-0 bg-[#F6EFE6]">
                           <EditorialImageFrame
                             src={momentPhoto1}
@@ -774,7 +782,7 @@ export function SahithyolsavLandingPage({
                                   : `/leaderboard/item-results?tenant_id=${tenantId}`,
                               )
                             }
-                            className="mt-1 inline-flex items-center justify-center min-h-[36px] px-4 py-1.5 rounded-full bg-[#FCD919] text-[#1B1A19] text-xs font-extrabold"
+                            className="mt-1 inline-flex items-center justify-center min-h-[40px] px-4 py-2 rounded-full bg-[#FCD919] text-[#1B1A19] text-xs font-extrabold"
                           >
                             View Standings
                           </button>
@@ -784,7 +792,7 @@ export function SahithyolsavLandingPage({
 
                     {/* Second: Official Live Festival Portal Widget */}
                     <div
-                      className="lg:col-span-7 min-w-0 rounded-[24px] sm:rounded-[26px] p-5 sm:p-6 md:p-8 border border-white/75 shadow-[0_20px_44px_-26px_rgba(27,26,25,0.24)] space-y-4"
+                      className="lg:col-span-7 min-w-0 rounded-[22px] sm:rounded-[26px] p-4 sm:p-6 md:p-8 border border-white/75 shadow-[0_20px_44px_-26px_rgba(27,26,25,0.24)] space-y-4"
                       style={{
                         backgroundColor: 'rgba(253, 248, 242, 0.88)',
                         backdropFilter: 'blur(18px)',
@@ -795,7 +803,7 @@ export function SahithyolsavLandingPage({
                         Official Live Festival Portal &middot; {festivalVenue}
                       </p>
                       <h1
-                        className="text-3xl sm:text-5xl md:text-[3.4rem] font-extrabold tracking-tight leading-[1.04] text-[#1B1A19] break-words"
+                        className="text-[1.75rem] sm:text-4xl md:text-5xl lg:text-[3.4rem] font-extrabold tracking-tight leading-[1.04] text-[#1B1A19] break-words text-balance"
                         style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                       >
                         {festivalTitle}
@@ -811,7 +819,7 @@ export function SahithyolsavLandingPage({
                           onChange={(e) => setSearchQuery(e.target.value)}
                           placeholder="Search chest number or participant name…"
                           aria-label="Search participant"
-                          className="w-full sm:flex-1 h-12 px-5 rounded-full bg-white border border-[#1B1A19]/15 text-sm text-[#1B1A19] placeholder:text-[#7A726A] focus:outline-none focus:border-[#1B1A19]"
+                          className="w-full sm:flex-1 h-12 px-5 rounded-full bg-white border border-[#1B1A19]/15 text-base sm:text-sm text-[#1B1A19] placeholder:text-[#7A726A] focus:outline-none focus:border-[#1B1A19]"
                         />
                         <button
                           type="submit"
@@ -863,9 +871,9 @@ export function SahithyolsavLandingPage({
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4">
                     {/* Sunshine Yellow Scoreboard Block */}
-                    <div className="md:col-span-5 rounded-[26px] p-6 md:p-7 bg-[#FCD919] text-[#1B1A19] flex flex-col justify-between gap-5">
+                    <div className="lg:col-span-5 rounded-[26px] p-5 sm:p-6 md:p-7 bg-[#FCD919] text-[#1B1A19] flex flex-col justify-between gap-5">
                       <div>
                         <span className="text-xs font-extrabold uppercase tracking-[0.08em] opacity-70">
                           Championship Race
@@ -880,7 +888,7 @@ export function SahithyolsavLandingPage({
                       <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-white/55">
                         <div>
                           <div
-                            className="text-3xl font-extrabold tabular-nums"
+                            className="text-2xl sm:text-3xl font-extrabold tabular-nums"
                             style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                           >
                             {stats.campuses}
@@ -889,7 +897,7 @@ export function SahithyolsavLandingPage({
                         </div>
                         <div>
                           <div
-                            className="text-3xl font-extrabold tabular-nums"
+                            className="text-2xl sm:text-3xl font-extrabold tabular-nums"
                             style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                           >
                             {stats.publishedCount}
@@ -903,7 +911,7 @@ export function SahithyolsavLandingPage({
                     </div>
 
                     {/* Photo Tile 1 */}
-                    <div className="md:col-span-4 rounded-[26px] overflow-hidden min-h-[200px] sm:min-h-[220px] aspect-[16/10] md:aspect-auto bg-[#F6EFE6]">
+                    <div className="lg:col-span-4 rounded-[26px] overflow-hidden min-h-[200px] sm:min-h-[220px] aspect-[16/10] lg:aspect-auto bg-[#F6EFE6]">
                       <EditorialImageFrame
                         src={EDITORIAL_IMAGES.stage}
                         alt="Gold championship trophies and acoustic instruments"
@@ -914,7 +922,7 @@ export function SahithyolsavLandingPage({
                     </div>
 
                     {/* Tall Photo Tile 2 */}
-                    <div className="md:col-span-3 md:row-span-2 rounded-[26px] overflow-hidden min-h-[200px] sm:min-h-[240px] aspect-[16/10] md:aspect-auto bg-[#F6EFE6]">
+                    <div className="lg:col-span-3 lg:row-span-2 rounded-[26px] overflow-hidden min-h-[200px] sm:min-h-[240px] aspect-[16/10] lg:aspect-auto bg-[#F6EFE6]">
                       <EditorialImageFrame
                         src={EDITORIAL_IMAGES.crowd}
                         alt="Open-air festival amphitheater with colorful canopy ribbons"
@@ -925,7 +933,7 @@ export function SahithyolsavLandingPage({
                     </div>
 
                     {/* Wide Photo Tile 3 */}
-                    <div className="md:col-span-5 rounded-[26px] overflow-hidden min-h-[200px] sm:min-h-[220px] aspect-[16/10] md:aspect-auto bg-[#F6EFE6]">
+                    <div className="lg:col-span-5 rounded-[26px] overflow-hidden min-h-[200px] sm:min-h-[220px] aspect-[16/10] lg:aspect-auto bg-[#F6EFE6]">
                       <EditorialImageFrame
                         src={resolvedPosters[1] || EDITORIAL_IMAGES.hero}
                         alt="Sunlit festival pavilion with silk drapes and lanterns"
@@ -936,7 +944,7 @@ export function SahithyolsavLandingPage({
                     </div>
 
                     {/* Matcha Lime Schedule Block */}
-                    <div className="md:col-span-4 rounded-[26px] p-6 md:p-7 bg-[#B1D577] text-[#1B1A19] flex flex-col justify-between gap-5">
+                    <div className="md:col-span-2 lg:col-span-4 rounded-[26px] p-5 sm:p-6 md:p-7 bg-[#B1D577] text-[#1B1A19] flex flex-col justify-between gap-5">
                       <div>
                         <span className="text-xs font-extrabold uppercase tracking-[0.08em] opacity-70">
                           Across Every Hall
@@ -951,7 +959,7 @@ export function SahithyolsavLandingPage({
                       <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-white/55">
                         <div>
                           <div
-                            className="text-3xl font-extrabold tabular-nums"
+                            className="text-2xl sm:text-3xl font-extrabold tabular-nums"
                             style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                           >
                             {stats.scheduleCount}
@@ -960,7 +968,7 @@ export function SahithyolsavLandingPage({
                         </div>
                         <div>
                           <div
-                            className="text-3xl font-extrabold tabular-nums"
+                            className="text-2xl sm:text-3xl font-extrabold tabular-nums"
                             style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                           >
                             {stats.competitors}
@@ -979,18 +987,18 @@ export function SahithyolsavLandingPage({
                 {showPublicBoard && (
                   <section
                     id="leaderboard"
-                    className="relative -mx-4 md:-mx-7 overflow-hidden"
+                    className="relative -mx-3.5 sm:-mx-5 lg:-mx-7 xl:mx-0 xl:rounded-[32px] overflow-hidden"
                     style={{ background: palette.bandGradientCss }}
                   >
                     <ScallopWaveDivider fill={palette.canvas} flip height={36} />
-                    <div className="max-w-[1184px] mx-auto px-5 md:px-10 py-10 md:py-14 space-y-8">
-                      <div className="flex flex-wrap items-end justify-between gap-4">
+                    <div className="max-w-[1184px] mx-auto px-4 sm:px-6 md:px-10 py-10 md:py-14 space-y-8">
+                      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                         <div style={{ color: palette.brandInk }}>
                           <p className="text-xs font-extrabold uppercase tracking-[0.12em] opacity-85">
                             Live Championship Podium
                           </p>
                           <h2
-                            className="text-3xl md:text-4xl font-extrabold tracking-tight mt-1"
+                            className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight mt-1 text-balance"
                             style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                           >
                             Where Talent Meets The Podium
@@ -1002,7 +1010,7 @@ export function SahithyolsavLandingPage({
                         <button
                           type="button"
                           onClick={() => router.push(`/leaderboard/unit-rankings?tenant_id=${tenantId}`)}
-                          className="h-11 px-5 rounded-full bg-white/95 text-[#1B1A19] text-xs font-extrabold shadow-sm hover:bg-white transition-colors"
+                          className="w-full sm:w-auto min-h-[44px] px-5 rounded-full bg-white/95 text-[#1B1A19] text-xs font-extrabold shadow-sm hover:bg-white transition-colors shrink-0"
                         >
                           Full Standings &rarr;
                         </button>
@@ -1078,8 +1086,8 @@ export function SahithyolsavLandingPage({
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="relative rounded-[26px] overflow-hidden min-h-[280px] sm:min-h-[340px] border border-[#1B1A19]/10 bg-[#F6EFE6] flex flex-col justify-end">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div className="relative rounded-[26px] overflow-hidden min-h-[260px] sm:min-h-[320px] lg:min-h-[340px] border border-[#1B1A19]/10 bg-[#F6EFE6] flex flex-col justify-end">
                       <EditorialImageFrame
                         src={momentPhoto1}
                         alt="Gold trophies and festival stage instruments"
@@ -1101,7 +1109,7 @@ export function SahithyolsavLandingPage({
                     </div>
 
                     <div
-                      className="rounded-[26px] p-6 sm:p-7 min-h-[260px] sm:min-h-[340px] flex flex-col justify-between gap-4"
+                      className="rounded-[26px] p-5 sm:p-7 min-h-[240px] sm:min-h-[320px] lg:min-h-[340px] flex flex-col justify-between gap-4"
                       style={{
                         background: `linear-gradient(155deg, ${palette.heroStops[0]} 0%, ${palette.heroStops[1]} 54%, ${palette.plum} 100%)`,
                         color: palette.brandInk,
@@ -1111,7 +1119,7 @@ export function SahithyolsavLandingPage({
                         Live Festival Bulletin
                       </span>
                       <blockquote
-                        className="text-xl md:text-2xl font-bold leading-snug break-words"
+                        className="text-lg sm:text-xl md:text-2xl font-bold leading-snug break-words"
                         style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                       >
                         {latestBulletinResult
@@ -1132,7 +1140,7 @@ export function SahithyolsavLandingPage({
                       </div>
                     </div>
 
-                    <div className="relative rounded-[26px] overflow-hidden min-h-[280px] sm:min-h-[340px] border border-[#1B1A19]/10 bg-[#F6EFE6] flex flex-col justify-end">
+                    <div className="md:col-span-2 lg:col-span-1 relative rounded-[26px] overflow-hidden min-h-[260px] sm:min-h-[300px] lg:min-h-[340px] border border-[#1B1A19]/10 bg-[#F6EFE6] flex flex-col justify-end">
                       <EditorialImageFrame
                         src={momentPhoto2}
                         alt="Decorated open-air festival amphitheater with lanterns"
@@ -1296,7 +1304,7 @@ export function SahithyolsavLandingPage({
                 style={{ background: palette.bandGradientCss }}
               >
                 <div
-                  className="px-6 md:px-10 pt-8 md:pt-10 pb-14 flex flex-wrap items-end justify-between gap-4"
+                  className="px-4 sm:px-6 md:px-10 pt-7 md:pt-10 pb-12 sm:pb-14 flex flex-wrap items-end justify-between gap-4"
                   style={{ color: palette.brandInk }}
                 >
                   <div className="space-y-1.5 max-w-2xl">
@@ -1304,7 +1312,7 @@ export function SahithyolsavLandingPage({
                       {subpageMeta[page].eyebrow}
                     </p>
                     <h1
-                      className="text-3xl md:text-5xl font-extrabold tracking-tight leading-[1.04]"
+                      className="text-2xl sm:text-4xl md:text-5xl font-extrabold tracking-tight leading-[1.05] text-balance"
                       style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                     >
                       {subpageMeta[page].title}
@@ -1314,7 +1322,7 @@ export function SahithyolsavLandingPage({
                   {page === 'units' && showPublicBoard && (
                     <Link
                       href={`/leaderboard/individual-rankings?tenant_id=${tenantId}`}
-                      className="h-10 px-5 rounded-full bg-white text-[#1B1A19] text-xs font-extrabold inline-flex items-center shadow-sm"
+                      className="min-h-[42px] px-5 rounded-full bg-white text-[#1B1A19] text-xs font-extrabold inline-flex items-center shadow-sm"
                     >
                       Individual Rankings &rarr;
                     </Link>
@@ -1338,11 +1346,11 @@ export function SahithyolsavLandingPage({
                       return (
                         <div
                           key={unit.organisation_id || idx}
-                          className="rounded-[22px] bg-white border border-[#1B1A19]/10 p-4 sm:p-5 flex items-center justify-between gap-3 sm:gap-4"
+                          className="rounded-[20px] sm:rounded-[22px] bg-white border border-[#1B1A19]/10 p-3.5 sm:p-5 flex items-center justify-between gap-2.5 sm:gap-4"
                         >
-                          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                          <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
                             <span
-                              className="w-11 h-11 rounded-2xl flex items-center justify-center font-extrabold text-base tabular-nums shrink-0"
+                              className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center font-extrabold text-sm sm:text-base tabular-nums shrink-0"
                               style={{
                                 backgroundColor: rankBg,
                                 color: rankInk,
@@ -1351,9 +1359,9 @@ export function SahithyolsavLandingPage({
                             >
                               {String(idx + 1).padStart(2, '0')}
                             </span>
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1">
                               <div
-                                className="text-lg font-extrabold text-[#1B1A19] truncate"
+                                className="text-base sm:text-lg font-extrabold text-[#1B1A19] leading-snug line-clamp-2 sm:truncate"
                                 style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                               >
                                 {unit.organisation_name || unit.name || `Team ${idx + 1}`}
@@ -1366,7 +1374,7 @@ export function SahithyolsavLandingPage({
                             </div>
                           </div>
                           <span
-                            className="px-4 py-1.5 rounded-full bg-[#FDF8F2] border border-[#1B1A19]/10 font-extrabold text-base text-[#1B1A19] tabular-nums shrink-0"
+                            className="px-3 sm:px-4 py-1.5 rounded-full bg-[#FDF8F2] border border-[#1B1A19]/10 font-extrabold text-sm sm:text-base text-[#1B1A19] tabular-nums shrink-0"
                             style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                           >
                             {Number(unit.total_points || 0)} pts
@@ -1454,7 +1462,7 @@ export function SahithyolsavLandingPage({
                       placeholder="Search by item name…"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-full h-12 rounded-full bg-white border border-[#1B1A19]/15 pl-11 pr-4 text-sm text-[#1B1A19] placeholder:text-[#7A726A] focus:outline-none focus:border-[#1B1A19]"
+                      className="w-full h-12 rounded-full bg-white border border-[#1B1A19]/15 pl-11 pr-4 text-base sm:text-sm text-[#1B1A19] placeholder:text-[#7A726A] focus:outline-none focus:border-[#1B1A19]"
                     />
                   </div>
 
@@ -1463,7 +1471,7 @@ export function SahithyolsavLandingPage({
                       <button
                         type="button"
                         onClick={() => setSelectedCategory(null)}
-                        className={`whitespace-nowrap px-4 py-2 rounded-full text-xs font-extrabold transition-colors ${
+                        className={`shrink-0 whitespace-nowrap min-h-[40px] px-4 py-2 rounded-full text-xs font-extrabold transition-colors ${
                           !selectedCategory
                             ? 'bg-[#1B1A19] text-white'
                             : 'bg-white border border-[#1B1A19]/15 text-[#5A5753] hover:text-[#1B1A19]'
@@ -1476,7 +1484,7 @@ export function SahithyolsavLandingPage({
                           key={cat}
                           type="button"
                           onClick={() => setSelectedCategory(cat)}
-                          className={`whitespace-nowrap px-4 py-2 rounded-full text-xs font-extrabold transition-colors ${
+                          className={`shrink-0 whitespace-nowrap min-h-[40px] px-4 py-2 rounded-full text-xs font-extrabold transition-colors ${
                             selectedCategory === cat
                               ? 'bg-[#FCD919] text-[#1B1A19]'
                               : 'bg-white border border-[#1B1A19]/15 text-[#5A5753] hover:text-[#1B1A19]'
@@ -1501,9 +1509,9 @@ export function SahithyolsavLandingPage({
                       return (
                         <article
                           key={result.item_id || idx}
-                          className="rounded-[24px] bg-white border border-[#1B1A19]/10 p-5 flex flex-col sm:flex-row gap-5 items-start"
+                          className="rounded-[22px] sm:rounded-[24px] bg-white border border-[#1B1A19]/10 p-4 sm:p-5 flex flex-col sm:flex-row gap-4 sm:gap-5 items-start"
                         >
-                          <div className="flex-1 w-full space-y-3">
+                          <div className="flex-1 w-full min-w-0 space-y-3">
                             <div className="pb-3 border-b border-[#1B1A19]/[0.08]">
                               {result.category && (
                                 <span className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#5A5753]">
@@ -1511,7 +1519,7 @@ export function SahithyolsavLandingPage({
                                 </span>
                               )}
                               <h3
-                                className="text-xl font-extrabold text-[#1B1A19] leading-snug"
+                                className="text-lg sm:text-xl font-extrabold text-[#1B1A19] leading-snug break-words"
                                 style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
                               >
                                 {result.item_name}
@@ -1542,10 +1550,10 @@ export function SahithyolsavLandingPage({
                                         #{p.position}
                                       </span>
                                       <div className="min-w-0 flex-1">
-                                        <div className="font-bold text-sm text-[#1B1A19] truncate">
+                                        <div className="font-bold text-sm text-[#1B1A19] line-clamp-2 sm:truncate">
                                           {p.name || p.chest_no}
                                         </div>
-                                        <div className="text-xs text-[#5A5753] truncate">
+                                        <div className="text-xs text-[#5A5753] line-clamp-1">
                                           {p.organisation_name || ''}
                                           {p.grade ? ` · Grade ${p.grade}` : ''}
                                         </div>
@@ -1560,7 +1568,7 @@ export function SahithyolsavLandingPage({
                             <button
                               type="button"
                               onClick={() => setLightboxPosterUrl(poster.resolved_url)}
-                              className="w-full sm:w-36 shrink-0 flex flex-col items-center gap-2 group"
+                              className="w-full max-w-[220px] sm:max-w-none mx-auto sm:mx-0 sm:w-36 shrink-0 flex flex-col items-center gap-2 group"
                             >
                               <img
                                 src={poster.resolved_url}
@@ -1663,58 +1671,58 @@ export function SahithyolsavLandingPage({
 
         {/* Tenant-Tinted Sunset Footer */}
         <footer
-          className="mt-14 rounded-[30px] p-7 md:p-10 text-[#1B1A19]"
+          className="mt-12 sm:mt-14 rounded-[24px] sm:rounded-[30px] p-5 sm:p-7 md:p-10 text-[#1B1A19]"
           style={{ background: palette.footerGradientCss }}
         >
-          <div className="flex flex-col md:flex-row justify-between gap-8">
+          <div className="flex flex-col md:flex-row justify-between gap-7 sm:gap-8">
             <div className="space-y-2 max-w-md">
               <strong
-                className="text-2xl font-extrabold tracking-tight block"
+                className="text-xl sm:text-2xl font-extrabold tracking-tight block"
                 style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
               >
                 {festivalTitle}
               </strong>
               <p className="text-sm text-[#1B1A19]/75 leading-relaxed">{festivalTagline}</p>
             </div>
-            <div className="flex flex-wrap gap-10 text-sm font-bold">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-6 sm:gap-10 text-sm font-bold">
               <div className="flex flex-col gap-2">
                 <span className="text-[11px] font-extrabold uppercase tracking-[0.1em] opacity-60">Explore</span>
                 {showPublicBoard && (
-                  <Link href={`/leaderboard/unit-rankings?tenant_id=${tenantId}`} className="hover:underline">
+                  <Link href={`/leaderboard/unit-rankings?tenant_id=${tenantId}`} className="py-0.5 hover:underline">
                     Team Standings
                   </Link>
                 )}
                 {showPublicResults && (
-                  <Link href={`/leaderboard/item-results?tenant_id=${tenantId}`} className="hover:underline">
+                  <Link href={`/leaderboard/item-results?tenant_id=${tenantId}`} className="py-0.5 hover:underline">
                     Published Results
                   </Link>
                 )}
                 {showPublicSchedule && (
-                  <Link href={`/leaderboard/schedule?tenant_id=${tenantId}`} className="hover:underline">
+                  <Link href={`/leaderboard/schedule?tenant_id=${tenantId}`} className="py-0.5 hover:underline">
                     Stage Schedule
                   </Link>
                 )}
                 {showPublicMedia && (
-                  <Link href={`/leaderboard/media?tenant_id=${tenantId}`} className="hover:underline">
+                  <Link href={`/leaderboard/media?tenant_id=${tenantId}`} className="py-0.5 hover:underline">
                     Media &amp; Posters
                   </Link>
                 )}
               </div>
               <div className="flex flex-col gap-2">
                 <span className="text-[11px] font-extrabold uppercase tracking-[0.1em] opacity-60">Portals</span>
-                <Link href="/login" className="hover:underline">
+                <Link href="/login" className="py-0.5 hover:underline">
                   Admin &amp; Judge Login
                 </Link>
-                <Link href="/team/login" className="hover:underline">
+                <Link href="/team/login" className="py-0.5 hover:underline">
                   Team Portal
                 </Link>
-                <Link href={`/candidate-search?tenant_id=${tenantId}`} className="hover:underline">
+                <Link href={`/candidate-search?tenant_id=${tenantId}`} className="py-0.5 hover:underline">
                   Candidate Finder
                 </Link>
               </div>
             </div>
           </div>
-          <div className="mt-7 pt-4 border-t border-[#1B1A19]/12 flex flex-wrap justify-between gap-2 text-xs font-semibold text-[#1B1A19]/70">
+          <div className="mt-6 sm:mt-7 pt-4 border-t border-[#1B1A19]/12 flex flex-wrap justify-between gap-2 text-xs font-semibold text-[#1B1A19]/70">
             <span>&copy; {new Date().getFullYear()} {festivalTitle} &middot; Powered by Festevent</span>
             <span>Live standings &middot; Verified results &middot; Stage schedules</span>
           </div>
@@ -1723,17 +1731,17 @@ export function SahithyolsavLandingPage({
 
       {/* Schedule Detail Modal */}
       {selectedSchedule && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-3.5 sm:p-4">
           <div
             className="absolute inset-0 bg-[#1B1A19]/60 backdrop-blur-sm"
             onClick={() => setSelectedSchedule(null)}
           />
-          <div className="relative bg-[#FDF8F2] border border-[#1B1A19]/15 rounded-[24px] sm:rounded-[28px] max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-7 shadow-2xl space-y-5">
+          <div className="relative bg-[#FDF8F2] border border-[#1B1A19]/15 rounded-[24px] sm:rounded-[28px] max-w-lg w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-7 shadow-2xl space-y-5">
             <button
               type="button"
               onClick={() => setSelectedSchedule(null)}
               aria-label="Close schedule details"
-              className="absolute top-5 right-5 w-9 h-9 rounded-full bg-white border border-[#1B1A19]/10 text-[#1B1A19] flex items-center justify-center"
+              className="absolute top-4 right-4 sm:top-5 sm:right-5 w-10 h-10 rounded-full bg-white border border-[#1B1A19]/10 text-[#1B1A19] flex items-center justify-center"
             >
               <span className="material-symbols-outlined text-lg">close</span>
             </button>
@@ -1853,7 +1861,7 @@ export function SahithyolsavLandingPage({
               src={lightboxPosterUrl}
               alt="Published festival poster"
               referrerPolicy="no-referrer"
-              className="max-h-[80vh] w-auto rounded-2xl shadow-2xl border border-white/20 object-contain"
+              className="max-h-[82dvh] max-w-full w-auto rounded-2xl shadow-2xl border border-white/20 object-contain"
             />
           </div>
         </div>

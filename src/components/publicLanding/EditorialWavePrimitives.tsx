@@ -41,17 +41,20 @@ export function EditorialCurvyRibbon({
   strokeColor = '#FFF9F2',
   textColor = '#1B1A19',
   idSuffix = 'hero',
+  className = 'hidden sm:block',
 }: {
   phrases: string[];
   strokeColor?: string;
   textColor?: string;
   idSuffix?: string;
+  className?: string;
 }) {
   const pathId = `fest-ribbon-path-${idSuffix}`;
   const ribbonText = phrases.filter(Boolean).join('   •   ');
   return (
     <svg
       aria-hidden="true"
+      className={className}
       viewBox="0 0 1200 270"
       preserveAspectRatio="none"
       style={{

@@ -253,6 +253,7 @@ export default function IndividualRankingsPublicPage() {
   const { tenant_id: authTenantId } = useAuthStore();
   const { width } = useWindowDimensions();
   const isMobile = width < 760;
+  const isTablet = width >= 760 && width < 1120;
   const isDesktop = width >= 1120;
 
   const tenantId = (Array.isArray(qTenantId) ? qTenantId[0] : qTenantId) || authTenantId || null;
@@ -327,6 +328,7 @@ export default function IndividualRankingsPublicPage() {
         style={styles.scroll}
         contentContainerStyle={[
           styles.scrollContent,
+          isTablet && styles.scrollContentTablet,
           isDesktop && styles.scrollContentDesktop,
         ]}
         showsVerticalScrollIndicator={false}
@@ -365,7 +367,7 @@ export default function IndividualRankingsPublicPage() {
               onChangeText={setSearch}
               placeholder="Search name, chest no. or unit…"
               placeholderTextColor="#5C5B5D"
-              style={styles.searchInput}
+              style={[styles.searchInput, isMobile && styles.searchInputMobile]}
             />
             {search.length > 0 && (
               <TouchableOpacity onPress={() => setSearch('')}>
@@ -490,9 +492,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 24,
+    paddingHorizontal: 14,
+    paddingTop: 20,
     paddingBottom: 32,
+  },
+  scrollContentTablet: {
+    paddingHorizontal: 28,
+    maxWidth: 1080,
+    alignSelf: 'center',
+    width: '100%',
   },
   scrollContentDesktop: {
     paddingHorizontal: 64,
@@ -513,6 +521,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     alignSelf: 'flex-start',
+    minHeight: 40,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: P.glassBorder,
@@ -583,16 +592,20 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     fontFamily: "Outfit_400Regular",
     color: P.text,
     fontSize: 14,
     ...Platform.select({ web: { outlineStyle: 'none' as any }, default: {} }),
   },
+  searchInputMobile: {
+    fontSize: 16,
+  },
   catRow: {
     gap: 8,
   },
   catChip: {
-    height: 38,
+    minHeight: 40,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: P.glassBorder,
@@ -648,7 +661,7 @@ const styles = StyleSheet.create({
     borderColor: P.glassBorder,
     borderRadius: 18,
     paddingVertical: 14,
-    paddingHorizontal: 16,
+    paddingHorizontal: 10,
     marginBottom: 4,
     gap: 0,
   },

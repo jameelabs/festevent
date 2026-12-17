@@ -66,14 +66,14 @@ export default function PublicQrVerificationScreen() {
         <View className="mb-3 h-14 w-14 items-center justify-center rounded-2xl bg-core-success-soft-emerald-50">
           <ShieldCheck size={28} color="#047857" />
         </View>
-        <Text className="font-poppins-bold text-2xl text-ssf-text">Official Credential Verification</Text>
+        <Text className="text-center font-poppins-bold text-xl sm:text-2xl text-ssf-text">Official Credential Verification</Text>
         <Text className="mt-1 text-center font-poppins text-xs text-ssf-text-muted">
           Scan any Festevent Certificate or ID Card QR code to confirm live authenticity directly from festival records.
         </Text>
       </View>
 
       {/* Manual lookup card */}
-      <View className="mb-5 rounded-2xl border border-ssf-border bg-core-surface-white p-5">
+      <View className="mb-5 rounded-2xl border border-ssf-border bg-core-surface-white p-4 sm:p-5">
         <View className="mb-3 flex-row gap-2">
           {(
             [
@@ -84,7 +84,7 @@ export default function PublicQrVerificationScreen() {
             <Pressable
               key={tab.id}
               onPress={() => setLookupType(tab.id)}
-              className={`flex-1 items-center rounded-xl border py-2 ${
+              className={`min-h-[42px] flex-1 items-center justify-center rounded-xl border py-2 ${
                 lookupType === tab.id ? 'border-core-success-emerald-700 bg-core-success-soft-emerald-50' : 'border-ssf-border bg-ssf-bg'
               }`}
             >
@@ -92,18 +92,18 @@ export default function PublicQrVerificationScreen() {
             </Pressable>
           ))}
         </View>
-        <View className="flex-row gap-2">
+        <View className="flex-col sm:flex-row gap-2">
           <TextInput
             value={lookupId}
             onChangeText={setLookupId}
             placeholder="Paste Certificate or Participant ID"
             placeholderTextColor={ui.colors.textMuted}
             autoCapitalize="none"
-            className="flex-1 rounded-xl border border-ssf-border bg-ssf-bg px-3 py-2.5 font-poppins text-xs text-ssf-text"
+            className="min-h-[44px] flex-1 rounded-xl border border-ssf-border bg-ssf-bg px-3.5 py-2.5 font-poppins text-base sm:text-xs text-ssf-text"
           />
           <Pressable
             onPress={() => setSubmitted({ type: lookupType, id: lookupId.trim() })}
-            className="items-center justify-center rounded-xl bg-core-success-emerald-700 px-4 py-2.5"
+            className="min-h-[44px] items-center justify-center rounded-xl bg-core-success-emerald-700 px-5 py-2.5"
           >
             <Text className="font-poppins-bold text-xs text-white">Verify</Text>
           </Pressable>
@@ -174,9 +174,9 @@ export default function PublicQrVerificationScreen() {
 
 function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
-    <View className="flex-row items-center justify-between border-b border-ssf-border pb-2">
-      <Text className="font-poppins text-xs text-ssf-text-muted">{label}</Text>
-      <Text className={`${strong ? 'font-poppins-bold text-sm' : 'font-poppins text-xs'} text-ssf-text`}>
+    <View className="flex-row items-start justify-between gap-3 border-b border-ssf-border pb-2">
+      <Text className="font-poppins text-xs text-ssf-text-muted shrink-0">{label}</Text>
+      <Text className={`flex-1 text-right ${strong ? 'font-poppins-bold text-sm' : 'font-poppins text-xs'} text-ssf-text`}>
         {value}
       </Text>
     </View>

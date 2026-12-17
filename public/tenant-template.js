@@ -350,18 +350,14 @@
       const grid = el('div', 't-panel-grid');
       rows.forEach((row, idx) => {
         const card = el('div', 't-rank-row');
-        const left = el('div', '');
-        left.style.cssText = 'display:flex;align-items:center;gap:14px;min-width:0;';
+        const left = el('div', 't-rank-left');
         const badge = el('span', 't-rank-badge', String(idx + 1));
         const swatch = RANK_SWATCHES[idx % RANK_SWATCHES.length];
         badge.style.background = swatch;
         badge.style.color = idx % RANK_SWATCHES.length === 2 ? '#FFFFFF' : '#1B1A19';
-        const info = el('div', '');
-        info.style.cssText = 'min-width:0;overflow:hidden;';
-        const title = el('strong', '', row.organisation_name || 'Participating Unit');
-        title.style.cssText = 'display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
-        const sub = el('small', '', `${Number(row.first_place_count || 0)} 1st · ${Number(row.second_place_count || 0)} 2nd · ${Number(row.third_place_count || 0)} 3rd (${Number(row.result_count || 0)} results)`);
-        sub.style.cssText = 'display:block;color:var(--t-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+        const info = el('div', 't-rank-info');
+        const title = el('strong', 't-rank-title', row.organisation_name || 'Participating Unit');
+        const sub = el('small', 't-rank-sub', `${Number(row.first_place_count || 0)} 1st · ${Number(row.second_place_count || 0)} 2nd · ${Number(row.third_place_count || 0)} 3rd (${Number(row.result_count || 0)} results)`);
         info.append(title, sub);
         left.append(badge, info);
         const pts = el('span', 't-points-pill', `${Number(row.total_points || 0)} pts`);
@@ -398,8 +394,7 @@
       const grid = el('div', 't-cards-grid');
       groups.forEach((grp) => {
         const card = el('article', 't-card');
-        const head = el('div', '');
-        head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+        const head = el('div', 't-card-head');
         head.append(
           el('span', 't-status-text is-done', grp.code || grp.type),
           el('span', 't-status-text', `${grp.rows.length} ranked`),
@@ -410,12 +405,12 @@
         list.style.cssText = 'display:grid;gap:8px;';
         grp.rows.slice(0, 4).forEach((entry) => {
           const line = el('div', '');
-          line.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;padding:9px 12px;border-radius:14px;background:var(--t-cream);font-size:0.86rem;';
+          line.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;padding:9px 12px;border-radius:14px;background:var(--t-cream);font-size:0.86rem;';
           const rankTxt = entry.rank ? `#${entry.rank}` : entry.grade || '•';
           const who = el('span', '', `${rankTxt}  ${entry.participant_name || entry.organisation_name || 'Participant'}`);
           who.style.cssText = 'font-weight:700;min-width:0;overflow-wrap:anywhere;';
           const right = el('span', '', `${entry.organisation_name || ''} ${entry.grade ? `(${entry.grade})` : ''}`.trim());
-          right.style.cssText = 'color:var(--t-muted);font-size:0.8rem;';
+          right.style.cssText = 'color:var(--t-muted);font-size:0.8rem;min-width:0;overflow-wrap:anywhere;';
           line.append(who, right);
           list.append(line);
         });
@@ -441,8 +436,7 @@
         const card = el('article', 't-card');
         const st = String(s.status || 'scheduled').toLowerCase();
         const badgeCls = st === 'ongoing' ? 't-status-text is-live' : st === 'completed' ? 't-status-text is-done' : 't-status-text';
-        const head = el('div', '');
-        head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;';
+        const head = el('div', 't-card-head');
         head.append(el('span', badgeCls, st), el('span', 't-status-text', s.venue_name || 'Main Stage'));
         const title = el('h3', '', s.item_name_en || s.item_name_ml || 'Program Session');
         title.style.margin = '0';

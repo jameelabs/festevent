@@ -779,10 +779,10 @@ export default function PublicCandidateProfileScreen() {
 const styles = StyleSheet.create({
   gradientBgCenter: {
     flex: 1,
-    minHeight: (Platform.OS === 'web' ? '100vh' : undefined) as any,
+    minHeight: (Platform.OS === 'web' ? '100dvh' : undefined) as any,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
+    padding: 20,
   },
   stateCard: {
     overflow: 'hidden',
@@ -1090,23 +1090,23 @@ const styles = StyleSheet.create({
   statCardMobileThird: {
     flex: 1,
     minWidth: 0,
-    minHeight: 86,
-    padding: 12,
+    minHeight: 84,
+    padding: 10,
   },
   statIconSmall: {
-    width: 32,
-    height: 32,
+    width: 30,
+    height: 30,
     borderRadius: 10,
   },
   statValueSmall: {
-    fontSize: 22,
-    lineHeight: 26,
+    fontSize: 20,
+    lineHeight: 24,
   },
   statTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 6,
   },
   statIcon: {
     width: 38,
@@ -1282,8 +1282,9 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: PUBLIC_GLASS_THEME.hairline,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     paddingVertical: 12,
   },
   rankBadge: {

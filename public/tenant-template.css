@@ -31,11 +31,13 @@
 html {
   scroll-behavior: smooth;
   overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--t-cream);
   color: var(--t-ink);
   font-family: var(--t-font-ui);
@@ -241,9 +243,9 @@ button {
 .t-page {
   width: min(1240px, 100%);
   margin: 0 auto;
-  padding: 12px clamp(14px, 3vw, 28px) 48px;
+  padding: 12px clamp(14px, 3vw, 28px) max(48px, env(safe-area-inset-bottom));
   display: grid;
-  gap: clamp(32px, 5vw, 56px);
+  gap: clamp(28px, 5vw, 56px);
 }
 
 /* ---------- 1. Multi-Stop Gradient Hero Stage ---------- */
@@ -305,12 +307,13 @@ button {
 .t-hero-copy h1 {
   margin: 0;
   font-family: var(--t-font-display);
-  font-size: clamp(1.9rem, 4.4vw, 3.6rem);
+  font-size: clamp(1.85rem, 4.4vw, 3.6rem);
   font-weight: 800;
   letter-spacing: -0.04em;
   line-height: 1.04;
   color: var(--t-ink);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .t-tagline {
@@ -511,11 +514,12 @@ button {
 .t-statement h2 {
   margin: 0;
   font-family: var(--t-font-display);
-  font-size: clamp(1.75rem, 3.4vw, 2.7rem);
+  font-size: clamp(1.65rem, 3.4vw, 2.7rem);
   font-weight: 800;
   letter-spacing: -0.035em;
   line-height: 1.12;
   color: var(--t-ink);
+  text-wrap: balance;
 }
 
 .t-tilted-note {
@@ -654,6 +658,15 @@ button {
   background: var(--t-band-grad);
   padding: clamp(66px, 8vw, 96px) clamp(18px, 4vw, 48px);
   overflow: hidden;
+}
+
+@media (min-width: 1241px) {
+  .t-wavy-band-wrap {
+    margin-inline: 0;
+  }
+  .t-wavy-band {
+    border-radius: 32px;
+  }
 }
 
 .t-wavy-inner {
@@ -971,6 +984,44 @@ button {
   flex: none;
 }
 
+.t-rank-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.t-rank-info {
+  min-width: 0;
+  overflow: hidden;
+  flex: 1 1 auto;
+}
+
+.t-rank-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t-rank-sub {
+  display: block;
+  color: var(--t-muted);
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.t-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
 .t-points-pill {
   padding: 6px 14px;
   border-radius: 999px;
@@ -981,6 +1032,7 @@ button {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  flex: none;
 }
 
 .t-cards-grid {
@@ -1208,7 +1260,7 @@ button {
 }
 
 /* ---------- Responsive Breakpoints ---------- */
-@media (max-width: 980px) {
+@media (max-width: 1024px) {
   .t-nav-inner {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 10px;
@@ -1222,14 +1274,21 @@ button {
   .t-hero-grid {
     grid-template-columns: 1fr;
   }
+  .t-hero-portrait-frame {
+    aspect-ratio: 16 / 10;
+  }
   .t-bento-card--yellow,
-  .t-bento-card--lime,
   .t-bento-photo,
   .t-bento-photo--tall,
   .t-bento-photo--wide {
     grid-column: span 6;
     grid-row: span 1;
     min-height: 220px;
+  }
+  .t-bento-card--lime {
+    grid-column: span 12;
+    grid-row: span 1;
+    min-height: 180px;
   }
   .t-podium-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1238,6 +1297,10 @@ button {
   .t-cards-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .t-moment-card:last-child {
+    grid-column: 1 / -1;
+    min-height: 260px;
+  }
   .t-split-cta {
     grid-template-columns: 1fr;
   }
@@ -1245,46 +1308,53 @@ button {
 
 @media (max-width: 640px) {
   .t-nav {
-    padding: 10px 12px 8px;
+    padding: 8px 12px 6px;
   }
   .t-brand img {
     width: 32px;
     height: 32px;
   }
   .t-brand-copy strong {
-    font-size: 0.98rem;
+    font-size: 0.96rem;
   }
   .t-domain-note {
     display: none;
   }
   .t-icon-btn {
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
   }
   .t-cta-btn {
-    height: 36px;
-    padding: 0 13px;
-    font-size: 0.78rem;
+    height: 40px;
+    padding: 0 14px;
+    font-size: 0.8rem;
+  }
+  .t-mobile-nav {
+    margin-top: 6px;
+  }
+  .t-mobile-nav-link {
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 0.82rem;
   }
   .t-page {
-    padding: 10px 12px 36px;
-    gap: 28px;
+    padding: 10px 12px max(36px, env(safe-area-inset-bottom));
+    gap: 26px;
   }
   .t-hero-stage {
     border-radius: 24px 24px 0 0;
-    padding: 18px 14px 58px;
+    padding: 16px 14px 54px;
   }
   .t-curvy-ribbon {
-    height: 170px;
-    top: 8px;
-    opacity: 0.75;
+    display: none;
   }
   .t-hero-portrait-frame {
-    border-radius: 22px;
+    border-radius: 20px;
     border-width: 3px;
+    aspect-ratio: 4 / 3;
   }
   .t-hero-copy {
-    border-radius: 22px;
+    border-radius: 20px;
     padding: 18px 16px;
     gap: 12px;
   }
@@ -1297,6 +1367,13 @@ button {
     flex: none;
     min-height: 46px;
   }
+  .t-search-input {
+    font-size: 16px;
+  }
+  .t-yellow-btn {
+    min-height: 40px;
+    padding: 0 16px;
+  }
   .t-bento-card--yellow,
   .t-bento-card--lime,
   .t-bento-photo,
@@ -1307,29 +1384,34 @@ button {
   .t-bento-photo,
   .t-bento-photo--tall,
   .t-bento-photo--wide {
-    min-height: 200px;
+    min-height: 196px;
     aspect-ratio: 16 / 10;
   }
   .t-wavy-band-wrap {
     margin-inline: -12px;
   }
   .t-wavy-band {
-    padding: 56px 14px;
+    padding: 52px 14px;
   }
-  .t-podium-grid,
+  .t-outline-light-btn {
+    min-height: 44px;
+  }
   .t-moments-grid,
   .t-cards-grid {
     grid-template-columns: 1fr;
   }
+  .t-moment-card:last-child {
+    grid-column: auto;
+  }
   .t-arch-card {
-    border-radius: 56px 56px 22px 22px;
-    padding: 22px 16px 20px;
+    border-radius: 48px 48px 20px 20px;
+    padding: 20px 14px 18px;
   }
   .t-moment-card {
-    min-height: 280px;
+    min-height: 260px;
   }
   .t-moment-quote {
-    padding: 22px 20px;
+    padding: 22px 18px;
   }
   .t-tabs-wrap {
     flex-direction: column;
@@ -1349,16 +1431,31 @@ button {
   .t-seg {
     flex: none;
     white-space: nowrap;
+    min-height: 40px;
     padding: 9px 15px;
     font-size: 0.82rem;
   }
   .t-rank-row {
     padding: 14px;
     gap: 10px;
+    align-items: flex-start;
+  }
+  .t-rank-left {
+    gap: 10px;
+  }
+  .t-rank-title {
+    white-space: normal;
+    line-height: 1.25;
+  }
+  .t-rank-sub {
+    white-space: normal;
+    line-height: 1.35;
+    margin-top: 2px;
   }
   .t-points-pill {
-    padding: 5px 11px;
+    padding: 6px 11px;
     font-size: 0.84rem;
+    align-self: center;
   }
   .t-card {
     padding: 16px;
@@ -1385,13 +1482,33 @@ button {
   }
   .t-footer-card {
     border-radius: 24px;
-    padding: 22px 18px;
+    padding: 22px 16px;
   }
   .t-footer-cols {
     width: 100%;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
+  }
+  .t-footer-cols a,
+  .t-footer-cols button {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (max-width: 440px) {
+  .t-podium-grid {
+    grid-template-columns: 1fr;
+  }
+  .t-wavy-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .t-outline-light-btn {
+    width: 100%;
+    text-align: center;
   }
 }
 
@@ -1411,5 +1528,9 @@ button {
   }
   .t-bento-stats {
     grid-template-columns: 1fr;
+  }
+  .t-footer-cols {
+    grid-template-columns: 1fr;
+    gap: 16px;
   }
 }

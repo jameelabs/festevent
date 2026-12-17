@@ -291,7 +291,7 @@ export default function PublicMediaCenter() {
 
       {isFullscreen && (
         <div className="fixed inset-0 z-[100] bg-[#1B1A19]/95 flex items-center justify-center">
-          <div className="absolute top-6 right-6 z-[110] flex gap-3">
+          <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-[110] flex gap-3">
             <button
               type="button"
               onClick={() => setIsFullscreen(false)}
@@ -302,7 +302,7 @@ export default function PublicMediaCenter() {
             </button>
           </div>
 
-          <div className="w-full h-full flex items-center justify-center p-4 sm:p-8">
+          <div className="w-full h-full flex items-center justify-center p-4 sm:p-8 pb-20 sm:pb-16">
             {posters.length > 0 && (() => {
               const activePoster = posters[activeSlide];
               const imgUrl =
@@ -317,9 +317,9 @@ export default function PublicMediaCenter() {
                     src={imgUrl}
                     alt={activePoster.event_name}
                     referrerPolicy="no-referrer"
-                    className="max-w-full max-h-full object-contain drop-shadow-2xl rounded-2xl"
+                    className="max-w-full max-h-[78dvh] object-contain drop-shadow-2xl rounded-2xl"
                   />
-                  <div className="absolute bottom-5 sm:bottom-8 left-1/2 -translate-x-1/2 max-w-[90vw] bg-[#FDF8F2] px-4 sm:px-6 py-2.5 sm:py-3 rounded-full border border-[#1B1A19]/15 shadow-lg">
+                  <div className="absolute bottom-2 sm:bottom-6 left-1/2 -translate-x-1/2 max-w-[92vw] bg-[#FDF8F2] px-4 sm:px-6 py-2.5 sm:py-3 rounded-full border border-[#1B1A19]/15 shadow-lg">
                     <p
                       className="text-[#1B1A19] font-extrabold text-sm sm:text-base tracking-tight truncate"
                       style={{ fontFamily: '"Bricolage Grotesque", sans-serif' }}
