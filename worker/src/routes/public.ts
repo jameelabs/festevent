@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { AppContext, D1DatabaseConnection } from '../types';
 import { hydrateRow } from './db';
-import { ensureTableSchema } from '../utils/schemaSync';
+import { ensureTableSchema, withSchemaSyncRetry } from '../utils/schemaSync';
 
 export const publicRoutes = new Hono<AppContext>();
 
@@ -150,30 +150,33 @@ function buildIndividualStandings(results: Record<string, any>[]) {
     .map((row, idx) => ({ ...row, rank: idx + 1 }));
 }
 
-publicRoutes.get('/version', async (c) => {
-  const { tenantId, festivalId } = await resolveScope(c.env.DB, {
-    tenantId: c.req.query('tenantId') || c.req.query('tenant_id'),
-    festivalId: c.req.query('festivalId') || c.req.query('festival_id'),
-    slug: c.req.query('slug') || c.req.query('subdomain'),
-    host: c.req.query('host') || c.req.header('X-Forwarded-Host') || c.req.header('Host'),
-    baseDomain: c.env.BASE_DOMAIN,
-  });
-  const rev = await c.env.DB.prepare(
-    `SELECT revision, updated_at FROM public_snapshot_revisions WHERE tenant_id = ? AND (festival_id = ? OR festival_id IS NULL) ORDER BY revision DESC LIMIT 1`,
-  )
-    .bind(tenantId, festivalId)
-    .first<{ revision: number; updated_at: string }>();
+publicRoutes.get('/version', async (c) =>
+  withSchemaSyncRetry(c.env.DB, async () => {
+    const { tenantId, festivalId } = await resolveScope(c.env.DB, {
+      tenantId: c.req.query('tenantId') || c.req.query('tenant_id'),
+      festivalId: c.req.query('festivalId') || c.req.query('festival_id'),
+      slug: c.req.query('slug') || c.req.query('subdomain'),
+      host: c.req.query('host') || c.req.header('X-Forwarded-Host') || c.req.header('Host'),
+      baseDomain: c.env.BASE_DOMAIN,
+    });
+    const rev = await c.env.DB.prepare(
+      `SELECT revision, updated_at FROM public_snapshot_revisions WHERE tenant_id = ? AND (festival_id = ? OR festival_id IS NULL) ORDER BY revision DESC LIMIT 1`,
+    )
+      .bind(tenantId, festivalId)
+      .first<{ revision: number; updated_at: string }>();
 
-  return c.json({
-    ok: true,
-    tenantId,
-    festivalId,
-    revision: Number(rev?.revision ?? 1),
-    updatedAt: rev?.updated_at ?? new Date().toISOString(),
-  });
-});
+    return c.json({
+      ok: true,
+      tenantId,
+      festivalId,
+      revision: Number(rev?.revision ?? 1),
+      updatedAt: rev?.updated_at ?? new Date().toISOString(),
+    });
+  }),
+);
 
-publicRoutes.get('/snapshot', async (c) => {
+publicRoutes.get('/snapshot', async (c) =>
+  withSchemaSyncRetry(c.env.DB, async () => {
   const { tenantId, festivalId } = await resolveScope(c.env.DB, {
     tenantId: c.req.query('tenantId') || c.req.query('tenant_id'),
     festivalId: c.req.query('festivalId') || c.req.query('festival_id'),
@@ -240,9 +243,11 @@ publicRoutes.get('/snapshot', async (c) => {
     schedules: (schedulesRes.results ?? []).map(hydrateRow),
     liveStatus: (liveRes.results ?? []).map(hydrateRow),
   });
-});
+  }),
+);
 
-publicRoutes.get('/tenants', async (c) => {
+publicRoutes.get('/tenants', async (c) =>
+  withSchemaSyncRetry(c.env.DB, async () => {
   const baseDomain = c.env.BASE_DOMAIN || 'festevent.com';
   const companyName = c.env.COMPANY_NAME || 'JAMEE Labs';
 
@@ -296,9 +301,11 @@ publicRoutes.get('/tenants', async (c) => {
     companyName,
     tenants,
   });
-});
+  }),
+);
 
-publicRoutes.get('/tenant-site', async (c) => {
+publicRoutes.get('/tenant-site', async (c) =>
+  withSchemaSyncRetry(c.env.DB, async () => {
   const baseDomain = c.env.BASE_DOMAIN || 'festevent.com';
   const companyName = c.env.COMPANY_NAME || 'JAMEE Labs';
 
@@ -426,55 +433,60 @@ publicRoutes.get('/tenant-site', async (c) => {
     liveStatus,
     media: (mediaRes.results ?? []).map(hydrateRow),
   });
-});
+  }),
+);
 
-publicRoutes.get('/media', async (c) => {
-  const { tenantId, festivalId } = await resolveScope(c.env.DB, {
-    tenantId: c.req.query('tenantId') || c.req.query('tenant_id'),
-    festivalId: c.req.query('festivalId') || c.req.query('festival_id'),
-    slug: c.req.query('slug') || c.req.query('subdomain'),
-    host: c.req.query('host') || c.req.header('X-Forwarded-Host') || c.req.header('Host'),
-    baseDomain: c.env.BASE_DOMAIN,
-  });
-  const res = await c.env.DB.prepare(
-    `SELECT * FROM generated_assets WHERE tenant_id = ? AND (festival_id = ? OR festival_id IS NULL) AND public_visible = 1 ORDER BY created_at DESC LIMIT 100`,
-  )
-    .bind(tenantId, festivalId)
-    .all<Record<string, unknown>>();
-  return c.json({
-    ok: true,
-    items: (res.results ?? []).map(hydrateRow),
-  });
-});
+publicRoutes.get('/media', async (c) =>
+  withSchemaSyncRetry(c.env.DB, async () => {
+    const { tenantId, festivalId } = await resolveScope(c.env.DB, {
+      tenantId: c.req.query('tenantId') || c.req.query('tenant_id'),
+      festivalId: c.req.query('festivalId') || c.req.query('festival_id'),
+      slug: c.req.query('slug') || c.req.query('subdomain'),
+      host: c.req.query('host') || c.req.header('X-Forwarded-Host') || c.req.header('Host'),
+      baseDomain: c.env.BASE_DOMAIN,
+    });
+    const res = await c.env.DB.prepare(
+      `SELECT * FROM generated_assets WHERE tenant_id = ? AND (festival_id = ? OR festival_id IS NULL) AND public_visible = 1 ORDER BY created_at DESC LIMIT 100`,
+    )
+      .bind(tenantId, festivalId)
+      .all<Record<string, unknown>>();
+    return c.json({
+      ok: true,
+      items: (res.results ?? []).map(hydrateRow),
+    });
+  }),
+);
 
-publicRoutes.get('/campus-category-standings', async (c) => {
-  const { tenantId, festivalId } = await resolveScope(c.env.DB, {
-    tenantId: c.req.query('tenantId') || c.req.query('tenant_id'),
-    festivalId: c.req.query('festivalId') || c.req.query('festival_id'),
-    slug: c.req.query('slug') || c.req.query('subdomain'),
-    host: c.req.query('host') || c.req.header('X-Forwarded-Host') || c.req.header('Host'),
-    baseDomain: c.env.BASE_DOMAIN,
-  });
-  const res = await c.env.DB.prepare(
-    `SELECT p.category_code, COALESCE(reg.organisation_id, p.organisation_id) AS organisation_id,
-            COALESCE(o.name, p.org_name, 'Independent') AS organisation_name,
-            SUM(COALESCE(r.points_awarded, 0)) AS total_points,
-            COUNT(*) AS result_count
-     FROM results r
-     JOIN registrations reg ON reg.id = r.registration_id
-     LEFT JOIN participants p ON p.id = COALESCE(reg.participant_id, reg.group_leader_participant_id)
-     LEFT JOIN organisations o ON o.id = COALESCE(reg.organisation_id, p.organisation_id)
-     WHERE r.tenant_id = ? AND r.festival_id = ? AND r.published = 1 AND r.public_visible = 1
-     GROUP BY p.category_code, COALESCE(reg.organisation_id, p.organisation_id), COALESCE(o.name, p.org_name, 'Independent')
-     ORDER BY p.category_code ASC, total_points DESC`,
-  )
-    .bind(tenantId, festivalId)
-    .all<Record<string, unknown>>();
+publicRoutes.get('/campus-category-standings', async (c) =>
+  withSchemaSyncRetry(c.env.DB, async () => {
+    const { tenantId, festivalId } = await resolveScope(c.env.DB, {
+      tenantId: c.req.query('tenantId') || c.req.query('tenant_id'),
+      festivalId: c.req.query('festivalId') || c.req.query('festival_id'),
+      slug: c.req.query('slug') || c.req.query('subdomain'),
+      host: c.req.query('host') || c.req.header('X-Forwarded-Host') || c.req.header('Host'),
+      baseDomain: c.env.BASE_DOMAIN,
+    });
+    const res = await c.env.DB.prepare(
+      `SELECT p.category_code, COALESCE(reg.organisation_id, p.organisation_id) AS organisation_id,
+              COALESCE(o.name, p.org_name, 'Independent') AS organisation_name,
+              SUM(COALESCE(r.points_awarded, 0)) AS total_points,
+              COUNT(*) AS result_count
+       FROM results r
+       JOIN registrations reg ON reg.id = r.registration_id
+       LEFT JOIN participants p ON p.id = COALESCE(reg.participant_id, reg.group_leader_participant_id)
+       LEFT JOIN organisations o ON o.id = COALESCE(reg.organisation_id, p.organisation_id)
+       WHERE r.tenant_id = ? AND r.festival_id = ? AND r.published = 1 AND r.public_visible = 1
+       GROUP BY p.category_code, COALESCE(reg.organisation_id, p.organisation_id), COALESCE(o.name, p.org_name, 'Independent')
+       ORDER BY p.category_code ASC, total_points DESC`,
+    )
+      .bind(tenantId, festivalId)
+      .all<Record<string, unknown>>();
 
-  return c.json({
-    ok: true,
-    tenantId,
-    festivalId,
-    standings: res.results ?? [],
-  });
-});
+    return c.json({
+      ok: true,
+      tenantId,
+      festivalId,
+      standings: res.results ?? [],
+    });
+  }),
+);

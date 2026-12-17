@@ -28,10 +28,76 @@ export const TABLE_COLUMN_MIGRATIONS: Record<string, ColumnMigrationSpec[]> = {
     { name: 'archived_at', definition: 'TEXT' },
   ],
   registrations: [
+    { name: 'checkin_status', definition: `TEXT DEFAULT 'pending'` },
     { name: 'checkin_cancelled', definition: 'INTEGER NOT NULL DEFAULT 0' },
     { name: 'general_division', definition: 'TEXT' },
     { name: 'raw_group_members', definition: `TEXT DEFAULT '[]'` },
     { name: 'substage_label', definition: 'TEXT' },
+  ],
+  attendance: [
+    { name: 'checkin_time', definition: `TEXT DEFAULT ''` },
+    { name: 'checkin_method', definition: `TEXT DEFAULT 'manual'` },
+  ],
+  tenants: [
+    { name: 'access_disabled', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'access_disabled_reason', definition: 'TEXT' },
+    { name: 'festival_template', definition: `TEXT NOT NULL DEFAULT 'festevent'` },
+    { name: 'public_slug', definition: 'TEXT' },
+    { name: 'subdomain', definition: 'TEXT' },
+    { name: 'custom_domain', definition: 'TEXT' },
+    { name: 'template_theme', definition: `TEXT NOT NULL DEFAULT 'apple-editorial'` },
+    { name: 'site_tagline', definition: 'TEXT' },
+    { name: 'site_venue', definition: 'TEXT' },
+    { name: 'site_accent_color', definition: `TEXT NOT NULL DEFAULT '#007AFF'` },
+    { name: 'site_logo_url', definition: 'TEXT' },
+    { name: 'site_hero_image_url', definition: 'TEXT' },
+    { name: 'site_config_json', definition: `TEXT NOT NULL DEFAULT '{}'` },
+  ],
+  organisations: [
+    { name: 'admin_email', definition: 'TEXT' },
+    { name: 'admin_password_temp', definition: 'TEXT' },
+    { name: 'admin_internal_email', definition: 'TEXT' },
+    { name: 'logo_url', definition: 'TEXT' },
+    { name: 'archived_at', definition: 'TEXT' },
+  ],
+  profiles: [
+    { name: 'notification_enabled', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'team_leader_code', definition: 'TEXT' },
+    { name: 'team_leader_email', definition: 'TEXT' },
+    { name: 'organisation_id', definition: 'TEXT' },
+  ],
+  tenant_feature_settings: [
+    { name: 'criteria_scoring_enabled', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'main_admin_dashboard_enabled', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'category_trophy_mode', definition: `TEXT NOT NULL DEFAULT 'standard'` },
+  ],
+  items: [
+    { name: 'group_min_members', definition: 'INTEGER DEFAULT 1' },
+    { name: 'group_max_members', definition: 'INTEGER DEFAULT 1' },
+    { name: 'max_participants_per_team', definition: 'INTEGER DEFAULT 2' },
+    { name: 'level_availability', definition: `TEXT DEFAULT '[]'` },
+    { name: 'custom_rules', definition: `TEXT DEFAULT '{}'` },
+    { name: 'source', definition: `TEXT DEFAULT 'manual'` },
+  ],
+  schedules: [
+    { name: 'expected_judge_count', definition: 'INTEGER DEFAULT 3' },
+    { name: 'official_participant_bracket', definition: 'TEXT' },
+    { name: 'is_shuffle_locked', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'shuffle_locked_at', definition: 'TEXT' },
+    { name: 'shuffle_locked_by', definition: 'TEXT' },
+    { name: 'is_public_visible', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'is_postponed', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'substage_config', definition: `TEXT DEFAULT '[]'` },
+    { name: 'notification_sent', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'bulk_break_context', definition: `TEXT DEFAULT '{}'` },
+  ],
+  results: [
+    { name: 'result_status', definition: `TEXT DEFAULT 'draft'` },
+    { name: 'public_visible', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'public_result_no', definition: 'INTEGER' },
+    { name: 'points_config_version', definition: 'INTEGER DEFAULT 1' },
+    { name: 'points_calculation', definition: `TEXT DEFAULT '{}'` },
+    { name: 'audit_log', definition: `TEXT DEFAULT '[]'` },
   ],
   group_members: [
     { name: 'member_order', definition: 'INTEGER DEFAULT 0' },
@@ -125,6 +191,9 @@ export const TABLE_COLUMN_MIGRATIONS: Record<string, ColumnMigrationSpec[]> = {
     { name: 'updated_at', definition: 'TEXT' },
   ],
   system_events: [
+    { name: 'severity', definition: `TEXT DEFAULT 'info'` },
+    { name: 'message', definition: 'TEXT' },
+    { name: 'payload', definition: `TEXT DEFAULT '{}'` },
     { name: 'event_metadata', definition: `TEXT DEFAULT '{}'` },
   ],
   export_jobs: [
@@ -191,10 +260,14 @@ export const TABLE_UNIQUE_INDEX_MIGRATIONS: Record<string, UniqueIndexSpec[]> = 
 
 const syncedTables = new Set<string>();
 const inFlightSync = new Map<string, Promise<void>>();
+let allSchemasSynced = false;
+let inFlightAllSync: Promise<void> | null = null;
 
 export function resetSchemaSyncCache(): void {
   syncedTables.clear();
   inFlightSync.clear();
+  allSchemasSynced = false;
+  inFlightAllSync = null;
 }
 
 export function isMissingSchemaFeatureError(err: unknown): boolean {
@@ -222,6 +295,8 @@ async function createUniqueIndexSafely(
       const dedupeSql = `DELETE FROM "${table}" WHERE rowid NOT IN (SELECT MAX(rowid) FROM "${table}" GROUP BY ${colsSql})`;
       await db.prepare(dedupeSql).run();
       await db.prepare(createSql).run();
+    } else if (/no such table/i.test(message)) {
+      return;
     } else {
       throw err;
     }
@@ -286,4 +361,57 @@ export async function ensureTableSchema(
 
   inFlightSync.set(table, run);
   await run;
+}
+
+export async function ensureAllSchemas(
+  db: D1DatabaseConnection,
+  force = false,
+): Promise<void> {
+  if (!force && allSchemasSynced) return;
+  if (!force && inFlightAllSync) {
+    await inFlightAllSync;
+    return;
+  }
+
+  const allTables = Array.from(
+    new Set([
+      ...Object.keys(TABLE_COLUMN_MIGRATIONS),
+      ...Object.keys(TABLE_UNIQUE_INDEX_MIGRATIONS),
+    ]),
+  );
+
+  const run = (async () => {
+    try {
+      for (const table of allTables) {
+        await ensureTableSchema(db, table, force);
+      }
+      allSchemasSynced = true;
+    } finally {
+      inFlightAllSync = null;
+    }
+  })();
+
+  inFlightAllSync = run;
+  await run;
+}
+
+export async function withSchemaSyncRetry<T>(
+  db: D1DatabaseConnection,
+  operation: () => Promise<T>,
+  preferredTables?: string[],
+): Promise<T> {
+  if (preferredTables && preferredTables.length > 0) {
+    for (const table of preferredTables) {
+      await ensureTableSchema(db, table);
+    }
+  }
+  try {
+    return await operation();
+  } catch (err) {
+    if (!isMissingSchemaFeatureError(err)) {
+      throw err;
+    }
+    await ensureAllSchemas(db, true);
+    return await operation();
+  }
 }

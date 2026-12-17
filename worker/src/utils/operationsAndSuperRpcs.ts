@@ -45,6 +45,7 @@ async function getSystemEventState(
   db: D1DatabaseConnection,
   eventType: string,
 ): Promise<{ id: string; tenant_id: string | null; data: Record<string, unknown> } | null> {
+  await ensureTableSchema(db, 'system_events');
   const row = await db
     .prepare(`SELECT id, tenant_id, payload, event_metadata FROM system_events WHERE event_type = ? LIMIT 1`)
     .bind(eventType)
@@ -64,6 +65,7 @@ async function upsertSystemEventState(
   data: Record<string, unknown>,
   now: string,
 ) {
+  await ensureTableSchema(db, 'system_events');
   const serialized = JSON.stringify(data);
   const existing = await getSystemEventState(db, eventType);
   if (existing) {

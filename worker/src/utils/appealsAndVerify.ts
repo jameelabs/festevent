@@ -125,7 +125,12 @@ export async function submitFestivalAppeal(
   if (role === 'team_leader') {
     const assignment = await db
       .prepare(
-        `SELECT organisation_id FROM team_leader_assignments WHERE user_id = ? AND is_active = 1 LIMIT 1`,
+        `SELECT ft.organisation_id
+         FROM team_leader_assignments tla
+         JOIN festival_teams ft ON ft.id = tla.festival_team_id
+         WHERE tla.user_id = ? AND tla.status = 'active' AND ft.is_active = 1
+         ORDER BY tla.created_at DESC
+         LIMIT 1`,
       )
       .bind(authUser.id)
       .first<{ organisation_id: string }>();
@@ -224,7 +229,12 @@ export async function listFestivalAppeals(
     const requestedOrgId = asCleanText(params.p_organisation_id, 128);
     const assignment = await db
       .prepare(
-        `SELECT organisation_id FROM team_leader_assignments WHERE user_id = ? AND is_active = 1 LIMIT 1`,
+        `SELECT ft.organisation_id
+         FROM team_leader_assignments tla
+         JOIN festival_teams ft ON ft.id = tla.festival_team_id
+         WHERE tla.user_id = ? AND tla.status = 'active' AND ft.is_active = 1
+         ORDER BY tla.created_at DESC
+         LIMIT 1`,
       )
       .bind(authUser.id)
       .first<{ organisation_id: string }>();
@@ -384,7 +394,7 @@ export async function verifyCredentialQr(
            COALESCE(p.chest_number, reg.entry_chest_number, '') AS chest_number,
            p.category_code AS category_code,
            COALESCE(o.name, p.org_name, 'Independent') AS organisation_name,
-           fc.name AS festival_name,
+           COALESCE(fc.custom_name, 'Festival ' || fc.festival_year) AS festival_name,
            COALESCE(i.item_name_en, i.item_name_ml, 'Competition') AS item_name,
            r.rank AS rank,
            r.grade AS grade,
@@ -431,7 +441,7 @@ export async function verifyCredentialQr(
          p.chest_number AS chest_number,
          p.category_code AS category_code,
          COALESCE(o.name, p.org_name, 'Independent') AS organisation_name,
-         fc.name AS festival_name
+         COALESCE(fc.custom_name, 'Festival ' || fc.festival_year) AS festival_name
        FROM participants p
        LEFT JOIN organisations o ON o.id = p.organisation_id
        LEFT JOIN festival_calendar fc ON fc.id = p.festival_id

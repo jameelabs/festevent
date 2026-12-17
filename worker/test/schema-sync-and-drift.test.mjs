@@ -14,6 +14,7 @@ import {
   resetSchemaSyncCache,
 } from '../src/utils/schemaSync.ts';
 import { dbRoutes, hydrateRow } from '../src/routes/db.ts';
+import { rpcRoutes } from '../src/routes/rpc.ts';
 
 function createAuthedDbApp() {
   const app = new Hono();
@@ -761,6 +762,200 @@ test('runtime schemaSync upgrades legacy leaderboard_settings, deduplicates fest
   const colsAfter = sqlite.prepare(`PRAGMA table_info('festival_calendar')`).all().map((c) => c.name);
   assert.ok(colsAfter.includes('chest_number_template'));
   assert.ok(colsAfter.includes('gender_mode'));
+
+  sqlite.close();
+});
+
+test('all worker raw SELECT/UPDATE/DELETE SQL statements prepare cleanly against worker/schema.sql with zero missing columns', () => {
+  const schemaSql = fs.readFileSync(path.join(WORKER_ROOT, 'schema.sql'), 'utf8');
+  const db = new DatabaseSync(':memory:');
+  db.exec(schemaSql);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS festival_appeals (
+      id TEXT PRIMARY KEY,
+      appeal_code TEXT NOT NULL,
+      tenant_id TEXT NOT NULL,
+      festival_id TEXT NOT NULL,
+      organisation_id TEXT,
+      organisation_name TEXT,
+      item_id TEXT,
+      item_name TEXT NOT NULL,
+      participant_id TEXT,
+      participant_name TEXT,
+      chest_number TEXT,
+      reason TEXT NOT NULL,
+      fee_receipt_ref TEXT,
+      status TEXT NOT NULL DEFAULT 'pending',
+      resolution_note TEXT,
+      submitted_by TEXT,
+      submitted_by_role TEXT,
+      resolved_by TEXT,
+      resolved_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+  `);
+
+  const workerFiles = listFilesRecursive(path.join(WORKER_ROOT, 'src'), ['.ts']);
+  const errors = [];
+
+  for (const file of workerFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    const relPath = path.relative(REPO_ROOT, file);
+    const re = /\.prepare\(\s*`([^`]+)`\s*\)/g;
+    let m;
+    while ((m = re.exec(content)) !== null) {
+      const sql = m[1].trim();
+      if (sql.includes('${')) continue;
+      if (!/^(SELECT|INSERT|UPDATE|DELETE|WITH)\b/i.test(sql)) continue;
+      if (/\borganisations_new\b/i.test(sql)) continue;
+      const line = content.slice(0, m.index).split('\n').length;
+      try {
+        db.prepare(sql);
+      } catch (err) {
+        errors.push(`${relPath}:${line}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
+  db.close();
+  assert.deepEqual(errors, [], `Invalid raw SQL queries found in worker/src:\n${errors.join('\n')}`);
+});
+
+test('RPCs auto-sync legacy system_events.event_metadata for admin_program_cards_page and handle appeals + QR verify cleanly', async () => {
+  resetSchemaSyncCache();
+  const sqlite = new DatabaseSync(':memory:');
+  const schemaSql = fs.readFileSync(path.join(WORKER_ROOT, 'schema.sql'), 'utf8');
+  sqlite.exec(schemaSql);
+
+  sqlite.exec(`
+    DROP TABLE system_events;
+    CREATE TABLE system_events (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT,
+      event_type TEXT NOT NULL,
+      severity TEXT DEFAULT 'info',
+      message TEXT,
+      payload TEXT DEFAULT '{}',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+  `);
+
+  sqlite.exec(`
+    INSERT INTO tenants (id, name, org_type) VALUES ('t-prog', 'Program Test Tenant', 'campus');
+    INSERT INTO festival_calendar (id, tenant_id, festival_year, level, custom_name, is_active)
+    VALUES ('f-prog', 't-prog', 2026, 'campus', 'Kalolsavam 2026', 1);
+    INSERT INTO organisations (id, tenant_id, name, org_type)
+    VALUES ('org-1', 't-prog', 'Alpha House', 'unit');
+    INSERT INTO users (id, email, username, password_hash, salt, role)
+    VALUES ('tl-user-1', 'tl-user-1@test.local', 'tl-user-1', 'hash', 'salt', 'team_leader');
+    INSERT INTO festival_teams (id, parent_tenant_id, festival_id, organisation_id, is_active)
+    VALUES ('ft-1', 't-prog', 'f-prog', 'org-1', 1);
+    INSERT INTO team_leader_assignments (id, festival_team_id, user_id, status)
+    VALUES ('tla-1', 'ft-1', 'tl-user-1', 'active');
+    INSERT INTO items (id, tenant_id, festival_id, item_code, item_name_ml, item_name_en, item_type, participation_type, category_codes, is_active)
+    VALUES ('item-1', 't-prog', 'f-prog', '101', 'മാപ്പിളപ്പാട്ട്', 'Mappilappattu', 'stage', 'individual', '["HS"]', 1);
+    INSERT INTO participants (id, tenant_id, festival_id, organisation_id, org_name, name, chest_number, category_code)
+    VALUES ('part-1', 't-prog', 'f-prog', 'org-1', 'Alpha House', 'Ameen', '101', 'HS');
+    INSERT INTO registrations (id, tenant_id, festival_id, item_id, participant_id, organisation_id, status, entry_chest_number)
+    VALUES ('reg-1', 't-prog', 'f-prog', 'item-1', 'part-1', 'org-1', 'approved', '101');
+    INSERT INTO results (id, tenant_id, festival_id, item_id, registration_id, total_score, rank, grade, points_awarded, published, public_visible, published_at)
+    VALUES ('res-1', 't-prog', 'f-prog', 'item-1', 'reg-1', 92, 1, 'A', 10, 1, 1, '2026-02-01T10:00:00Z');
+  `);
+
+  const db = createSqliteD1Adapter(sqlite);
+  let activeRole = 'admin';
+  let activeUserId = 'admin-1';
+
+  const app = new Hono();
+  app.use('*', async (c, next) => {
+    c.set('user', {
+      id: activeUserId,
+      email: `${activeUserId}@test.local`,
+      tenant_id: 't-prog',
+      role: activeRole,
+      is_superadmin: false,
+    });
+    await next();
+  });
+  app.route('/rpc', rpcRoutes);
+
+  const callRpc = async (fn, params) => {
+    const res = await app.request(
+      `/rpc/${fn}`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ params }),
+      },
+      { DB: db },
+    );
+    return { status: res.status, json: await res.json() };
+  };
+
+  const cards1 = await callRpc('admin_program_cards_page', {
+    p_tenant_id: 't-prog',
+    p_festival_id: 'f-prog',
+    p_page: 1,
+  });
+  assert.equal(cards1.status, 200, JSON.stringify(cards1.json));
+  assert.equal(cards1.json.error, null);
+  assert.equal(cards1.json.data.cards.length, 1);
+  assert.equal(cards1.json.data.cards[0].is_complete, true);
+
+  const toggleRes = await callRpc('set_program_intake_status', {
+    p_festival_id: 'f-prog',
+    p_item_id: 'item-1',
+    p_category_code: 'HS',
+    p_entry_kind: 'participant',
+    p_is_complete: false,
+  });
+  assert.equal(toggleRes.status, 200, JSON.stringify(toggleRes.json));
+  assert.equal(toggleRes.json.data.is_complete, false);
+
+  const cards2 = await callRpc('admin_program_cards_page', {
+    p_tenant_id: 't-prog',
+    p_festival_id: 'f-prog',
+    p_page: 1,
+  });
+  assert.equal(cards2.status, 200);
+  assert.equal(cards2.json.data.cards[0].is_complete, false);
+
+  activeRole = 'team_leader';
+  activeUserId = 'tl-user-1';
+  const appealCreate = await callRpc('submit_festival_appeal', {
+    p_tenant_id: 't-prog',
+    p_festival_id: 'f-prog',
+    p_item_id: 'item-1',
+    p_item_name: 'Mappilappattu',
+    p_reason: 'Audio mic failed during the opening stanza.',
+  });
+  assert.equal(appealCreate.status, 200, JSON.stringify(appealCreate.json));
+  assert.equal(appealCreate.json.data.organisation_id, 'org-1');
+  assert.equal(appealCreate.json.data.organisation_name, 'Alpha House');
+
+  const appealList = await callRpc('list_festival_appeals', {
+    p_tenant_id: 't-prog',
+    p_festival_id: 'f-prog',
+  });
+  assert.equal(appealList.status, 200, JSON.stringify(appealList.json));
+  assert.equal(appealList.json.data.length, 1);
+
+  const certVerify = await callRpc('verify_credential_qr', {
+    p_type: 'certificate',
+    p_id: 'res-1',
+  });
+  assert.equal(certVerify.status, 200, JSON.stringify(certVerify.json));
+  assert.equal(certVerify.json.data.verified, true);
+  assert.equal(certVerify.json.data.festival_name, 'Kalolsavam 2026');
+
+  const idVerify = await callRpc('verify_credential_qr', {
+    p_type: 'id_card',
+    p_id: 'part-1',
+  });
+  assert.equal(idVerify.status, 200, JSON.stringify(idVerify.json));
+  assert.equal(idVerify.json.data.verified, true);
+  assert.equal(idVerify.json.data.festival_name, 'Kalolsavam 2026');
 
   sqlite.close();
 });

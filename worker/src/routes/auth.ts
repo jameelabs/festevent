@@ -10,6 +10,7 @@ import {
   verifyPassword,
 } from '../utils/crypto';
 import { resolveAuthUser } from '../middleware/auth';
+import { withSchemaSyncRetry } from '../utils/schemaSync';
 
 export const authRoutes = new Hono<AppContext>();
 
@@ -123,18 +124,23 @@ export async function authenticateIdentifier(
   }
 
   const normalized = cleanIdentifier.toLowerCase();
-  const row = await db
-    .prepare(
-      `SELECT u.id, u.email, u.username, u.password_hash, u.salt, u.role AS user_role, u.is_active, u.created_at,
-              p.tenant_id, p.role AS profile_role, p.full_name, p.is_superadmin, p.organisation_id, p.team_leader_code
-       FROM users u
-       LEFT JOIN profiles p ON p.id = u.id
-       WHERE (LOWER(u.email) = ? OR LOWER(u.username) = ? OR LOWER(p.team_leader_code) = ?)
-         AND u.is_active = 1
-       LIMIT 1`,
-    )
-    .bind(normalized, normalized, normalized)
-    .first<Record<string, unknown>>();
+  const row = await withSchemaSyncRetry(
+    db,
+    () =>
+      db
+        .prepare(
+          `SELECT u.id, u.email, u.username, u.password_hash, u.salt, u.role AS user_role, u.is_active, u.created_at,
+                  p.tenant_id, p.role AS profile_role, p.full_name, p.is_superadmin, p.organisation_id, p.team_leader_code
+           FROM users u
+           LEFT JOIN profiles p ON p.id = u.id
+           WHERE (LOWER(u.email) = ? OR LOWER(u.username) = ? OR LOWER(p.team_leader_code) = ?)
+             AND u.is_active = 1
+           LIMIT 1`,
+        )
+        .bind(normalized, normalized, normalized)
+        .first<Record<string, unknown>>(),
+    ['profiles'],
+  );
 
   if (!row) {
     return { error: 'INVALID_CREDENTIALS', message: 'Invalid login credentials', status: 401 as const };

@@ -9,7 +9,7 @@ import {
   submitFestivalAppeal,
   verifyCredentialQr,
 } from '../utils/appealsAndVerify';
-import { ensureTableSchema } from '../utils/schemaSync';
+import { ensureTableSchema, withSchemaSyncRetry } from '../utils/schemaSync';
 import {
   buildParticipantScopeSql,
   getNextFestivalChestNumber,
@@ -438,10 +438,11 @@ rpcRoutes.post('/:fn', async (c) => {
   const now = new Date().toISOString();
 
   try {
-    let data: unknown = null;
-    let count: number | null = null;
+    return await withSchemaSyncRetry(db, async () => {
+      let data: unknown = null;
+      let count: number | null = null;
 
-    switch (fn) {
+      switch (fn) {
       // ======================================================================
       // AUTH & ACCESS
       // ======================================================================
@@ -3720,7 +3721,8 @@ rpcRoutes.post('/:fn', async (c) => {
       data = null;
     }
 
-    return c.json({ data, count, error: null });
+      return c.json({ data, count, error: null });
+    });
   } catch (err: any) {
     return c.json({ data: null, error: { code: 'RPC_ERROR', message: err?.message || `RPC ${fn} failed` } }, 400);
   }

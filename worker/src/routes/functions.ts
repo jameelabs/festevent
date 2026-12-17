@@ -7,6 +7,7 @@ import { generateUuid, hashPassword } from '../utils/crypto';
 import { generateTemporaryPassword, slugifyTenantSubdomain } from '../utils/organisations';
 import { fetchGoogleSheetCsv } from '../utils/googleSheets';
 import { buildPermanentDeleteTenantStatements, doesTenantConfirmNameMatch } from '../utils/tenantLifecycle';
+import { withSchemaSyncRetry } from '../utils/schemaSync';
 
 export const functionRoutes = new Hono<AppContext>();
 
@@ -16,7 +17,8 @@ functionRoutes.post('/:name', async (c) => {
   const authUser = c.get('user');
   const now = new Date().toISOString();
 
-  switch (fnName) {
+  return withSchemaSyncRetry(c.env.DB, async () => {
+    switch (fnName) {
     case 'resolve-login-identifier': {
       const username = String(body.username || body.identifier || '').trim();
       const password = String(body.password || '');
@@ -873,7 +875,8 @@ functionRoutes.post('/:name', async (c) => {
       });
     }
 
-    default:
-      return c.json({ success: true, function: fnName, data: null });
-  }
+      default:
+        return c.json({ success: true, function: fnName, data: null });
+    }
+  });
 });

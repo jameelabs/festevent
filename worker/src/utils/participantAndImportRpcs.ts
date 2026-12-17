@@ -673,13 +673,15 @@ export async function handleSetProgramIntakeStatus(
   const isComplete = Boolean(params.p_is_complete);
   if (!festivalId || !itemId) throw new Error('Festival ID and Item ID are required');
 
+  await ensureTableSchema(db, 'system_events');
   const key = `program_intake_${festivalId}`;
   const existing = await db
-    .prepare(`SELECT id, event_metadata FROM system_events WHERE event_type = ? LIMIT 1`)
+    .prepare(`SELECT id, event_metadata, payload FROM system_events WHERE event_type = ? LIMIT 1`)
     .bind(key)
-    .first<{ id: string; event_metadata: string | null }>();
-  const map: Record<string, boolean> = existing?.event_metadata
-    ? (() => { try { return JSON.parse(existing.event_metadata); } catch { return {}; } })()
+    .first<{ id: string; event_metadata: string | null; payload: string | null }>();
+  const rawExisting = existing?.event_metadata || existing?.payload;
+  const map: Record<string, boolean> = rawExisting
+    ? (() => { try { return JSON.parse(rawExisting); } catch { return {}; } })()
     : {};
   map[`${itemId}::${categoryCode}::${entryKind}`] = isComplete;
 
@@ -868,13 +870,15 @@ export async function loadProgramIntakeMapForFestival(
   db: D1DatabaseConnection,
   festivalId: string,
 ): Promise<Record<string, boolean>> {
+  await ensureTableSchema(db, 'system_events');
   const row = await db
-    .prepare(`SELECT event_metadata FROM system_events WHERE event_type = ? LIMIT 1`)
+    .prepare(`SELECT event_metadata, payload FROM system_events WHERE event_type = ? LIMIT 1`)
     .bind(`program_intake_${festivalId}`)
-    .first<{ event_metadata: string | null }>();
-  if (!row?.event_metadata) return {};
+    .first<{ event_metadata: string | null; payload: string | null }>();
+  const raw = row?.event_metadata || row?.payload;
+  if (!raw) return {};
   try {
-    const parsed = JSON.parse(row.event_metadata);
+    const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
     return {};

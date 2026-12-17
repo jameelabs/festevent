@@ -16,8 +16,11 @@ WHERE chest_number_category_range IS NULL OR TRIM(chest_number_category_range) I
 CREATE UNIQUE INDEX IF NOT EXISTS idx_festival_teams_festival_org
   ON festival_teams(festival_id, organisation_id);
 
--- 3. registrations & group_members
+-- 3. registrations, attendance & group_members
+ALTER TABLE registrations ADD COLUMN checkin_status TEXT DEFAULT 'pending';
 ALTER TABLE registrations ADD COLUMN checkin_cancelled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE attendance ADD COLUMN checkin_time TEXT DEFAULT '';
+ALTER TABLE attendance ADD COLUMN checkin_method TEXT DEFAULT 'manual';
 ALTER TABLE group_members ADD COLUMN member_order INTEGER DEFAULT 0;
 
 -- 4. scoring_rules & scoring_criteria
@@ -100,6 +103,9 @@ ALTER TABLE admin_web_push_subscriptions ADD COLUMN subscription TEXT DEFAULT '{
 ALTER TABLE admin_web_push_subscriptions ADD COLUMN updated_at TEXT;
 
 -- 8. system_events, export_jobs, participant_unit_batches, participant_unit_audit_logs, file_metadata
+ALTER TABLE system_events ADD COLUMN severity TEXT DEFAULT 'info';
+ALTER TABLE system_events ADD COLUMN message TEXT;
+ALTER TABLE system_events ADD COLUMN payload TEXT DEFAULT '{}';
 ALTER TABLE system_events ADD COLUMN event_metadata TEXT DEFAULT '{}';
 
 ALTER TABLE export_jobs ADD COLUMN progress REAL DEFAULT 0;
