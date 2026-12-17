@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { AppContext, Env } from './types';
-import { corsMiddleware } from './utils/cors';
+import { applyCorsHeaders, corsMiddleware } from './utils/cors';
 import { optionalAuthMiddleware } from './middleware/auth';
 import { authRoutes } from './routes/auth';
 import { dbRoutes } from './routes/db';
@@ -46,7 +46,7 @@ app.get('/', (c) =>
       'POST /api/auth/logout',
       'GET /api/auth/session',
       'GET /api/auth/me',
-      'GET|POST|PATCH|DELETE /api/db/:table',
+      'GET|POST|PUT|PATCH|DELETE /api/db/:table',
       'POST /api/rpc/:fn',
       'POST /api/functions/:name',
       'GET /api/public/snapshot',
@@ -99,11 +99,17 @@ app.route('/api/storage', storageRoutes);
 app.route('/api/ai', aiRoutes);
 app.route('/file', publicFileRoutes);
 
-app.notFound((c) => c.json({ error: 'NOT_FOUND', message: `Route not found: ${c.req.path}` }, 404));
+app.notFound((c) => {
+  const res = c.json({ error: 'NOT_FOUND', message: `Route not found: ${c.req.path}` }, 404);
+  applyCorsHeaders(res.headers, c.req.raw, c.env);
+  return res;
+});
 
 app.onError((err, c) => {
   console.error('[festevent-api] Unhandled error:', err);
-  return c.json({ error: 'INTERNAL_ERROR', message: err?.message || 'Internal server error' }, 500);
+  const res = c.json({ error: 'INTERNAL_ERROR', message: err?.message || 'Internal server error' }, 500);
+  applyCorsHeaders(res.headers, c.req.raw, c.env);
+  return res;
 });
 
 type WorkerBindings = Omit<Env, 'DB'> & { DB: D1Database };
@@ -130,12 +136,22 @@ export default {
     try {
       const response = await app.fetch(request, sessionEnv, ctx);
       const headers = new Headers(response.headers);
+      applyCorsHeaders(headers, request, env);
       headers.set('x-d1-bookmark', metrics.bookmark ?? session.getBookmark() ?? '');
       return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
         headers,
       });
+    } catch (err: any) {
+      console.error('[festevent-api] Fatal fetch error:', err);
+      const headers = new Headers({ 'Content-Type': 'application/json' });
+      applyCorsHeaders(headers, request, env);
+      headers.set('x-d1-bookmark', metrics.bookmark ?? session.getBookmark() ?? '');
+      return new Response(
+        JSON.stringify({ error: 'INTERNAL_ERROR', message: err?.message || 'Internal server error' }),
+        { status: 500, headers },
+      );
     } finally {
       console.log(JSON.stringify({
         event: 'request',

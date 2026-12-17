@@ -133,6 +133,24 @@ export const TABLE_COLUMN_MIGRATIONS: Record<string, ColumnMigrationSpec[]> = {
     { name: 'error_message', definition: 'TEXT' },
     { name: 'payload', definition: `TEXT DEFAULT '{}'` },
   ],
+  participants: [
+    { name: 'lock_reason', definition: 'TEXT' },
+    { name: 'lock_scope', definition: 'TEXT' },
+    { name: 'rejection_reason', definition: 'TEXT' },
+    { name: 'education_type', definition: 'TEXT' },
+    { name: 'plagiarism_ban_until', definition: 'TEXT' },
+    { name: 'registered_by', definition: 'TEXT' },
+  ],
+  import_sessions: [
+    { name: 'import_type', definition: `TEXT NOT NULL DEFAULT 'general'` },
+    { name: 'filename', definition: 'TEXT' },
+    { name: 'participants_count', definition: 'INTEGER DEFAULT 0' },
+    { name: 'registrations_count', definition: 'INTEGER DEFAULT 0' },
+    { name: 'skipped_count', definition: 'INTEGER DEFAULT 0' },
+    { name: 'error_count', definition: 'INTEGER DEFAULT 0' },
+    { name: 'report_json', definition: `TEXT DEFAULT '{}'` },
+    { name: 'completed_at', definition: 'TEXT' },
+  ],
   participant_unit_batches: [
     { name: 'target_unit_id', definition: 'TEXT' },
     { name: 'total_records', definition: 'INTEGER DEFAULT 0' },
@@ -141,6 +159,7 @@ export const TABLE_COLUMN_MIGRATIONS: Record<string, ColumnMigrationSpec[]> = {
     { name: 'success_count', definition: 'INTEGER DEFAULT 0' },
     { name: 'skipped_count', definition: 'INTEGER DEFAULT 0' },
     { name: 'failed_count', definition: 'INTEGER DEFAULT 0' },
+    { name: 'skip_reasons', definition: `TEXT DEFAULT '[]'` },
     { name: 'notes', definition: 'TEXT' },
     { name: 'started_at', definition: 'TEXT' },
     { name: 'completed_at', definition: 'TEXT' },
@@ -148,6 +167,9 @@ export const TABLE_COLUMN_MIGRATIONS: Record<string, ColumnMigrationSpec[]> = {
   participant_unit_audit_logs: [
     { name: 'old_unit_id', definition: 'TEXT' },
     { name: 'new_unit_id', definition: 'TEXT' },
+    { name: 'is_reverted', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'reverted_at', definition: 'TEXT' },
+    { name: 'changed_by', definition: 'TEXT' },
     { name: 'changed_at', definition: 'TEXT' },
   ],
   file_metadata: [

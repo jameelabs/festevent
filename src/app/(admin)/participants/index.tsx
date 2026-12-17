@@ -22,6 +22,7 @@ import { SsfTableSkeleton } from '../../../components/ui/SsfSkeleton';
 import { ParticipantExportModal, ParticipantExportKind, ExportChoice } from '@/components/participants/ParticipantExportModal';
 import { AdminBulkAddParticipantsModal } from '@/components/participants/AdminBulkAddParticipantsModal';
 import type { ExportAssignment, ExportItem, ExportParticipant, ExportSort } from '@/services/participantExportService';
+import { formatParticipantTeamName } from '../../../core/utils/resolveAssignableOrganisations';
 import {
   WorkOsBoardHeader,
   WorkOsGroup,
@@ -193,7 +194,10 @@ export default function ParticipantsList() {
   });
   const [selectedStatusById, setSelectedStatusById] = useState<Map<string, string>>(new Map());
   const selected = new Set(selectedStatusById.keys());
-  const approvableSelectedIds = Array.from(selected).filter((id) => (selectedStatusById.get(id) || 'pending').toLowerCase() !== 'approved');
+  const approvableSelectedIds = Array.from(selected).filter((id) => {
+    const s = (selectedStatusById.get(id) || 'pending').toLowerCase();
+    return s !== 'approved' && s !== 'active';
+  });
   const selectionScopeIsCurrent = selectionScope === currentSelectionScope;
   const selectionScopeMatchesSession = () => {
     const currentAuth = useAuthStore.getState();
@@ -220,7 +224,7 @@ export default function ParticipantsList() {
   const needsExportTeam = exportKind === 'slips' || exportKind === 'team_items';
   const exportTeamsQuery = useQuery({
     queryKey: ['participants', 'admin-export-teams', tenantId, userId, activeFestival?.id],
-    queryFn: () => loadAdminExportTeams(activeFestival!.id),
+    queryFn: () => loadAdminExportTeams(activeFestival!.id, tenantId),
     enabled: isExportOpen && needsExportTeam && !!activeFestival?.id && !!userId,
   });
   const exportTeams: ExportChoice[] = exportTeamsQuery.data ?? [];
@@ -268,7 +272,7 @@ export default function ParticipantsList() {
         if (exportScope !== operationScope.current || !selectionScopeMatchesSession()) throw new Error('Filters or session changed. Please retry the export.');
         await downloadParticipantsCsv(csvParticipants.map((participant: any): ExportParticipant => ({
           id: participant.id, name: participant.name, chest_number: participant.chest_number,
-          organisation_id: participant.organisation_id, organisation_name: participant.organisations?.name,
+          organisation_id: participant.organisation_id, organisation_name: participant.organisations?.name || participant.org_name || undefined,
           category_code: participant.category_code, gender: participant.gender, age: participant.age,
           status: participant.status, created_at: participant.created_at, registered_by: participant.registered_by,
         })));
@@ -298,7 +302,7 @@ export default function ParticipantsList() {
       if (exportScope !== operationScope.current || !selectionScopeMatchesSession()) throw new Error('Filters or session changed. Please retry the export.');
       const people: ExportParticipant[] = exportPeople.map((participant: any) => ({
         id: participant.id, name: participant.name, chest_number: participant.chest_number,
-        organisation_id: participant.organisation_id, organisation_name: participant.organisations?.name,
+        organisation_id: participant.organisation_id, organisation_name: participant.organisations?.name || participant.org_name || undefined,
         category_code: participant.category_code, gender: participant.gender, age: participant.age,
         status: participant.status, created_at: participant.created_at, registered_by: participant.registered_by,
       }));
@@ -374,7 +378,9 @@ export default function ParticipantsList() {
 
   const getStatusColor = (status: string) => {
     switch ((status || 'pending').toLowerCase()) {
-      case 'approved': return { bg: 'bg-core-success-soft-green-100', text: 'text-core-success-green-700', border: 'border-core-success-soft-green-200' };
+      case 'approved':
+      case 'active':
+        return { bg: 'bg-core-success-soft-green-100', text: 'text-core-success-green-700', border: 'border-core-success-soft-green-200' };
       case 'rejected': return { bg: 'bg-core-danger-soft-red-100', text: 'text-core-danger-red-700', border: 'border-core-danger-soft-red-200' };
       default: return { bg: 'bg-core-warning-soft-yellow-100', text: 'text-core-warning-yellow-700', border: 'border-core-warning-soft-yellow-200' };
     }
@@ -453,10 +459,13 @@ export default function ParticipantsList() {
     setSelectedGender('All');
   };
 
-  const approvedParticipants = filteredParticipants.filter((p: any) => (p.status || 'pending').toLowerCase() === 'approved');
+  const approvedParticipants = filteredParticipants.filter((p: any) => {
+    const s = (p.status || 'pending').toLowerCase();
+    return s === 'approved' || s === 'active';
+  });
   const pendingParticipants = filteredParticipants.filter((p: any) => {
     const s = (p.status || 'pending').toLowerCase();
-    return s !== 'approved' && s !== 'rejected';
+    return s !== 'approved' && s !== 'active' && s !== 'rejected';
   });
   const rejectedParticipants = filteredParticipants.filter((p: any) => (p.status || 'pending').toLowerCase() === 'rejected');
 
@@ -489,7 +498,7 @@ export default function ParticipantsList() {
         const isSelected = selected.has(p.id);
         const statusRaw = (p.status || 'Pending').toString();
         const statusNorm = statusRaw.toLowerCase();
-        const statusColor = statusNorm === 'approved' ? 'green' : statusNorm === 'rejected' ? 'red' : 'amber';
+        const statusColor = (statusNorm === 'approved' || statusNorm === 'active') ? 'green' : statusNorm === 'rejected' ? 'red' : 'amber';
         return (
           <TouchableOpacity
             key={p.id}
@@ -555,7 +564,7 @@ export default function ParticipantsList() {
 
             <View style={{ flex: 1.3, paddingHorizontal: width >= 768 ? 6 : 0, minWidth: 0 }}>
               <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 12.5, color: '#6E6E73' }}>
-                {p.organisations?.name || '—'}
+                {formatParticipantTeamName(p)}
               </Text>
             </View>
 
@@ -819,7 +828,7 @@ export default function ParticipantsList() {
                     >
                       <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 13.5, color: '#1D1D1F' }}>{p.name || 'Participant'}</Text>
                       <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: '#6E6E73', marginTop: 2 }}>
-                        {p.chest_number ? `#${p.chest_number}` : 'No chest no'} · {p.category_code || '—'} · {p.organisations?.name || '—'}
+                        {p.chest_number ? `#${p.chest_number}` : 'No chest no'} · {p.category_code || '—'} · {formatParticipantTeamName(p)}
                       </Text>
                       <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
                         {col.key !== 'approved' && (
@@ -878,7 +887,7 @@ export default function ParticipantsList() {
                     </View>
                     <View style={{ marginTop: 8, gap: 2 }}>
                       <Text numberOfLines={1} style={{ color: '#6E6E73', fontSize: 12 }}>Category <Text style={{ color: '#1D1D1F', fontWeight: '600' }}>{p.category_code || '—'}</Text> · Gender <Text style={{ color: '#1D1D1F', fontWeight: '600' }}>{p.gender || '—'}</Text></Text>
-                      <Text numberOfLines={1} style={{ color: '#6E6E73', fontSize: 12 }}>Team <Text style={{ color: '#1D1D1F', fontWeight: '600' }}>{p.organisations?.name || '—'}</Text></Text>
+                      <Text numberOfLines={1} style={{ color: '#6E6E73', fontSize: 12 }}>Team <Text style={{ color: '#1D1D1F', fontWeight: '600' }}>{formatParticipantTeamName(p)}</Text></Text>
                     </View>
                     <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
                       <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Change status for ${p.name}`} disabled={selectMode} onPress={(event) => { event.stopPropagation(); promptStatusChange(p); }} style={{ maxWidth: '60%' }} className={`px-3 py-1 rounded-full border ${statColor.bg} ${statColor.border}`}>

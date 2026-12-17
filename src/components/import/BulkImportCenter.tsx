@@ -106,13 +106,14 @@ export function BulkImportCenter({
   useEffect(() => {
     if (!tenantId) return;
     apiClient
-      .from('organisations')
-      .select('id, name')
-      .eq('tenant_id', tenantId)
-      .order('name', { ascending: true })
+      .rpc('get_visible_organisations', { p_tenant_id: tenantId })
       .then(({ data }) => {
         if (Array.isArray(data)) {
-          setOrganisations(data as { id: string; name: string }[]);
+          const activeOrgs = data
+            .filter((org: any) => org?.id && org?.name && !org?.archived_at)
+            .map((org: any) => ({ id: String(org.id), name: String(org.name) }))
+            .sort((a, b) => a.name.localeCompare(b.name));
+          setOrganisations(activeOrgs);
         }
       })
       .catch(() => {});

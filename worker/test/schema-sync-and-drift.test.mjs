@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
+import { Hono } from 'hono';
 import {
   TABLE_COLUMN_MIGRATIONS,
   TABLE_UNIQUE_INDEX_MIGRATIONS,
@@ -13,6 +14,22 @@ import {
   resetSchemaSyncCache,
 } from '../src/utils/schemaSync.ts';
 import { dbRoutes, hydrateRow } from '../src/routes/db.ts';
+
+function createAuthedDbApp() {
+  const app = new Hono();
+  app.use('*', async (c, next) => {
+    c.set('user', {
+      id: 'test-admin-1',
+      email: 'admin@test.local',
+      tenant_id: 'tenant-1',
+      role: 'admin',
+      is_superadmin: false,
+    });
+    await next();
+  });
+  app.route('/', dbRoutes);
+  return app;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -540,8 +557,9 @@ test('runtime schemaSync upgrades a legacy festival_calendar table and dbRoutes 
   `);
 
   const db = createSqliteD1Adapter(sqlite);
+  const authedApp = createAuthedDbApp();
   const makeRequest = (method, urlPath, body) =>
-    dbRoutes.request(
+    authedApp.request(
       urlPath,
       {
         method,
@@ -642,8 +660,9 @@ test('runtime schemaSync upgrades legacy leaderboard_settings, deduplicates fest
   `);
 
   const db = createSqliteD1Adapter(sqlite);
+  const authedApp = createAuthedDbApp();
   const makeRequest = (method, urlPath, body) =>
-    dbRoutes.request(
+    authedApp.request(
       urlPath,
       {
         method,

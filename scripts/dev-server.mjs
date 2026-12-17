@@ -275,7 +275,7 @@ async function handlePublicApi(req, res, url) {
     if (proxySpec.kind === 'passthrough') {
       const contentType = String(upstream.headers.get('content-type') || '');
       const text = await upstream.text();
-      if (!upstream.ok && !contentType.includes('application/json')) {
+      if (upstream.status >= 500 || (!upstream.ok && !contentType.includes('application/json'))) {
         return sendOfflineFallback(`HTTP ${upstream.status}`);
       }
       res.writeHead(upstream.status, {
@@ -371,6 +371,7 @@ function proxyToMetro(req, res) {
   );
 
   proxyReq.on('error', () => {
+    if (res.headersSent || res.writableEnded) return;
     const accept = String(req.headers.accept || '');
     if (accept.includes('text/html')) {
       res.writeHead(503, {
@@ -385,7 +386,53 @@ function proxyToMetro(req, res) {
     }
   });
 
+  req.on('aborted', () => proxyReq.destroy());
   req.pipe(proxyReq);
+}
+
+function proxyUpgradeToMetro(req, clientSocket, head) {
+  if (hasBuiltDist() || process.env.DEV_SERVER_STATIC_ONLY === '1') {
+    clientSocket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+    clientSocket.destroy();
+    return;
+  }
+
+  startMetroIfNeeded();
+  const metroSocket = net.connect(METRO_PORT, '127.0.0.1');
+
+  const cleanup = () => {
+    if (!clientSocket.destroyed) clientSocket.destroy();
+    if (!metroSocket.destroyed) metroSocket.destroy();
+  };
+
+  metroSocket.once('connect', () => {
+    const headerLines = [`${req.method || 'GET'} ${req.url || '/'} HTTP/${req.httpVersion || '1.1'}`];
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      const name = req.rawHeaders[i];
+      const value = req.rawHeaders[i + 1];
+      if (name.toLowerCase() === 'host') {
+        headerLines.push(`Host: 127.0.0.1:${METRO_PORT}`);
+      } else {
+        headerLines.push(`${name}: ${value}`);
+      }
+    }
+    metroSocket.write(`${headerLines.join('\r\n')}\r\n\r\n`);
+    if (head && head.length > 0) {
+      metroSocket.write(head);
+    }
+    metroSocket.pipe(clientSocket);
+    clientSocket.pipe(metroSocket);
+  });
+
+  metroSocket.on('error', () => {
+    if (!clientSocket.destroyed) {
+      clientSocket.write('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+    }
+    cleanup();
+  });
+  clientSocket.on('error', cleanup);
+  metroSocket.on('close', cleanup);
+  clientSocket.on('close', cleanup);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -481,12 +528,17 @@ const server = http.createServer(async (req, res) => {
   proxyToMetro(req, res);
 });
 
-detectApiBase().finally(() => {
-  server.listen(PORT, HOST, () => {
-    const mode = hasBuiltDist() ? 'static dist + public' : `public + Expo Metro (:${METRO_PORT})`;
-    process.stdout.write(`[festevent] Dev server listening on http://${HOST}:${PORT} (${mode}, api=${activeApiBase})\n`);
-    startMetroIfNeeded();
-  });
+server.on('upgrade', proxyUpgradeToMetro);
+
+server.on('error', (err) => {
+  process.stderr.write(`[festevent] Dev server error: ${err?.message || err}\n`);
+  process.exit(1);
+});
+
+server.listen(PORT, HOST, () => {
+  const mode = hasBuiltDist() ? 'static dist + public' : `public + lazy Expo Metro (:${METRO_PORT})`;
+  process.stdout.write(`[festevent] Dev server listening on http://${HOST}:${PORT} (${mode}, api=${activeApiBase})\n`);
+  detectApiBase().catch(() => {});
 });
 
 function shutdown() {
@@ -499,3 +551,8 @@ function shutdown() {
 
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+process.on('exit', () => {
+  if (metroChild && !metroChild.killed) {
+    metroChild.kill('SIGTERM');
+  }
+});

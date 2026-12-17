@@ -710,7 +710,7 @@ export function validateBulkRows(
                 class_std: classStd || null,
                 phone: phoneRaw || null,
                 email: emailRaw || null,
-                status: 'active',
+                status: 'approved',
               }
             : null,
       };

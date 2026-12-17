@@ -117,14 +117,17 @@ export async function fetchBulkValidationContext(
 
   if (dataset === 'participants') {
     const [orgsRes, partsRes] = await Promise.all([
-      apiClient.from('organisations').select('id, name, tenant_id').eq('tenant_id', tenantId),
+      apiClient.rpc('get_visible_organisations', { p_tenant_id: tenantId }),
       apiClient
         .from('participants')
         .select('name, dob, chest_number')
         .eq('tenant_id', tenantId)
         .eq('festival_id', festivalId),
     ]);
-    ctx.organisations = (orgsRes.data || []) as any[];
+    const visibleOrgs = Array.isArray(orgsRes.data)
+      ? orgsRes.data.filter((org: any) => !org?.archived_at)
+      : [];
+    ctx.organisations = visibleOrgs as any[];
     ctx.existingParticipants = (partsRes.data || []) as any[];
   } else if (dataset === 'items') {
     const itemsRes = await apiClient

@@ -453,14 +453,25 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
     }[];
   }>> {
     try {
-      const { data: org, error: orgErr } = await apiClient
+      let { data: org, error: orgErr } = await apiClient
         .from('organisations')
         .select('name, org_type')
         .eq('tenant_id', tenantId)
+        .is('parent_id', null)
         .limit(1)
         .maybeSingle();
 
       if (orgErr) throw orgErr;
+      if (!org) {
+        const fallbackOrg = await apiClient
+          .from('organisations')
+          .select('name, org_type')
+          .eq('tenant_id', tenantId)
+          .limit(1)
+          .maybeSingle();
+        if (fallbackOrg.error) throw fallbackOrg.error;
+        org = fallbackOrg.data;
+      }
 
       // Fetch active festival for the tenant
       const { data: activeFest, error: activeFestError } = await apiClient

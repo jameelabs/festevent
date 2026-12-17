@@ -26,6 +26,7 @@ import { SsfSheet } from '../../../../components/ui/SsfSheet';
 import { FesteventLoadingScreen } from '@/components/loading-ui/FesteventLoadingScreen';
 import { SsfDatePicker } from '../../../../components/ui/SsfDatePicker';
 import { Modal } from '@/components/ui/CoreModal';
+import { formatParticipantTeamName, resolveAssignableOrganisations } from '../../../../core/utils/resolveAssignableOrganisations';
 
 function ReadOnlyField({ label, value }: { label: string; value?: React.ReactNode }) {
   return (
@@ -104,11 +105,10 @@ export default function ParticipantDetails() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
   const [removeExistingPhoto, setRemoveExistingPhoto] = useState(false);
-  const festivalLevel = String(festival?.level || '').trim().toLowerCase();
-  const currentOrganisation = organisations.find((organisation) => organisation.tenant_id === validTenantId);
-  const availableOrganisations = festival?.chest_number_template === 'team' || festivalLevel === 'sector' || festivalLevel === 'division'
-    ? organisations.filter((organisation) => organisation.parent_id === currentOrganisation?.id)
-    : organisations;
+  const availableOrganisations = resolveAssignableOrganisations(organisations, validTenantId, {
+    chestNumberTemplate: festival?.chest_number_template,
+    festivalLevel: festival?.level,
+  });
 
   // Custom Action Modal State
   const [actionModal, setActionModal] = useState<{
@@ -255,7 +255,7 @@ export default function ParticipantDetails() {
       try {
         if (photoFile) {
           const photoTenantId = changingTeam
-            ? availableOrganisations.find((organisation) => organisation.id === selectedOrgId)?.tenant_id
+            ? availableOrganisations.find((organisation) => organisation.id === selectedOrgId)?.tenant_id || validTenantId || participant.tenant_id
             : participant.tenant_id;
           if (!photoTenantId) throw new Error('Destination team tenant could not be resolved.');
           await uploadProfilePhoto({ id: participantId, file: photoFile, tenantId: photoTenantId, festivalId: participant.festival_id });
@@ -450,9 +450,18 @@ export default function ParticipantDetails() {
           : []),
       ];
   const categoryLabel = categoryOptions.find((option) => option.value === participant.category_code)?.label || participant.category_code || '–';
-  const organisationLabel = participant.organisations
+  const organisationLabel = participant.organisations?.name
     ? `${participant.organisations.name}${participant.organisations.org_type ? ` (${participant.organisations.org_type})` : ''}`
-    : '–';
+    : formatParticipantTeamName(participant, '–');
+  const teamSelectOptions = [
+    ...availableOrganisations.map((organisation) => ({
+      label: `${organisation.name}${organisation.org_type ? ` (${organisation.org_type})` : ''}`,
+      value: organisation.id,
+    })),
+    ...(selectedOrgId && !availableOrganisations.some((organisation) => organisation.id === selectedOrgId)
+      ? [{ label: organisationLabel === '–' ? 'Current Team' : organisationLabel, value: selectedOrgId }]
+      : []),
+  ];
 
   const getStatusColor = (status: string) => {
     switch((status || 'pending').toLowerCase()) {
@@ -619,6 +628,21 @@ export default function ParticipantDetails() {
                 <SsfDatePicker value={dob} onValueChange={setDob} placeholder="Pick a date" style={isDesktopProfile ? { height: 34 } : undefined} />
               </View>
             </View>
+            {teamSelectOptions.length > 0 && (
+              <View style={{ minWidth: 0, zIndex: 45 }}>
+                <Text className={`mb-1 font-poppins-bold ${isDesktopProfile ? 'text-[10px]' : 'text-[11px]'} text-ssf-text`}>Team / Organisation</Text>
+                <SsfSelectMenu
+                  value={selectedOrgId}
+                  onValueChange={setSelectedOrgId}
+                  placeholder="-- Select Team --"
+                  accessibilityLabel="Select team or organisation"
+                  options={teamSelectOptions}
+                  searchable={teamSelectOptions.length > 7}
+                  compact
+                  keepInViewport
+                />
+              </View>
+            )}
             {!isCollegeFest && <View style={{ flexDirection: width >= 768 ? 'row' : 'column', gap: isDesktopProfile ? 8 : 12 }}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text className={`mb-1 font-poppins-bold ${isDesktopProfile ? 'text-[10px]' : 'text-[11px]'} text-ssf-text`}>Class / Standard</Text>

@@ -194,3 +194,113 @@ export function slugifyTenantSubdomain(name: string, uniqueSuffix: string): stri
   const cleanSuffix = uniqueSuffix.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6);
   return cleanSuffix ? `${base}-${cleanSuffix}` : base;
 }
+
+export async function getVisibleOrganisations(
+  db: D1DatabaseConnection,
+  tenantId: string | null | undefined,
+): Promise<Record<string, unknown>[]> {
+  const cleanTenantId = typeof tenantId === 'string' ? tenantId.trim() : '';
+  if (!cleanTenantId) {
+    const allRes = await db
+      .prepare(
+        `SELECT * FROM organisations
+         WHERE archived_at IS NULL
+         ORDER BY CASE WHEN parent_id IS NULL THEN 0 ELSE 1 END, LOWER(name) ASC, name ASC`,
+      )
+      .all<Record<string, unknown>>();
+    return allRes.results ?? [];
+  }
+
+  const res = await db
+    .prepare(
+      `WITH RECURSIVE org_tree AS (
+         SELECT o.*
+         FROM organisations o
+         WHERE o.tenant_id = ?
+            OR o.id = (SELECT organisation_id FROM tenants WHERE id = ? LIMIT 1)
+            OR o.id IN (SELECT DISTINCT ft.organisation_id FROM festival_teams ft WHERE ft.parent_tenant_id = ?)
+            OR o.id IN (SELECT DISTINCT p.organisation_id FROM participants p WHERE p.tenant_id = ? AND p.organisation_id IS NOT NULL)
+         UNION
+         SELECT child.*
+         FROM organisations child
+         INNER JOIN org_tree parent ON child.parent_id = parent.id
+       )
+       SELECT DISTINCT *
+       FROM org_tree
+       WHERE archived_at IS NULL
+       ORDER BY CASE WHEN parent_id IS NULL THEN 0 ELSE 1 END, LOWER(name) ASC, name ASC`,
+    )
+    .bind(cleanTenantId, cleanTenantId, cleanTenantId, cleanTenantId)
+    .all<Record<string, unknown>>();
+
+  return res.results ?? [];
+}
+
+export async function getVisibleOrganisationIds(
+  db: D1DatabaseConnection,
+  tenantId: string | null | undefined,
+): Promise<string[]> {
+  const rows = await getVisibleOrganisations(db, tenantId);
+  return Array.from(
+    new Set(
+      rows
+        .map((r) => (typeof r.id === 'string' ? r.id.trim() : ''))
+        .filter((id) => id.length > 0),
+    ),
+  );
+}
+
+export function buildParticipantScopeSql(
+  tenantId: string,
+  visibleOrgIds: string[],
+  alias = 'p',
+): { clause: string; bindings: unknown[] } {
+  const bindings: unknown[] = [tenantId];
+  const parts: string[] = [`${alias}.tenant_id = ?`];
+
+  if (visibleOrgIds.length > 0) {
+    parts.push(`${alias}.organisation_id IN (${visibleOrgIds.map(() => '?').join(', ')})`);
+    bindings.push(...visibleOrgIds);
+  }
+
+  parts.push(
+    `EXISTS (SELECT 1 FROM festival_calendar fc WHERE fc.id = ${alias}.festival_id AND fc.tenant_id = ?)`,
+  );
+  bindings.push(tenantId);
+
+  return {
+    clause: `(${parts.join(' OR ')})`,
+    bindings,
+  };
+}
+
+export function extractChestNumberDigits(value: unknown): number {
+  const str = String(value ?? '').trim();
+  if (!str) return 0;
+  const match = str.match(/(\d+)\s*$/);
+  if (match) {
+    const parsed = Number(match[1]);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  const anyDigits = str.replace(/\D+/g, '');
+  if (!anyDigits) return 0;
+  const parsed = Number(anyDigits);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export async function getNextFestivalChestNumber(
+  db: D1DatabaseConnection,
+  festivalId: string,
+): Promise<string> {
+  const res = await db
+    .prepare(`SELECT chest_number FROM participants WHERE festival_id = ? AND chest_number IS NOT NULL`)
+    .bind(festivalId)
+    .all<{ chest_number: string | null }>();
+  let maxNum = 100;
+  for (const row of res.results ?? []) {
+    const val = extractChestNumberDigits(row.chest_number);
+    if (val > maxNum) maxNum = val;
+  }
+  return String(maxNum + 1);
+}
+

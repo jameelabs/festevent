@@ -11,24 +11,35 @@ export const publicGetCacheMiddleware: MiddlewareHandler<AppContext> = async (c,
     return;
   }
 
+  if (typeof caches === 'undefined') {
+    await next();
+    return;
+  }
+
   const cacheKey = new Request(c.req.url, { method: 'GET' });
   const cached = await caches.default.match(cacheKey);
   if (cached) {
     if (metrics) metrics.cacheStatus = 'hit';
-    return c.newResponse(cached.body, cached);
+    const cachedBody = await cached.arrayBuffer();
+    return c.newResponse(cachedBody, cached.status as any, Object.fromEntries(cached.headers.entries()));
   }
 
   if (metrics) metrics.cacheStatus = 'miss';
   await next();
   if (c.res.status !== 200) return;
 
+  const bodyBuffer = await c.res.arrayBuffer();
   const headers = new Headers(c.res.headers);
   headers.set('Cache-Control', PUBLIC_CACHE_CONTROL);
-  const response = new Response(c.res.body, {
+  c.res = new Response(bodyBuffer, {
     status: c.res.status,
     statusText: c.res.statusText,
     headers,
   });
-  c.res = response;
-  c.executionCtx.waitUntil(caches.default.put(cacheKey, response.clone()));
+  const cacheResponse = new Response(bodyBuffer.slice(0), {
+    status: c.res.status,
+    statusText: c.res.statusText,
+    headers: new Headers(headers),
+  });
+  c.executionCtx.waitUntil(caches.default.put(cacheKey, cacheResponse));
 };

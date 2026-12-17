@@ -27,7 +27,7 @@ function filteredQuery(filters: AdminParticipantFilters, count = false, columns 
 }
 
 export async function loadAdminParticipantPage(filters: AdminParticipantFilters, page: number, pageSize: number, signal?: AbortSignal) {
-  const { data, error, count } = await filteredQuery(filters, true, 'id,name,chest_number,category_code,gender,status,is_locked,created_at,profile_slug,organisations(id,name,org_type)', signal).range(page * pageSize, (page + 1) * pageSize - 1);
+  const { data, error, count } = await filteredQuery(filters, true, 'id,name,chest_number,category_code,gender,status,is_locked,created_at,profile_slug,organisation_id,org_name,organisations(id,name,org_type)', signal).range(page * pageSize, (page + 1) * pageSize - 1);
   if (error) throw error;
   if (count == null) throw new Error('Participant count unavailable.');
   return { participants: responseRows<any>(data, 'Participant'), count };
@@ -65,17 +65,32 @@ export async function loadAdminParticipantCategories() {
 
 // Export reads are intentionally separate from the page query and run only for
 // the chosen report. All reads use the same authenticated client and table RLS.
-export async function loadAdminExportTeams(festivalId: string) {
+export async function loadAdminExportTeams(festivalId: string, tenantId?: string | null) {
   const teams = new Map<string, { id: string; label: string }>();
+  if (tenantId) {
+    const { data: visibleOrgs } = await apiClient.rpc('get_visible_organisations', { p_tenant_id: tenantId });
+    if (Array.isArray(visibleOrgs)) {
+      const activeOrgs = visibleOrgs.filter((org: any) => org?.id && org?.name && !org?.archived_at);
+      const hasChildren = activeOrgs.some((org: any) => Boolean(org.parent_id));
+      activeOrgs.forEach((org: any) => {
+        if (!hasChildren || org.parent_id || String(org.org_type || '').toLowerCase() === 'unit') {
+          teams.set(org.id, { id: org.id, label: String(org.name) });
+        }
+      });
+    }
+  }
   let lastId: string | null = null;
   for (;;) {
-    let query = apiClient.from('participants').select('id, organisation_id, organisations(id, name)')
+    let query = apiClient.from('participants').select('id, organisation_id, org_name, organisations(id, name)')
       .eq('festival_id', festivalId).order('id').limit(BATCH_SIZE);
     if (lastId) query = query.gt('id', lastId);
     const { data, error } = await query;
     if (error) throw error;
     if (!data?.length) return Array.from(teams.values()).sort((a, b) => a.label.localeCompare(b.label));
-    data.forEach((row: any) => { if (row.organisation_id && row.organisations?.name) teams.set(row.organisation_id, { id: row.organisation_id, label: row.organisations.name }); });
+    data.forEach((row: any) => {
+      const label = row.organisations?.name || row.org_name;
+      if (row.organisation_id && label) teams.set(row.organisation_id, { id: row.organisation_id, label });
+    });
     const nextId = data[data.length - 1].id;
     if (!nextId || nextId === lastId) throw new Error('Team pagination did not advance.');
     lastId = nextId;

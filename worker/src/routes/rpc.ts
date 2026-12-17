@@ -10,6 +10,28 @@ import {
   verifyCredentialQr,
 } from '../utils/appealsAndVerify';
 import { ensureTableSchema } from '../utils/schemaSync';
+import {
+  buildParticipantScopeSql,
+  getNextFestivalChestNumber,
+  getVisibleOrganisationIds,
+  getVisibleOrganisations,
+} from '../utils/organisations';
+import {
+  handleAdminChanceSheetRows,
+  handleAdminTeamProgramProgress,
+  handleCreateGeneralTeamEntry,
+  handleExecuteBulkUnitAssignment,
+  handleGetTeamLeaderParticipantAccount,
+  handleParticipantImportChunk,
+  handlePreviewBulkUnitAssignment,
+  handleRollbackUnitAssignment,
+  handleScheduleImportChunk,
+  handleSetProgramIntakeStatus,
+  handleUpdateGroupTeamRoster,
+  hydrateParticipantWithOrg,
+  loadProgramIntakeMapForFestival,
+} from '../utils/participantAndImportRpcs';
+import { handleOperationsAndSuperRpc } from '../utils/operationsAndSuperRpcs';
 
 export const rpcRoutes = new Hono<AppContext>();
 
@@ -325,10 +347,12 @@ async function buildTenantFeatureSettings(db: D1DatabaseConnection, tenantId: st
     pubSec[k] = typeof rawPubSec[k] === 'boolean' ? Boolean(rawPubSec[k]) : def;
   }
 
+  const revision = typeof raw.revision === 'number' && Number.isFinite(raw.revision) ? raw.revision : 1;
+
   if (publicOnly) {
     return {
       tenant_id: tenantId,
-      revision: 1,
+      revision,
       public_page: modules.public_page,
       public_leaderboard: modules.public_leaderboard,
       modules: { public_page: modules.public_page, public_leaderboard: modules.public_leaderboard },
@@ -338,7 +362,7 @@ async function buildTenantFeatureSettings(db: D1DatabaseConnection, tenantId: st
 
   return {
     tenant_id: tenantId,
-    revision: 1,
+    revision,
     modules,
     sections: {
       team_leader_portal: teamSec,
@@ -463,11 +487,8 @@ rpcRoutes.post('/:fn', async (c) => {
 
       case 'get_visible_organisations': {
         const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
-        const res = await db
-          .prepare(`SELECT * FROM organisations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY name ASC`)
-          .bind(tenantId)
-          .all<Record<string, unknown>>();
-        data = (res.results ?? []).map(hydrateRow);
+        const visibleOrgs = await getVisibleOrganisations(db, tenantId);
+        data = visibleOrgs.map(hydrateRow);
         break;
       }
 
@@ -510,7 +531,8 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'admin_filtered_participants': {
-        const tenantId = authUser?.tenant_id || 'fe-tenant-0001';
+        await ensureTableSchema(db, 'participants');
+        const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
         const festivalId = asString(params.p_festival_id);
         const search = asString(params.p_search);
         const category = asString(params.p_category);
@@ -518,27 +540,39 @@ rpcRoutes.post('/:fn', async (c) => {
         const gender = asString(params.p_gender);
         const itemId = asString(params.p_item_id);
 
-        const where: string[] = ['p.tenant_id = ?'];
-        const bindings: unknown[] = [tenantId];
+        const visibleOrgIds = await getVisibleOrganisationIds(db, tenantId);
+        const scope = buildParticipantScopeSql(tenantId, visibleOrgIds, 'p');
+
+        const where: string[] = [scope.clause];
+        const bindings: unknown[] = [...scope.bindings];
 
         if (festivalId) {
           where.push('p.festival_id = ?');
           bindings.push(festivalId);
         }
         if (category) {
-          where.push('p.category_code = ?');
+          where.push('UPPER(p.category_code) = UPPER(?)');
           bindings.push(category);
         }
         if (status) {
-          where.push('p.status = ?');
-          bindings.push(status);
+          const normStatus = status.trim().toLowerCase();
+          if (normStatus === 'approved' || normStatus === 'active') {
+            where.push(`LOWER(COALESCE(p.status, 'approved')) IN ('approved', 'active')`);
+          } else if (normStatus === 'pending') {
+            where.push(`LOWER(COALESCE(p.status, 'pending')) NOT IN ('approved', 'active', 'rejected', 'terminated')`);
+          } else {
+            where.push('LOWER(p.status) = LOWER(?)');
+            bindings.push(status);
+          }
         }
         if (gender) {
           where.push('LOWER(p.gender) = LOWER(?)');
           bindings.push(gender);
         }
         if (search) {
-          where.push('(LOWER(p.name) LIKE LOWER(?) OR LOWER(COALESCE(p.chest_number, \'\')) LIKE LOWER(?) OR LOWER(COALESCE(o.name, \'\')) LIKE LOWER(?))');
+          where.push(
+            `(LOWER(p.name) LIKE LOWER(?) OR LOWER(COALESCE(p.chest_number, '')) LIKE LOWER(?) OR LOWER(COALESCE(o.name, p.org_name, '')) LIKE LOWER(?))`,
+          );
           const pat = `%${search}%`;
           bindings.push(pat, pat, pat);
         }
@@ -546,6 +580,26 @@ rpcRoutes.post('/:fn', async (c) => {
           where.push('EXISTS (SELECT 1 FROM registrations r WHERE r.participant_id = p.id AND r.item_id = ?)');
           bindings.push(itemId);
         }
+
+        const allowedOrderCols: Record<string, string> = {
+          name: 'p.name',
+          created_at: 'p.created_at',
+          chest_number: 'p.chest_number',
+          category_code: 'p.category_code',
+          status: 'p.status',
+          gender: 'p.gender',
+          id: 'p.id',
+        };
+        const orderClauses = Array.isArray(options.order) && options.order.length > 0
+          ? options.order
+              .map((o) => {
+                const col = allowedOrderCols[String(o.column || '').trim()];
+                if (!col) return null;
+                return `${col} ${o.ascending === false ? 'DESC' : 'ASC'}`;
+              })
+              .filter(Boolean)
+          : [];
+        const orderSql = orderClauses.length > 0 ? orderClauses.join(', ') : 'p.created_at DESC, p.id DESC';
 
         const whereSql = `WHERE ${where.join(' AND ')}`;
         const limitSql = options.limit !== undefined ? `LIMIT ${Math.max(1, options.limit)}` : 'LIMIT 500';
@@ -560,7 +614,7 @@ rpcRoutes.post('/:fn', async (c) => {
                FROM participants p
                LEFT JOIN organisations o ON o.id = p.organisation_id
                ${whereSql}
-               ORDER BY p.created_at DESC, p.id DESC
+               ORDER BY ${orderSql}
                ${limitSql} ${offsetSql}`,
             )
             .bind(...bindings),
@@ -568,58 +622,63 @@ rpcRoutes.post('/:fn', async (c) => {
         const cntRow = cntResult.results[0] as { cnt: number } | undefined;
         count = Number(cntRow?.cnt ?? 0);
 
-        data = (res.results ?? []).map((row) => {
-          const hydrated = hydrateRow(row);
-          const org = row._org_id ? { id: row._org_id, name: row._org_name, org_type: row._org_type } : null;
-          delete hydrated._org_id;
-          delete hydrated._org_name;
-          delete hydrated._org_type;
-          return { ...hydrated, organisations: org };
-        });
+        data = (res.results ?? []).map(hydrateParticipantWithOrg);
         break;
       }
 
       case 'admin_participant_categories': {
-        const tenantId = authUser?.tenant_id || 'fe-tenant-0001';
+        const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
+        const visibleOrgIds = await getVisibleOrganisationIds(db, tenantId);
+        const scope = buildParticipantScopeSql(tenantId, visibleOrgIds, 'p');
         const res = await db
-          .prepare(`SELECT DISTINCT category_code FROM participants WHERE tenant_id = ? AND category_code IS NOT NULL ORDER BY category_code ASC`)
-          .bind(tenantId)
+          .prepare(`SELECT DISTINCT p.category_code FROM participants p WHERE ${scope.clause} AND p.category_code IS NOT NULL ORDER BY p.category_code ASC`)
+          .bind(...scope.bindings)
           .all<Record<string, unknown>>();
         data = res.results ?? [];
         break;
       }
 
       case 'get_next_festival_chest_number': {
-        const festivalId = asString(params.p_festival_id);
-        const row = await db
-          .prepare(`SELECT MAX(CAST(chest_number AS INTEGER)) AS max_num FROM participants WHERE festival_id = ?`)
-          .bind(festivalId || 'fe-fest-2026')
-          .first<{ max_num: number | null }>();
-        const nextNum = Math.max(100, Number(row?.max_num ?? 100)) + 1;
-        data = String(nextNum);
+        const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
+        data = await getNextFestivalChestNumber(db, festivalId);
         break;
       }
 
       case 'create_participant_with_chest_number': {
+        await ensureTableSchema(db, 'participants');
         const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
         const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
         const name = String(params.p_name || 'New Participant').trim();
         const categoryCode = String(params.p_category_code || 'GEN');
         const orgId = asString(params.p_organisation_id);
         const gender = String(params.p_gender || 'male');
+        const requestedStatus = asString(params.p_status) || 'approved';
+        const ageVal = params.p_age !== undefined && params.p_age !== null && params.p_age !== '' ? Number(params.p_age) : null;
+        const publicProfileEnabled = params.p_public_profile_enabled === false ? 0 : 1;
+        const showOrgPublic = params.p_show_organisation_public === false ? 0 : 1;
 
-        const maxRow = await db
-          .prepare(`SELECT MAX(CAST(chest_number AS INTEGER)) AS max_num FROM participants WHERE festival_id = ?`)
-          .bind(festivalId)
-          .first<{ max_num: number | null }>();
-        const chestNumber = asString(params.p_chest_number) || String(Math.max(100, Number(maxRow?.max_num ?? 100)) + 1);
+        let orgRow: { id: string; name: string; org_type: string | null } | null = null;
+        if (orgId) {
+          orgRow = await db
+            .prepare(`SELECT id, name, org_type FROM organisations WHERE id = ? LIMIT 1`)
+            .bind(orgId)
+            .first<{ id: string; name: string; org_type: string | null }>();
+        }
+        const resolvedOrgName = orgRow?.name ?? asString(params.p_org_name);
+
+        const chestNumber = asString(params.p_chest_number) || (await getNextFestivalChestNumber(db, festivalId));
         const id = generateUuid();
-        const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${chestNumber}`;
+        const slugBase = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'participant';
+        const slug = `${slugBase}-${chestNumber}-${id.slice(0, 4)}`;
 
         const inserted = await db
           .prepare(
-            `INSERT INTO participants (id, tenant_id, festival_id, organisation_id, name, gender, dob, category_code, chest_number, unique_code, phone, email, status, is_verified, profile_slug, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?)
+            `INSERT INTO participants (
+               id, tenant_id, festival_id, organisation_id, org_name, name, gender, dob,
+               category_code, chest_number, unique_code, phone, email, age, class_std,
+               education_type, public_profile_enabled, show_organisation_public,
+               status, is_verified, profile_slug, created_at, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
              RETURNING *`,
           )
           .bind(
@@ -627,6 +686,7 @@ rpcRoutes.post('/:fn', async (c) => {
             tenantId,
             festivalId,
             orgId,
+            resolvedOrgName,
             name,
             gender,
             asString(params.p_dob),
@@ -635,57 +695,114 @@ rpcRoutes.post('/:fn', async (c) => {
             `FE-${chestNumber}`,
             asString(params.p_phone),
             asString(params.p_email),
+            Number.isFinite(ageVal) ? ageVal : null,
+            asString(params.p_class_std),
+            asString(params.p_education_type),
+            publicProfileEnabled,
+            showOrgPublic,
+            requestedStatus,
             slug,
             now,
             now,
           )
           .first<Record<string, unknown>>();
 
-        data = inserted ? hydrateRow(inserted) : null;
+        data = inserted
+          ? hydrateParticipantWithOrg({
+              ...inserted,
+              _org_id: orgRow?.id ?? null,
+              _org_name: resolvedOrgName,
+              _org_type: orgRow?.org_type ?? null,
+            })
+          : null;
         break;
       }
 
       case 'admin_bulk_create_participants': {
-        const rows = parseJsonArray<Record<string, unknown>>(params.p_participants || params.p_rows);
+        await ensureTableSchema(db, 'participants');
         const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
         const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
-        const maxRow = await db
-          .prepare(`SELECT MAX(CAST(chest_number AS INTEGER)) AS max_num FROM participants WHERE festival_id = ?`)
-          .bind(festivalId)
-          .first<{ max_num: number | null }>();
-        let nextChest = Math.max(100, Number(maxRow?.max_num ?? 100)) + 1;
-        const statements: D1PreparedStatement[] = [];
+        let nextChest = Number(await getNextFestivalChestNumber(db, festivalId));
 
+        if (Array.isArray(params.p_names)) {
+          const names = (params.p_names as unknown[]).map((n) => String(n ?? '').trim()).filter(Boolean);
+          const orgId = asString(params.p_organisation_id);
+          const categoryCode = String(params.p_category_code || 'GEN');
+          const gender = String(params.p_gender || 'boys');
+          let orgName: string | null = null;
+          if (orgId) {
+            const orgRow = await db.prepare(`SELECT name FROM organisations WHERE id = ? LIMIT 1`).bind(orgId).first<{ name: string }>();
+            orgName = orgRow?.name ?? null;
+          }
+          const statements: D1PreparedStatement[] = [];
+          for (const name of names) {
+            const id = generateUuid();
+            const chest = String(nextChest++);
+            const slugBase = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'participant';
+            const slug = `${slugBase}-${chest}-${id.slice(0, 4)}`;
+            statements.push(
+              db
+                .prepare(
+                  `INSERT INTO participants (
+                     id, tenant_id, festival_id, organisation_id, org_name, name, gender, category_code,
+                     chest_number, unique_code, status, is_verified, profile_slug, created_at, updated_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1, ?, ?, ?)`,
+                )
+                .bind(id, tenantId, festivalId, orgId, orgName, name, gender, categoryCode, chest, `FE-${chest}`, slug, now, now),
+            );
+          }
+          if (statements.length > 0) await db.batch(statements);
+          data = statements.length;
+          break;
+        }
+
+        const rows = parseJsonArray<Record<string, unknown>>(params.p_participants || params.p_rows);
+        const orgIdsToFetch = Array.from(new Set(rows.map((r) => asString(r.organisation_id)).filter(Boolean))) as string[];
+        const orgNameMap = new Map<string, string>();
+        if (orgIdsToFetch.length > 0) {
+          const orgRes = await db
+            .prepare(`SELECT id, name FROM organisations WHERE id IN (${orgIdsToFetch.map(() => '?').join(', ')})`)
+            .bind(...orgIdsToFetch)
+            .all<{ id: string; name: string }>();
+          for (const o of orgRes.results ?? []) orgNameMap.set(o.id, o.name);
+        }
+
+        const statements: D1PreparedStatement[] = [];
         for (const item of rows) {
           const id = generateUuid();
           const name = String(item.name || 'Participant').trim();
           const chest = item.chest_number ? String(item.chest_number) : String(nextChest++);
-          const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${chest}-${id.slice(0, 4)}`;
-          const statement = db
-            .prepare(
-              `INSERT INTO participants (id, tenant_id, festival_id, organisation_id, name, gender, category_code, chest_number, unique_code, status, is_verified, profile_slug, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', 1, ?, ?, ?) RETURNING *`,
-            )
-            .bind(
-              id,
-              tenantId,
-              festivalId,
-              item.organisation_id ? String(item.organisation_id) : null,
-              name,
-              String(item.gender || 'male'),
-              String(item.category_code || 'GEN'),
-              chest,
-              `FE-${chest}`,
-              slug,
-              now,
-              now,
-            );
-          statements.push(statement);
+          const itemOrgId = asString(item.organisation_id);
+          const itemOrgName = (itemOrgId ? orgNameMap.get(itemOrgId) : null) ?? asString(item.org_name);
+          const slugBase = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'participant';
+          const slug = `${slugBase}-${chest}-${id.slice(0, 4)}`;
+          statements.push(
+            db
+              .prepare(
+                `INSERT INTO participants (
+                   id, tenant_id, festival_id, organisation_id, org_name, name, gender, category_code,
+                   chest_number, unique_code, status, is_verified, profile_slug, created_at, updated_at
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 1, ?, ?, ?) RETURNING *`,
+              )
+              .bind(
+                id,
+                tenantId,
+                festivalId,
+                itemOrgId,
+                itemOrgName,
+                name,
+                String(item.gender || 'male'),
+                String(item.category_code || 'GEN'),
+                chest,
+                `FE-${chest}`,
+                slug,
+                now,
+                now,
+              ),
+          );
         }
-        const results = statements.length > 0
-          ? await db.batch<Record<string, unknown>>(statements)
-          : [];
-        data = results.flatMap((result) => (result.results ?? []).map(hydrateRow));
+        const results = statements.length > 0 ? await db.batch<Record<string, unknown>>(statements) : [];
+        data = results.flatMap((result) => (result.results ?? []).map(hydrateParticipantWithOrg));
         break;
       }
 
@@ -700,7 +817,7 @@ rpcRoutes.post('/:fn', async (c) => {
 
       case 'revoke_termination': {
         await db
-          .prepare(`UPDATE participants SET is_terminated = 0, status = 'active', termination_reason = NULL, updated_at = ? WHERE id = ?`)
+          .prepare(`UPDATE participants SET is_terminated = 0, status = 'approved', termination_reason = NULL, updated_at = ? WHERE id = ?`)
           .bind(now, asString(params.p_participant_id))
           .run();
         data = { ok: true };
@@ -708,11 +825,57 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'transfer_participant_team': {
+        const participantId = asString(params.p_participant_id);
+        const targetOrgId = asString(
+          params.p_new_org_id || params.p_organisation_id || params.p_target_organisation_id,
+        );
+        if (!participantId || !targetOrgId) {
+          throw new Error('Participant ID and target team organisation ID are required');
+        }
+        const existingPart = await db
+          .prepare(`SELECT id, tenant_id, organisation_id FROM participants WHERE id = ? LIMIT 1`)
+          .bind(participantId)
+          .first<{ id: string; tenant_id: string; organisation_id: string | null }>();
+        if (!existingPart) throw new Error('Participant not found');
+
+        const targetOrg = await db
+          .prepare(`SELECT id, name FROM organisations WHERE id = ? LIMIT 1`)
+          .bind(targetOrgId)
+          .first<{ id: string; name: string }>();
+        if (!targetOrg) throw new Error('Target team organisation not found');
+
         await db
-          .prepare(`UPDATE participants SET organisation_id = ?, updated_at = ? WHERE id = ?`)
-          .bind(asString(params.p_organisation_id || params.p_target_organisation_id), now, asString(params.p_participant_id))
+          .prepare(`UPDATE participants SET organisation_id = ?, org_name = ?, updated_at = ? WHERE id = ?`)
+          .bind(targetOrg.id, targetOrg.name, now, participantId)
           .run();
-        data = { ok: true };
+
+        await db
+          .prepare(`UPDATE registrations SET organisation_id = ?, updated_at = ? WHERE participant_id = ? AND is_group_registration = 0`)
+          .bind(targetOrg.id, now, participantId)
+          .run();
+
+        await db
+          .prepare(
+            `INSERT INTO participant_unit_audit_logs (
+               id, tenant_id, participant_id, previous_organisation_id, new_organisation_id,
+               old_unit_id, new_unit_id, is_reverted, changed_by, changed_at, created_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+          )
+          .bind(
+            generateUuid(),
+            existingPart.tenant_id,
+            participantId,
+            existingPart.organisation_id,
+            targetOrg.id,
+            existingPart.organisation_id,
+            targetOrg.id,
+            authUser?.id || null,
+            now,
+            now,
+          )
+          .run();
+
+        data = { ok: true, organisation_id: targetOrg.id, org_name: targetOrg.name };
         break;
       }
 
@@ -879,6 +1042,7 @@ rpcRoutes.post('/:fn', async (c) => {
           .bind(festivalId)
           .all<{ item_id: string; cnt: number }>();
         const regCountMap = new Map((regsRes.results ?? []).map((r) => [r.item_id, Number(r.cnt)]));
+        const intakeMap = festivalId ? await loadProgramIntakeMapForFestival(db, festivalId) : {};
 
         const allCards: Record<string, unknown>[] = [];
         const cats = new Set<string>();
@@ -900,11 +1064,14 @@ rpcRoutes.post('/:fn', async (c) => {
             if (search && !label.includes(search)) continue;
 
             const assignedCount = regCountMap.get(String(item.id)) ?? 0;
+            const entryKind = item.participation_type === 'group' ? 'general_team' : 'participant';
+            const intakeKey = `${String(item.id)}::${String(cat).toUpperCase()}::${entryKind}`;
+            const intakeOverride = intakeMap[intakeKey];
             allCards.push({
               item,
               category: cat,
-              kind: item.participation_type === 'group' ? 'general_team' : 'participant',
-              is_complete: assignedCount > 0,
+              kind: entryKind,
+              is_complete: intakeOverride !== undefined ? Boolean(intakeOverride) : assignedCount > 0,
               assigned_count: assignedCount,
               over_limit_teams: 0,
             });
@@ -937,15 +1104,15 @@ rpcRoutes.post('/:fn', async (c) => {
           isRpcGeneralCode(catUpper) ||
           festCats.some((c) => c.code === catUpper && c.is_general === 1)
         );
+        const visibleOrgIds = await getVisibleOrganisationIds(db, tenantId);
 
-        const [regsRes, partsRes, orgsRes] = await db.batch<Record<string, unknown>>([
+        const [regsRes, partsRes] = await db.batch<Record<string, unknown>>([
           db
             .prepare(`SELECT * FROM registrations WHERE festival_id = ? AND item_id = ?`)
             .bind(festivalId, itemId),
           db
             .prepare(`SELECT * FROM participants WHERE festival_id = ? ${category && !isGeneralFilter ? 'AND UPPER(category_code) = ?' : ''} AND is_terminated = 0 ORDER BY chest_number ASC`)
             .bind(...(category && !isGeneralFilter ? [festivalId, catUpper] : [festivalId])),
-          db.prepare(`SELECT id FROM organisations WHERE tenant_id = ? AND archived_at IS NULL`).bind(tenantId),
         ]);
 
         let participantsRows = (partsRes.results ?? []).map(hydrateRow);
@@ -958,7 +1125,7 @@ rpcRoutes.post('/:fn', async (c) => {
         data = {
           participants: participantsRows,
           registrations: (regsRes.results ?? []).map(hydrateRow),
-          organisation_ids: (orgsRes.results ?? []).map((o) => o.id),
+          organisation_ids: visibleOrgIds,
         };
         break;
       }
@@ -2069,18 +2236,26 @@ rpcRoutes.post('/:fn', async (c) => {
       case 'super_get_tenant_control_data': {
         await ensureTableSchema(db, 'festival_calendar');
         const tenantId = asString(params.p_tenant_id) || 'fe-tenant-0001';
-        const [tenantResult, settingsResult, orgs, festivals] = await db.batch<Record<string, unknown>>([
-          db.prepare(`SELECT * FROM tenants WHERE id = ? LIMIT 1`).bind(tenantId),
-          db.prepare(`SELECT * FROM tenant_feature_settings WHERE tenant_id = ? LIMIT 1`).bind(tenantId),
-          db.prepare(`SELECT * FROM organisations WHERE tenant_id = ?`).bind(tenantId),
-          db.prepare(`SELECT * FROM festival_calendar WHERE tenant_id = ?`).bind(tenantId),
+        const [tenantResult, festivals, visibleOrgs] = await Promise.all([
+          db.prepare(`SELECT * FROM tenants WHERE id = ? LIMIT 1`).bind(tenantId).first<Record<string, unknown>>(),
+          db.prepare(`SELECT * FROM festival_calendar WHERE tenant_id = ?`).bind(tenantId).all<Record<string, unknown>>(),
+          getVisibleOrganisations(db, tenantId),
         ]);
-        const tenant = tenantResult.results[0] ?? null;
-        const settings = settingsResult.results[0] ?? null;
+        const tenantHydrated = tenantResult ? hydrateRow(tenantResult) : null;
+        if (tenantHydrated) {
+          const rootOrg =
+            visibleOrgs.find((o) => o.id === tenantHydrated.organisation_id) ||
+            visibleOrgs.find((o) => !o.parent_id) ||
+            visibleOrgs[0];
+          tenantHydrated.organisation_name = rootOrg?.name ?? null;
+          if (!tenantHydrated.organisation_id && rootOrg?.id) {
+            tenantHydrated.organisation_id = rootOrg.id;
+          }
+        }
         data = {
-          tenant: tenant ? hydrateRow(tenant) : null,
-          settings: settings ? hydrateRow(settings) : null,
-          organisations: (orgs.results ?? []).map(hydrateRow),
+          tenant: tenantHydrated,
+          settings: await buildTenantFeatureSettings(db, tenantId, false),
+          organisations: visibleOrgs.map(hydrateRow),
           festivals: (festivals.results ?? []).map(hydrateRow),
         };
         break;
@@ -2206,16 +2381,26 @@ rpcRoutes.post('/:fn', async (c) => {
 
       case 'super_update_tenant_modules': {
         const tenantId = asString(params.p_tenant_id) || 'fe-tenant-0001';
-        const settingsJson = JSON.stringify(params.p_modules || params.p_settings || {});
+        const current = await buildTenantFeatureSettings(db, tenantId, false);
+        const nextRevision = asNumber(current.revision, 1) + 1;
+        const nextPayload = {
+          revision: nextRevision,
+          modules: params.p_modules && typeof params.p_modules === 'object' ? params.p_modules : current.modules,
+          sections: params.p_sections && typeof params.p_sections === 'object' ? params.p_sections : current.sections,
+        };
         await db
           .prepare(
             `INSERT INTO tenant_feature_settings (tenant_id, settings_json, updated_at)
              VALUES (?, ?, ?)
              ON CONFLICT(tenant_id) DO UPDATE SET settings_json = excluded.settings_json, updated_at = excluded.updated_at`,
           )
-          .bind(tenantId, settingsJson, now)
+          .bind(tenantId, JSON.stringify(nextPayload), now)
           .run();
-        data = { ok: true };
+        await db
+          .prepare(`INSERT INTO tenant_audit_logs (id, tenant_id, actor_user_id, action, details, created_at) VALUES (?, ?, ?, 'update_modules', ?, ?)`)
+          .bind(generateUuid(), tenantId, authUser?.id || null, JSON.stringify({ table_name: 'tenant_feature_settings', revision: nextRevision }), now)
+          .run();
+        data = await buildTenantFeatureSettings(db, tenantId, false);
         break;
       }
 
@@ -3161,22 +3346,116 @@ rpcRoutes.post('/:fn', async (c) => {
 
       case 'smart_announcer_teams': {
         const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
-        const res = await db.prepare(`SELECT id, name, org_type FROM organisations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY name ASC`).bind(tenantId).all<Record<string, unknown>>();
-        data = res.results ?? [];
+        const visible = await getVisibleOrganisations(db, tenantId);
+        const childTeams = visible.filter((o) => Boolean(o.parent_id) || o.org_type === 'unit');
+        const list = childTeams.length > 0 ? childTeams : visible;
+        data = list.map((o) => ({ id: o.id, name: o.name, org_type: o.org_type }));
         break;
       }
 
-      case 'smart_announcer_get_queue':
-      case 'smart_announcer_admin_queue':
-      case 'smart_announcer_device_queue': {
+      case 'smart_announcer_admin_queue': {
         const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
-        const res = await db.prepare(`SELECT * FROM smart_announcer_queue WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 100`).bind(tenantId).all<Record<string, unknown>>();
-        data = (res.results ?? []).map(hydrateRow);
+        const res = await db
+          .prepare(`SELECT schedule_id AS item_id, announced_at, created_at FROM smart_announcer_queue WHERE tenant_id = ? ORDER BY created_at ASC LIMIT 100`)
+          .bind(tenantId)
+          .all<Record<string, unknown>>();
+        data = (res.results ?? []).map((r, idx) => ({
+          item_id: String(r.item_id || ''),
+          queue_position: idx + 1,
+          announced_at: r.announced_at ?? null,
+        }));
+        break;
+      }
+
+      case 'smart_announcer_get_queue': {
+        const token = asString(params.p_token);
+        const cred = token
+          ? await db
+              .prepare(`SELECT tenant_id, pin_code FROM smart_announcer_credentials WHERE device_name = ? AND is_active = 1 LIMIT 1`)
+              .bind(token)
+              .first<{ tenant_id: string; pin_code: string | null }>()
+          : null;
+        if (cred?.pin_code) {
+          return c.json({ data: null, error: { code: '42501', message: 'PIN required for announcer session' } }, 403);
+        }
+        const tenantId = cred?.tenant_id || asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
+        const res = await db
+          .prepare(
+            `SELECT q.schedule_id AS item_id, q.announced_at, COALESCE(i.item_name_en, i.item_name_ml, 'Program') AS item_name, i.category_codes
+             FROM smart_announcer_queue q
+             LEFT JOIN items i ON i.id = q.schedule_id
+             WHERE q.tenant_id = ?
+             ORDER BY q.created_at ASC LIMIT 100`,
+          )
+          .bind(tenantId)
+          .all<Record<string, unknown>>();
+        data = (res.results ?? []).map((r, idx) => ({
+          item_id: String(r.item_id || ''),
+          item_name: String(r.item_name || 'Program'),
+          queue_position: idx + 1,
+          announced_at: r.announced_at ?? null,
+          category_codes: parseJsonArray<string>(r.category_codes),
+          result_details: [],
+        }));
+        break;
+      }
+
+      case 'smart_announcer_device_queue': {
+        const token = asString(params.p_token);
+        const deviceToken = asString(params.p_device_token);
+        const markItemId = asString(params.p_item_id);
+        const sessionRow = deviceToken
+          ? await db
+              .prepare(
+                `SELECT s.tenant_id FROM smart_announcer_sessions s
+                 JOIN smart_announcer_credentials c ON c.id = s.credential_id
+                 WHERE s.device_token = ? AND c.device_name = ? AND c.is_active = 1 LIMIT 1`,
+              )
+              .bind(deviceToken, token)
+              .first<{ tenant_id: string }>()
+          : null;
+        if (!sessionRow) {
+          data = { status: 'closed', items: [] };
+          break;
+        }
+        if (markItemId) {
+          await db
+            .prepare(`UPDATE smart_announcer_queue SET status = 'announced', announced_at = ? WHERE tenant_id = ? AND schedule_id = ?`)
+            .bind(now, sessionRow.tenant_id, markItemId)
+            .run();
+        }
+        const res = await db
+          .prepare(
+            `SELECT q.schedule_id AS item_id, q.announced_at, COALESCE(i.item_name_en, i.item_name_ml, 'Program') AS item_name, i.category_codes
+             FROM smart_announcer_queue q
+             LEFT JOIN items i ON i.id = q.schedule_id
+             WHERE q.tenant_id = ?
+             ORDER BY q.created_at ASC LIMIT 100`,
+          )
+          .bind(sessionRow.tenant_id)
+          .all<Record<string, unknown>>();
+        data = {
+          status: 'ok',
+          items: (res.results ?? []).map((r) => ({
+            item_id: String(r.item_id || ''),
+            item_name: String(r.item_name || 'Program'),
+            announced_at: r.announced_at ?? null,
+            category_codes: parseJsonArray<string>(r.category_codes),
+            result_details: [],
+          })),
+        };
         break;
       }
 
       case 'smart_announcer_access_mode': {
-        data = { mode: 'standard', enabled: true };
+        const token = asString(params.p_token);
+        const cred = token
+          ? await db
+              .prepare(`SELECT pin_code FROM smart_announcer_credentials WHERE device_name = ? AND is_active = 1 LIMIT 1`)
+              .bind(token)
+              .first<{ pin_code: string | null }>()
+          : null;
+        data = cred?.pin_code ? 'pin' : 'standard';
         break;
       }
 
@@ -3329,18 +3608,75 @@ rpcRoutes.post('/:fn', async (c) => {
         break;
       }
 
-      default: {
-        // Safe fallback for auxiliary RPCs so no UI screen crashes with 500
-        const expectsArray =
-          fn.startsWith('get_') ||
-          fn.startsWith('list_') ||
-          fn.includes('_rows') ||
-          fn.includes('_logs') ||
-          fn.includes('_requests') ||
-          fn.includes('_substages') ||
-          fn.includes('_ids');
-        data = expectsArray ? [] : { ok: true, rpc: fn };
+      case 'preview_bulk_unit_assignment': {
+        data = await handlePreviewBulkUnitAssignment(db, authUser, params);
         break;
+      }
+
+      case 'execute_bulk_unit_assignment': {
+        data = await handleExecuteBulkUnitAssignment(db, authUser, params, now);
+        break;
+      }
+
+      case 'rollback_unit_assignment': {
+        data = await handleRollbackUnitAssignment(db, params, now);
+        break;
+      }
+
+      case 'execute_junior_import_chunk':
+      case 'execute_senior_import_chunk':
+      case 'execute_upper_primary_import_chunk':
+      case 'execute_lp_import_chunk':
+      case 'execute_hs_import_chunk':
+      case 'execute_hss_import_chunk':
+      case 'execute_general_import_chunk': {
+        data = await handleParticipantImportChunk(db, fn, authUser, params, now);
+        break;
+      }
+
+      case 'execute_schedule_import_chunk': {
+        data = await handleScheduleImportChunk(db, authUser, params, now);
+        break;
+      }
+
+      case 'create_general_team_entry': {
+        data = await handleCreateGeneralTeamEntry(db, authUser, params, now);
+        break;
+      }
+
+      case 'update_group_team_roster': {
+        data = await handleUpdateGroupTeamRoster(db, params, now);
+        break;
+      }
+
+      case 'set_program_intake_status': {
+        data = await handleSetProgramIntakeStatus(db, authUser, params, now);
+        break;
+      }
+
+      case 'get_admin_team_program_progress': {
+        data = await handleAdminTeamProgramProgress(db, params);
+        break;
+      }
+
+      case 'get_team_leader_participant_account': {
+        data = await handleGetTeamLeaderParticipantAccount(db, params);
+        break;
+      }
+
+      case 'admin_chance_sheet_rows': {
+        data = await handleAdminChanceSheetRows(db, authUser, params);
+        break;
+      }
+
+      default: {
+        const delegated = await handleOperationsAndSuperRpc(db, fn, authUser, params, now);
+        if (delegated.handled) {
+          data = delegated.data;
+          if (delegated.count !== undefined) count = delegated.count;
+          break;
+        }
+        return c.json({ data: null, error: { code: 'RPC_NOT_FOUND', message: `Unsupported RPC function: ${fn}` } }, 404);
       }
     }
 

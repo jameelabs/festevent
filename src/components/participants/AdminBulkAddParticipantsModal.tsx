@@ -8,6 +8,7 @@ import { useFestivalCategories } from '@/core/hooks/useFestivalCategories';
 import { CATEGORIES } from '@/constants/categories';
 import { participantService, type OrganisationOption } from '@/services/participantService';
 import { parseParticipantNames } from '@/core/utils/bulkParticipantInput';
+import { resolveAssignableOrganisations } from '@/core/utils/resolveAssignableOrganisations';
 
 type Props = {
   visible: boolean;
@@ -54,12 +55,14 @@ export function AdminBulkAddParticipantsModal({
     return () => { cancelled = true; };
   }, [visible, tenantId]);
 
-  const currentOrganisation = organisations.find((organisation) => organisation.tenant_id === tenantId);
-  const scopedOrganisations = useMemo(() => (
-    chestNumberTemplate === 'team' || ['sector', 'division'].includes(String(festivalLevel || '').toLowerCase())
-      ? organisations.filter((organisation) => organisation.parent_id === currentOrganisation?.id)
-      : organisations
-  ), [chestNumberTemplate, currentOrganisation?.id, festivalLevel, organisations]);
+  const scopedOrganisations = useMemo(
+    () =>
+      resolveAssignableOrganisations(organisations, tenantId, {
+        chestNumberTemplate,
+        festivalLevel,
+      }),
+    [chestNumberTemplate, festivalLevel, organisations, tenantId],
+  );
   const activeCategories = (categoriesQuery.data ?? []).filter((item) => item.is_active);
   const categoriesByCode = new Map<string, { label: string; value: string }>();
   if (festivalTemplate !== 'college_fest') {
@@ -86,8 +89,11 @@ export function AdminBulkAddParticipantsModal({
 
     setSaving(true);
     try {
+      const targetOrg =
+        scopedOrganisations.find((item) => item.id === teamId) ||
+        organisations.find((item) => item.id === teamId);
       const count = await participantService.createParticipantsWithChestNumbers({
-        tenant_id: tenantId, festival_id: festivalId, organisation_id: teamId,
+        tenant_id: targetOrg?.tenant_id || tenantId, festival_id: festivalId, organisation_id: teamId,
         category_code: category, gender, names,
       });
       reset();

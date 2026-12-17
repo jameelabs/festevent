@@ -31,6 +31,7 @@ import {
   type CategoryCode,
 } from '../../../core/utils/participantValidation';
 import { participantService, type OrganisationOption } from '../../../services/participantService';
+import { resolveAssignableOrganisations } from '../../../core/utils/resolveAssignableOrganisations';
 
 const CATEGORY_LABELS: Record<CategoryCode, string> = {
   LP: 'LP – Lower Primary (Class 1–4)',
@@ -128,10 +129,14 @@ export default function AddParticipant() {
   const [loading, setLoading] = useState(false);
 
   const festivalLevel = String(activeFestival?.level || '').trim().toLowerCase();
-  const currentOrganisation = organisations.find(organisation => organisation.tenant_id === validTenantId);
-  const availableOrganisations = (activeFestival?.chest_number_template === 'team' || festivalLevel === 'sector' || festivalLevel === 'division')
-    ? organisations.filter(organisation => organisation.parent_id === currentOrganisation?.id)
-    : organisations;
+  const availableOrganisations = useMemo(
+    () =>
+      resolveAssignableOrganisations(organisations, validTenantId, {
+        chestNumberTemplate: activeFestival?.chest_number_template,
+        festivalLevel: activeFestival?.level,
+      }),
+    [organisations, validTenantId, activeFestival?.chest_number_template, activeFestival?.level],
+  );
 
   const categoryOptions = useMemo<SsfSelectOption[]>(() => isCollegeFest
     ? availableCollegeCategories.map(category => ({ label: category.name, value: category.code }))

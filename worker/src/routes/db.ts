@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { AppContext, D1DatabaseConnection } from '../types';
 import { generateUuid } from '../utils/crypto';
 import {
@@ -11,8 +11,6 @@ import { ensureTableSchema, isMissingSchemaFeatureError } from '../utils/schemaS
 export const dbRoutes = new Hono<AppContext>();
 
 const ALLOWED_TABLES = new Set([
-  'users',
-  'sessions',
   'tenants',
   'organisations',
   'profiles',
@@ -109,6 +107,8 @@ const JSON_COLUMNS = new Set([
   'leaderboard_snapshot',
   'subscription',
   'event_metadata',
+  'skip_reasons',
+  'report_json',
 ]);
 
 const BOOLEAN_COLUMNS = new Set([
@@ -124,6 +124,7 @@ const BOOLEAN_COLUMNS = new Set([
   'is_verified',
   'is_locked',
   'is_terminated',
+  'is_reverted',
   'public_profile_enabled',
   'show_organisation_public',
   'is_group_registration',
@@ -175,9 +176,25 @@ const BOOLEAN_COLUMNS = new Set([
 
 const IDENTIFIER_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
+const AUTH_REQUIRED_READ_TABLES = new Set([
+  'profiles',
+  'tenant_audit_logs',
+  'judge_tokens',
+  'judge_activity_logs',
+  'user_notification_tokens',
+  'admin_web_push_subscriptions',
+  'import_sessions',
+  'participant_unit_audit_logs',
+  'smart_announcer_credentials',
+  'smart_announcer_sessions',
+]);
+
 function assertValidTable(table: string): string {
   if (table === 'system_api_keys') {
     throw new Error('Direct access to system_api_keys is disabled; use /api/ai/keys.');
+  }
+  if (table === 'users' || table === 'sessions') {
+    throw new Error(`Direct access to ${table} is disabled; use /api/auth/*.`);
   }
   if (!ALLOWED_TABLES.has(table)) {
     throw new Error(`Unknown or disallowed table: ${table}`);
@@ -675,6 +692,9 @@ function parseQueryPayload(c: { req: { query: (k: string) => string | undefined 
 dbRoutes.get('/:table', async (c) => {
   try {
     const table = assertValidTable(c.req.param('table'));
+    if (AUTH_REQUIRED_READ_TABLES.has(table) && !c.get('user')) {
+      return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: `Authentication required to read ${table}.` } }, 401);
+    }
     await ensureTableSchema(c.env.DB, table);
     const q = parseQueryPayload(c);
     const parsedSelect = parseSelectSpec(q.select);
@@ -793,8 +813,8 @@ dbRoutes.post('/:table', async (c) => {
     }
 
     const authUser = c.get('user');
-    if (table === 'organisations' && !authUser) {
-      return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication required to create organisations.' } }, 401);
+    if (!authUser) {
+      return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication required to modify records.' } }, 401);
     }
 
     const statements: D1PreparedStatement[] = [];
@@ -834,6 +854,49 @@ dbRoutes.post('/:table', async (c) => {
       }
       if (table === 'notifications' && row.body === undefined) {
         row.body = typeof row.message === 'string' ? row.message : '';
+      }
+      if (table === 'import_sessions' && row.import_type === undefined) {
+        row.import_type =
+          typeof row.filename === 'string' && row.filename.toLowerCase().endsWith('.json')
+            ? 'json'
+            : 'general';
+      }
+      if (table === 'participants') {
+        const orgId = typeof row.organisation_id === 'string' ? row.organisation_id.trim() : '';
+        const orgName = typeof row.org_name === 'string' ? row.org_name.trim() : '';
+        const rowTenant =
+          (typeof row.tenant_id === 'string' && row.tenant_id.trim()) ||
+          authUser?.tenant_id ||
+          '';
+        if (orgId && !orgName) {
+          const orgRow = await c.env.DB
+            .prepare(`SELECT id, name FROM organisations WHERE id = ? LIMIT 1`)
+            .bind(orgId)
+            .first<{ id: string; name: string }>();
+          if (orgRow?.name) {
+            row.org_name = orgRow.name;
+          }
+        } else if (!orgId && orgName && rowTenant) {
+          const orgRow = await c.env.DB
+            .prepare(
+              `WITH RECURSIVE org_tree AS (
+                 SELECT id, name, archived_at FROM organisations
+                 WHERE tenant_id = ? OR id = (SELECT organisation_id FROM tenants WHERE id = ? LIMIT 1)
+                 UNION ALL
+                 SELECT o.id, o.name, o.archived_at FROM organisations o
+                 INNER JOIN org_tree ot ON o.parent_id = ot.id
+               )
+               SELECT id, name FROM org_tree
+               WHERE archived_at IS NULL AND LOWER(TRIM(name)) = LOWER(TRIM(?))
+               LIMIT 1`,
+            )
+            .bind(rowTenant, rowTenant, orgName)
+            .first<{ id: string; name: string }>();
+          if (orgRow) {
+            row.organisation_id = orgRow.id;
+            row.org_name = orgRow.name;
+          }
+        }
       }
       if (table === 'organisations') {
         let parentTenantId: string | null = null;
@@ -914,10 +977,14 @@ dbRoutes.post('/:table', async (c) => {
   }
 });
 
-// PATCH /api/db/:table
-dbRoutes.patch('/:table', async (c) => {
+// Shared handler for PATCH and PUT /api/db/:table
+async function handleDbUpdate(c: Context<AppContext>) {
   try {
-    const table = assertValidTable(c.req.param('table'));
+    const table = assertValidTable(c.req.param('table') ?? '');
+    const authUser = c.get('user');
+    if (!authUser) {
+      return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication required to update records.' } }, 401);
+    }
     await ensureTableSchema(c.env.DB, table);
     const body = (await c.req.json().catch(() => ({}))) as {
       values?: Record<string, unknown>;
@@ -934,6 +1001,21 @@ dbRoutes.patch('/:table', async (c) => {
       }
       if (updates.max_score === undefined && updates.marks !== undefined) {
         updates.max_score = updates.marks;
+      }
+    }
+    if (table === 'participants') {
+      if (typeof updates.organisation_id === 'string' && updates.organisation_id.trim()) {
+        if (updates.org_name === undefined || updates.org_name === null || String(updates.org_name).trim() === '') {
+          const orgRow = await c.env.DB
+            .prepare(`SELECT id, name FROM organisations WHERE id = ? LIMIT 1`)
+            .bind(updates.organisation_id.trim())
+            .first<{ id: string; name: string }>();
+          if (orgRow?.name) {
+            updates.org_name = orgRow.name;
+          }
+        }
+      } else if (updates.organisation_id === null && updates.org_name === undefined) {
+        updates.org_name = null;
       }
     }
     const filters = body.filters ?? [];
@@ -984,12 +1066,22 @@ dbRoutes.patch('/:table', async (c) => {
   } catch (err: any) {
     return c.json({ data: null, error: { code: 'DB_ERROR', message: err?.message || 'Update failed' } }, 400);
   }
-});
+}
+
+// PATCH /api/db/:table
+dbRoutes.patch('/:table', handleDbUpdate);
+
+// PUT /api/db/:table
+dbRoutes.put('/:table', handleDbUpdate);
 
 // DELETE /api/db/:table
 dbRoutes.delete('/:table', async (c) => {
   try {
     const table = assertValidTable(c.req.param('table'));
+    const authUser = c.get('user');
+    if (!authUser) {
+      return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication required to delete records.' } }, 401);
+    }
     await ensureTableSchema(c.env.DB, table);
     const body = (await c.req.json().catch(() => ({}))) as {
       filters?: FilterItem[];

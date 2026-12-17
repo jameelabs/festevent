@@ -2,11 +2,20 @@ import { apiClient } from '../../core/config/apiClient';
 
 export const organisationRepository = {
   async getOrganisation(tenantId: string) {
+    const rootRes = await apiClient
+      .from('organisations')
+      .select('id, org_type, name, parent_id, tenant_id')
+      .eq('tenant_id', tenantId)
+      .is('parent_id', null)
+      .limit(1)
+      .maybeSingle();
+    if (rootRes.data || rootRes.error) return rootRes;
     return await apiClient
       .from('organisations')
-      .select('id, org_type')
+      .select('id, org_type, name, parent_id, tenant_id')
       .eq('tenant_id', tenantId)
-      .single();
+      .limit(1)
+      .maybeSingle();
   },
 
   async getChildOrganisations(parentId: string, archived = false) {
