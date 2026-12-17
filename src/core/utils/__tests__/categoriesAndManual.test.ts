@@ -2,11 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CATEGORY_PRESET_PACKS,
+  GENERAL_CATEGORY_PRESETS,
+  getGeneralCategoryCoverageLabel,
+  isFestivalGeneralCategory,
   isGeneralCategoryCode,
   isGeneralCategoryEnabled,
+  isLegacyGeneralCategoryCode,
+  matchesGeneralCategoryEligibility,
   normalizeDbBoolean,
+  normalizeEligibleCategoryCodes,
   validateCategoryDraft,
 } from '../generalCategory';
+import { matchesCompetitionCategory } from '../groupParticipation';
 import { parseSafeVideoEmbed } from '../videoEmbed';
 import { USER_MANUAL_CHAPTERS, filterManualChapters } from '../../../data/userManualContent';
 
@@ -29,10 +36,93 @@ test('normalizeDbBoolean and isGeneralCategoryEnabled handle SQLite D1 integer a
   assert.equal(isGeneralCategoryEnabled(null), false);
   assert.equal(isGeneralCategoryCode('gn'), true);
   assert.equal(isGeneralCategoryCode('General'), true);
+  assert.equal(isGeneralCategoryCode('gen_a'), true);
+  assert.equal(isLegacyGeneralCategoryCode('gn'), true);
+  assert.equal(isLegacyGeneralCategoryCode('gen_a'), false);
   assert.equal(isGeneralCategoryCode('hs'), false);
+  assert.equal(
+    isGeneralCategoryCode('open_ab', [{ code: 'open_ab', is_general: 1 }]),
+    true,
+  );
+  assert.equal(isFestivalGeneralCategory({ code: 'open_ab', is_general: true }), true);
+  assert.equal(isFestivalGeneralCategory({ code: 'hs', is_general: false }), false);
 });
 
-test('validateCategoryDraft catches invalid codes, duplicates, and accepts valid categories', () => {
+test('multiple general categories enforce division eligibility and coverage labels accurately', () => {
+  const festivalCategories = [
+    { id: 'c1', code: 'lp', name: 'Lower Primary (LP)', is_general: false, eligible_category_codes: [] },
+    { id: 'c2', code: 'up', name: 'Upper Primary (UP)', is_general: false, eligible_category_codes: [] },
+    { id: 'c3', code: 'hs', name: 'High School (HS)', is_general: false, eligible_category_codes: [] },
+    { id: 'c4', code: 'hss', name: 'Higher Secondary (HSS)', is_general: false, eligible_category_codes: [] },
+    { id: 'c5', code: 'junior', name: 'Junior', is_general: false, eligible_category_codes: [] },
+    { id: 'c6', code: 'senior', name: 'Senior', is_general: false, eligible_category_codes: [] },
+    {
+      id: 'g1',
+      code: 'gen_a',
+      name: 'General Category A',
+      is_general: true,
+      eligible_category_codes: ['hs', 'hss'],
+    },
+    {
+      id: 'g2',
+      code: 'gen_b',
+      name: 'General Category B',
+      is_general: true,
+      eligible_category_codes: ['junior', 'senior'],
+    },
+    {
+      id: 'g3',
+      code: 'gn',
+      name: 'General (Open)',
+      is_general: true,
+      eligible_category_codes: [],
+    },
+  ];
+
+  // General Category A: only HS & HSS
+  assert.equal(matchesGeneralCategoryEligibility({
+    participantCategoryCode: 'hs',
+    itemCategoryCode: 'gen_a',
+    festivalCategories,
+  }), true);
+  assert.equal(matchesGeneralCategoryEligibility({
+    participantCategoryCode: 'HSS',
+    itemCategoryCode: 'gen_a',
+    festivalCategories,
+  }), true);
+  assert.equal(matchesGeneralCategoryEligibility({
+    participantCategoryCode: 'lp',
+    itemCategoryCode: 'gen_a',
+    festivalCategories,
+  }), false);
+  assert.equal(matchesGeneralCategoryEligibility({
+    participantCategoryCode: 'junior',
+    itemCategoryCode: 'gen_a',
+    festivalCategories,
+  }), false);
+
+  // General Category B: only Junior (jr) & Senior (sr)
+  assert.equal(matchesCompetitionCategory('jr', 'gen_b', false, festivalCategories), true);
+  assert.equal(matchesCompetitionCategory('senior', 'gen_b', false, festivalCategories), true);
+  assert.equal(matchesCompetitionCategory('hs', 'gen_b', false, festivalCategories), false);
+  assert.equal(matchesCompetitionCategory('hss', 'gen_b', false, festivalCategories), false);
+
+  // Classic GN open to all divisions
+  assert.equal(matchesCompetitionCategory('lp', 'GN', false, festivalCategories), true);
+  assert.equal(matchesCompetitionCategory('senior', 'gn', false, festivalCategories), true);
+
+  // Post-HS religious students cannot enter HS, even via General A? Actually HS exclusion applies on item HS directly,
+  // and post-HS religious maps to JR/SR so matches General B.
+  assert.equal(matchesCompetitionCategory('hs', 'gen_b', true, festivalCategories), true);
+
+  assert.equal(getGeneralCategoryCoverageLabel(festivalCategories[6], festivalCategories), 'Combines: HS + HSS');
+  assert.equal(getGeneralCategoryCoverageLabel(festivalCategories[8], festivalCategories), 'All Categories (Open)');
+  assert.deepEqual(normalizeEligibleCategoryCodes('["HS", "hss", "hs"]'), ['hs', 'hss']);
+  assert.ok(GENERAL_CATEGORY_PRESETS.some((p) => p.item.code === 'gen_a'));
+  assert.ok(GENERAL_CATEGORY_PRESETS.some((p) => p.item.code === 'gen_b'));
+});
+
+test('validateCategoryDraft catches invalid codes, duplicates, missing general selections, and accepts multiple general categories', () => {
   const existing = [
     { id: '1', name: 'High School', code: 'hs' },
     { id: '2', name: 'General', code: 'gn' },
@@ -54,6 +144,42 @@ test('validateCategoryDraft catches invalid codes, duplicates, and accepts valid
     existing,
   });
   assert.equal(badCode.valid, false);
+
+  const missingSelection = validateCategoryDraft({
+    name: 'General Category A',
+    code: 'gen_a',
+    sortOrder: '0',
+    existing,
+    isGeneral: true,
+    coverageMode: 'selected',
+    eligibleCategoryCodes: [],
+  });
+  assert.equal(missingSelection.valid, false);
+  assert.match(missingSelection.error || '', /at least one division/i);
+
+  const validGenA = validateCategoryDraft({
+    name: 'General Category A',
+    code: 'gen_a',
+    sortOrder: '0',
+    existing,
+    isGeneral: true,
+    coverageMode: 'selected',
+    eligibleCategoryCodes: ['hs', 'hss'],
+  });
+  assert.equal(validGenA.valid, true);
+  assert.equal(validGenA.normalizedCode, 'gen_a');
+
+  const validGenB = validateCategoryDraft({
+    name: 'General Category B',
+    code: 'gen_b',
+    sortOrder: '1',
+    existing: [...existing, { id: '3', name: 'General Category A', code: 'gen_a' }],
+    isGeneral: true,
+    coverageMode: 'selected',
+    eligibleCategoryCodes: ['junior', 'senior'],
+  });
+  assert.equal(validGenB.valid, true);
+  assert.equal(validGenB.normalizedCode, 'gen_b');
 
   const validNew = validateCategoryDraft({
     name: 'Upper Primary',

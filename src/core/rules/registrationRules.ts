@@ -1,5 +1,5 @@
 import { RegistrationRule, RuleContext, RuleResult } from './types';
-import { isGeneralCategoryCode } from '../utils/generalCategory';
+import { matchesGeneralCategoryEligibility } from '../utils/generalCategory';
 
 // REG-01: Participant item-count limits are intentionally removed.
 // Eligibility and duplicate-item rules remain active below.
@@ -16,28 +16,31 @@ export const CategoryMatchRule: RegistrationRule = {
   id: 'REG-02',
   description: 'Participant category must match item category',
   evaluate(context: RuleContext): RuleResult | null {
-    const { participant, item } = context;
-    
-    const pCat = String(participant.category_code ?? '').trim().toUpperCase();
-    const pCatShort = pCat === 'SENIOR' ? 'SR' : (pCat === 'JUNIOR' ? 'JR' : (pCat === 'CAMPUS' ? 'CA' : pCat));
-    const pCatLong = pCat === 'SR' ? 'SENIOR' : (pCat === 'JR' ? 'JUNIOR' : (pCat === 'CA' ? 'CAMPUS' : pCat));
+    const { participant, item, festivalConfig } = context;
+    const festivalCategories = context.festivalCategories ?? festivalConfig?.festival_categories;
 
+    const pCat = String(participant.category_code ?? '').trim().toUpperCase();
     const itemCodes = (Array.isArray(item.category_codes) ? item.category_codes : [item.category_codes])
       .filter(Boolean)
       .map((code: unknown) => String(code).trim().toUpperCase());
-    const matchesCategory = itemCodes.includes(pCat) || 
-                            itemCodes.includes(pCatShort) || 
-                            itemCodes.includes(pCatLong) || 
-                            itemCodes.some(isGeneralCategoryCode);
-    
+
+    const matchesCategory = itemCodes.some((itemCode) =>
+      matchesGeneralCategoryEligibility({
+        participantCategoryCode: pCat,
+        itemCategoryCode: itemCode,
+        festivalCategories,
+        postHsReligious: Boolean(participant.is_post_hs_religious),
+      }),
+    );
+
     if (!matchesCategory) {
       if (participant.is_post_hs_religious && (
-        itemCodes.includes('JR') || 
-        itemCodes.includes('JUNIOR') || 
-        itemCodes.includes('SR') || 
+        itemCodes.includes('JR') ||
+        itemCodes.includes('JUNIOR') ||
+        itemCodes.includes('SR') ||
         itemCodes.includes('SENIOR')
       )) {
-         return null;
+        return null;
       }
 
       return {

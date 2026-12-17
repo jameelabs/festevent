@@ -1,7 +1,7 @@
 import { coreColor } from '@/constants/coreTheme';
 import { Modal } from '@/components/ui/CoreModal';
 import { ui } from '@/constants/designSystem';
-import { isGeneralCategoryCode, isGeneralCategoryEnabled } from '@/core/utils/generalCategory';
+import { isFestivalGeneralCategory, isGeneralCategoryEnabled } from '@/core/utils/generalCategory';
 import React, { useState, useEffect, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, Text, ScrollView, Alert, TextInput, TouchableOpacity, useWindowDimensions, Platform } from 'react-native';
@@ -32,7 +32,7 @@ export default function ItemActivationSettings() {
   const generalEnabled = isGeneralCategoryEnabled(festival);
   const itemCategoryOptions = useMemo(() => {
     if (!generalEnabled) {
-      return collegeCategories.filter(category => !isGeneralCategoryCode(category.code));
+      return collegeCategories.filter(category => !isFestivalGeneralCategory(category));
     }
     return collegeCategories;
   }, [collegeCategories, generalEnabled]);
@@ -553,7 +553,7 @@ export default function ItemActivationSettings() {
             </View>
 
             <View className="mb-4">
-              <Label>{isCollegeFest ? 'Category' : 'Category (e.g. GN, LP, UP)'}</Label>
+              <Label>{isCollegeFest ? 'Category' : 'Category (e.g. GN, GEN_A, LP, UP)'}</Label>
               {isCollegeFest ? (
                 <View>
                   <TouchableOpacity
@@ -579,18 +579,56 @@ export default function ItemActivationSettings() {
                             });
                           }}
                         >
-                          <Text className="font-poppins text-sm text-ui-text">{customForm.cat.split(',').includes(category.code) ? '✓ ' : ''}{category.name} ({category.code})</Text>
+                          <Text className="font-poppins text-sm text-ui-text">
+                            {customForm.cat.split(',').includes(category.code) ? '✓ ' : ''}
+                            {category.name} ({category.code.toUpperCase()}){isFestivalGeneralCategory(category) ? ' · General' : ''}
+                          </Text>
                         </TouchableOpacity>
                       ))}
                     </View>
                   )}
                 </View>
               ) : (
-                <Input
-                  value={customForm.cat}
-                  onChangeText={t => setCustomForm({...customForm, cat: t})}
-                  placeholder="Category codes, separated by commas"
-                />
+                <View>
+                  <Input
+                    value={customForm.cat}
+                    onChangeText={t => setCustomForm({...customForm, cat: t})}
+                    placeholder="Category codes, separated by commas"
+                  />
+                  {itemCategoryOptions.length > 0 && (
+                    <View className="mt-2 flex-row flex-wrap gap-1.5">
+                      {itemCategoryOptions.map(category => {
+                        const upperCode = category.code.trim().toUpperCase();
+                        const selectedList = customForm.cat.split(',').map(v => v.trim().toUpperCase()).filter(Boolean);
+                        const isPicked = selectedList.includes(upperCode);
+                        return (
+                          <TouchableOpacity
+                            key={category.id}
+                            onPress={() => {
+                              setCustomForm(current => {
+                                const tokens = current.cat.split(',').map(v => v.trim()).filter(Boolean);
+                                const exists = tokens.some(t => t.toUpperCase() === upperCode);
+                                const next = exists
+                                  ? tokens.filter(t => t.toUpperCase() !== upperCode)
+                                  : [...tokens, upperCode];
+                                return { ...current, cat: next.join(',') };
+                              });
+                            }}
+                            className={`rounded-md border px-2 py-1 ${
+                              isPicked
+                                ? 'border-core-success-emerald-600 bg-core-success-soft-emerald-100'
+                                : 'border-ui-border bg-ui-muted/40'
+                            }`}
+                          >
+                            <Text className="font-poppins text-[11px] text-ui-text">
+                              {isPicked ? '✓ ' : ''}{category.name} ({upperCode}){isFestivalGeneralCategory(category) ? ' · General' : ''}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
               )}
             </View>
 
@@ -699,11 +737,46 @@ export default function ItemActivationSettings() {
                     })}
                   </View>
                 ) : (
-                  <Input
-                    value={editForm.categoryText}
-                    onChangeText={categoryText => setEditForm(current => ({ ...current, categoryText }))}
-                    placeholder="Category codes, separated by commas"
-                  />
+                  <View>
+                    <Input
+                      value={editForm.categoryText}
+                      onChangeText={categoryText => setEditForm(current => ({ ...current, categoryText }))}
+                      placeholder="Category codes, separated by commas"
+                    />
+                    {itemCategoryOptions.length > 0 && (
+                      <View className="mt-2 flex-row flex-wrap gap-1.5">
+                        {itemCategoryOptions.map(category => {
+                          const upperCode = category.code.trim().toUpperCase();
+                          const tokens = editForm.categoryText.split(',').map(v => v.trim()).filter(Boolean);
+                          const isPicked = tokens.some(t => t.toUpperCase() === upperCode);
+                          return (
+                            <TouchableOpacity
+                              key={category.id}
+                              onPress={() => {
+                                setEditForm(current => {
+                                  const existing = current.categoryText.split(',').map(v => v.trim()).filter(Boolean);
+                                  const has = existing.some(t => t.toUpperCase() === upperCode);
+                                  const next = has
+                                    ? existing.filter(t => t.toUpperCase() !== upperCode)
+                                    : [...existing, upperCode];
+                                  return { ...current, categoryText: next.join(', ') };
+                                });
+                              }}
+                              className={`rounded-md border px-2 py-1 ${
+                                isPicked
+                                  ? 'border-core-success-emerald-600 bg-core-success-soft-emerald-100'
+                                  : 'border-ui-border bg-ui-muted/40'
+                              }`}
+                            >
+                              <Text className="font-poppins text-[11px] text-ui-text">
+                                {isPicked ? '✓ ' : ''}{category.name} ({upperCode}){isFestivalGeneralCategory(category) ? ' · General' : ''}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </View>
                 )}
               </View>
 

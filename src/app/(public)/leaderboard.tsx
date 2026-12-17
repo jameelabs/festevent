@@ -44,7 +44,7 @@ import { usePublicSchedule } from '../../core/hooks/useSchedule';
 import PublicAiChatbot from '../../components/leaderboard/PublicAiChatbot';
 import { useAuthStore } from '../../core/store/authStore';
 import { Bell } from 'lucide-react-native';
-import { isGeneralCategoryCode } from '../../core/utils/generalCategory';
+import { isLegacyGeneralCategoryCode } from '../../core/utils/generalCategory';
 import { useTenantFeatures } from '../../core/hooks/useTenantFeatures';
 import { PublicUnavailableScreen } from '../../components/publicLanding/PublicUnavailableScreen';
 import { CategoryTrophyBoard } from '../../components/leaderboard/CategoryTrophyBoard';
@@ -397,13 +397,13 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
   const categoryOptions = useMemo(() => {
     const codes = new Set<string>();
     publishedResults.forEach((result) => {
-      result.item_category_codes.forEach((code) => codes.add(isGeneralCategoryCode(code) ? 'GENERAL' : code));
+      result.item_category_codes.forEach((code) => codes.add(isLegacyGeneralCategoryCode(code) ? 'GENERAL' : code));
       if (result.participant_category_code) {
-        codes.add(isGeneralCategoryCode(result.participant_category_code) ? 'GENERAL' : result.participant_category_code);
+        codes.add(isLegacyGeneralCategoryCode(result.participant_category_code) ? 'GENERAL' : result.participant_category_code);
       }
     });
     schedules.forEach((schedule: any) => {
-      (schedule.items?.category_codes ?? []).forEach((code: string) => codes.add(isGeneralCategoryCode(code) ? 'GENERAL' : code));
+      (schedule.items?.category_codes ?? []).forEach((code: string) => codes.add(isLegacyGeneralCategoryCode(code) ? 'GENERAL' : code));
     });
     return ['All', ...Array.from(codes).sort((a, b) => a.localeCompare(b))];
   }, [publishedResults, schedules]);
@@ -430,9 +430,9 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
 
   const categoryMatches = useCallback((result: PublicPublishedResultRow) => {
     if (categoryFilter === 'All') return true;
-    if (isGeneralCategoryCode(categoryFilter)) {
-      return isGeneralCategoryCode(result.participant_category_code)
-        || result.item_category_codes.some(isGeneralCategoryCode);
+    if (isLegacyGeneralCategoryCode(categoryFilter)) {
+      return isLegacyGeneralCategoryCode(result.participant_category_code)
+        || result.item_category_codes.some(isLegacyGeneralCategoryCode);
     }
     return result.participant_category_code === categoryFilter || result.item_category_codes.includes(categoryFilter);
   }, [categoryFilter]);
@@ -501,8 +501,8 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
         venueName.toLowerCase().includes(searchQuery.toLowerCase())
       ) : true;
 
-      const matchesCategory = categoryFilter === 'All' ? true : isGeneralCategoryCode(categoryFilter)
-        ? (s.items?.category_codes ?? []).some(isGeneralCategoryCode)
+      const matchesCategory = categoryFilter === 'All' ? true : isLegacyGeneralCategoryCode(categoryFilter)
+        ? (s.items?.category_codes ?? []).some(isLegacyGeneralCategoryCode)
         : (s.items?.category_codes?.includes(categoryFilter) || false);
 
       return matchesSearch && matchesCategory;
@@ -903,7 +903,15 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
               onPress={() => setCategoryFilter(option)}
               style={[styles.categoryChip, active && styles.categoryChipActive]}
             >
-              <Text style={[styles.categoryText, active && styles.categoryTextActive]}>{option === 'All' ? option : isGeneralCategoryCode(option) ? 'General' : option}</Text>
+              <Text style={[styles.categoryText, active && styles.categoryTextActive]}>
+                {option === 'All'
+                  ? option
+                  : isLegacyGeneralCategoryCode(option)
+                    ? 'General'
+                    : /^gen(eral)?_/i.test(option)
+                      ? option.replace(/_/g, ' ').replace(/\bgen\b/i, 'General').toUpperCase()
+                      : option}
+              </Text>
             </TouchableOpacity>
           );
         })}

@@ -18,6 +18,7 @@ import { useParticipants } from '../../../../core/hooks/useParticipants';
 import { useSchedule } from '../../../../core/hooks/useSchedule';
 import { useEntrySizes } from '../../../../core/hooks/useEntrySizes';
 import { useFestival } from '../../../../core/hooks/useFestival';
+import { useFestivalCategories } from '../../../../core/hooks/useFestivalCategories';
 import { isGeneralCategoryCode } from '../../../../core/utils/generalCategory';
 import {
   calculateFlexiblePoints,
@@ -64,6 +65,7 @@ export default function ResultsPage() {
   // Resolve festival_id: use schedule's festival_id if set, else fall back to active festival
   const { data: activeFestival } = useActiveFestival();
   const resolvedFestivalId: string | null = schedule?.festival_id ?? activeFestival?.id ?? null;
+  const { data: festivalCategories = [] } = useFestivalCategories(resolvedFestivalId ?? undefined);
 
   const {
     useMarkEntries,
@@ -108,8 +110,8 @@ export default function ResultsPage() {
 
   const isGeneralItem = React.useMemo(() => {
     const codes = (schedule?.items?.category_codes as string[]) || [];
-    return codes.some(isGeneralCategoryCode);
-  }, [schedule?.items?.category_codes]);
+    return codes.some((code) => isGeneralCategoryCode(code, festivalCategories));
+  }, [schedule?.items?.category_codes, festivalCategories]);
 
   // ── Mode selection ────────────────────────────────────────────────────────
   // 'none' = not chosen, 'marks' = judges used system, 'direct' = direct entry

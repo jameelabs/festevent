@@ -23,7 +23,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useFestival } from '../../../../core/hooks/useFestival';
 import { useFestivalCategories } from '../../../../core/hooks/useFestivalCategories';
-import { isGeneralCategoryCode } from '../../../../core/utils/generalCategory';
+import { isLegacyGeneralCategoryCode } from '../../../../core/utils/generalCategory';
 import { useResultVisibility } from '../../../../core/hooks/useResultVisibility';
 import { useAuthStore } from '../../../../core/store/authStore';
 import { participantService } from '../../../../services/participantService';
@@ -118,8 +118,8 @@ export default function IndividualRankingsPage() {
       // 3. Category match based on item name/ml prefix
       const itemCodes = itemCategoryCodes.get(r.item_id ?? '') || [];
       const categoryMatch = selectedCategory === 'all'
-        || (isGeneralCategoryCode(selectedCategory)
-          ? itemCodes.some(isGeneralCategoryCode)
+        || (isLegacyGeneralCategoryCode(selectedCategory)
+          ? itemCodes.some(isLegacyGeneralCategoryCode)
           : itemCodes.includes(selectedCategory));
         
       return categoryMatch;

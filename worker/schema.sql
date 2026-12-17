@@ -155,6 +155,8 @@ CREATE TABLE IF NOT EXISTS festival_categories (
   code TEXT NOT NULL,
   sort_order INTEGER NOT NULL DEFAULT 0,
   is_active INTEGER NOT NULL DEFAULT 1,
+  is_general INTEGER NOT NULL DEFAULT 0,
+  eligible_category_codes TEXT NOT NULL DEFAULT '[]',
   archived_at TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))

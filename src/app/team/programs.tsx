@@ -23,15 +23,17 @@ function normalizeCategoryCode(code: string) {
   return GENERAL_CATEGORY_CODES.has(normalized) ? 'GENERAL' : normalized;
 }
 
-function categoryDisplay(code: string) {
-  return normalizeCategoryCode(code) === 'GENERAL' ? 'General' : code.trim();
+function categoryDisplay(code: string, categoriesByCode?: Map<string, { name: string }>) {
+  const normalized = normalizeCategoryCode(code);
+  if (normalized === 'GENERAL') return 'General';
+  return categoriesByCode?.get(normalized)?.name ?? code.trim();
 }
 
-function categoryLabel(codes: string[] | null) {
+function categoryLabel(codes: string[] | null, categoriesByCode?: Map<string, { name: string }>) {
   if (!Array.isArray(codes) || !codes.length) return 'All categories';
   return [...new Set(codes.map(normalizeCategoryCode).filter(Boolean))]
     .sort((left, right) => left === 'GENERAL' ? -1 : right === 'GENERAL' ? 1 : left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }))
-    .map(categoryDisplay)
+    .map((code) => categoryDisplay(code, categoriesByCode))
     .join(', ');
 }
 
@@ -609,7 +611,7 @@ function TeamProgramsContent() {
     const groupRange = `${program.group_min_members ?? 1}${Number(program.group_max_members) > 0 ? `–${program.group_max_members}` : '+'} students`;
     const detail = isGeneral
       ? `${program.item_code ? `${program.item_code} · ` : ''}${groupRange}${program.team_entry_count ? ` · ${program.team_entry_count} team ${program.team_entry_count === 1 ? 'entry' : 'entries'}` : ''}`
-      : [program.item_code, categoryLabel(program.category_codes), program.gender && program.gender.toLowerCase() !== 'both' ? program.gender : null, program.assigned_participant_ids?.length ? `${program.assigned_participant_ids.length} assigned` : null].filter(Boolean).join(' · ');
+      : [program.item_code, categoryLabel(program.category_codes, categoriesByCode), program.gender && program.gender.toLowerCase() !== 'both' ? program.gender : null, program.assigned_participant_ids?.length ? `${program.assigned_participant_ids.length} assigned` : null].filter(Boolean).join(' · ');
     const canMarkCompleted = !isGeneral && (program.assigned_participant_ids?.length ?? 0) > 0;
     return (
       <View key={program.item_id} style={{
@@ -631,7 +633,7 @@ function TeamProgramsContent() {
           <View style={{ minHeight: 76, flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text numberOfLines={2} style={{ color: ui.colors.text, fontSize: 14, fontWeight: '700', lineHeight: 20 }}>{name}</Text>
-              <Text numberOfLines={1} style={{ color: muted, fontSize: 11, marginTop: 5 }}>{categoryLabel(program.category_codes)}</Text>
+              <Text numberOfLines={1} style={{ color: muted, fontSize: 11, marginTop: 5 }}>{categoryLabel(program.category_codes, categoriesByCode)}</Text>
             </View>
             <View style={{ borderRadius: 99, paddingHorizontal: 9, paddingVertical: 5, backgroundColor: program.assignment_locked ? ui.colors.dangerSoft : completed ? ui.colors.successSoft : assigned ? ui.colors.primarySoft : ui.colors.surfaceMuted }}>
               <Text style={{ color: program.assignment_locked ? ui.colors.danger : completed || assigned ? ui.colors.success : ui.colors.textMuted, fontSize: 10, fontWeight: '700' }}>{program.assignment_locked ? 'Locked' : completed ? 'Completed' : assigned ? 'Added' : 'Open'}</Text>

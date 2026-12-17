@@ -15,6 +15,7 @@ import { TeamProgramProgressModal } from '../../../components/participants/TeamP
 import { ProgramParticipantComparisonModal } from '../../../components/programs/ProgramParticipantComparisonModal';
 import { WorkOsBoardHeader, WorkOsStatusCell } from '@/components/ui/WorkOsBoard';
 import { useFestival } from '../../../core/hooks/useFestival';
+import { useFestivalCategories } from '../../../core/hooks/useFestivalCategories';
 import { useParticipants } from '../../../core/hooks/useParticipants';
 import { useCodeLetterUpdates } from '../../../core/hooks/useCodeLetterUpdates';
 import { adminTeamProgramProgressQueryKey, useAdminTeamProgramProgress } from '../../../core/hooks/useAdminTeamProgramProgress';
@@ -25,14 +26,14 @@ import { invalidateGeneralMembership } from '../../../core/utils/invalidateGener
 import { invalidateCodeLetters } from '../../../core/utils/invalidateCodeLetters';
 import { matchesCompetitionCategory } from '../../../core/utils/groupParticipation';
 import { programReadService, programCacheOptions, programDetailCacheOptions, type ProgramItem, type ProgramCard } from '../../../services/programReadService';
-import { isGeneralCategoryCode } from '../../../core/utils/generalCategory';
+import { isLegacyGeneralCategoryCode } from '../../../core/utils/generalCategory';
 import { teamSubstitutionService } from '../../../services/teamSubstitutionService';
 import { exportSubstitutionRequestsPdf } from '../../../services/teamSubstitutionPdfService';
 
 
 function normalizedCategory(code: string) {
   const normalized = code.trim().toUpperCase();
-  return isGeneralCategoryCode(normalized) ? 'GENERAL' : normalized;
+  return isLegacyGeneralCategoryCode(normalized) ? 'GENERAL' : normalized;
 }
 
 
@@ -45,6 +46,7 @@ export default function ProgramsScreen() {
   const { role, is_superadmin, tenant_id, user } = useAuthStore();
   const { useActiveFestival, useApplyItemChanges } = useFestival();
   const { data: festival, isLoading: festivalLoading } = useActiveFestival();
+  const { data: festivalCategories = [] } = useFestivalCategories(festival?.id);
   const visibilityTenantId = tenant_id ?? festival?.tenant_id ?? null;
   const applyItemChanges = useApplyItemChanges(festival?.id);
   const { registerParticipant, deleteRegistration } = useParticipants(undefined, { loadList: false, loadRegistrations: false });
@@ -230,9 +232,9 @@ export default function ProgramsScreen() {
 
   const eligibleParticipants = useMemo(() => (participants as any[]).filter(person =>
     person.festival_id === festival?.id && !!person.organisation_id && visibleOrganisationIds.has(person.organisation_id) && person.status !== 'rejected'
-      && matchesCompetitionCategory(String(person.category_code || ''), activeCard?.category || '', person.is_post_hs_religious === true)
+      && matchesCompetitionCategory(String(person.category_code || ''), activeCard?.category || '', person.is_post_hs_religious === true, festivalCategories)
       && (!activeCard?.item.gender || activeCard.item.gender === 'both' || activeCard.item.gender === person.gender)
-  ), [participants, festival?.id, visibleOrganisationIds, activeCard?.category, activeCard?.item.gender]);
+  ), [participants, festival?.id, visibleOrganisationIds, activeCard?.category, activeCard?.item.gender, festivalCategories]);
   const currentRegistrations = entries.data ?? [];
   const participantById = useMemo(() => new Map((participants as any[]).map(person => [person.id, person])), [participants]);
   const itemAssignmentsByTeam = useMemo(() => {
@@ -249,8 +251,8 @@ export default function ProgramsScreen() {
   }, [festivalRegistrations, participantById]);
   const activeAssignedRegistrations = useMemo(() => festivalRegistrations.filter((row: any) =>
     activeCard?.kind === 'participant' && row.item_id === activeCard.item.id && row.participant_id && row.status !== 'rejected'
-      && matchesCompetitionCategory(String(participantById.get(row.participant_id)?.category_code || ''), activeCard.category)
-  ), [festivalRegistrations, activeCard, participantById]);
+      && matchesCompetitionCategory(String(participantById.get(row.participant_id)?.category_code || ''), activeCard.category, false, festivalCategories)
+  ), [festivalRegistrations, activeCard, participantById, festivalCategories]);
   const activeItemAssignmentsByTeam = activeCard?.kind === 'participant'
     ? itemAssignmentsByTeam.get(activeCard.item.id) ?? new Map<string, number>()
     : new Map<string, number>();
@@ -557,10 +559,14 @@ export default function ProgramsScreen() {
                 if (key === 'type') setTypeFilter(nextValue);
                 if (key === 'category') setCategoryFilter(nextValue);
               };
-              const options = filterOptions[key].map(option => ({
-                label: key === 'category' && option === 'GENERAL' ? 'General' : option,
-                value: option,
-              }));
+              const options = filterOptions[key].map(option => {
+                if (key !== 'category') return { label: option, value: option };
+                if (option === 'GENERAL') return { label: 'General', value: option };
+                const matchedCat = festivalCategories.find(
+                  (c) => c.code.trim().toUpperCase() === option.trim().toUpperCase(),
+                );
+                return { label: matchedCat ? matchedCat.name : option, value: option };
+              });
               const controlStyle = {
                 minWidth: isPhone ? 0 : 124,
                 width: isPhone ? '48%' as const : undefined,
@@ -765,7 +771,7 @@ export default function ProgramsScreen() {
       onClose={() => setDeletingEntry(null)} onDeleted={() => { setDeletingEntry(null); setNotice('Group entry deleted. Students and team were kept.'); void invalidateProgramReads(); }} />}
     {editingEntry && (!detailQuery.isSuccess || detailQuery.isFetching) && <Modal visible transparent animationType="fade" onRequestClose={() => setEditingEntry(null)}><View className="flex-1 items-center justify-center bg-core-surface-strong-black/40 p-4"><View className="rounded-xl bg-core-surface-white p-4"><Text className="font-poppins text-sm text-ui-text">{detailQuery.error ? 'Could not load group participants.' : 'Loading group participants…'}</Text>{detailQuery.error ? <SsfButton label="Retry" onPress={() => { void detailQuery.refetch(); }} /> : <ActivityIndicator size="small" />}<SsfButton label="Close" variant="outline" onPress={() => setEditingEntry(null)} /></View></View></Modal>}
     {editingEntry && festival && detailQuery.isSuccess && !detailQuery.isFetching && <GroupRosterEditor key={editingEntry.id} entry={editingEntry} festivalId={festival.id}
-      participants={participants as any[]} visibleOrganisationIds={visibleOrganisationIds}
+      participants={participants as any[]} visibleOrganisationIds={visibleOrganisationIds} festivalCategories={festivalCategories}
       onClose={() => setEditingEntry(null)} onSaved={message => { setEditingEntry(null); setNotice(message); void invalidateProgramReads(); }} />}
     {showTeamProgress && festival && visibilityTenantId && user?.id && <TeamProgramProgressModal festivalId={festival.id} tenantId={visibilityTenantId} actorId={user.id} onClose={() => setShowTeamProgress(false)} />}
     <ProgramParticipantComparisonModal visible={showParticipantComparison} tenantId={visibilityTenantId} festivalId={festival?.id ?? null} onClose={() => setShowParticipantComparison(false)} />

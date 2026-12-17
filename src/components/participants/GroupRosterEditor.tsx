@@ -25,11 +25,16 @@ type Props = {
   festivalId: string;
   participants: Participant[];
   visibleOrganisationIds: Set<string>;
+  festivalCategories?: ReadonlyArray<{
+    code?: string | null;
+    is_general?: unknown;
+    eligible_category_codes?: unknown;
+  }>;
   onClose: () => void;
   onSaved: (message: string) => void;
 };
 
-export function GroupRosterEditor({ entry, festivalId, participants, visibleOrganisationIds, onClose, onSaved }: Props) {
+export function GroupRosterEditor({ entry, festivalId, participants, visibleOrganisationIds, festivalCategories, onClose, onSaved }: Props) {
   const queryClient = useQueryClient();
   const expectedIds = useMemo(() => entry.members.map(member => member.participant_id), [entry]);
   const [memberIds, setMemberIds] = useState<string[]>(expectedIds);
@@ -41,10 +46,10 @@ export function GroupRosterEditor({ entry, festivalId, participants, visibleOrga
   const eligible = useMemo(() => participants.filter(person =>
     person.festival_id === festivalId && person.organisation_id === entry.organisation_id
       && visibleOrganisationIds.has(entry.organisation_id) && person.status !== 'rejected'
-      && matchesCompetitionCategory(String(person.category_code ?? ''), entry.item?.category_codes?.[0] ?? '', person.is_post_hs_religious === true)
+      && matchesCompetitionCategory(String(person.category_code ?? ''), entry.item?.category_codes?.[0] ?? '', person.is_post_hs_religious === true, festivalCategories)
       && (!entry.item?.gender || ['both', ''].includes(entry.item.gender.toLowerCase())
         || String(person.gender ?? '').toLowerCase() === entry.item.gender.toLowerCase())
-  ), [participants, festivalId, entry, visibleOrganisationIds]);
+  ), [participants, festivalId, entry, visibleOrganisationIds, festivalCategories]);
   const eligibleIds = useMemo(() => new Set(eligible.map(person => person.id)), [eligible]);
   const min = Number(entry.item?.group_min_members ?? 0);
   const max = Number(entry.item?.group_max_members ?? 0);

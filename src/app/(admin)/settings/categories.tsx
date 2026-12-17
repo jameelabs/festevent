@@ -19,6 +19,7 @@ import {
   Archive,
   ArrowLeft,
   BookOpen,
+  Check,
   CheckCircle2,
   Layers,
   Pencil,
@@ -35,9 +36,14 @@ import { useFestival } from '../../../core/hooks/useFestival';
 import { useFestivalCategories } from '../../../core/hooks/useFestivalCategories';
 import {
   CATEGORY_PRESET_PACKS,
-  isGeneralCategoryCode,
+  GENERAL_CATEGORY_PRESETS,
+  getGeneralCategoryCoverageLabel,
+  isFestivalGeneralCategory,
   isGeneralCategoryEnabled,
+  isLegacyGeneralCategoryCode,
+  normalizeEligibleCategoryCodes,
   validateCategoryDraft,
+  type CategoryPresetItem,
   type CategoryPresetPack,
 } from '../../../core/utils/generalCategory';
 import { generateCategoryCode } from '../../../services/festivalCategoryService';
@@ -73,34 +79,46 @@ export default function FestivalCategoriesScreen() {
   const [sortOrder, setSortOrder] = useState('1');
   const [codeTouched, setCodeTouched] = useState(false);
   const [desiredActive, setDesiredActive] = useState(true);
+  const [isGeneralDraft, setIsGeneralDraft] = useState(false);
+  const [coverageMode, setCoverageMode] = useState<'all' | 'selected'>('selected');
+  const [eligibleCategoryCodes, setEligibleCategoryCodes] = useState<string[]>([]);
   const [generalCategoryEnabled, setGeneralCategoryEnabled] = useState(false);
   const [generalBusy, setGeneralBusy] = useState(false);
   const [confirmDisableGeneral, setConfirmDisableGeneral] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [applyingPackId, setApplyingPackId] = useState<string | null>(null);
+  const [applyingGeneralPresetId, setApplyingGeneralPresetId] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<'all' | 'active' | 'archived'>('all');
   const [banner, setBanner] = useState<FeedbackBanner | null>(null);
 
-  const generalCategory = useMemo(
-    () => data.find((category) => isGeneralCategoryCode(category.code)),
+  const legacyGeneralCategory = useMemo(
+    () => data.find((category) => isLegacyGeneralCategoryCode(category.code)),
     [data],
   );
-  const customCategories = useMemo(
+  const customGeneralCategories = useMemo(
     () =>
       data
-        .filter((category) => !isGeneralCategoryCode(category.code))
+        .filter((category) => isFestivalGeneralCategory(category) && !isLegacyGeneralCategoryCode(category.code))
+        .slice()
+        .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
+    [data],
+  );
+  const standardCategories = useMemo(
+    () =>
+      data
+        .filter((category) => !isFestivalGeneralCategory(category))
         .slice()
         .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
     [data],
   );
 
   const nextSortOrder = useMemo(() => {
-    const maxOrder = customCategories.reduce(
+    const maxOrder = standardCategories.reduce(
       (max, item) => (item.sort_order > max ? item.sort_order : max),
       0,
     );
     return String(maxOrder + 1);
-  }, [customCategories]);
+  }, [standardCategories]);
 
   useEffect(() => {
     if (festival) {
@@ -115,19 +133,27 @@ export default function FestivalCategoriesScreen() {
   }, [name, editing, codeTouched]);
 
   useEffect(() => {
-    if (!editing && name === '' && code === '') {
+    if (!editing && name === '' && code === '' && !isGeneralDraft) {
       setSortOrder(nextSortOrder);
     }
-  }, [editing, name, code, nextSortOrder]);
+  }, [editing, name, code, nextSortOrder, isGeneralDraft]);
 
-  const activeCustomCount = customCategories.filter((c) => c.is_active).length;
-  const totalActiveCount = activeCustomCount + (generalCategoryEnabled ? 1 : 0);
+  const activeStandardCount = standardCategories.filter((c) => c.is_active).length;
+  const activeCustomGeneralCount = customGeneralCategories.filter((c) => c.is_active).length;
+  const activeGeneralCount = activeCustomGeneralCount + (generalCategoryEnabled ? 1 : 0);
+  const totalActiveCount = activeStandardCount + activeGeneralCount;
 
-  const filteredCustomCategories = useMemo(() => {
-    if (filterMode === 'active') return customCategories.filter((c) => c.is_active);
-    if (filterMode === 'archived') return customCategories.filter((c) => !c.is_active);
-    return customCategories;
-  }, [customCategories, filterMode]);
+  const filteredCustomGenerals = useMemo(() => {
+    if (filterMode === 'active') return customGeneralCategories.filter((c) => c.is_active);
+    if (filterMode === 'archived') return customGeneralCategories.filter((c) => !c.is_active);
+    return customGeneralCategories;
+  }, [customGeneralCategories, filterMode]);
+
+  const filteredStandardCategories = useMemo(() => {
+    if (filterMode === 'active') return standardCategories.filter((c) => c.is_active);
+    if (filterMode === 'archived') return standardCategories.filter((c) => !c.is_active);
+    return standardCategories;
+  }, [standardCategories, filterMode]);
 
   const draftValidation = useMemo(
     () =>
@@ -137,8 +163,11 @@ export default function FestivalCategoriesScreen() {
         sortOrder,
         existing: data,
         editingId: editing?.id ?? null,
+        isGeneral: isGeneralDraft,
+        coverageMode: isGeneralDraft ? coverageMode : undefined,
+        eligibleCategoryCodes: isGeneralDraft && coverageMode === 'selected' ? eligibleCategoryCodes : [],
       }),
-    [name, code, sortOrder, data, editing?.id],
+    [name, code, sortOrder, data, editing?.id, isGeneralDraft, coverageMode, eligibleCategoryCodes],
   );
 
   const showBanner = (tone: FeedbackBanner['tone'], title: string, message: string) => {
@@ -152,17 +181,63 @@ export default function FestivalCategoriesScreen() {
     setSortOrder(nextSortOrder);
     setCodeTouched(false);
     setDesiredActive(true);
+    setIsGeneralDraft(false);
+    setCoverageMode('selected');
+    setEligibleCategoryCodes([]);
+  };
+
+  const startNewGeneralCategory = () => {
+    const nextLetter = String.fromCharCode(65 + Math.min(customGeneralCategories.length, 25));
+    const suggestedName = `General Category ${nextLetter}`;
+    const suggestedCode = `gen_${nextLetter.toLowerCase()}`;
+    setEditing(null);
+    setIsGeneralDraft(true);
+    setCoverageMode(standardCategories.length > 0 ? 'selected' : 'all');
+    setEligibleCategoryCodes([]);
+    setName(suggestedName);
+    setCode(suggestedCode);
+    setCodeTouched(true);
+    setSortOrder('0');
+    setDesiredActive(true);
+    setBanner(null);
   };
 
   const beginEdit = (category: FestivalCategory) => {
+    const catIsGeneral = isFestivalGeneralCategory(category);
+    const eligible = normalizeEligibleCategoryCodes(category.eligible_category_codes);
     setEditing(category);
     setName(category.name);
     setCode(category.code);
     setSortOrder(String(category.sort_order));
     setCodeTouched(true);
     setDesiredActive(Boolean(category.is_active));
+    setIsGeneralDraft(catIsGeneral);
+    setCoverageMode(eligible.length > 0 ? 'selected' : 'all');
+    setEligibleCategoryCodes(eligible);
     setConfirmDeleteId(null);
     setBanner(null);
+  };
+
+  const toggleEligibleDivision = (divisionCode: string) => {
+    const normalized = divisionCode.trim().toLowerCase();
+    setEligibleCategoryCodes((prev) =>
+      prev.includes(normalized) ? prev.filter((c) => c !== normalized) : [...prev, normalized],
+    );
+  };
+
+  const syncFestivalGeneralFlag = async (categoriesSnapshot: FestivalCategory[], forceEnable?: boolean) => {
+    if (!festival) return;
+    const anyGeneralActive =
+      typeof forceEnable === 'boolean'
+        ? forceEnable
+        : categoriesSnapshot.some((cat) => isFestivalGeneralCategory(cat) && cat.is_active);
+    if (anyGeneralActive !== generalCategoryEnabled) {
+      await updateFestival.mutateAsync({
+        id: festival.id,
+        general_category_enabled: anyGeneralActive,
+      });
+      setGeneralCategoryEnabled(anyGeneralActive);
+    }
   };
 
   const enableGeneralCategoryNow = async () => {
@@ -170,15 +245,28 @@ export default function FestivalCategoriesScreen() {
     setGeneralBusy(true);
     setConfirmDisableGeneral(false);
     try {
-      const targetName = generalCategory?.name?.trim() || 'General';
-      const saved = generalCategory
+      const targetName = legacyGeneralCategory?.name?.trim() || 'General';
+      const existingEligible = normalizeEligibleCategoryCodes(legacyGeneralCategory?.eligible_category_codes);
+      const saved = legacyGeneralCategory
         ? await update.mutateAsync({
-            id: generalCategory.id,
-            input: { name: targetName, code: 'gn', sort_order: 0 },
+            id: legacyGeneralCategory.id,
+            input: {
+              name: targetName,
+              code: 'gn',
+              sort_order: 0,
+              is_general: true,
+              eligible_category_codes: existingEligible,
+            },
           })
         : await create.mutateAsync({
             tenantId: festival.tenant_id,
-            input: { name: 'General', code: 'gn', sort_order: 0 },
+            input: {
+              name: 'General',
+              code: 'gn',
+              sort_order: 0,
+              is_general: true,
+              eligible_category_codes: [],
+            },
           });
       if (!saved.is_active) {
         await setActive.mutateAsync({ id: saved.id, isActive: true });
@@ -208,19 +296,24 @@ export default function FestivalCategoriesScreen() {
     if (!festival || generalBusy) return;
     setGeneralBusy(true);
     try {
-      await updateFestival.mutateAsync({
-        id: festival.id,
-        general_category_enabled: false,
-      });
-      if (generalCategory && generalCategory.is_active) {
-        await setActive.mutateAsync({ id: generalCategory.id, isActive: false });
+      const hasOtherActiveGeneral = customGeneralCategories.some((c) => c.is_active);
+      if (!hasOtherActiveGeneral) {
+        await updateFestival.mutateAsync({
+          id: festival.id,
+          general_category_enabled: false,
+        });
+        setGeneralCategoryEnabled(false);
       }
-      setGeneralCategoryEnabled(false);
+      if (legacyGeneralCategory && legacyGeneralCategory.is_active) {
+        await setActive.mutateAsync({ id: legacyGeneralCategory.id, isActive: false });
+      }
       setConfirmDisableGeneral(false);
       showBanner(
         'info',
-        'General Category Turned Off',
-        'General (GN) is hidden for new items. Existing registrations, schedules, marks, and results remain untouched.',
+        'General (GN) Turned Off',
+        hasOtherActiveGeneral
+          ? 'Classic General (GN) is hidden for new items. Your custom General Categories remain active.'
+          : 'General (GN) is hidden for new items. Existing registrations, schedules, marks, and results remain untouched.',
       );
     } catch (disableError) {
       showBanner(
@@ -250,10 +343,16 @@ export default function FestivalCategoriesScreen() {
     }
 
     try {
+      const effectiveEligible =
+        isGeneralDraft && coverageMode === 'selected'
+          ? normalizeEligibleCategoryCodes(eligibleCategoryCodes)
+          : [];
       const input = {
         name: name.trim(),
         code: draftValidation.normalizedCode,
         sort_order: draftValidation.parsedSortOrder,
+        is_general: isGeneralDraft,
+        eligible_category_codes: effectiveEligible,
       };
       const saved = editing
         ? await update.mutateAsync({ id: editing.id, input })
@@ -263,18 +362,35 @@ export default function FestivalCategoriesScreen() {
         await setActive.mutateAsync({ id: saved.id, isActive: desiredActive });
       }
 
-      if (isGeneralCategoryCode(saved.code)) {
-        await updateFestival.mutateAsync({
-          id: festival.id,
-          general_category_enabled: desiredActive,
-        });
-        setGeneralCategoryEnabled(desiredActive);
+      if (isFestivalGeneralCategory(saved)) {
+        if (desiredActive && !generalCategoryEnabled) {
+          await updateFestival.mutateAsync({
+            id: festival.id,
+            general_category_enabled: true,
+          });
+          setGeneralCategoryEnabled(true);
+        } else if (!desiredActive && isLegacyGeneralCategoryCode(saved.code)) {
+          const othersActive = customGeneralCategories.some((c) => c.id !== saved.id && c.is_active);
+          if (!othersActive) {
+            await updateFestival.mutateAsync({
+              id: festival.id,
+              general_category_enabled: false,
+            });
+            setGeneralCategoryEnabled(false);
+          }
+        }
       }
 
       showBanner(
         'success',
-        editing ? 'Category Updated' : 'Category Added',
-        `"${saved.name}" (${saved.code.toUpperCase()}) is ready to use.`,
+        editing
+          ? `${isGeneralDraft ? 'General Category' : 'Category'} Updated`
+          : `${isGeneralDraft ? 'General Category' : 'Category'} Added`,
+        `"${saved.name}" (${saved.code.toUpperCase()}) is ready to use${
+          isGeneralDraft
+            ? ` · ${getGeneralCategoryCoverageLabel({ ...saved, eligible_category_codes: effectiveEligible }, standardCategories)}`
+            : ''
+        }.`,
       );
       resetForm();
     } catch (saveError) {
@@ -283,6 +399,52 @@ export default function FestivalCategoriesScreen() {
         'Unable to save category',
         saveError instanceof Error ? saveError.message : 'Please try again.',
       );
+    }
+  };
+
+  const handleApplyGeneralPreset = async (preset: {
+    id: string;
+    title: string;
+    subtitle: string;
+    item: CategoryPresetItem;
+  }) => {
+    if (!festival || applyingGeneralPresetId) return;
+    const exists = data.find(
+      (c) =>
+        c.code.trim().toLowerCase() === preset.item.code.toLowerCase() ||
+        c.name.trim().toLowerCase() === preset.item.name.toLowerCase(),
+    );
+    if (exists) {
+      showBanner('info', 'Already Exists', `"${exists.name}" (${exists.code.toUpperCase()}) is already in this festival.`);
+      return;
+    }
+    setApplyingGeneralPresetId(preset.id);
+    setBanner(null);
+    try {
+      const created = await create.mutateAsync({
+        tenantId: festival.tenant_id,
+        input: preset.item,
+      });
+      if (!generalCategoryEnabled) {
+        await updateFestival.mutateAsync({
+          id: festival.id,
+          general_category_enabled: true,
+        });
+        setGeneralCategoryEnabled(true);
+      }
+      showBanner(
+        'success',
+        `${created.name} Added`,
+        `${created.name} (${created.code.toUpperCase()}) is active · ${getGeneralCategoryCoverageLabel(created, standardCategories)}.`,
+      );
+    } catch (presetError) {
+      showBanner(
+        'error',
+        'Could not add General Category',
+        presetError instanceof Error ? presetError.message : 'Please try again.',
+      );
+    } finally {
+      setApplyingGeneralPresetId(null);
     }
   };
 
@@ -338,13 +500,17 @@ export default function FestivalCategoriesScreen() {
 
   const handleToggleCategoryActive = async (category: FestivalCategory) => {
     setBanner(null);
-    if (isGeneralCategoryCode(category.code)) {
+    if (isLegacyGeneralCategoryCode(category.code)) {
       handleGeneralToggle(!generalCategoryEnabled);
       return;
     }
     try {
       const nextActive = !category.is_active;
-      await setActive.mutateAsync({ id: category.id, isActive: nextActive });
+      const updated = await setActive.mutateAsync({ id: category.id, isActive: nextActive });
+      const updatedSnapshot = data.map((c) => (c.id === updated.id ? updated : c));
+      if (isFestivalGeneralCategory(updated)) {
+        await syncFestivalGeneralFlag(updatedSnapshot, nextActive ? true : undefined);
+      }
       showBanner(
         'info',
         nextActive ? 'Category Restored' : 'Category Archived',
@@ -365,13 +531,16 @@ export default function FestivalCategoriesScreen() {
     setBanner(null);
     try {
       await remove.mutateAsync(category.id);
-      if (isGeneralCategoryCode(category.code) && festival) {
-        await updateFestival.mutateAsync({
-          id: festival.id,
-          general_category_enabled: false,
-        });
-        setGeneralCategoryEnabled(false);
-        setConfirmDisableGeneral(false);
+      if (isFestivalGeneralCategory(category) && festival) {
+        const remainingGenerals = data.filter((c) => c.id !== category.id && isFestivalGeneralCategory(c) && c.is_active);
+        if (remainingGenerals.length === 0) {
+          await updateFestival.mutateAsync({
+            id: festival.id,
+            general_category_enabled: false,
+          });
+          setGeneralCategoryEnabled(false);
+          setConfirmDisableGeneral(false);
+        }
       }
       if (editing?.id === category.id) {
         resetForm();
@@ -414,6 +583,7 @@ export default function FestivalCategoriesScreen() {
   }
 
   const isMutating = create.isPending || update.isPending || setActive.isPending || updateFestival.isPending || generalBusy;
+  const legacyGnIsActive = generalCategoryEnabled && (legacyGeneralCategory ? legacyGeneralCategory.is_active : true);
 
   return (
     <ScrollView
@@ -459,8 +629,8 @@ export default function FestivalCategoriesScreen() {
       <View className="mb-5">
         <Text className="font-poppins-bold text-2xl text-ssf-text">Festival Categories</Text>
         <Text className="mt-1 font-poppins text-sm text-ssf-text-muted">
-          Set up age groups or divisions (LP, UP, HS, HSS, Junior, Senior) and control the General Category (GN) for{' '}
-          <Text className="font-poppins-bold text-ssf-text">{festival.name}</Text>.
+          Set up age groups or divisions (LP, UP, HS, HSS, Junior, Senior) and create one or multiple General Categories (e.g. General Category A for HS + HSS, General Category B for Junior + Senior) for{' '}
+          <Text className="font-poppins-bold text-ssf-text">{festival.name || festival.custom_name || festival.level || 'this festival'}</Text>.
         </Text>
       </View>
 
@@ -502,47 +672,48 @@ export default function FestivalCategoriesScreen() {
           <Text className="font-poppins text-xs text-ssf-text-muted">Active Categories</Text>
           <Text className="mt-1 font-poppins-bold text-2xl text-ssf-text">{totalActiveCount}</Text>
           <Text className="mt-0.5 font-poppins text-xs text-ssf-text-muted">
-            {activeCustomCount} custom + {generalCategoryEnabled ? 'General (GN) ON' : 'General OFF'}
+            {activeStandardCount} divisions + {activeGeneralCount} general
           </Text>
         </SsfCard>
 
         <SsfCard className="flex-1 p-4">
-          <Text className="font-poppins text-xs text-ssf-text-muted">General Category (GN)</Text>
+          <Text className="font-poppins text-xs text-ssf-text-muted">General Categories</Text>
           <View className="mt-1 flex-row items-center gap-2">
             <View
               className={`h-2.5 w-2.5 rounded-full ${
-                generalCategoryEnabled ? 'bg-core-success-emerald-600' : 'bg-ssf-border'
+                activeGeneralCount > 0 ? 'bg-core-success-emerald-600' : 'bg-ssf-border'
               }`}
             />
             <Text className="font-poppins-bold text-lg text-ssf-text">
-              {generalCategoryEnabled ? 'Active & Available' : 'Turned Off'}
+              {activeGeneralCount > 0 ? `${activeGeneralCount} Active` : 'Turned Off'}
             </Text>
           </View>
           <Text className="mt-0.5 font-poppins text-xs text-ssf-text-muted">
-            Allows open items across all participant categories
+            Classic GN {legacyGnIsActive ? 'ON' : 'OFF'} · {customGeneralCategories.length} custom combined general{' '}
+            {customGeneralCategories.length === 1 ? 'category' : 'categories'}
           </Text>
         </SsfCard>
       </View>
 
-      {/* General Category ON/OFF Control Card */}
+      {/* General Categories Control Card */}
       <SsfCard className="mb-5 p-5">
         <View className="flex-row items-center justify-between gap-4">
           <View className="flex-1">
-            <View className="flex-row items-center gap-2">
+            <View className="flex-row flex-wrap items-center gap-2">
               <Text className="font-poppins-bold text-base text-ssf-text">General Category (GN)</Text>
               <View
                 className={`rounded-md px-2 py-0.5 ${
-                  generalCategoryEnabled
+                  legacyGnIsActive
                     ? 'bg-core-success-soft-emerald-100'
                     : 'bg-ssf-bg'
                 }`}
               >
                 <Text
                   className={`font-poppins-bold text-[11px] ${
-                    generalCategoryEnabled ? 'text-core-success-emerald-800' : 'text-ssf-text-muted'
+                    legacyGnIsActive ? 'text-core-success-emerald-800' : 'text-ssf-text-muted'
                   }`}
                 >
-                  {generalCategoryEnabled ? 'ON' : 'OFF'}
+                  {legacyGnIsActive ? 'ON' : 'OFF'}
                 </Text>
               </View>
             </View>
@@ -554,7 +725,7 @@ export default function FestivalCategoriesScreen() {
           <View className="flex-row items-center gap-2">
             {generalBusy && <ActivityIndicator size="small" color={ui.colors.primary} />}
             <Switch
-              value={generalCategoryEnabled}
+              value={legacyGnIsActive}
               disabled={generalBusy}
               onValueChange={handleGeneralToggle}
               accessibilityLabel="Toggle General Category"
@@ -562,41 +733,53 @@ export default function FestivalCategoriesScreen() {
           </View>
         </View>
 
-        {/* Quick ON/OFF explicit buttons for effortless clickability on all browsers */}
+        {/* Quick ON/OFF explicit buttons */}
         <View className="mt-4 flex-row flex-wrap items-center gap-2">
           <Pressable
-            disabled={generalBusy || generalCategoryEnabled}
+            disabled={generalBusy || legacyGnIsActive}
             onPress={() => handleGeneralToggle(true)}
             className={`rounded-xl border px-3.5 py-2 ${
-              generalCategoryEnabled
+              legacyGnIsActive
                 ? 'border-core-success-soft-emerald-300 bg-core-success-soft-emerald-50'
                 : 'border-ssf-border bg-core-surface-white'
             }`}
           >
             <Text
               className={`font-poppins-bold text-xs ${
-                generalCategoryEnabled ? 'text-core-success-emerald-800' : 'text-ssf-text'
+                legacyGnIsActive ? 'text-core-success-emerald-800' : 'text-ssf-text'
               }`}
             >
-              {generalCategoryEnabled ? 'General ON' : 'Turn General ON'}
+              {legacyGnIsActive ? 'General ON' : 'Turn General ON'}
             </Text>
           </Pressable>
 
           <Pressable
-            disabled={generalBusy || !generalCategoryEnabled}
+            disabled={generalBusy || !legacyGnIsActive}
             onPress={() => handleGeneralToggle(false)}
             className={`rounded-xl border px-3.5 py-2 ${
-              !generalCategoryEnabled
+              !legacyGnIsActive
                 ? 'border-ssf-border bg-ssf-bg'
                 : 'border-ssf-border bg-core-surface-white'
             }`}
           >
             <Text
               className={`font-poppins-bold text-xs ${
-                !generalCategoryEnabled ? 'text-ssf-text-muted' : 'text-ssf-text'
+                !legacyGnIsActive ? 'text-ssf-text-muted' : 'text-ssf-text'
               }`}
             >
-              {!generalCategoryEnabled ? 'General OFF' : 'Turn General OFF'}
+              {!legacyGnIsActive ? 'General OFF' : 'Turn General OFF'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={startNewGeneralCategory}
+            accessibilityRole="button"
+            accessibilityLabel="Create Multiple General Category"
+            className="flex-row items-center gap-1.5 rounded-xl border border-ui-primary/40 bg-ui-primary/10 px-3.5 py-2"
+          >
+            <Plus size={14} color={ui.colors.primary} />
+            <Text className="font-poppins-bold text-xs text-ui-primary-text">
+              Add General Category (A, B…)
             </Text>
           </Pressable>
         </View>
@@ -604,7 +787,7 @@ export default function FestivalCategoriesScreen() {
         {/* Inline Non-Blocking Confirmation when Turning OFF */}
         {confirmDisableGeneral && (
           <View className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4">
-            <Text className="font-poppins-bold text-sm text-amber-900">Disable General Category?</Text>
+            <Text className="font-poppins-bold text-sm text-amber-900">Disable General Category (GN)?</Text>
             <Text className="mt-1 font-poppins text-xs text-amber-800">
               This hides General (GN) when creating new items. Existing registrations, schedules, marks, and results will NOT be affected.
             </Text>
@@ -623,6 +806,53 @@ export default function FestivalCategoriesScreen() {
             </View>
           </View>
         )}
+
+        {/* Multiple General Categories Quick Templates */}
+        <View className="mt-5 border-t border-ssf-border pt-4">
+          <View className="mb-1.5 flex-row items-center justify-between gap-2">
+            <Text className="font-poppins-bold text-xs text-ssf-text">
+              Combined General Categories (Multiple Groups)
+            </Text>
+            <Text className="font-poppins text-[11px] text-ssf-text-muted">
+              1-click combined divisions
+            </Text>
+          </View>
+          <Text className="mb-3 font-poppins text-xs text-ssf-text-muted">
+            Run separate General pools—for example, General Category A for HS + HSS and General Category B for Junior + Senior.
+          </Text>
+          <View className={`gap-2 ${isWide ? 'flex-row flex-wrap' : ''}`}>
+            {GENERAL_CATEGORY_PRESETS.map((preset) => {
+              const alreadyAdded = data.some(
+                (c) => c.code.trim().toLowerCase() === preset.item.code.toLowerCase(),
+              );
+              const busy = applyingGeneralPresetId === preset.id;
+              return (
+                <TouchableOpacity
+                  key={preset.id}
+                  disabled={!!applyingGeneralPresetId || alreadyAdded}
+                  onPress={() => void handleApplyGeneralPreset(preset)}
+                  className={`flex-row items-center justify-between rounded-xl border p-3 ${
+                    isWide ? 'min-w-[280px] flex-1' : 'w-full'
+                  } ${
+                    alreadyAdded
+                      ? 'border-core-success-soft-emerald-200 bg-core-success-soft-emerald-50/70'
+                      : 'border-ssf-border bg-core-surface-white'
+                  }`}
+                >
+                  <View className="flex-1 pr-3">
+                    <Text className="font-poppins-bold text-xs text-ssf-text">{preset.title}</Text>
+                    <Text className="mt-0.5 font-poppins text-[11px] text-ssf-text-muted">{preset.subtitle}</Text>
+                  </View>
+                  <View className="rounded-lg bg-ssf-bg px-2.5 py-1.5">
+                    <Text className="font-poppins-bold text-[11px] text-ssf-text">
+                      {busy ? 'Adding…' : alreadyAdded ? 'Added' : '+ Add'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
       </SsfCard>
 
       {/* Main Workspace: 2-column on desktop, stacked on mobile */}
@@ -682,15 +912,51 @@ export default function FestivalCategoriesScreen() {
                 </TouchableOpacity>
               )}
             </View>
-            <Text className="mb-4 font-poppins text-xs text-ssf-text-muted">
-              Type a category name and we will auto-generate its short code for CSV import and item setup.
+            <Text className="mb-3 font-poppins text-xs text-ssf-text-muted">
+              Choose Standard Division or General Category, then enter a name and short code.
             </Text>
+
+            {/* Category Type Switcher */}
+            <Text className="mb-1.5 font-poppins-bold text-xs text-ssf-text">Category Type</Text>
+            <View className="mb-3 flex-row rounded-xl border border-ssf-border bg-ssf-bg p-1">
+              <Pressable
+                disabled={!!editing && isLegacyGeneralCategoryCode(editing.code)}
+                onPress={() => {
+                  setIsGeneralDraft(false);
+                  if (!editing && sortOrder === '0') setSortOrder(nextSortOrder);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Standard Division type"
+                className={`flex-1 items-center rounded-lg py-2 ${!isGeneralDraft ? 'bg-core-surface-white' : ''}`}
+              >
+                <Text className={`font-poppins-bold text-xs ${!isGeneralDraft ? 'text-ssf-text' : 'text-ssf-text-muted'}`}>
+                  Standard Division
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  setIsGeneralDraft(true);
+                  if (!editing && sortOrder === nextSortOrder) setSortOrder('0');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="General Category type"
+                className={`flex-1 items-center rounded-lg py-2 ${isGeneralDraft ? 'bg-core-surface-white' : ''}`}
+              >
+                <Text className={`font-poppins-bold text-xs ${isGeneralDraft ? 'text-core-success-emerald-800' : 'text-ssf-text-muted'}`}>
+                  General Category
+                </Text>
+              </Pressable>
+            </View>
 
             <Text className="mb-1 font-poppins-bold text-xs text-ssf-text">Category Name *</Text>
             <TextInput
               value={name}
               onChangeText={setName}
-              placeholder="e.g. High School, Senior, Sub-Junior"
+              placeholder={
+                isGeneralDraft
+                  ? 'e.g. General Category A, General Category B'
+                  : 'e.g. High School, Senior, Sub-Junior'
+              }
               placeholderTextColor={ui.colors.textMuted}
               className="mb-3 rounded-xl border border-ssf-border bg-core-surface-white p-3 font-poppins text-sm text-ssf-text"
             />
@@ -701,8 +967,8 @@ export default function FestivalCategoriesScreen() {
                 <TextInput
                   value={code}
                   autoCapitalize="none"
-                  editable={!editing || !isGeneralCategoryCode(editing.code)}
-                  placeholder="e.g. hs, senior"
+                  editable={!editing || !isLegacyGeneralCategoryCode(editing.code)}
+                  placeholder={isGeneralDraft ? 'e.g. gen_a, gen_b' : 'e.g. hs, senior'}
                   placeholderTextColor={ui.colors.textMuted}
                   onChangeText={(value) => {
                     setCode(value);
@@ -723,6 +989,105 @@ export default function FestivalCategoriesScreen() {
               </View>
             </View>
 
+            {/* General Category Coverage / Combined Divisions Picker */}
+            {isGeneralDraft && (
+              <View className="mb-3 rounded-xl border border-core-success-soft-emerald-200 bg-core-success-soft-emerald-50/50 p-3.5">
+                <Text className="font-poppins-bold text-xs text-ssf-text">Eligible Divisions (Who can compete?)</Text>
+                <Text className="mt-0.5 font-poppins text-[11px] text-ssf-text-muted">
+                  Combine specific divisions (e.g. HS + HSS for General A) or keep it open to all divisions.
+                </Text>
+
+                <View className="mt-2.5 flex-row gap-2">
+                  <Pressable
+                    onPress={() => setCoverageMode('selected')}
+                    className={`flex-1 items-center rounded-lg border px-2.5 py-2 ${
+                      coverageMode === 'selected'
+                        ? 'border-core-success-emerald-600 bg-core-surface-white'
+                        : 'border-ssf-border bg-ssf-bg'
+                    }`}
+                  >
+                    <Text
+                      className={`font-poppins-bold text-[11px] ${
+                        coverageMode === 'selected' ? 'text-core-success-emerald-800' : 'text-ssf-text-muted'
+                      }`}
+                    >
+                      Selected Divisions
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setCoverageMode('all')}
+                    className={`flex-1 items-center rounded-lg border px-2.5 py-2 ${
+                      coverageMode === 'all'
+                        ? 'border-core-success-emerald-600 bg-core-surface-white'
+                        : 'border-ssf-border bg-ssf-bg'
+                    }`}
+                  >
+                    <Text
+                      className={`font-poppins-bold text-[11px] ${
+                        coverageMode === 'all' ? 'text-core-success-emerald-800' : 'text-ssf-text-muted'
+                      }`}
+                    >
+                      All Categories (Open)
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {coverageMode === 'selected' && (
+                  <View className="mt-3">
+                    {standardCategories.length === 0 && eligibleCategoryCodes.length === 0 ? (
+                      <Text className="font-poppins text-[11px] text-amber-800">
+                        Add your base divisions first (e.g. HS, HSS, Junior, Senior via Quick Starter Packs above), or choose &quot;All Categories (Open)&quot;.
+                      </Text>
+                    ) : (
+                      <View className="flex-row flex-wrap gap-2">
+                        {[
+                          ...standardCategories.map((c) => ({
+                            code: c.code.trim().toLowerCase(),
+                            label: `${c.name} (${c.code.toUpperCase()})`,
+                          })),
+                          ...eligibleCategoryCodes
+                            .filter(
+                              (selectedCode) =>
+                                !standardCategories.some(
+                                  (c) => c.code.trim().toLowerCase() === selectedCode,
+                                ),
+                            )
+                            .map((missingCode) => ({
+                              code: missingCode,
+                              label: missingCode.toUpperCase(),
+                            })),
+                        ].map((opt) => {
+                          const selected = eligibleCategoryCodes.includes(opt.code);
+                          return (
+                            <Pressable
+                              key={opt.code}
+                              onPress={() => toggleEligibleDivision(opt.code)}
+                              accessibilityRole="checkbox"
+                              accessibilityState={{ checked: selected }}
+                              className={`flex-row items-center gap-1.5 rounded-lg border px-2.5 py-1.5 ${
+                                selected
+                                  ? 'border-core-success-emerald-600 bg-core-success-soft-emerald-100'
+                                  : 'border-ssf-border bg-core-surface-white'
+                              }`}
+                            >
+                              {selected && <Check size={12} color={coreColor('#047857', 'success')} />}
+                              <Text
+                                className={`font-poppins-bold text-[11px] ${
+                                  selected ? 'text-core-success-emerald-900' : 'text-ssf-text'
+                                }`}
+                              >
+                                {opt.label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </View>
+                )}
+              </View>
+            )}
+
             {/* Live Code Preview / Validation Feedback */}
             {(name.trim().length > 0 || code.trim().length > 0) && (
               <View
@@ -738,7 +1103,15 @@ export default function FestivalCategoriesScreen() {
                   }`}
                 >
                   {draftValidation.valid
-                    ? `Ready: code "${draftValidation.normalizedCode.toUpperCase()}" · display order #${draftValidation.parsedSortOrder}`
+                    ? `Ready: code "${draftValidation.normalizedCode.toUpperCase()}" · order #${draftValidation.parsedSortOrder}${
+                        isGeneralDraft
+                          ? ` · ${
+                              coverageMode === 'all'
+                                ? 'All Categories (Open)'
+                                : `Covers ${eligibleCategoryCodes.map((c) => c.toUpperCase()).join(' + ')}`
+                            }`
+                          : ''
+                      }`
                     : draftValidation.error}
                 </Text>
               </View>
@@ -761,7 +1134,9 @@ export default function FestivalCategoriesScreen() {
                     ? 'Saving…'
                     : editing
                       ? 'Save Changes'
-                      : 'Add Category'
+                      : isGeneralDraft
+                        ? 'Add General Category'
+                        : 'Add Category'
                 }
                 onPress={() => void handleSaveCategory()}
                 disabled={isMutating || !draftValidation.valid}
@@ -778,7 +1153,7 @@ export default function FestivalCategoriesScreen() {
             <View className="flex-row items-center gap-2">
               <Tag size={16} color={ui.colors.primary} />
               <Text className="font-poppins-bold text-base text-ssf-text">
-                Festival Categories ({customCategories.length + (generalCategory ? 1 : 0)})
+                Festival Categories ({standardCategories.length + customGeneralCategories.length + (legacyGeneralCategory ? 1 : 0)})
               </Text>
             </View>
 
@@ -801,32 +1176,32 @@ export default function FestivalCategoriesScreen() {
             </View>
           </View>
 
-          {/* Pinned General Category Card (if record exists) */}
-          {generalCategory && (
+          {/* Pinned Classic General Category Card (if record exists) */}
+          {legacyGeneralCategory && (
             <SsfCard className="mb-3 border border-core-success-soft-emerald-200 p-4">
               <View className="flex-row items-center justify-between gap-2">
                 <View className="flex-1">
                   <View className="flex-row flex-wrap items-center gap-2">
-                    <Text className="font-poppins-bold text-base text-ssf-text">{generalCategory.name}</Text>
+                    <Text className="font-poppins-bold text-base text-ssf-text">{legacyGeneralCategory.name}</Text>
                     <View className="rounded-md bg-core-success-soft-emerald-100 px-2 py-0.5">
                       <Text className="font-poppins-bold text-[11px] text-core-success-emerald-800">
-                        {generalCategory.code.toUpperCase()}
+                        {legacyGeneralCategory.code.toUpperCase()} · GENERAL
                       </Text>
                     </View>
                     <View className="rounded-md bg-ssf-bg px-2 py-0.5">
                       <Text className="font-poppins text-[11px] text-ssf-text-muted">
-                        {generalCategoryEnabled ? 'Active' : 'Turned Off'}
+                        {legacyGnIsActive ? 'Active' : 'Turned Off'}
                       </Text>
                     </View>
                   </View>
                   <Text className="mt-1 font-poppins text-xs text-ssf-text-muted">
-                    Open cross-category division · Order {generalCategory.sort_order}
+                    {getGeneralCategoryCoverageLabel(legacyGeneralCategory, standardCategories)} · Order {legacyGeneralCategory.sort_order}
                   </Text>
                 </View>
 
                 <View className="flex-row items-center gap-1">
                   <TouchableOpacity
-                    onPress={() => beginEdit(generalCategory)}
+                    onPress={() => beginEdit(legacyGeneralCategory)}
                     accessibilityLabel="Edit General Category"
                     className="rounded-lg p-2"
                   >
@@ -834,11 +1209,11 @@ export default function FestivalCategoriesScreen() {
                   </TouchableOpacity>
                   <TouchableOpacity
                     disabled={generalBusy}
-                    onPress={() => handleGeneralToggle(!generalCategoryEnabled)}
-                    accessibilityLabel={generalCategoryEnabled ? 'Disable General Category' : 'Enable General Category'}
+                    onPress={() => handleGeneralToggle(!legacyGnIsActive)}
+                    accessibilityLabel={legacyGnIsActive ? 'Disable General Category' : 'Enable General Category'}
                     className="rounded-lg p-2"
                   >
-                    {generalCategoryEnabled ? (
+                    {legacyGnIsActive ? (
                       <Archive size={16} color={coreColor('#B45309', 'warning')} />
                     ) : (
                       <RotateCcw size={16} color={coreColor('#047857', 'success')} />
@@ -848,6 +1223,97 @@ export default function FestivalCategoriesScreen() {
               </View>
             </SsfCard>
           )}
+
+          {/* Custom / Combined General Categories */}
+          {filteredCustomGenerals.map((category) => {
+            const isConfirmingDelete = confirmDeleteId === category.id;
+            return (
+              <SsfCard key={category.id} className="mb-3 border border-core-success-soft-emerald-200 p-4">
+                <View className="flex-row items-center justify-between gap-2">
+                  <View className="flex-1">
+                    <View className="flex-row flex-wrap items-center gap-2">
+                      <Text className="font-poppins-bold text-base text-ssf-text">{category.name}</Text>
+                      <View className="rounded-md bg-core-success-soft-emerald-100 px-2 py-0.5">
+                        <Text className="font-poppins-bold text-[11px] text-core-success-emerald-800">
+                          {category.code.toUpperCase()} · GENERAL
+                        </Text>
+                      </View>
+                      <View
+                        className={`rounded-md px-2 py-0.5 ${
+                          category.is_active ? 'bg-core-success-soft-emerald-100' : 'bg-amber-100'
+                        }`}
+                      >
+                        <Text
+                          className={`font-poppins-bold text-[10px] ${
+                            category.is_active ? 'text-core-success-emerald-800' : 'text-amber-800'
+                          }`}
+                        >
+                          {category.is_active ? 'Active' : 'Archived'}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text className="mt-1 font-poppins text-xs text-ssf-text-muted">
+                      {getGeneralCategoryCoverageLabel(category, standardCategories)} · Order #{category.sort_order}
+                    </Text>
+                  </View>
+
+                  <View className="flex-row items-center gap-1">
+                    <TouchableOpacity
+                      onPress={() => beginEdit(category)}
+                      accessibilityLabel={`Edit ${category.name}`}
+                      className="rounded-lg p-2"
+                    >
+                      <Pencil size={16} color={ui.colors.primary} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      disabled={setActive.isPending}
+                      onPress={() => void handleToggleCategoryActive(category)}
+                      accessibilityLabel={category.is_active ? `Archive ${category.name}` : `Restore ${category.name}`}
+                      className="rounded-lg p-2"
+                    >
+                      {category.is_active ? (
+                        <Archive size={16} color={coreColor('#B45309', 'warning')} />
+                      ) : (
+                        <RotateCcw size={16} color={coreColor('#047857', 'success')} />
+                      )}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      disabled={remove.isPending}
+                      onPress={() => setConfirmDeleteId(isConfirmingDelete ? null : category.id)}
+                      accessibilityLabel={`Delete ${category.name}`}
+                      className="rounded-lg p-2"
+                    >
+                      <Trash2 size={16} color={ui.colors.destructive} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {isConfirmingDelete && (
+                  <View className="mt-3 rounded-xl border border-core-danger-red-200 bg-core-danger-red-50 p-3">
+                    <Text className="font-poppins-bold text-xs text-core-danger-red-800">
+                      {`Delete "${category.name}" permanently?`}
+                    </Text>
+                    <Text className="mt-0.5 font-poppins text-[11px] text-core-danger-red-700">
+                      Allowed only if no participants or items use it. Archive it instead to preserve history.
+                    </Text>
+                    <View className="mt-2.5 flex-row gap-2">
+                      <SsfButton
+                        label={remove.isPending ? 'Deleting…' : 'Confirm Delete'}
+                        onPress={() => void handleConfirmDelete(category)}
+                        disabled={remove.isPending}
+                      />
+                      <SsfButton
+                        label="Cancel"
+                        variant="outline"
+                        onPress={() => setConfirmDeleteId(null)}
+                        disabled={remove.isPending}
+                      />
+                    </View>
+                  </View>
+                )}
+              </SsfCard>
+            );
+          })}
 
           {isLoading ? (
             <View className="items-center py-10">
@@ -863,22 +1329,22 @@ export default function FestivalCategoriesScreen() {
                 Check your connection and refresh the page.
               </Text>
             </SsfCard>
-          ) : filteredCustomCategories.length === 0 ? (
+          ) : filteredStandardCategories.length === 0 && filteredCustomGenerals.length === 0 ? (
             <View className="items-center rounded-2xl border border-dashed border-ssf-border bg-core-surface-white p-8">
               <Plus size={26} color={ui.colors.textMuted} />
               <Text className="mt-2 font-poppins-bold text-sm text-ssf-text">
-                {customCategories.length === 0
+                {standardCategories.length === 0 && customGeneralCategories.length === 0
                   ? 'No custom categories yet'
                   : `No ${filterMode} categories`}
               </Text>
               <Text className="mt-1 text-center font-poppins text-xs text-ssf-text-muted">
-                {customCategories.length === 0
+                {standardCategories.length === 0 && customGeneralCategories.length === 0
                   ? 'Pick a Quick Starter Pack on the left (like LP / UP / HS / HSS) or add your first custom category.'
                   : 'Switch the filter above to view all categories.'}
               </Text>
             </View>
           ) : (
-            filteredCustomCategories.map((category) => {
+            filteredStandardCategories.map((category) => {
               const isConfirmingDelete = confirmDeleteId === category.id;
               return (
                 <SsfCard key={category.id} className="mb-3 p-4">

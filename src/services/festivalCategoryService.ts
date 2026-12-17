@@ -1,5 +1,9 @@
 import { festivalCategoryRepository } from '../lib/repositories/festivalCategoryRepository';
-import { normalizeDbBoolean } from '../core/utils/generalCategory';
+import {
+  isGeneralCategoryCode,
+  normalizeDbBoolean,
+  normalizeEligibleCategoryCodes,
+} from '../core/utils/generalCategory';
 import type { FestivalCategory, FestivalCategoryInput } from '../types/festivalCategory';
 
 const CODE_PATTERN = /^[a-z][a-z0-9_]*$/;
@@ -7,6 +11,8 @@ const CODE_PATTERN = /^[a-z][a-z0-9_]*$/;
 const normalizeCategoryRecord = (row: FestivalCategory): FestivalCategory => ({
   ...row,
   is_active: normalizeDbBoolean(row.is_active, true),
+  is_general: normalizeDbBoolean(row.is_general, false) || isGeneralCategoryCode(row.code),
+  eligible_category_codes: normalizeEligibleCategoryCodes(row.eligible_category_codes),
   sort_order: Number.isFinite(Number(row.sort_order)) ? Number(row.sort_order) : 0,
 });
 
@@ -24,8 +30,17 @@ const friendlyError = (error: { code?: string; message: string } | null): never 
   throw new Error(error?.message || 'Unable to save the category. Please try again.');
 };
 
-const validate = (input: FestivalCategoryInput) => {
-  const normalized = { ...input, name: input.name.trim(), code: input.code.trim().toLowerCase() };
+const validate = (input: FestivalCategoryInput): FestivalCategoryInput => {
+  const code = input.code.trim().toLowerCase();
+  const isGeneral = Boolean(input.is_general) || isGeneralCategoryCode(code);
+  const eligible = isGeneral ? normalizeEligibleCategoryCodes(input.eligible_category_codes ?? []) : [];
+  const normalized: FestivalCategoryInput = {
+    ...input,
+    name: input.name.trim(),
+    code,
+    is_general: isGeneral,
+    eligible_category_codes: eligible,
+  };
   if (!normalized.name) throw new Error('Category name is required.');
   if (!CODE_PATTERN.test(normalized.code)) {
     throw new Error('Category code must start with a letter and use lowercase letters, numbers, or underscores.');

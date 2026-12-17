@@ -10,6 +10,11 @@ export type RuleContext = {
   item: any;
   existingRegistrations: any[];
   festivalConfig: any; // festival configurations like registration dates, active items, limits, etc.
+  festivalCategories?: Array<{
+    code?: string | null;
+    is_general?: unknown;
+    eligible_category_codes?: unknown;
+  }>;
 };
 
 export interface RegistrationRule {

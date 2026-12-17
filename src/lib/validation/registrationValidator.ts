@@ -13,13 +13,14 @@ export class RegistrationValidator {
   static checkItemLimit(
     participantId: string,
     existingRegistrations: Registration[],
-    newItem: Item
+    newItem: Item,
+    festivalCategories?: ReadonlyArray<{ code?: string | null; is_general?: unknown }> | null,
   ): ValidationResult {
-    if (newItem.category_codes.some(isGeneralCategoryCode)) {
+    if (newItem.category_codes.some((code) => isGeneralCategoryCode(code, festivalCategories))) {
       return { isValid: true, errors: [], warnings: [] };
     }
     const nonGeneralCount = existingRegistrations.filter(
-      r => !r.item.category_codes.some(isGeneralCategoryCode)
+      r => !r.item.category_codes.some((code) => isGeneralCategoryCode(code, festivalCategories))
     ).length;
     if (nonGeneralCount >= 4) {
       return {
@@ -164,13 +165,14 @@ export class RegistrationValidator {
     participant: Participant,
     item: Item,
     existingRegistrations: Registration[],
-    festival: Festival
+    festival: Festival,
+    festivalCategories?: ReadonlyArray<{ code?: string | null; is_general?: unknown }> | null,
   ): ValidationResult {
     const allErrors: string[] = [];
     const allWarnings: string[] = [];
 
     const checks = [
-      this.checkItemLimit(participant.id, existingRegistrations, item),
+      this.checkItemLimit(participant.id, existingRegistrations, item, festivalCategories),
       this.checkPostHSCategory(participant, item),
       this.checkGroupItemLevel(item, festival.level),
       this.checkDafArabanaRules(item),

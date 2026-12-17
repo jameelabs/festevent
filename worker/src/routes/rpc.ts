@@ -35,6 +35,82 @@ function parseJsonArray<T = unknown>(raw: unknown): T[] {
   return [];
 }
 
+const RPC_CAT_ALIASES: Record<string, string> = {
+  JUNIOR: 'JR',
+  JNR: 'JR',
+  SENIOR: 'SR',
+  SNR: 'SR',
+  SUB_JUNIOR: 'SBJ',
+  SUBJUNIOR: 'SBJ',
+  CAMPUS: 'CA',
+  GENERAL: 'GN',
+};
+
+function normalizeRpcCat(value: unknown): string {
+  const upper = String(value ?? '').trim().toUpperCase();
+  return RPC_CAT_ALIASES[upper] || upper;
+}
+
+function isRpcGeneralCode(code: string): boolean {
+  const upper = code.trim().toUpperCase();
+  return upper === 'GN' || upper === 'GEN' || upper === 'GENERAL' || upper === 'ALL' || /^GEN(ERAL)?_[A-Z0-9_]+$/.test(upper);
+}
+
+type RpcFestivalCategory = { code: string; is_general: number; eligible_category_codes: string[] };
+
+async function loadFestivalCategoriesForRpc(db: D1DatabaseConnection, festivalId: string): Promise<RpcFestivalCategory[]> {
+  try {
+    const res = await db
+      .prepare(`SELECT code, is_general, eligible_category_codes FROM festival_categories WHERE festival_id = ?`)
+      .bind(festivalId)
+      .all<{ code: string; is_general?: number; eligible_category_codes?: string }>();
+    return (res.results ?? []).map((row) => ({
+      code: String(row.code || '').trim().toUpperCase(),
+      is_general: Number(row.is_general || 0),
+      eligible_category_codes: parseJsonArray<string>(row.eligible_category_codes).map((c) => normalizeRpcCat(c)),
+    }));
+  } catch {
+    const res = await db
+      .prepare(`SELECT code FROM festival_categories WHERE festival_id = ?`)
+      .bind(festivalId)
+      .all<{ code: string }>();
+    return (res.results ?? []).map((row) => ({
+      code: String(row.code || '').trim().toUpperCase(),
+      is_general: 0,
+      eligible_category_codes: [],
+    }));
+  }
+}
+
+function participantMatchesItemCategories(
+  participantCatRaw: unknown,
+  itemCatsUpper: string[],
+  festivalCategories: RpcFestivalCategory[],
+): boolean {
+  if (itemCatsUpper.length === 0) return true;
+  const pAlias = normalizeRpcCat(participantCatRaw);
+  for (const itemCat of itemCatsUpper) {
+    if (itemCat === 'GEN' || itemCat === 'ALL' || itemCat === 'GN' || itemCat === 'GENERAL') {
+      const configured = festivalCategories.find((c) => c.code === itemCat);
+      if (configured && configured.eligible_category_codes.length > 0) {
+        if (configured.eligible_category_codes.includes(pAlias)) return true;
+        continue;
+      }
+      return true;
+    }
+    const configured = festivalCategories.find((c) => c.code === itemCat);
+    if (configured && (configured.is_general === 1 || isRpcGeneralCode(configured.code))) {
+      if (configured.eligible_category_codes.length === 0 || configured.eligible_category_codes.includes(pAlias)) {
+        return true;
+      }
+      continue;
+    }
+    if (isRpcGeneralCode(itemCat)) return true;
+    if (pAlias && normalizeRpcCat(itemCat) === pAlias) return true;
+  }
+  return false;
+}
+
 async function resolveDefaultTenantAndFestival(db: D1DatabaseConnection, tenantId?: string | null, festivalId?: string | null) {
   let resolvedTenantId = tenantId || null;
   let resolvedFestivalId = festivalId || null;
@@ -853,19 +929,32 @@ rpcRoutes.post('/:fn', async (c) => {
         const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
         const itemId = asString(params.p_item_id);
         const category = asString(params.p_category);
+        const festCats = await loadFestivalCategoriesForRpc(db, festivalId);
+        const catUpper = (category || '').trim().toUpperCase();
+        const isGeneralFilter = !!catUpper && (
+          isRpcGeneralCode(catUpper) ||
+          festCats.some((c) => c.code === catUpper && c.is_general === 1)
+        );
 
         const [regsRes, partsRes, orgsRes] = await db.batch<Record<string, unknown>>([
           db
             .prepare(`SELECT * FROM registrations WHERE festival_id = ? AND item_id = ?`)
             .bind(festivalId, itemId),
           db
-            .prepare(`SELECT * FROM participants WHERE festival_id = ? ${category ? 'AND category_code = ?' : ''} AND is_terminated = 0 ORDER BY chest_number ASC`)
-            .bind(...(category ? [festivalId, category] : [festivalId])),
+            .prepare(`SELECT * FROM participants WHERE festival_id = ? ${category && !isGeneralFilter ? 'AND UPPER(category_code) = ?' : ''} AND is_terminated = 0 ORDER BY chest_number ASC`)
+            .bind(...(category && !isGeneralFilter ? [festivalId, catUpper] : [festivalId])),
           db.prepare(`SELECT id FROM organisations WHERE tenant_id = ? AND archived_at IS NULL`).bind(tenantId),
         ]);
 
+        let participantsRows = (partsRes.results ?? []).map(hydrateRow);
+        if (category && isGeneralFilter) {
+          participantsRows = participantsRows.filter((p) =>
+            participantMatchesItemCategories(p.category_code, [catUpper], festCats),
+          );
+        }
+
         data = {
-          participants: (partsRes.results ?? []).map(hydrateRow),
+          participants: participantsRows,
           registrations: (regsRes.results ?? []).map(hydrateRow),
           organisation_ids: (orgsRes.results ?? []).map((o) => o.id),
         };
@@ -1856,6 +1945,7 @@ rpcRoutes.post('/:fn', async (c) => {
         }
         const completedSet = new Set(comp.map((completion) => completion.item_id));
         const allCategories = new Set<string>();
+        const festCats = await loadFestivalCategoriesForRpc(db, ctx.festival_id);
 
         const allOptions = (itemsRes.results ?? []).map((raw) => {
           const item = hydrateRow(raw);
@@ -1868,11 +1958,7 @@ rpcRoutes.post('/:fn', async (c) => {
 
           const eligibleParticipantIds = parts
             .filter((p) => {
-              const catMatch =
-                upperCats.length === 0 ||
-                upperCats.includes('GEN') ||
-                upperCats.includes('ALL') ||
-                upperCats.includes(String(p.category_code || '').toUpperCase());
+              const catMatch = participantMatchesItemCategories(p.category_code, upperCats, festCats);
               const gMatch = itemGender === 'all' || !p.gender || String(p.gender).toLowerCase() === itemGender;
               return catMatch && gMatch;
             })
@@ -2335,6 +2421,7 @@ rpcRoutes.post('/:fn', async (c) => {
           data = [];
           break;
         }
+        const festCats = await loadFestivalCategoriesForRpc(db, ctx.festival_id);
         const item = await db
           .prepare(`SELECT category_codes, gender FROM items WHERE id = ? LIMIT 1`)
           .bind(itemId)
@@ -2347,7 +2434,7 @@ rpcRoutes.post('/:fn', async (c) => {
           .all<{ id: string; category_code?: string; gender?: string }>();
         data = (parts.results ?? [])
           .filter((p) => {
-            const catMatch = cats.length === 0 || cats.includes('GEN') || cats.includes('ALL') || cats.includes(String(p.category_code || '').toUpperCase());
+            const catMatch = participantMatchesItemCategories(p.category_code, cats, festCats);
             const gMatch = itemGender === 'all' || !p.gender || String(p.gender).toLowerCase() === itemGender;
             return catMatch && gMatch;
           })

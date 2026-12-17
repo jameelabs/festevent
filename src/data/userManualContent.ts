@@ -264,64 +264,64 @@ export const USER_MANUAL_CHAPTERS: ManualChapter[] = [
     actionRoute: '/(admin)/settings/categories',
     actionLabel: { en: 'Open Categories Settings', ml: 'കാറ്റഗറി സെറ്റിംഗ്സ് തുറക്കുക' },
     keywords: [
-      'category', 'categories', 'general', 'gn', 'lp', 'up', 'hs', 'hss', 'junior', 'senior', 'starter pack',
-      'കാറ്റഗറി', 'ജനറൽ',
+      'category', 'categories', 'general', 'gn', 'general category a', 'general category b', 'multiple general', 'lp', 'up', 'hs', 'hss', 'junior', 'senior', 'starter pack',
+      'കാറ്റഗറി', 'ജനറൽ', 'ജനറൽ കാറ്റഗറി A', 'ജനറൽ കാറ്റഗറി B',
     ],
     steps: [
       {
         title: { en: '1. Open Festival Settings → Categories', ml: '1. Festival Settings → Categories തുറക്കുക' },
         description: {
-          en: 'Navigate to Festival Settings → Categories. The General Category (GN) card appears prominently at the top.',
-          ml: 'സൈഡ്ബാറിലെ Festival Settings-ൽ നിന്ന് Categories തുറക്കുക. മുകളിൽ General Category (GN) കൺട്രോൾ കാണാം.',
+          en: 'Navigate to Festival Settings → Categories. First add your standard student divisions (such as LP, UP, HS, HSS, Junior, Senior) using Quick Starter Packs or custom entries.',
+          ml: 'സൈഡ്ബാറിലെ Festival Settings → Categories തുറക്കുക. ആദ്യം വിദ്യാർത്ഥികളുടെ സാധാരണ ഡിവിഷനുകൾ (ഉദാ. LP, UP, HS, HSS, Junior, Senior) Quick Starter Pack വഴിയോ നേരിട്ടോ ചേർക്കുക.',
         },
       },
       {
-        title: { en: '2. Turn General Category (GN) ON or OFF', ml: '2. ജനറൽ കാറ്റഗറി (GN) ON അല്ലെങ്കിൽ OFF ചെയ്യുക' },
+        title: { en: '2. Turn General Category (GN) ON or Add Multiple General Categories', ml: '2. ജനറൽ കാറ്റഗറി (GN) ON ആക്കുകയോ ഒന്നിലധികം ജനറൽ കാറ്റഗറികൾ ചേർക്കുകയോ ചെയ്യുക' },
         description: {
-          en: 'Flip the General Category toggle ON to allow cross-category open events immediately. Turning it OFF asks for confirmation and preserves all existing records safely.',
-          ml: 'എല്ലാ വിഭാഗത്തിലെയും വിദ്യാർത്ഥികൾക്ക് പങ്കെടുക്കാവുന്ന പൊതു ഇനങ്ങൾക്കായി General Category സ്വിച്ച് ON ആക്കുക. OFF ആക്കിയാലും പഴയ ഡാറ്റ നഷ്ടമാകില്ല.',
+          en: 'Flip the General Category toggle ON. Use the classic GN (all divisions) or tap "+ Add General Category (A, B…)" to create combined groups such as General Category A (HS + HSS) and General Category B (Junior + Senior).',
+          ml: 'General Category സ്വിച്ച് ON ആക്കുക. എല്ലാവർക്കും കൂടിയുള്ള GN കൂടാതെ "+ Add General Category (A, B…)" ഉപയോഗിച്ച് General Category A (HS + HSS), General Category B (Junior + Senior) എന്നിങ്ങനെ ഒന്നിലധികം ജനറൽ കാറ്റഗറികൾ നിർമ്മിക്കാം.',
         },
       },
       {
-        title: { en: '3. Apply Quick Starter Packs or Custom Categories', ml: '3. ക്വിക്ക് സ്റ്റാർട്ടർ പാക്ക് അല്ലെങ്കിൽ പുതിയ കാറ്റഗറി' },
+        title: { en: '3. Pick Which Divisions Each General Category Combines', ml: '3. ഓരോ ജനറൽ കാറ്റഗറിയിലും ഉൾപ്പെടേണ്ട ഡിവിഷനുകൾ തിരഞ്ഞെടുക്കുക' },
         description: {
-          en: 'Tap a Starter Pack (School LP/UP/HS/HSS, Junior/Senior, or College) to create standard groups in one click — or type a custom name with auto-generated short code.',
-          ml: 'LP/UP/HS/HSS പോലുള്ള സ്റ്റാർട്ടർ പാക്ക് ഒറ്റ ക്ലിക്കിൽ ചേർക്കാം, അല്ലെങ്കിൽ നിങ്ങളുടെ ഇഷ്ടമുള്ള പേര് നൽകി പുതിയ കാറ്റഗറി ഉണ്ടാക്കാം.',
+          en: 'When creating or editing a General Category, pick "Selected Divisions" and tick the checkboxes (for example HS + HSS, or Junior + Senior) or use a 1-click Combined Preset.',
+          ml: 'പുതിയ General Category ചേർക്കുമ്പോൾ "Selected Divisions" തിരഞ്ഞെടുത്ത് ഉൾപ്പെടേണ്ട ഡിവിഷനുകൾ (HS + HSS അല്ലെങ്കിൽ Junior + Senior) ടിക് ചെയ്യുക, അല്ലെങ്കിൽ 1-ക്ലിക്ക് പ്രീസെറ്റ് ഉപയോഗിക്കുക.',
         },
       },
       {
-        title: { en: '4. Edit, Reorder, Archive, or Delete Unused Categories', ml: '4. എഡിറ്റ്, ആർക്കൈവ്, ഡിലീറ്റ്' },
+        title: { en: '4. Assign Items & Manage Divisions', ml: '4. ഇനങ്ങൾക്ക് കാറ്റഗറി നൽകലും നിയന്ത്രണവും' },
         description: {
-          en: 'Use the pencil icon to rename or reorder categories, Archive to hide from new entries without losing history, or Delete for unused categories.',
-          ml: 'പേര് മാറ്റാൻ പെൻസിൽ ഐക്കൺ ഉപയോഗിക്കുക. പഴയ ഡാറ്റ സൂക്ഷിച്ച് മറയ്ക്കാൻ Archive ചെയ്യാം; ഉപയോഗിക്കാത്തവ Delete ചെയ്യാം.',
+          en: 'Assign items in Item Activation Settings to General Category A or B — only students from the chosen divisions will be eligible. Edit, archive, or delete categories anytime.',
+          ml: 'Item Activation Settings-ൽ മത്സര ഇനങ്ങൾക്ക് General Category A / B തിരഞ്ഞെടുത്താൽ, അതിൽ ഉൾപ്പെട്ട ഡിവിഷനുകളിലെ വിദ്യാർത്ഥികൾക്ക് മാത്രമേ പങ്കെടുക്കാൻ സാധിക്കൂ.',
         },
       },
     ],
     flowFrames: [
       {
         id: 'cat-1',
-        label: { en: 'Toggle General Category (GN)', ml: 'ജനറൽ കാറ്റഗറി ON/OFF ചെയ്യുക' },
+        label: { en: 'Toggle General Categories ON', ml: 'ജനറൽ കാറ്റഗറി ON/OFF ചെയ്യുക' },
         narration: {
-          en: 'Flip the top General Category switch ON to immediately enable open cross-division events like Group Song or Quiz.',
-          ml: 'മുകളിലുള്ള General Category സ്വിച്ച് ON ആക്കിയാൽ പൊതു മത്സര ഇനങ്ങൾ ഉടൻ സജീവമാകും.',
+          en: 'Flip the top General Category switch ON to enable open GN events and custom General Categories (A, B…).',
+          ml: 'മുകളിലുള്ള General Category സ്വിച്ച് ON ആക്കിയാൽ GN-യും ഒന്നിലധികം ജനറൽ കാറ്റഗറികളും സജീവമാകും.',
         },
         hotspot: { xPct: 76, yPct: 24, tag: '01' },
       },
       {
         id: 'cat-2',
-        label: { en: 'One-Click Quick Starter Packs', ml: 'ഒറ്റ ക്ലിക്ക് സ്റ്റാർട്ടർ പാക്ക്' },
+        label: { en: 'One-Click Divisions & Combined General Presets', ml: 'സ്റ്റാർട്ടർ പാക്കും ജനറൽ പ്രീസെറ്റുകളും' },
         narration: {
-          en: 'Select a ready-made preset pack (LP/UP/HS/HSS or Sub-Junior/Junior/Senior) to populate all standard codes instantly.',
-          ml: 'LP, UP, HS, HSS അല്ലെങ്കിൽ ജൂനിയർ/സീനിയർ പ്രീസെറ്റ് പാക്ക് ഒറ്റ ക്ലിക്കിൽ ചേർക്കാം.',
+          en: 'Add standard divisions (LP/UP/HS/HSS or Junior/Senior), then tap presets like General Category A (HS + HSS) or B (Junior + Senior).',
+          ml: 'LP/UP/HS/HSS ചേർത്ത ശേഷം General Category A (HS + HSS), General Category B (Junior + Senior) പ്രീസെറ്റുകൾ ഒറ്റ ക്ലിക്കിൽ ചേർക്കാം.',
         },
         hotspot: { xPct: 38, yPct: 44, tag: '02' },
       },
       {
         id: 'cat-3',
-        label: { en: 'Add Custom Category & Code', ml: 'പുതിയ കാറ്റഗറി ചേർക്കുക' },
+        label: { en: 'Choose Combined Divisions', ml: 'ഉൾപ്പെടേണ്ട ഡിവിഷനുകൾ ടിക് ചെയ്യുക' },
         narration: {
-          en: 'Type any custom division name — Festevent auto-suggests a clean short code for spreadsheets and chest numbers.',
-          ml: 'പുതിയ കാറ്റഗറി പേര് നൽകുമ്പോൾ തന്നെ എക്സൽ ഇംപോർട്ടിന് അനുയോജ്യമായ ഷോർട്ട് കോഡ് തനിയെ വരും.',
+          en: 'Switch Category Type to General Category, enter a name & code (e.g. gen_a), and check the exact divisions to combine.',
+          ml: 'Category Type "General Category" ആക്കി, പേരും കോഡും (ഉദാ. gen_a) നൽകി, ഉൾപ്പെടുത്തേണ്ട ഡിവിഷനുകൾ ടിക് ചെയ്ത് സേവ് ചെയ്യുക.',
         },
         hotspot: { xPct: 78, yPct: 58, tag: '03' },
       },
@@ -329,15 +329,15 @@ export const USER_MANUAL_CHAPTERS: ManualChapter[] = [
         id: 'cat-4',
         label: { en: 'Manage Active Divisions', ml: 'കാറ്റഗറികൾ നിയന്ത്രിക്കുക' },
         narration: {
-          en: 'Edit display order, archive past divisions, or delete unused categories cleanly with inline confirmation.',
-          ml: 'ഓരോ കാറ്റഗറിയും എഡിറ്റ് ചെയ്യാനും ആർക്കൈവ് ചെയ്യാനും ഡിലീറ്റ് ചെയ്യാനും വലതുവശത്തെ ബട്ടണുകൾ ഉപയോഗിക്കാം.',
+          en: 'Inspect each General Category badge and combined divisions summary, or edit, archive, and delete categories cleanly.',
+          ml: 'ഓരോ കാറ്റഗറിയും ഏതൊക്കെ ഡിവിഷനുകൾ ഉൾക്കൊള്ളുന്നു എന്ന് ലിസ്റ്റിൽ കാണാനും എഡിറ്റ്/ആർക്കൈവ്/ഡിലീറ്റ് ചെയ്യാനും സാധിക്കും.',
         },
         hotspot: { xPct: 54, yPct: 78, tag: '04' },
       },
     ],
     proTip: {
-      en: 'Keep category codes short (lp, up, hs, hss, gn) so Excel, CSV, and Google Sheets bulk imports match every row automatically.',
-      ml: 'കാറ്റഗറി കോഡുകൾ ചെറുതായി (lp, up, hs, hss, gn) നൽകിയാൽ Excel / CSV ബൾക്ക് ഇംപോർട്ട് പിഴവില്ലാതെ നടക്കും.',
+      en: 'Keep student division codes short (lp, up, hs, hss, junior, senior) and use gen_a / gen_b for combined General Categories so eligibility and bulk imports stay crystal clear.',
+      ml: 'വിദ്യാർത്ഥികളുടെ ഡിവിഷനുകൾക്ക് ചെറിയ കോഡുകൾ (lp, up, hs, hss, junior, senior) നൽകി, General Category A/B-ക്ക് gen_a, gen_b എന്നിവ ഉപയോഗിക്കുക.',
     },
   },
   {

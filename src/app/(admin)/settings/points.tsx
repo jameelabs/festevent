@@ -3,7 +3,12 @@ import { ActivityIndicator, Alert, ScrollView, Switch, Text, TouchableOpacity, V
 import { useRouter } from 'expo-router';
 import { CheckCircle2, Circle, Eye, ListChecks, Plus, Trash2 } from 'lucide-react-native';
 import { ui } from '@/constants/designSystem';
-import { isGeneralCategoryCode, isGeneralCategoryEnabled } from '@/core/utils/generalCategory';
+import {
+  isFestivalGeneralCategory,
+  isGeneralCategoryCode,
+  isGeneralCategoryEnabled,
+  isLegacyGeneralCategoryCode,
+} from '@/core/utils/generalCategory';
 import { SsfButton } from '../../../components/ui/SsfButton';
 import { SsfCard } from '../../../components/ui/SsfCard';
 import { SsfInput } from '../../../components/ui/SsfInput';
@@ -69,12 +74,12 @@ export default function PointsSettings() {
   const errors = useMemo(() => validateFlexiblePointsConfig(form), [form]);
   const generalEnabled = isGeneralCategoryEnabled(festival);
   const enabledCategoryCodes = useMemo(() => new Set(enabledCategories
-    .filter(category => !isGeneralCategoryCode(category.code) || generalEnabled)
-    .map(category => isGeneralCategoryCode(category.code) ? 'GN' : category.code.trim().toUpperCase())), [enabledCategories, generalEnabled]);
+    .filter(category => !isFestivalGeneralCategory(category) || generalEnabled)
+    .map(category => isLegacyGeneralCategoryCode(category.code) ? 'GN' : category.code.trim().toUpperCase())), [enabledCategories, generalEnabled]);
   const isEnabledCompetition = (item: any) => {
     if (!Array.isArray(item.category_codes) || item.category_codes.length !== 1) return false;
     const itemCategory = String(item.category_codes[0]).trim().toUpperCase();
-    if (isCollegeFest && isGeneralCategoryCode(itemCategory)) return generalEnabled;
+    if (isCollegeFest && isGeneralCategoryCode(itemCategory, enabledCategories)) return generalEnabled;
     return !isCollegeFest || enabledCategoryCodes.has(itemCategory);
   };
   const selectableItems = (items as any[]).filter(isEnabledCompetition);

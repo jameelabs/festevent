@@ -101,10 +101,12 @@ const JSON_COLUMNS = new Set([
   'chest_number_category_range',
   'user_metadata',
   'app_metadata',
+  'eligible_category_codes',
 ]);
 
 const BOOLEAN_COLUMNS = new Set([
   'is_active',
+  'is_general',
   'is_superadmin',
   'notification_enabled',
   'access_disabled',
@@ -143,6 +145,25 @@ const BOOLEAN_COLUMNS = new Set([
   'criteria_scoring_enabled',
   'main_admin_dashboard_enabled',
 ]);
+
+let festivalCategoriesMigrated = false;
+
+async function ensureFestivalCategoriesGeneralColumns(db: D1DatabaseConnection) {
+  if (festivalCategoriesMigrated) return;
+  try {
+    const info = await db.prepare(`PRAGMA table_info('festival_categories')`).all<{ name: string }>();
+    const cols = new Set((info.results ?? []).map((r) => String(r.name)));
+    if (!cols.has('is_general')) {
+      await db.prepare(`ALTER TABLE festival_categories ADD COLUMN is_general INTEGER NOT NULL DEFAULT 0`).run();
+    }
+    if (!cols.has('eligible_category_codes')) {
+      await db.prepare(`ALTER TABLE festival_categories ADD COLUMN eligible_category_codes TEXT NOT NULL DEFAULT '[]'`).run();
+    }
+    festivalCategoriesMigrated = true;
+  } catch {
+    // Ignore if already migrated concurrently
+  }
+}
 
 const IDENTIFIER_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
@@ -627,6 +648,9 @@ function parseQueryPayload(c: { req: { query: (k: string) => string | undefined 
 dbRoutes.get('/:table', async (c) => {
   try {
     const table = assertValidTable(c.req.param('table'));
+    if (table === 'festival_categories') {
+      await ensureFestivalCategoriesGeneralColumns(c.env.DB);
+    }
     const q = parseQueryPayload(c);
     const parsedSelect = parseSelectSpec(q.select);
 
@@ -708,6 +732,9 @@ dbRoutes.get('/:table', async (c) => {
 dbRoutes.post('/:table', async (c) => {
   try {
     const table = assertValidTable(c.req.param('table'));
+    if (table === 'festival_categories') {
+      await ensureFestivalCategoriesGeneralColumns(c.env.DB);
+    }
     const body = (await c.req.json().catch(() => ({}))) as {
       rows?: Record<string, unknown>[] | Record<string, unknown>;
       upsert?: boolean;
@@ -819,6 +846,9 @@ dbRoutes.post('/:table', async (c) => {
 dbRoutes.patch('/:table', async (c) => {
   try {
     const table = assertValidTable(c.req.param('table'));
+    if (table === 'festival_categories') {
+      await ensureFestivalCategoriesGeneralColumns(c.env.DB);
+    }
     const body = (await c.req.json().catch(() => ({}))) as {
       values?: Record<string, unknown>;
       filters?: FilterItem[];
