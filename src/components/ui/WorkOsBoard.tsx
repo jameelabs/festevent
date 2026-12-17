@@ -24,6 +24,7 @@ import { Modal } from '@/components/ui/CoreModal';
 import { coreAlpha, coreColor } from '@/constants/coreTheme';
 import { useCoreAppearance } from '@/core/contexts/CoreAppearanceContext';
 import { resolveToolTour } from '@/core/utils/toolTourCatalog';
+import { getResponsiveDrawerWidth } from '@/core/utils/responsiveWidget';
 
 export const WORKOS = {
   canvas: coreColor('#F5F5F7', 'background'),
@@ -827,6 +828,9 @@ export function WorkOsSlideOverDrawer({
 }) {
   const appearance = useCoreAppearance();
   const isDark = appearance?.isDark ?? false;
+  const { width } = useWindowDimensions();
+  const isPhone = width < 640;
+  const drawerWidth = getResponsiveDrawerWidth(width);
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -851,14 +855,14 @@ export function WorkOsSlideOverDrawer({
           accessibilityViewIsModal
           {...(Platform.OS === 'web' ? ({ dataSet: { coreGlass: 'sheet' } } as any) : {})}
           style={{
-            width: '100%',
-            maxWidth: 480,
+            width: drawerWidth,
+            maxWidth: '100%',
             height: '100%',
-            backgroundColor: isDark ? 'rgba(28, 28, 30, 0.92)' : 'rgba(255, 255, 255, 0.92)',
-            borderLeftWidth: 1,
+            backgroundColor: isDark ? 'rgba(28, 28, 30, 0.94)' : 'rgba(255, 255, 255, 0.94)',
+            borderLeftWidth: isPhone ? 0 : 1,
             borderLeftColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
-            borderTopLeftRadius: 20,
-            borderBottomLeftRadius: 20,
+            borderTopLeftRadius: isPhone ? 0 : 20,
+            borderBottomLeftRadius: isPhone ? 0 : 20,
             overflow: 'hidden',
             ...(Platform.OS === 'web'
               ? ({
@@ -871,8 +875,8 @@ export function WorkOsSlideOverDrawer({
         >
           <View
             style={{
-              paddingHorizontal: 22,
-              paddingVertical: 18,
+              paddingHorizontal: isPhone ? 16 : 24,
+              paddingVertical: isPhone ? 14 : 18,
               borderBottomWidth: 1,
               borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
               flexDirection: 'row',
@@ -886,7 +890,7 @@ export function WorkOsSlideOverDrawer({
                 numberOfLines={1}
                 style={{
                   fontFamily: 'Outfit_700Bold',
-                  fontSize: 18,
+                  fontSize: isPhone ? 17 : 19,
                   letterSpacing: -0.3,
                   color: WORKOS.ink,
                 }}
@@ -907,9 +911,9 @@ export function WorkOsSlideOverDrawer({
               accessibilityLabel="Close drawer"
               onPress={onClose}
               style={{
-                width: 32,
-                height: 32,
-                borderRadius: 16,
+                width: 36,
+                height: 36,
+                borderRadius: 18,
                 backgroundColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(118, 118, 128, 0.12)',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -918,7 +922,7 @@ export function WorkOsSlideOverDrawer({
               <X size={16} color={WORKOS.ink} />
             </TouchableOpacity>
           </View>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 22 }}>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: isPhone ? 16 : 24 }}>
             {children}
           </ScrollView>
         </View>

@@ -3,6 +3,7 @@ import { formatScheduleTime } from '@/core/utils/scheduleTime';
 import { normalizeScheduleLifecycleStatus } from '@/core/utils/scheduleLifecycle';
 import { Modal } from '@/components/ui/CoreModal';
 import { ui } from '@/constants/designSystem';
+import { getResponsiveModalLayout } from '@/core/utils/responsiveWidget';
 import React, { useState, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert, Clipboard, Linking, TextInput, useWindowDimensions, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -65,7 +66,9 @@ export default function JudgesPage() {
     removeJudgeFromSchedule,
   } = useJudges();
   const { schedules, venues } = useSchedule();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const judgeModalLayout = getResponsiveModalLayout(width, height, 'formMedium', { allowBottomSheetOnPhone: true });
+  const judgeWideModalLayout = getResponsiveModalLayout(width, height, 'formWide', { allowBottomSheetOnPhone: true });
   const isCompactLayout = width < 1280;
   const [cardsWidth, setCardsWidth] = useState(0);
   const cardsAvailableWidth = cardsWidth || width - 32;
@@ -1259,23 +1262,25 @@ export default function JudgesPage() {
       </ScrollView>
 
       {/* ── Add Judge Modal ── */}
-      <Modal visible={isAddModalOpen} transparent animationType="slide">
-        <View className="flex-1 bg-core-surface-strong-black/50 justify-end">
-          <View className="bg-core-surface-white p-6 rounded-t-3xl">
-            <Text className="text-xl font-poppins-black text-ssf-text mb-5">Add Judge</Text>
-            <SsfInput label="Full Name *" placeholder="e.g., Abdul Rahman" value={form.name} onChangeText={v => setForm({ ...form, name: v })} className="mb-4" />
-            <SsfInput label="Phone Number" placeholder="e.g., 9876543210" value={form.phone} onChangeText={v => setForm({ ...form, phone: v })} className="mb-4" />
-            <SsfInput label="Specialization (comma-separated)" placeholder="e.g., Mappilappattu, Elocution" value={form.specialization} onChangeText={v => setForm({ ...form, specialization: v })} className="mb-6" />
-            <SsfButton label="Add Judge" onPress={handleSave} isLoading={createJudge.isPending} className="mb-3" />
-            <SsfButton label="Cancel" variant="outline" onPress={() => { setForm({ name: '', phone: '', specialization: '' }); setIsAddModalOpen(false); }} />
+      <Modal visible={isAddModalOpen} transparent animationType={judgeModalLayout.useBottomSheet ? 'slide' : 'fade'} onRequestClose={() => setIsAddModalOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.52)', justifyContent: judgeModalLayout.useBottomSheet ? 'flex-end' : 'center', alignItems: 'center', padding: judgeModalLayout.outerPadding }}>
+          <View style={{ width: judgeModalLayout.width, maxHeight: judgeModalLayout.maxHeight, backgroundColor: ui.colors.surface, borderTopLeftRadius: judgeModalLayout.borderRadius, borderTopRightRadius: judgeModalLayout.borderRadius, borderBottomLeftRadius: judgeModalLayout.useBottomSheet ? 0 : judgeModalLayout.borderRadius, borderBottomRightRadius: judgeModalLayout.useBottomSheet ? 0 : judgeModalLayout.borderRadius, borderWidth: 1, borderColor: ui.colors.border, overflow: 'hidden' }}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: judgeModalLayout.bodyPaddingX, paddingVertical: judgeModalLayout.bodyPaddingY }}>
+              <Text className="text-xl font-poppins-black text-ssf-text mb-5">Add Judge</Text>
+              <SsfInput label="Full Name *" placeholder="e.g., Abdul Rahman" value={form.name} onChangeText={v => setForm({ ...form, name: v })} className="mb-4" />
+              <SsfInput label="Phone Number" placeholder="e.g., 9876543210" value={form.phone} onChangeText={v => setForm({ ...form, phone: v })} className="mb-4" />
+              <SsfInput label="Specialization (comma-separated)" placeholder="e.g., Mappilappattu, Elocution" value={form.specialization} onChangeText={v => setForm({ ...form, specialization: v })} className="mb-6" />
+              <SsfButton label="Add Judge" onPress={handleSave} isLoading={createJudge.isPending} className="mb-3" />
+              <SsfButton label="Cancel" variant="outline" onPress={() => { setForm({ name: '', phone: '', specialization: '' }); setIsAddModalOpen(false); }} />
+            </ScrollView>
           </View>
         </View>
       </Modal>
 
       {/* ── Generate Token Modal ── */}
-      <Modal visible={isTokenModalOpen} transparent animationType="slide">
-        <View className="flex-1 bg-core-surface-strong-black/50 items-center justify-center p-4">
-          <View className="w-full max-w-3xl max-h-[90%] bg-core-surface-white p-5 rounded-2xl border border-ui-border shadow-lg">
+      <Modal visible={isTokenModalOpen} transparent animationType={judgeWideModalLayout.useBottomSheet ? 'slide' : 'fade'} onRequestClose={() => setIsTokenModalOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.52)', justifyContent: judgeWideModalLayout.useBottomSheet ? 'flex-end' : 'center', alignItems: 'center', padding: judgeWideModalLayout.outerPadding }}>
+          <View style={{ width: judgeWideModalLayout.width, maxHeight: judgeWideModalLayout.maxHeight, backgroundColor: ui.colors.surface, borderTopLeftRadius: judgeWideModalLayout.borderRadius, borderTopRightRadius: judgeWideModalLayout.borderRadius, borderBottomLeftRadius: judgeWideModalLayout.useBottomSheet ? 0 : judgeWideModalLayout.borderRadius, borderBottomRightRadius: judgeWideModalLayout.useBottomSheet ? 0 : judgeWideModalLayout.borderRadius, borderWidth: 1, borderColor: ui.colors.border, paddingHorizontal: judgeWideModalLayout.bodyPaddingX, paddingVertical: judgeWideModalLayout.bodyPaddingY }}>
             <View className="flex-row items-start justify-between mb-4">
               <View>
                 <Text className="text-xl font-poppins-black text-ui-text">Access Code</Text>
@@ -1540,9 +1545,9 @@ export default function JudgesPage() {
       </Modal>
 
       {/* ── Manage Panel Modal ── */}
-      <Modal visible={isPanelEditModalOpen} transparent animationType="slide">
-        <View className="flex-1 bg-core-surface-strong-black/50 justify-end">
-          <View className="bg-core-surface-white p-6 rounded-t-3xl max-h-[85%]">
+      <Modal visible={isPanelEditModalOpen} transparent animationType={judgeWideModalLayout.useBottomSheet ? 'slide' : 'fade'} onRequestClose={() => setIsPanelEditModalOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.52)', justifyContent: judgeWideModalLayout.useBottomSheet ? 'flex-end' : 'center', alignItems: 'center', padding: judgeWideModalLayout.outerPadding }}>
+          <View style={{ width: judgeWideModalLayout.width, maxHeight: judgeWideModalLayout.maxHeight, backgroundColor: ui.colors.surface, borderTopLeftRadius: judgeWideModalLayout.borderRadius, borderTopRightRadius: judgeWideModalLayout.borderRadius, borderBottomLeftRadius: judgeWideModalLayout.useBottomSheet ? 0 : judgeWideModalLayout.borderRadius, borderBottomRightRadius: judgeWideModalLayout.useBottomSheet ? 0 : judgeWideModalLayout.borderRadius, borderWidth: 1, borderColor: ui.colors.border, paddingHorizontal: judgeWideModalLayout.bodyPaddingX, paddingVertical: judgeWideModalLayout.bodyPaddingY }}>
             <View className="flex-row justify-between items-start mb-3">
               <View className="flex-1 pr-3">
                 <Text className="text-xl font-poppins-black text-ssf-text">Manage Judge Panel</Text>

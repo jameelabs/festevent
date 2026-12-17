@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Check, ChevronDown, Download, FileSpreadsheet, FileText, X } from 'lucide-react-native';
+import { getResponsiveModalLayout } from '@/core/utils/responsiveWidget';
 
 export type ParticipantExportKind = 'slips' | 'team_items' | 'item_verification' | 'csv';
 export type ExportChoice = { id: string; label: string };
@@ -98,29 +99,30 @@ export function ParticipantExportModal({
   React.useEffect(() => { setSelectedTeamItemIds([]); setTeamItemSearch(''); }, [visible, selectedTeamId, isTeamPortal]);
   const filteredTeamItems = useMemo(() => { const query = teamItemSearch.trim().toLowerCase(); return query ? items.filter(item => item.label.toLowerCase().includes(query)) : items; }, [items, teamItemSearch]);
   const { width, height } = useWindowDimensions();
-  const isPhone = width < 600;
+  const modalLayout = getResponsiveModalLayout(width, height, 'formMedium', { allowBottomSheetOnPhone: true });
+  const isPhone = modalLayout.isPhone;
   const report = REPORTS.find((candidate) => candidate.id === selectedKind)!;
   const needsTeam = !isTeamPortal && ['slips', 'team_items'].includes(selectedKind);
   const needsItem = selectedKind === 'item_verification';
   const ready = !busy && !loadingOptions && (!errorMessage || selectedKind === 'csv') && (!needsTeam || !!selectedTeamId) && (!needsItem || !!selectedItemId) && (selectedKind !== 'team_items' || (selectedTeamItemIds.length > 0 && (isTeamPortal || !!selectedTeamId)));
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={() => !busy && onClose()}>
-      <Pressable onPress={() => !busy && onClose()} style={{ flex: 1, justifyContent: isPhone ? 'flex-end' : 'center', padding: isPhone ? 0 : 18, backgroundColor: colors.overlay }}>
+    <Modal visible={visible} transparent animationType={modalLayout.useBottomSheet ? 'slide' : 'fade'} onRequestClose={() => !busy && onClose()}>
+      <Pressable onPress={() => !busy && onClose()} style={{ flex: 1, justifyContent: modalLayout.useBottomSheet ? 'flex-end' : 'center', padding: modalLayout.outerPadding, backgroundColor: colors.overlay }}>
         <Pressable
           onPress={(event) => event.stopPropagation()}
-          style={{ width: '100%', maxWidth: 520, maxHeight: isPhone ? Math.min(height * 0.92, 760) : Math.min(height * 0.88, 720), alignSelf: 'center', overflow: 'hidden', borderTopLeftRadius: isPhone ? 16 : 12, borderTopRightRadius: isPhone ? 16 : 12, borderBottomLeftRadius: isPhone ? 0 : 12, borderBottomRightRadius: isPhone ? 0 : 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 22, shadowOffset: { width: 0, height: 9 }, elevation: 8 }}
+          style={{ width: modalLayout.width, maxHeight: modalLayout.maxHeight, alignSelf: 'center', overflow: 'hidden', borderTopLeftRadius: modalLayout.borderRadius, borderTopRightRadius: modalLayout.borderRadius, borderBottomLeftRadius: modalLayout.useBottomSheet ? 0 : modalLayout.borderRadius, borderBottomRightRadius: modalLayout.useBottomSheet ? 0 : modalLayout.borderRadius, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, shadowColor: '#000', shadowOpacity: 0.14, shadowRadius: 22, shadowOffset: { width: 0, height: 9 }, elevation: 8 }}
         >
-          <View style={{ paddingHorizontal: 16, paddingTop: 13, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <View style={{ paddingHorizontal: modalLayout.headerPaddingX, paddingTop: modalLayout.headerPaddingY, paddingBottom: modalLayout.headerPaddingY - 2, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={{ color: colors.text, fontSize: 16, fontWeight: '800' }}>Export participants</Text>
-              <Text style={{ color: colors.muted, fontSize: 11, marginTop: 2 }}>Choose a report and download format.</Text>
+              <Text style={{ color: colors.text, fontSize: isPhone ? 16 : 18, fontWeight: '800' }}>Export participants</Text>
+              <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>Choose a report and download format.</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close export options" disabled={busy} onPress={onClose} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 8 }}>
               <X size={18} color={colors.muted} />
             </Pressable>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, gap: 8 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: modalLayout.bodyPaddingX, paddingVertical: modalLayout.bodyPaddingY, gap: 10 }}>
             {REPORTS.map((option) => {
               const Icon = option.icon;
               const selected = selectedKind === option.id;

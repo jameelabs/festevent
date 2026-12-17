@@ -56,6 +56,7 @@ import { useAuthStore } from "@/core/store/authStore";
 import { useCoreAppearance } from "@/core/contexts/CoreAppearanceContext";
 import { useSidebarAppearance } from "@/core/store/coreAppearanceStore";
 import { adminNavigationMode, isAdminTablet, splitMenuSections } from "@/core/utils/adminNavigationLayout";
+import { resolveInitialSidebarExpanded } from "@/core/utils/adminMenuCatalog";
 import { useTenantFeatures } from "@/core/hooks/useTenantFeatures";
 import { FEATURE_FLAGS } from "@/core/config/features";
 import { ui } from "@/constants/designSystem";
@@ -107,6 +108,13 @@ const navItems: NavItem[] = [
     path: "/(admin)/participants/programs",
     icon: ListMusic,
     match: (path) => path.includes("/participants/programs"),
+  },
+  {
+    label: "Competitions",
+    shortLabel: "Competitions",
+    path: "/(admin)/settings/items",
+    icon: ListChecks,
+    match: (path) => path.includes("/settings/items"),
   },
   {
     label: "Schedules",
@@ -237,7 +245,10 @@ const navItems: NavItem[] = [
     path: "/(admin)/settings/calendar",
     icon: Settings,
     match: (path) =>
-      path.includes("/settings") && !path.includes("/settings/leaderboard") && !path.includes("/settings/team-leader-portal"),
+      path.includes("/settings") &&
+      !path.includes("/settings/leaderboard") &&
+      !path.includes("/settings/team-leader-portal") &&
+      !path.includes("/settings/items"),
     children: [
       {
         label: "Festival Calendar",
@@ -251,7 +262,7 @@ const navItems: NavItem[] = [
         match: (path) => path.includes("/settings/categories"),
       },
       {
-        label: "Item Activation",
+        label: "Competitions (Item Activation)",
         path: "/(admin)/settings/items",
         match: (path) => path.includes("/settings/items"),
       },
@@ -352,14 +363,62 @@ function DesktopSidebar({
   const { user } = useAuthStore();
   const appearance = useCoreAppearance();
   const sidebarAppearance = useSidebarAppearance();
+  const { width, height } = useWindowDimensions();
+  const tablet = layout === 'tablet';
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
-  const [tabletExpanded, setTabletExpanded] = useState(false);
-  const { height } = useWindowDimensions();
+  const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(() => {
+    if (tablet) return false;
+    if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+      try {
+        return resolveInitialSidebarExpanded(localStorage.getItem('admin-sidebar-expanded-v1'), width);
+      } catch {
+        return resolveInitialSidebarExpanded(null, width);
+      }
+    }
+    return resolveInitialSidebarExpanded(null, width);
+  });
+  const [tabletHovered, setTabletHovered] = useState(false);
   const [popup, setPopup] = useState<{ item: NavItem; top: number } | null>(null);
   const scrollOffset = React.useRef(0);
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const { pendingCount } = useJudgeApprovalStore();
   const tourActive = useToolTourMode();
+
+  React.useEffect(() => {
+    if (tablet || Platform.OS === 'web') return;
+    let active = true;
+    void AsyncStorage.getItem('admin-sidebar-expanded-v1')
+      .then((value) => {
+        if (active && (value === 'true' || value === 'false')) {
+          setSidebarExpanded(value === 'true');
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [tablet]);
+
+  const toggleSidebarExpanded = () => {
+    setPopup(null);
+    setSidebarExpanded((prev) => {
+      const next = !prev;
+      if (!tablet) {
+        if (Platform.OS === 'web' && typeof localStorage !== 'undefined') {
+          try {
+            localStorage.setItem('admin-sidebar-expanded-v1', String(next));
+          } catch {
+            // Keep session state
+          }
+        } else if (Platform.OS !== 'web') {
+          void AsyncStorage.setItem('admin-sidebar-expanded-v1', String(next)).catch(() => {});
+        }
+      }
+      return next;
+    });
+  };
+
+  const isExpanded = tablet ? sidebarExpanded || tabletHovered : sidebarExpanded;
 
   const cancelClose = () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -371,30 +430,59 @@ function DesktopSidebar({
   };
   React.useEffect(() => () => cancelClose(), []);
   React.useEffect(() => { setPopup(null); }, [pathname]);
+
   const openPopup = (item: NavItem, index: number) => {
+    if (isExpanded) return;
     cancelClose();
     const popupHeight = item.children?.length ? 45 + item.children.length * 43 : 38;
-    setPopup({ item, top: Math.max(8, Math.min(52 + index * 38 - scrollOffset.current, height - popupHeight - 24)) });
+    setPopup({ item, top: Math.max(8, Math.min(92 + index * 40 - scrollOffset.current, height - popupHeight - 24)) });
   };
+
   const go = (path: string) => {
     setPopup(null);
     router.push(path as any);
   };
-  const tablet = layout === 'tablet';
+
   const isDarkTheme = appearance?.isDark ?? false;
-  const iconColor = isDarkTheme || (!tablet && sidebarAppearance === 'dark')
-    ? coreColor('#F5F5F7', 'sidebarText')
+  const useDarkSurface = !tablet && (isDarkTheme || sidebarAppearance === 'dark');
+  const iconColor = useDarkSurface
+    ? coreColor('#E5E7EB', 'sidebarText')
     : '#48484A';
+  const primaryTextColor = useDarkSurface ? '#F8FAFC' : ui.colors.text;
+  const mutedTextColor = useDarkSurface ? '#9CA3AF' : ui.colors.textMuted;
+  const activeBgColor = useDarkSurface
+    ? 'rgba(0, 122, 255, 0.22)'
+    : coreColor('#E8F2FF', 'primarySoft');
+  const activeTextColor = useDarkSurface ? '#7CC0FF' : ui.colors.primaryText;
+  const dividerColor = useDarkSurface ? 'rgba(255, 255, 255, 0.10)' : coreColor('#E5E5EA', 'border');
+  const toggleBgColor = useDarkSurface ? 'rgba(255, 255, 255, 0.08)' : ui.colors.surfaceMuted;
 
   return (
     <View
+      testID="admin-expandable-sidebar"
       className="no-print"
-      {...(Platform.OS === 'web' ? ({ dataSet: { coreGlass: 'navigation', sidebarAppearance: tablet ? 'light' : sidebarAppearance } } as any) : {})}
-      {...(tablet ? { onMouseEnter: () => setTabletExpanded(true), onMouseLeave: () => setTabletExpanded(false) } : { onMouseEnter: cancelClose, onMouseLeave: scheduleClose }) as any}
+      {...(Platform.OS === 'web'
+        ? ({
+            dataSet: {
+              coreGlass: 'navigation',
+              sidebarAppearance: tablet ? 'light' : sidebarAppearance,
+              sidebarExpanded: isExpanded ? 'true' : 'false',
+            },
+          } as any)
+        : {})}
+      {...(tablet
+        ? {
+            onMouseEnter: () => setTabletHovered(true),
+            onMouseLeave: () => setTabletHovered(false),
+          }
+        : {
+            onMouseEnter: cancelClose,
+            onMouseLeave: scheduleClose,
+          }) as any}
       style={[
         tablet ? styles.tabletSidebar : styles.sidebar,
-        tablet && !tabletExpanded && styles.tabletSidebarCompact,
-        !tablet && sidebarAppearance === 'light' && styles.sidebarLight,
+        isExpanded ? styles.sidebarExpandedWidth : styles.sidebarCompactWidth,
+        !tablet && !useDarkSurface && styles.sidebarLight,
         Platform.OS === 'web'
           ? ({
               backdropFilter: 'blur(22px) saturate(180%)',
@@ -404,90 +492,218 @@ function DesktopSidebar({
           : undefined,
       ]}
     >
-      {tablet ? (
+      {/* Top Brand + Expand/Collapse Control */}
+      <View
+        style={[
+          styles.expandableHeader,
+          !isExpanded && styles.expandableHeaderCompact,
+          { borderBottomColor: dividerColor },
+        ]}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Festevent dashboard"
           onPress={() => go('/(admin)')}
-          style={[styles.tabletBrand, !tabletExpanded && styles.tabletBrandCompact]}
-          {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Festevent Workspace', tourDesc: 'Return to the main Festival Command Center powered by JAMEE Labs.', tourCategory: 'Workspace' } } as any) : {})}
+          style={[styles.expandableBrandButton, !isExpanded && { justifyContent: 'center', flex: 0 }]}
+          {...(Platform.OS === 'web'
+            ? ({
+                dataSet: {
+                  tourTitle: 'Festevent Workspace',
+                  tourDesc: 'Return to the main Festival Command Center.',
+                  tourCategory: 'Workspace',
+                },
+              } as any)
+            : {})}
         >
           <FesteventLogo size={32} borderRadius={9} />
-          {tabletExpanded && (
+          {isExpanded && (
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} style={styles.tabletBrandText}>Festevent</Text>
-              <Text numberOfLines={1} style={{ fontSize: 10.5, color: ui.colors.textMuted, fontFamily: 'Outfit_500Medium' }}>by JAMEE Labs</Text>
+              <Text numberOfLines={1} style={[styles.tabletBrandText, { color: primaryTextColor }]}>
+                Festevent
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={{ fontSize: 10.5, color: mutedTextColor, fontFamily: 'Outfit_500Medium' }}
+              >
+                Admin Workspace
+              </Text>
             </View>
           )}
         </Pressable>
-      ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel="Festevent dashboard" onPress={() => go('/(admin)')} style={styles.railLogo}>
-          <FesteventLogo size={34} borderRadius={10} />
+        <Pressable
+          testID="sidebar-expand-toggle"
+          accessibilityRole="button"
+          accessibilityLabel={isExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+          accessibilityState={{ expanded: isExpanded }}
+          onPress={toggleSidebarExpanded}
+          style={[
+            styles.expandToggleButton,
+            { backgroundColor: toggleBgColor, borderColor: dividerColor },
+          ]}
+          {...(Platform.OS === 'web'
+            ? ({
+                dataSet: {
+                  tourTitle: isExpanded ? 'Collapse Sidebar' : 'Expand Sidebar',
+                  tourDesc: 'Switch between compact icon rail and full labeled navigation.',
+                  tourCategory: 'Layout',
+                },
+              } as any)
+            : {})}
+        >
+          {isExpanded ? (
+            <PanelLeftClose size={15} color={iconColor} />
+          ) : (
+            <PanelLeftOpen size={15} color={iconColor} />
+          )}
         </Pressable>
-      )}
+      </View>
+
+      {/* Scrollable Navigation Links */}
       <View style={{ flex: 1, minHeight: 0 }}>
         <ScrollView
           style={styles.sidebarScroll}
-          contentContainerStyle={tablet ? { paddingHorizontal: tabletExpanded ? 8 : 2, paddingBottom: 4 } : { alignItems: 'center', paddingBottom: 4 }}
+          contentContainerStyle={
+            isExpanded
+              ? { paddingHorizontal: 8, paddingTop: 6, paddingBottom: 8 }
+              : { alignItems: 'center', paddingTop: 6, paddingBottom: 8 }
+          }
           showsVerticalScrollIndicator={false}
-          onScroll={(event) => { scrollOffset.current = event.nativeEvent.contentOffset.y; if (popup) setPopup(null); }}
+          onScroll={(event) => {
+            scrollOffset.current = event.nativeEvent.contentOffset.y;
+            if (popup) setPopup(null);
+          }}
           scrollEventThrottle={32}
         >
           {items.map((item, index) => {
             const active = item.match(pathname);
             const Icon = item.icon;
             const tour = resolveToolTour(item.label);
-            if (tablet) {
-              const expanded = openGroups[item.label] ?? active;
-              return <View key={item.label} style={styles.tabletNavGroup}>
-                <View style={[styles.tabletNavRow, active && styles.tabletNavRowActive]}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={item.label}
-                    accessibilityState={{ selected: active }}
-                    onPress={() => go(item.path)}
-                    style={styles.tabletNavMain}
-                    {...(Platform.OS === 'web'
-                      ? ({
-                          dataSet: {
-                            tourTitle: tour.title,
-                            tourDesc: tour.description,
-                            tourCategory: tour.category || 'Workspace',
-                          },
-                        } as any)
-                      : {})}
+            const hasChildren = !!item.children?.length;
+
+            if (isExpanded) {
+              const groupOpen = openGroups[item.label] ?? active;
+              return (
+                <View key={item.label} style={styles.tabletNavGroup}>
+                  <View
+                    style={[
+                      styles.tabletNavRow,
+                      active && { backgroundColor: activeBgColor },
+                    ]}
                   >
-                    <Icon size={16} color={active ? ui.colors.primaryText : ui.colors.textMuted} strokeWidth={active ? 2.2 : 1.9} />
-                    {tabletExpanded && <Text numberOfLines={1} style={[styles.tabletNavLabel, active && styles.tabletNavLabelActive]}>{item.shortLabel || item.label}</Text>}
-                    {item.label === 'Judge Management' && pendingCount > 0 && <Text style={styles.tabletBadge}>{pendingCount}</Text>}
-                  </Pressable>
-                  {tabletExpanded && !!item.children?.length && <Pressable accessibilityRole="button" accessibilityLabel={`${expanded ? 'Hide' : 'Show'} ${item.label} pages`} accessibilityState={{ expanded }} onPress={() => setOpenGroups(current => ({ ...current, [item.label]: !expanded }))} style={styles.tabletDisclosure}>{expanded ? <ChevronDown size={14} color={ui.colors.textMuted} /> : <ChevronRight size={14} color={ui.colors.textMuted} />}</Pressable>}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={item.label}
+                      accessibilityState={{ selected: active }}
+                      onPress={() => {
+                        if (hasChildren) {
+                          setOpenGroups((current) => ({ ...current, [item.label]: !groupOpen }));
+                        } else {
+                          go(item.path);
+                        }
+                      }}
+                      style={styles.tabletNavMain}
+                      {...(Platform.OS === 'web'
+                        ? ({
+                            dataSet: {
+                              tourTitle: tour.title,
+                              tourDesc: tour.description,
+                              tourCategory: tour.category || 'Workspace',
+                            },
+                          } as any)
+                        : {})}
+                    >
+                      <Icon
+                        size={16}
+                        color={active ? activeTextColor : iconColor}
+                        strokeWidth={active ? 2.2 : 1.85}
+                      />
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.tabletNavLabel,
+                          { color: active ? activeTextColor : primaryTextColor },
+                          active && { fontFamily: 'Outfit_600SemiBold' },
+                        ]}
+                      >
+                        {item.label === 'Leaderboard Management'
+                          ? 'Leaderboard'
+                          : item.label === 'Reports & printouts'
+                            ? 'Reports & Printouts'
+                            : item.label}
+                      </Text>
+                      {item.label === 'Judge Management' && pendingCount > 0 && (
+                        <Text style={styles.tabletBadge}>{pendingCount}</Text>
+                      )}
+                    </Pressable>
+                    {hasChildren && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${groupOpen ? 'Hide' : 'Show'} ${item.label} pages`}
+                        accessibilityState={{ expanded: groupOpen }}
+                        onPress={() =>
+                          setOpenGroups((current) => ({ ...current, [item.label]: !groupOpen }))
+                        }
+                        style={styles.tabletDisclosure}
+                      >
+                        {groupOpen ? (
+                          <ChevronDown size={14} color={mutedTextColor} />
+                        ) : (
+                          <ChevronRight size={14} color={mutedTextColor} />
+                        )}
+                      </Pressable>
+                    )}
+                  </View>
+                  {hasChildren && groupOpen && (
+                    <View
+                      style={[
+                        styles.tabletSubmenu,
+                        { borderLeftColor: dividerColor },
+                      ]}
+                    >
+                      {item.children!.map((child) => {
+                        const childActive = child.match(pathname);
+                        const childTour = resolveToolTour(child.label);
+                        return (
+                          <Pressable
+                            key={child.label}
+                            {...(Platform.OS === 'web'
+                              ? ({
+                                  dataSet: {
+                                    tabletSubmenuLink: 'true',
+                                    tourTitle: childTour.title,
+                                    tourDesc: childTour.description,
+                                    tourCategory: childTour.category || 'Workspace',
+                                  },
+                                } as any)
+                              : {})}
+                            accessibilityRole="button"
+                            accessibilityLabel={child.label}
+                            accessibilityState={{ selected: childActive }}
+                            onPress={() => go(child.path)}
+                            style={[
+                              styles.tabletSubmenuLink,
+                              childActive && { backgroundColor: activeBgColor },
+                            ]}
+                          >
+                            <Text
+                              numberOfLines={1}
+                              style={[
+                                styles.tabletSubmenuText,
+                                { color: childActive ? activeTextColor : mutedTextColor },
+                                childActive && { fontFamily: 'Outfit_600SemiBold' },
+                              ]}
+                            >
+                              {child.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  )}
                 </View>
-                {tabletExpanded && !!item.children?.length && expanded && <View style={styles.tabletSubmenu}>{item.children.map(child => {
-                  const childTour = resolveToolTour(child.label);
-                  return <Pressable
-                    key={child.label}
-                    {...(Platform.OS === 'web'
-                      ? ({
-                          dataSet: {
-                            tabletSubmenuLink: "true",
-                            tourTitle: childTour.title,
-                            tourDesc: childTour.description,
-                            tourCategory: childTour.category || 'Workspace',
-                          },
-                        } as any)
-                      : {})}
-                    accessibilityRole="button"
-                    accessibilityLabel={child.label}
-                    accessibilityState={{ selected: child.match(pathname) }}
-                    onPress={() => go(child.path)}
-                    style={[styles.tabletSubmenuLink, child.match(pathname) && styles.tabletSubmenuLinkActive]}
-                  >
-                    <Text numberOfLines={1} style={[styles.tabletSubmenuText, child.match(pathname) && styles.tabletSubmenuTextActive]}>{child.label}</Text>
-                  </Pressable>;
-                })}</View>}
-              </View>;
+              );
             }
+
             return (
               <View key={item.label} style={styles.railRow}>
                 <Pressable
@@ -497,7 +713,10 @@ function DesktopSidebar({
                   onHoverIn={() => openPopup(item, index)}
                   onFocus={() => openPopup(item, index)}
                   onPress={() => go(item.path)}
-                  style={[styles.railButton, active && (sidebarAppearance === 'dark' ? styles.railButtonActive : styles.railButtonActiveLight)]}
+                  style={[
+                    styles.railButton,
+                    active && (useDarkSurface ? styles.railButtonActive : styles.railButtonActiveLight),
+                  ]}
                   {...(Platform.OS === 'web'
                     ? ({
                         dataSet: {
@@ -508,110 +727,252 @@ function DesktopSidebar({
                       } as any)
                     : {})}
                 >
-                  <Icon size={17} color={active && sidebarAppearance === 'dark' ? '#FFFFFF' : active ? ui.colors.primaryText : iconColor} strokeWidth={active ? 2.3 : 1.85} />
+                  <Icon
+                    size={17}
+                    color={active && useDarkSurface ? '#FFFFFF' : active ? ui.colors.primaryText : iconColor}
+                    strokeWidth={active ? 2.3 : 1.85}
+                  />
                   {active && <View style={styles.railActiveBar} />}
                   {item.label === 'Judge Management' && pendingCount > 0 && <View style={styles.railBadge} />}
                 </Pressable>
-                {item.children?.length ? <Pressable accessibilityRole="button" accessibilityLabel={`Show ${item.label} pages`} accessibilityState={{ expanded: popup?.item.label === item.label }} onHoverIn={() => openPopup(item, index)} onFocus={() => openPopup(item, index)} onPress={() => popup?.item.label === item.label ? setPopup(null) : openPopup(item, index)} style={[styles.railDisclosure, sidebarAppearance === 'light' && styles.railDisclosureLight]}><ChevronRight size={10} color={iconColor} /></Pressable> : null}
+                {hasChildren ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Show ${item.label} pages`}
+                    accessibilityState={{ expanded: popup?.item.label === item.label }}
+                    onHoverIn={() => openPopup(item, index)}
+                    onFocus={() => openPopup(item, index)}
+                    onPress={() => (popup?.item.label === item.label ? setPopup(null) : openPopup(item, index))}
+                    style={[styles.railDisclosure, !useDarkSurface && styles.railDisclosureLight]}
+                  >
+                    <ChevronRight size={10} color={iconColor} />
+                  </Pressable>
+                ) : null}
               </View>
             );
           })}
         </ScrollView>
       </View>
-      {popup && <View {...{ onMouseEnter: cancelClose, dataSet: { coreGlass: 'sheet' } } as any} style={[styles.railPopup, !popup.item.children?.length && styles.railTooltip, { top: popup.top }, Platform.OS === 'web' ? ({ backdropFilter: 'blur(24px) saturate(180%)', WebkitBackdropFilter: 'blur(24px) saturate(180%)' } as any) : undefined]}>
-        <Text numberOfLines={popup.item.children?.length ? undefined : 1} style={[styles.railPopupTitle, !popup.item.children?.length && styles.railTooltipTitle]}>{popup.item.label}</Text>
-        {popup.item.children?.map((child, index) => <Pressable key={child.label} accessibilityRole="button" accessibilityLabel={child.label} accessibilityState={{ selected: child.match(pathname) }} onPress={() => go(child.path)} style={[styles.railPopupLink, index > 0 && styles.railPopupLinkDivider, child.match(pathname) && styles.railPopupLinkActive]}><Text style={[styles.railPopupLinkText, child.match(pathname) && styles.railPopupLinkTextActive]}>{child.label}</Text><ChevronRight size={14} color={child.match(pathname) ? ui.colors.primaryText : ui.colors.textMuted} /></Pressable>)}
-      </View>}
-      <View style={[styles.railFooter, tablet && styles.tabletFooter, tablet && !tabletExpanded && styles.tabletFooterCompact]}>
-        {tablet && <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={tabletExpanded ? "Collapse sidebar" : "Expand sidebar"}
-          accessibilityState={{ expanded: tabletExpanded }}
-          onPress={() => setTabletExpanded(value => !value)}
-          style={styles.railFooterButton}
-          {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: tabletExpanded ? 'Collapse Sidebar' : 'Expand Sidebar', tourDesc: 'Toggle compact icon rail vs expanded tool labels.', tourCategory: 'Layout' } } as any) : {})}
-        >{tabletExpanded ? <PanelLeftClose size={17} color={iconColor} /> : <PanelLeftOpen size={17} color={iconColor} />}</Pressable>}
-        {onBottomNavigation && <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Switch to bottom navigation"
-          onPress={onBottomNavigation}
-          style={styles.railFooterButton}
-          {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Use Bottom Dock', tourDesc: 'Move primary portal navigation to a floating dock along the bottom edge.', tourCategory: 'Layout' } } as any) : {})}
-        ><Menu size={17} color={iconColor} /></Pressable>}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="How To User Manual"
-          accessibilityState={{ selected: pathname.includes('/how-to') }}
-          onPress={() => go('/(admin)/how-to')}
+
+      {/* Collapsed Rail Hover Flyout */}
+      {!isExpanded && popup && (
+        <View
+          {...({ onMouseEnter: cancelClose, dataSet: { coreGlass: 'sheet' } } as any)}
           style={[
-            styles.railFooterButton,
-            pathname.includes('/how-to') && { backgroundColor: ui.colors.primarySoft, borderWidth: 1, borderColor: ui.colors.primary },
+            styles.railPopup,
+            !popup.item.children?.length && styles.railTooltip,
+            { top: popup.top },
+            Platform.OS === 'web'
+              ? ({
+                  backdropFilter: 'blur(24px) saturate(180%)',
+                  WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+                } as any)
+              : undefined,
           ]}
-          {...(Platform.OS === 'web'
-            ? ({
-                dataSet: {
-                  tourTitle: 'How To User Manual & Videos',
-                  tourDesc: 'Open the bilingual English & Malayalam step-by-step manual and video tutorials.',
-                  tourCategory: 'Guide',
-                },
-              } as any)
-            : {})}
         >
-          <BookOpen size={17} color={pathname.includes('/how-to') ? ui.colors.primary : iconColor} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Tool Flow Tour"
-          accessibilityState={{ selected: tourActive }}
-          onPress={() => toggleToolTourMode()}
-          style={[
-            styles.railFooterButton,
-            tourActive && { backgroundColor: ui.colors.primarySoft, borderWidth: 1, borderColor: ui.colors.primary },
-          ]}
-          {...(Platform.OS === 'web'
-            ? ({
-                dataSet: {
-                  tourToggle: 'true',
-                  tourTitle: 'Tool Flow Tour',
-                  tourDesc: 'Launch a step-by-step spotlight walkthrough of every key control on this screen.',
-                  tourCategory: 'Guide',
-                  tourShortcut: '?',
-                },
-              } as any)
-            : {})}
-        >
-          <HelpCircle size={17} color={tourActive ? ui.colors.primary : iconColor} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Appearance settings"
-          onPress={() => go('/(admin)/settings/appearance')}
-          style={styles.railFooterButton}
-          {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Appearance & Theme', tourDesc: 'Customize light/dark mode, accent color palette, and sidebar styling.', tourCategory: 'Preferences' } } as any) : {})}
-        ><Palette size={17} color={iconColor} /></Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isDarkTheme ? 'Use light mode' : 'Use dark mode'}
-          onPress={() => appearance?.setAppearance({ ...appearance.appearance, mode: isDarkTheme ? 'light' : 'dark' })}
-          style={styles.railFooterButton}
-          {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: isDarkTheme ? 'Switch to Light Mode' : 'Switch to Dark Mode', tourDesc: 'Toggle between porcelain daylight surfaces and low-glare studio dark surfaces.', tourCategory: 'Preferences' } } as any) : {})}
-        >{isDarkTheme ? <Sun size={17} color={iconColor} /> : <Moon size={17} color={iconColor} />}</Pressable>
+          <Text
+            numberOfLines={popup.item.children?.length ? undefined : 1}
+            style={[styles.railPopupTitle, !popup.item.children?.length && styles.railTooltipTitle]}
+          >
+            {popup.item.label}
+          </Text>
+          {popup.item.children?.map((child, idx) => (
+            <Pressable
+              key={child.label}
+              accessibilityRole="button"
+              accessibilityLabel={child.label}
+              accessibilityState={{ selected: child.match(pathname) }}
+              onPress={() => go(child.path)}
+              style={[
+                styles.railPopupLink,
+                idx > 0 && styles.railPopupLinkDivider,
+                child.match(pathname) && styles.railPopupLinkActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.railPopupLinkText,
+                  child.match(pathname) && styles.railPopupLinkTextActive,
+                ]}
+              >
+                {child.label}
+              </Text>
+              <ChevronRight
+                size={14}
+                color={child.match(pathname) ? ui.colors.primaryText : ui.colors.textMuted}
+              />
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      {/* Footer Utilities */}
+      <View
+        style={[
+          styles.railFooter,
+          { borderTopColor: dividerColor },
+          isExpanded ? styles.expandedFooter : styles.compactFooter,
+        ]}
+      >
+        <View style={isExpanded ? styles.expandedFooterIcons : styles.compactFooterIcons}>
+          {onBottomNavigation && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Switch to bottom navigation"
+              onPress={onBottomNavigation}
+              style={styles.railFooterButton}
+              {...(Platform.OS === 'web'
+                ? ({
+                    dataSet: {
+                      tourTitle: 'Use Bottom Dock',
+                      tourDesc: 'Move primary portal navigation to a floating dock along the bottom edge.',
+                      tourCategory: 'Layout',
+                    },
+                  } as any)
+                : {})}
+            >
+              <Menu size={16} color={iconColor} />
+            </Pressable>
+          )}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="How To User Manual"
+            accessibilityState={{ selected: pathname.includes('/how-to') }}
+            onPress={() => go('/(admin)/how-to')}
+            style={[
+              styles.railFooterButton,
+              pathname.includes('/how-to') && {
+                backgroundColor: activeBgColor,
+                borderWidth: 1,
+                borderColor: ui.colors.primary,
+              },
+            ]}
+            {...(Platform.OS === 'web'
+              ? ({
+                  dataSet: {
+                    tourTitle: 'How To User Manual & Videos',
+                    tourDesc: 'Open the bilingual English & Malayalam step-by-step manual and video tutorials.',
+                    tourCategory: 'Guide',
+                  },
+                } as any)
+              : {})}
+          >
+            <BookOpen size={16} color={pathname.includes('/how-to') ? activeTextColor : iconColor} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tool Flow Tour"
+            accessibilityState={{ selected: tourActive }}
+            onPress={() => toggleToolTourMode()}
+            style={[
+              styles.railFooterButton,
+              tourActive && {
+                backgroundColor: activeBgColor,
+                borderWidth: 1,
+                borderColor: ui.colors.primary,
+              },
+            ]}
+            {...(Platform.OS === 'web'
+              ? ({
+                  dataSet: {
+                    tourToggle: 'true',
+                    tourTitle: 'Tool Flow Tour',
+                    tourDesc: 'Launch a step-by-step spotlight walkthrough of every key control on this screen.',
+                    tourCategory: 'Guide',
+                    tourShortcut: '?',
+                  },
+                } as any)
+              : {})}
+          >
+            <HelpCircle size={16} color={tourActive ? activeTextColor : iconColor} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Appearance settings"
+            onPress={() => go('/(admin)/settings/appearance')}
+            style={styles.railFooterButton}
+            {...(Platform.OS === 'web'
+              ? ({
+                  dataSet: {
+                    tourTitle: 'Appearance & Theme',
+                    tourDesc: 'Customize light/dark mode, accent color palette, and sidebar styling.',
+                    tourCategory: 'Preferences',
+                  },
+                } as any)
+              : {})}
+          >
+            <Palette size={16} color={iconColor} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isDarkTheme ? 'Use light mode' : 'Use dark mode'}
+            onPress={() =>
+              appearance?.setAppearance({
+                ...appearance.appearance,
+                mode: isDarkTheme ? 'light' : 'dark',
+              })
+            }
+            style={styles.railFooterButton}
+            {...(Platform.OS === 'web'
+              ? ({
+                  dataSet: {
+                    tourTitle: isDarkTheme ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+                    tourDesc: 'Toggle between daylight surfaces and low-glare dark surfaces.',
+                    tourCategory: 'Preferences',
+                  },
+                } as any)
+              : {})}
+          >
+            {isDarkTheme ? <Sun size={16} color={iconColor} /> : <Moon size={16} color={iconColor} />}
+          </Pressable>
+        </View>
+
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Sign out"
           onPress={onRequestLogout}
           style={[
             styles.railFooterButton,
-            tablet && tabletExpanded && { width: 'auto', paddingHorizontal: 12, flexDirection: 'row', gap: 6, backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' },
+            isExpanded && {
+              width: '100%',
+              height: 36,
+              paddingHorizontal: 12,
+              flexDirection: 'row',
+              gap: 8,
+              backgroundColor: useDarkSurface ? 'rgba(220, 38, 38, 0.16)' : '#FEF2F2',
+              borderWidth: 1,
+              borderColor: useDarkSurface ? 'rgba(248, 113, 113, 0.30)' : '#FECACA',
+            },
           ]}
-          {...(Platform.OS === 'web' ? ({ dataSet: { tourTitle: 'Sign Out Safely', tourDesc: 'End your Festevent Admin session and return to login.', tourCategory: 'Account' } } as any) : {})}
+          {...(Platform.OS === 'web'
+            ? ({
+                dataSet: {
+                  tourTitle: 'Sign Out Safely',
+                  tourDesc: 'End your Festevent Admin session and return to login.',
+                  tourCategory: 'Account',
+                },
+              } as any)
+            : {})}
         >
-          <LogOut size={16} color={tablet && tabletExpanded ? '#DC2626' : iconColor} />
-          {tablet && tabletExpanded ? (
-            <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#DC2626' }}>Sign out</Text>
+          <LogOut size={15} color={isExpanded ? (useDarkSurface ? '#FCA5A5' : '#DC2626') : iconColor} />
+          {isExpanded ? (
+            <Text
+              style={{
+                fontFamily: 'Outfit_600SemiBold',
+                fontSize: 12.5,
+                color: useDarkSurface ? '#FCA5A5' : '#DC2626',
+              }}
+            >
+              Sign out
+            </Text>
           ) : null}
         </Pressable>
-        {user && <View accessibilityLabel="Signed in" accessible style={styles.accountStatus}><View style={styles.accountStatusDot} /></View>}
+
+        {!isExpanded && user && (
+          <View accessibilityLabel="Signed in" accessible style={styles.accountStatus}>
+            <View style={styles.accountStatusDot} />
+          </View>
+        )}
       </View>
     </View>
   );
@@ -652,7 +1013,7 @@ function TabletMenuSheet({ visible, onClose, pathname, items, onSidebar, onReque
     'Team Leader Management': UserRoundCog, 'Smart Announcer': Mic, 'Festival Viewer': Eye,
     'Unit Rankings': BarChart3, 'Leaderboard Controls': SlidersHorizontal,
     'Item Results': ClipboardList, 'Individual Rankings': Medal, 'Poster Studio': Image,
-    'Media Center': Images, 'Festival Calendar': Calendar, 'Categories': Tag, 'Item Activation': ListChecks,
+    'Media Center': Images, 'Festival Calendar': Calendar, 'Categories': Tag, 'Item Activation': ListChecks, 'Competitions (Item Activation)': ListChecks, 'Competitions': ListChecks,
     'Points & Grading': Calculator, 'Scoring Rules': Scale, 'Appearance': Palette,
     'AI Settings & API Keys': KeyRound,
     'Reports & Printouts': Printer, 'QR Certificates': Award,
@@ -1131,22 +1492,83 @@ const styles = StyleSheet.create({
     paddingBottom: 104,
   },
   sidebar: {
-    width: 58,
+    width: 256,
     backgroundColor: coreColor('#1D1E20', 'sidebar'),
     margin: 10,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
-    paddingHorizontal: 5,
-    paddingTop: 12,
-    paddingBottom: 12,
+    paddingHorizontal: 0,
+    paddingTop: 10,
+    paddingBottom: 10,
     justifyContent: "space-between",
     zIndex: 30,
     overflow: 'visible',
     ...(Platform.OS === 'web' ? ({ boxShadow: '0 8px 28px rgba(0, 0, 0, 0.14)' } as any) : {}),
   },
-  tabletSidebar: { width: 234, marginVertical: 10, marginLeft: 10, marginRight: 4, paddingVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: coreColor('#E5E5EA', 'border'), backgroundColor: coreColor('#FFFFFF', 'surface'), ...ui.shadow },
-  tabletSidebarCompact: { width: 58, paddingVertical: 12 },
+  sidebarExpandedWidth: {
+    width: 256,
+  },
+  sidebarCompactWidth: {
+    width: 62,
+  },
+  expandableHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+    marginBottom: 4,
+    borderBottomWidth: 1,
+  },
+  expandableHeaderCompact: {
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+    gap: 8,
+  },
+  expandableBrandButton: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  expandToggleButton: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  expandedFooter: {
+    alignItems: 'stretch',
+    paddingHorizontal: 10,
+    gap: 8,
+    paddingTop: 10,
+  },
+  compactFooter: {
+    alignItems: 'center',
+    paddingHorizontal: 4,
+    gap: 4,
+    paddingTop: 8,
+  },
+  expandedFooterIcons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  compactFooterIcons: {
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: 3,
+  },
+  tabletSidebar: { width: 248, marginVertical: 10, marginLeft: 10, marginRight: 4, paddingVertical: 10, borderRadius: 16, borderWidth: 1, borderColor: coreColor('#E5E5EA', 'border'), backgroundColor: coreColor('#FFFFFF', 'surface'), ...ui.shadow },
+  tabletSidebarCompact: { width: 62, paddingVertical: 10 },
   tabletBrandCompact: { paddingHorizontal: 0, justifyContent: 'center' },
   tabletFooterCompact: { flexDirection: 'column', paddingHorizontal: 0 },
   tabletBrand: { height: 48, paddingHorizontal: 12, marginBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -1174,7 +1596,7 @@ const styles = StyleSheet.create({
   railBadge: { position: 'absolute', top: 6, right: 6, width: 7, height: 7, borderRadius: 4, backgroundColor: '#E85A28' },
   railDisclosure: { position: 'absolute', bottom: -2, right: -1, width: 15, height: 15, borderRadius: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: coreColor('#2C2D30', 'sidebarSoft') },
   railDisclosureLight: { backgroundColor: coreColor('#E8F2FF', 'primarySoft') },
-  railPopup: { position: 'absolute', left: 54, minWidth: 236, maxWidth: 296, padding: 10, borderRadius: 14, backgroundColor: coreColor('#FFFFFF', 'surface'), borderWidth: 1, borderColor: coreColor('#E5E5EA', 'border'), ...(Platform.OS === 'web' ? ({ boxShadow: '0 12px 36px rgba(0, 0, 0, 0.14)' } as any) : ui.shadow) },
+  railPopup: { position: 'absolute', left: 58, minWidth: 236, maxWidth: 296, padding: 10, borderRadius: 14, backgroundColor: coreColor('#FFFFFF', 'surface'), borderWidth: 1, borderColor: coreColor('#E5E5EA', 'border'), ...(Platform.OS === 'web' ? ({ boxShadow: '0 12px 36px rgba(0, 0, 0, 0.14)' } as any) : ui.shadow) },
   railTooltip: { minWidth: 0, width: 'max-content' as any, maxWidth: 240, paddingVertical: 6, paddingHorizontal: 11 },
   railTooltipTitle: { fontFamily: "Outfit_600SemiBold", fontSize: 11.5, paddingHorizontal: 0, paddingVertical: 0 },
   railPopupTitle: { color: ui.colors.text, fontFamily: "Outfit_600SemiBold", fontSize: 13, paddingHorizontal: 10, paddingVertical: 7 },

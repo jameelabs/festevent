@@ -27,6 +27,7 @@ import { FesteventLoadingScreen } from '@/components/loading-ui/FesteventLoading
 import { SsfDatePicker } from '../../../../components/ui/SsfDatePicker';
 import { Modal } from '@/components/ui/CoreModal';
 import { formatParticipantTeamName, resolveAssignableOrganisations } from '../../../../core/utils/resolveAssignableOrganisations';
+import { getResponsiveModalLayout } from '../../../../core/utils/responsiveWidget';
 
 function ReadOnlyField({ label, value }: { label: string; value?: React.ReactNode }) {
   return (
@@ -399,11 +400,14 @@ export default function ParticipantDetails() {
     });
   };
 
+  const detailLayout = getResponsiveModalLayout(width, height, 'detail', { allowBottomSheetOnPhone: true });
+  const confirmLayout = getResponsiveModalLayout(width, height, 'confirm');
+
   if (isLoadingDetail) return (
     <Modal visible transparent animationType="fade" onRequestClose={goBack} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.52)', backdropFilter: Platform.OS === 'web' ? 'blur(7px)' : undefined, WebkitBackdropFilter: Platform.OS === 'web' ? 'blur(7px)' : undefined, justifyContent: 'center', alignItems: 'center', padding: width < 640 ? 8 : 20 } as any}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.52)', backdropFilter: Platform.OS === 'web' ? 'blur(7px)' : undefined, WebkitBackdropFilter: Platform.OS === 'web' ? 'blur(7px)' : undefined, justifyContent: detailLayout.useBottomSheet ? 'flex-end' : 'center', alignItems: 'center', padding: detailLayout.outerPadding } as any}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close participant details" onPress={goBack} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
-        <View style={{ width: Math.max(280, Math.min(width >= 640 ? 480 : 640, width - 24)), maxHeight: Math.min(height - 24, height * 0.72), borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface }}>
+        <View style={{ width: detailLayout.width, maxHeight: detailLayout.maxHeight, borderTopLeftRadius: detailLayout.borderRadius, borderTopRightRadius: detailLayout.borderRadius, borderBottomLeftRadius: detailLayout.useBottomSheet ? 0 : detailLayout.borderRadius, borderBottomRightRadius: detailLayout.useBottomSheet ? 0 : detailLayout.borderRadius, overflow: 'hidden', borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface }}>
           <ScrollView contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
             <ParticipantDetailsLoadingSkeleton />
           </ScrollView>
@@ -415,9 +419,9 @@ export default function ParticipantDetails() {
   if (!participant) {
     return (
       <Modal visible transparent animationType="fade" onRequestClose={goBack} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', alignItems: 'center', padding: 12 }}>
+      <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', alignItems: 'center', padding: confirmLayout.outerPadding }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close participant details" onPress={goBack} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
-          <View style={{ width: Math.max(280, Math.min(640, width - 24)), minHeight: 200, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface }} className="p-5 justify-center items-center">
+          <View style={{ width: detailLayout.width, minHeight: 220, borderRadius: detailLayout.borderRadius, overflow: 'hidden', borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface }} className="p-6 justify-center items-center">
             <Text className="font-poppins text-ssf-text">Participant not found.</Text>
             <SsfButton label="Go Back" onPress={goBack} className="mt-4" />
           </View>
@@ -473,35 +477,35 @@ export default function ParticipantDetails() {
   const statColor = getStatusColor(participant.status);
   const isDeleteConfirmation = /delete/i.test(actionModal.title);
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={goBack} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: isEditing ? 'transparent' : 'rgba(15,23,42,0.52)', backdropFilter: !isEditing && Platform.OS === 'web' ? 'blur(7px)' : undefined, WebkitBackdropFilter: !isEditing && Platform.OS === 'web' ? 'blur(7px)' : undefined, justifyContent: 'center', alignItems: 'center', padding: width < 640 ? 8 : 20 } as any}>
+    <Modal visible transparent animationType={detailLayout.useBottomSheet ? 'slide' : 'fade'} onRequestClose={goBack} statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: isEditing ? 'transparent' : 'rgba(15,23,42,0.52)', backdropFilter: !isEditing && Platform.OS === 'web' ? 'blur(7px)' : undefined, WebkitBackdropFilter: !isEditing && Platform.OS === 'web' ? 'blur(7px)' : undefined, justifyContent: detailLayout.useBottomSheet ? 'flex-end' : 'center', alignItems: 'center', padding: detailLayout.outerPadding } as any}>
       {!isEditing && <Pressable accessibilityRole="button" accessibilityLabel="Close participant details" onPress={goBack} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />}
-      <View {...{ dataSet: { coreGlass: 'sheet' } } as any} style={{ display: isEditing ? 'none' : 'flex', width: Math.max(280, Math.min(isDesktopProfile ? 480 : 640, width - 24)), height: Math.min(isDesktopProfile ? 380 : 720, height - 32), maxHeight: isDesktopProfile ? '72%' : '82%', borderRadius: 14, borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface, overflow: 'hidden', shadowColor: '#0F172A', shadowOpacity: 0.18, shadowRadius: 24, elevation: 18 }}>
-      <View style={{ minHeight: isDesktopProfile ? 46 : 56, paddingHorizontal: isDesktopProfile ? 10 : 14, paddingVertical: isDesktopProfile ? 5 : 8, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: ui.colors.border, backgroundColor: ui.colors.surface }}>
+      <View {...{ dataSet: { coreGlass: 'sheet' } } as any} style={{ display: isEditing ? 'none' : 'flex', width: detailLayout.width, maxHeight: detailLayout.maxHeight, borderTopLeftRadius: detailLayout.borderRadius, borderTopRightRadius: detailLayout.borderRadius, borderBottomLeftRadius: detailLayout.useBottomSheet ? 0 : detailLayout.borderRadius, borderBottomRightRadius: detailLayout.useBottomSheet ? 0 : detailLayout.borderRadius, borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface, overflow: 'hidden', shadowColor: '#0F172A', shadowOpacity: 0.18, shadowRadius: 24, elevation: 18 }}>
+      <View style={{ minHeight: 58, paddingHorizontal: detailLayout.headerPaddingX, paddingVertical: detailLayout.headerPaddingY, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: ui.colors.border, backgroundColor: ui.colors.surface }}>
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel="Back to participants"
           onPress={goBack}
-          style={{ minWidth: isDesktopProfile ? 58 : 64, minHeight: isDesktopProfile ? 34 : 40, paddingHorizontal: isDesktopProfile ? 8 : 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 9, borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface }}
+          style={{ minWidth: 70, minHeight: 38, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 10, borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface }}
         >
-          <ArrowLeft size={isDesktopProfile ? 15 : 17} color={ui.colors.text} />
-          <Text style={{ color: ui.colors.text, fontFamily: 'Poppins_600SemiBold', fontSize: isDesktopProfile ? 11 : 12 }}>Back</Text>
+          <ArrowLeft size={16} color={ui.colors.text} />
+          <Text style={{ color: ui.colors.text, fontFamily: 'Poppins_600SemiBold', fontSize: 12 }}>Back</Text>
         </TouchableOpacity>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={{ color: ui.colors.text, fontFamily: 'Poppins_700Bold', fontSize: isDesktopProfile ? 13 : 15 }}>Participant details</Text>
-          <Text numberOfLines={1} style={{ color: ui.colors.textMuted, fontFamily: 'Poppins_400Regular', fontSize: isDesktopProfile ? 10 : 11 }}>{participant.name}</Text>
+          <Text numberOfLines={1} style={{ color: ui.colors.text, fontFamily: 'Poppins_700Bold', fontSize: detailLayout.isPhone ? 15 : 17 }}>Participant details</Text>
+          <Text numberOfLines={1} style={{ color: ui.colors.textMuted, fontFamily: 'Poppins_400Regular', fontSize: 12 }}>{participant.name}</Text>
         </View>
       </View>
       <ScrollView
-      style={{ flex: 1, backgroundColor: ui.colors.background }}
-      scrollEnabled={width < 640 || height < 760}
+      style={{ flexShrink: 1, backgroundColor: ui.colors.background }}
+      scrollEnabled
       showsVerticalScrollIndicator={false}
       contentContainerStyle={{
         width: '100%',
         alignSelf: 'center',
-        paddingHorizontal: isDesktopProfile ? 8 : 8,
-        paddingTop: isDesktopProfile ? 6 : 8,
-        paddingBottom: isDesktopProfile ? 8 : 14,
+        paddingHorizontal: detailLayout.bodyPaddingX,
+        paddingTop: detailLayout.bodyPaddingY,
+        paddingBottom: detailLayout.bodyPaddingY + 6,
       }}
     >
       {participant.is_terminated && (
@@ -751,9 +755,9 @@ export default function ParticipantDetails() {
 
       {/* Action Modal */}
       {actionModal.visible && (
-        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: coreAlpha(coreColor('#000000', 'overlay'), 0.6), justifyContent: 'center', alignItems: 'center', zIndex: 9999, padding: 20 }}>
+        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: coreAlpha(coreColor('#000000', 'overlay'), 0.6), justifyContent: 'center', alignItems: 'center', zIndex: 9999, padding: confirmLayout.outerPadding }}>
           {isDeleteConfirmation && <Pressable accessibilityRole="button" accessibilityLabel="Close delete confirmation" onPress={closeActionModal} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />}
-          <View style={{ backgroundColor: ui.colors.surface, borderColor: ui.colors.border, borderWidth: 1, borderRadius: isDeleteConfirmation ? 14 : 16, width: '100%', maxWidth: isDeleteConfirmation ? 380 : 400, padding: isDeleteConfirmation ? 18 : 24, zIndex: 10000, elevation: 10 }}>
+          <View style={{ backgroundColor: ui.colors.surface, borderColor: ui.colors.border, borderWidth: 1, borderRadius: confirmLayout.borderRadius, width: confirmLayout.width, maxHeight: confirmLayout.maxHeight, padding: confirmLayout.bodyPaddingX, zIndex: 10000, elevation: 10 }}>
             {isDeleteConfirmation && <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor: '#FEE2E2', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}><Trash2 size={19} color="#DC2626" /></View>}
             <Text className="font-poppins-bold text-lg mb-2 text-ssf-text">{actionModal.title}</Text>
             {!!actionModal.message && <Text className="font-poppins text-sm text-ssf-text-muted mb-4">{actionModal.message}</Text>}

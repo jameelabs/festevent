@@ -455,7 +455,17 @@ rpcRoutes.post('/:fn', async (c) => {
           .prepare(`SELECT id, tenant_id, role, full_name, is_superadmin, organisation_id, team_leader_code FROM profiles WHERE id = ? LIMIT 1`)
           .bind(authUser.id)
           .first<Record<string, unknown>>();
-        data = row ? [hydrateRow(row)] : [];
+        data = row
+          ? [hydrateRow(row)]
+          : [{
+              id: authUser.id,
+              tenant_id: authUser.tenant_id,
+              role: authUser.role,
+              full_name: authUser.full_name,
+              is_superadmin: authUser.is_superadmin,
+              organisation_id: authUser.organisation_id,
+              team_leader_code: null,
+            }];
         break;
       }
 

@@ -410,8 +410,8 @@ function injectTooltipStyles() {
     /* First-Visit Non-Blocking Tour Welcome Prompt */
     .fest-flow-welcome {
       position: fixed;
-      left: 84px;
-      bottom: 22px;
+      right: 22px;
+      bottom: 78px;
       z-index: 2147483575;
       width: min(336px, calc(100vw - 28px));
       border-radius: 16px;

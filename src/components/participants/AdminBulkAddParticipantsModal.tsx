@@ -9,6 +9,7 @@ import { CATEGORIES } from '@/constants/categories';
 import { participantService, type OrganisationOption } from '@/services/participantService';
 import { parseParticipantNames } from '@/core/utils/bulkParticipantInput';
 import { resolveAssignableOrganisations } from '@/core/utils/resolveAssignableOrganisations';
+import { getResponsiveModalLayout } from '@/core/utils/responsiveWidget';
 
 type Props = {
   visible: boolean;
@@ -104,17 +105,36 @@ export function AdminBulkAddParticipantsModal({
     } finally { setSaving(false); }
   };
 
-  const modalWidth = width < 640 ? Math.max(280, width - 24) : Math.min(720, width - 48);
-  const fieldWidth = compactViewport ? modalWidth - 36 : Math.max(120, (modalWidth - 56) / 2);
+  const modalLayout = getResponsiveModalLayout(width, height, 'formWide', { allowBottomSheetOnPhone: true });
+  const modalWidth = modalLayout.width;
+  const fieldWidth = modalLayout.columns === 1 ? modalWidth - modalLayout.bodyPaddingX * 2 : Math.max(160, (modalWidth - modalLayout.bodyPaddingX * 2 - 16) / 2);
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', alignItems: 'center', padding: 14 }}>
-          <View {...{ dataSet: { coreGlass: 'sheet' } } as any} style={{ width: modalWidth, maxHeight: Math.min(height - 28, 820), backgroundColor: ui.colors.surface, borderRadius: 16, borderWidth: 1, borderColor: ui.colors.border, overflow: 'hidden', shadowColor: '#0F172A', shadowOpacity: 0.18, shadowRadius: 24, elevation: 18 }}>
-          <View style={{ paddingHorizontal: 18, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: ui.colors.border, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+    <Modal visible={visible} transparent animationType={modalLayout.useBottomSheet ? 'slide' : 'fade'} onRequestClose={close} statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: modalLayout.useBottomSheet ? 'flex-end' : 'center', alignItems: 'center', padding: modalLayout.outerPadding }}>
+          <View
+            {...{ dataSet: { coreGlass: 'sheet' } } as any}
+            style={{
+              width: modalWidth,
+              maxHeight: modalLayout.maxHeight,
+              backgroundColor: ui.colors.surface,
+              borderTopLeftRadius: modalLayout.borderRadius,
+              borderTopRightRadius: modalLayout.borderRadius,
+              borderBottomLeftRadius: modalLayout.useBottomSheet ? 0 : modalLayout.borderRadius,
+              borderBottomRightRadius: modalLayout.useBottomSheet ? 0 : modalLayout.borderRadius,
+              borderWidth: 1,
+              borderColor: ui.colors.border,
+              overflow: 'hidden',
+              shadowColor: '#0F172A',
+              shadowOpacity: 0.18,
+              shadowRadius: 24,
+              elevation: 18,
+            }}
+          >
+          <View style={{ paddingHorizontal: modalLayout.headerPaddingX, paddingVertical: modalLayout.headerPaddingY, borderBottomWidth: 1, borderBottomColor: ui.colors.border, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: ui.colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><Users size={20} color={ui.colors.primaryText} /></View>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={{ color: ui.colors.text, fontSize: 18, fontWeight: '800' }}>Add multiple participants</Text>
-              <Text style={{ color: ui.colors.textMuted, fontSize: 12, marginTop: 2 }}>Select a team and category, then enter one name per line.</Text>
+              <Text style={{ color: ui.colors.text, fontSize: modalLayout.isPhone ? 16 : 19, fontWeight: '800' }}>Add multiple participants</Text>
+              <Text style={{ color: ui.colors.textMuted, fontSize: 12.5, marginTop: 2 }}>Select a team and category, then enter one name per line.</Text>
             </View>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close add multiple participants" disabled={saving} onPress={close} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}><X size={20} color={ui.colors.textMuted} /></TouchableOpacity>
           </View>

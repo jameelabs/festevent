@@ -1,6 +1,6 @@
 export type AuthResult<T> = {
   data: T | null;
-  error: { message: string; code?: string } | null;
+  error: { message: string; code?: string; status?: number } | null;
 };
 
 export type AuthProfile = {

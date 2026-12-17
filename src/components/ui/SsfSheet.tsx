@@ -1,6 +1,7 @@
 import { coreColor } from '@/constants/coreTheme';
 import { Modal } from '@/components/ui/CoreModal';
 import { ui } from '@/constants/designSystem';
+import { getResponsiveModalLayout } from '@/core/utils/responsiveWidget';
 import React from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { X } from 'lucide-react-native';
@@ -29,20 +30,31 @@ export function SsfSheet({
   compactDialog = false,
 }: SsfSheetProps) {
   const { width, height } = useWindowDimensions();
-  const compact = compactDialog && presentation === 'dialog';
-  const desktopDense = compact && width >= 1200;
-  const sheetWidth = presentation === 'dialog' ? Math.min(desktopDense ? 540 : compact ? 680 : 720, width - (compact ? 24 : 48)) : width < 640 ? width : Math.min(520, width * 0.42);
+  const isDialog = presentation === 'dialog';
+  const layout = getResponsiveModalLayout(
+    width,
+    height,
+    isDialog ? (compactDialog ? 'formWide' : 'detail') : 'sheet',
+    { allowBottomSheetOnPhone: isDialog },
+  );
 
   return (
     <Modal
       visible={visible}
       transparent
-      animationType="fade"
+      animationType={layout.useBottomSheet ? 'slide' : 'fade'}
       onRequestClose={onClose}
       statusBarTranslucent
     >
       <KeyboardAvoidingView
-        style={[styles.root, presentation === 'dialog' && { justifyContent: 'center', alignItems: 'center', padding: compact ? 12 : 24 }]}
+        style={[
+          styles.root,
+          isDialog && {
+            justifyContent: layout.useBottomSheet ? 'flex-end' : 'center',
+            alignItems: 'center',
+            padding: layout.outerPadding,
+          },
+        ]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <Pressable
@@ -50,18 +62,50 @@ export function SsfSheet({
           accessibilityLabel="Close sheet"
           style={[
             styles.backdrop,
-            presentation === 'dialog' && { backgroundColor: 'rgba(0, 0, 0, 0.32)' },
+            isDialog && { backgroundColor: 'rgba(15, 23, 42, 0.42)' },
             Platform.OS === 'web' ? ({ backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' } as any) : undefined,
           ]}
           onPress={onClose}
         />
 
-        <View {...{ dataSet: { coreGlass: 'sheet' } } as any} style={[styles.panel, { width: sheetWidth }, presentation === 'dialog' ? { height: compact ? Math.min(desktopDense ? 500 : 620, height - 24) : '88%', maxHeight: desktopDense ? 540 : 840, borderRadius: compact ? 16 : 20, borderWidth: 1, borderColor: ui.colors.border, overflow: 'hidden' } : { borderTopLeftRadius: 20, borderBottomLeftRadius: 20, overflow: 'hidden' }]}>
-          <View style={[styles.header, compact && { paddingHorizontal: desktopDense ? 14 : 18, paddingTop: desktopDense ? 12 : 16, paddingBottom: desktopDense ? 10 : 12 }]}>
+        <View
+          {...({ dataSet: { coreGlass: 'sheet' } } as any)}
+          style={[
+            styles.panel,
+            { width: layout.width },
+            isDialog
+              ? {
+                  maxHeight: layout.maxHeight,
+                  height: undefined,
+                  borderTopLeftRadius: layout.borderRadius,
+                  borderTopRightRadius: layout.borderRadius,
+                  borderBottomLeftRadius: layout.useBottomSheet ? 0 : layout.borderRadius,
+                  borderBottomRightRadius: layout.useBottomSheet ? 0 : layout.borderRadius,
+                  borderWidth: 1,
+                  borderColor: ui.colors.border,
+                  overflow: 'hidden',
+                }
+              : {
+                  borderTopLeftRadius: layout.isPhone ? 0 : 20,
+                  borderBottomLeftRadius: layout.isPhone ? 0 : 20,
+                  overflow: 'hidden',
+                },
+          ]}
+        >
+          <View
+            style={[
+              styles.header,
+              {
+                paddingHorizontal: layout.headerPaddingX,
+                paddingTop: !isDialog && Platform.OS === 'ios' ? 54 : layout.headerPaddingY,
+                paddingBottom: layout.headerPaddingY,
+              },
+            ]}
+          >
             <View style={styles.headerCopy}>
-              <Text className={`font-poppins-bold ${compact ? 'text-base' : 'text-xl'} text-ssf-text tracking-tight`}>{title}</Text>
+              <Text className={`font-poppins-bold ${layout.isPhone ? 'text-base' : 'text-xl'} text-ssf-text tracking-tight`}>{title}</Text>
               {description ? (
-                <Text className={`mt-1 font-poppins ${compact ? 'text-xs' : 'text-sm'} leading-5 text-ssf-text-muted`}>
+                <Text className={`mt-1 font-poppins ${layout.isPhone ? 'text-xs' : 'text-sm'} leading-5 text-ssf-text-muted`}>
                   {description}
                 </Text>
               ) : null}
@@ -79,14 +123,36 @@ export function SsfSheet({
 
           <ScrollView
             style={styles.content}
-            contentContainerStyle={[styles.contentContainer, compact && { paddingHorizontal: desktopDense ? 14 : 18, paddingVertical: desktopDense ? 12 : 16 }]}
+            contentContainerStyle={[
+              styles.contentContainer,
+              {
+                paddingHorizontal: layout.bodyPaddingX,
+                paddingVertical: layout.bodyPaddingY,
+              },
+            ]}
             keyboardShouldPersistTaps={keyboardShouldPersistTaps}
             showsVerticalScrollIndicator={false}
           >
             {children}
           </ScrollView>
 
-          {footer ? <View style={[styles.footer, compact && { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: desktopDense ? 14 : 18, paddingTop: desktopDense ? 10 : 12, paddingBottom: desktopDense ? 12 : 14 }]}>{footer}</View> : null}
+          {footer ? (
+            <View
+              style={[
+                styles.footer,
+                {
+                  flexDirection: isDialog ? 'row' : 'column',
+                  justifyContent: isDialog ? 'flex-end' : 'flex-start',
+                  alignItems: isDialog ? 'center' : 'stretch',
+                  paddingHorizontal: layout.footerPaddingX,
+                  paddingTop: layout.footerPaddingY,
+                  paddingBottom: Platform.OS === 'ios' ? 28 : layout.footerPaddingY,
+                },
+              ]}
+            >
+              {footer}
+            </View>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </Modal>

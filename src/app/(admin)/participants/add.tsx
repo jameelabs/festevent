@@ -32,6 +32,7 @@ import {
 } from '../../../core/utils/participantValidation';
 import { participantService, type OrganisationOption } from '../../../services/participantService';
 import { resolveAssignableOrganisations } from '../../../core/utils/resolveAssignableOrganisations';
+import { getResponsiveModalLayout } from '../../../core/utils/responsiveWidget';
 
 const CATEGORY_LABELS: Record<CategoryCode, string> = {
   LP: 'LP – Lower Primary (Class 1–4)',
@@ -257,26 +258,55 @@ export default function AddParticipant() {
     }
   };
 
-  const dialogWidth = width < 640 ? Math.max(280, width - 24) : Math.min(680, width - 48);
-  const compactViewport = width < 640 || height < 620;
+  const modalLayout = getResponsiveModalLayout(width, height, 'formWide', {
+    allowBottomSheetOnPhone: true,
+  });
+  const compactViewport = modalLayout.isPhone || modalLayout.isShortViewport;
+  const isWideForm = modalLayout.columns === 2;
   const isFormLoading = isFestivalLoading || isOrganisationsLoading;
   const categoryUnavailable = isCollegeFest && (categoriesLoading || !!categoriesError || availableCollegeCategories.length === 0);
   const organisationUnavailable = !isFormLoading && !organisationsLoadError && availableOrganisations.length === 0;
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
-      <View style={styles.overlay}>
+    <Modal visible transparent animationType={modalLayout.useBottomSheet ? 'slide' : 'fade'} onRequestClose={close} statusBarTranslucent>
+      <View style={[styles.overlay, modalLayout.useBottomSheet && styles.overlayBottomSheet]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close add participant dialog" style={styles.backdrop} onPress={close} />
         <KeyboardAvoidingView
-          style={styles.centerer}
+          style={[
+            styles.centerer,
+            modalLayout.useBottomSheet
+              ? { justifyContent: 'flex-end', paddingHorizontal: 0 }
+              : { paddingHorizontal: modalLayout.outerPadding },
+          ]}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           pointerEvents="box-none"
         >
-          <View style={[styles.dialog, { width: dialogWidth, maxHeight: compactViewport ? height - 16 : '90%' }]}>
-            <View style={[styles.header, compactViewport && styles.headerCompact]}>
+          <View
+            testID="add-participant-dialog"
+            style={[
+              styles.dialog,
+              {
+                width: modalLayout.width,
+                maxHeight: modalLayout.maxHeight,
+                borderTopLeftRadius: modalLayout.borderRadius,
+                borderTopRightRadius: modalLayout.borderRadius,
+                borderBottomLeftRadius: modalLayout.useBottomSheet ? 0 : modalLayout.borderRadius,
+                borderBottomRightRadius: modalLayout.useBottomSheet ? 0 : modalLayout.borderRadius,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.header,
+                {
+                  paddingHorizontal: modalLayout.headerPaddingX,
+                  paddingVertical: modalLayout.headerPaddingY,
+                },
+              ]}
+            >
               <View style={styles.headerText}>
-                <Text className={`font-poppins-bold ${compactViewport ? 'text-base' : 'text-lg'} text-ssf-text`}>Add Participant</Text>
-                <Text className="mt-0.5 font-poppins text-[11px] text-ssf-text-muted">Enter the participant details.</Text>
+                <Text className={`font-poppins-bold ${modalLayout.isPhone ? 'text-base' : 'text-xl'} text-ssf-text`}>Add Participant</Text>
+                <Text className={`mt-0.5 font-poppins ${modalLayout.isPhone ? 'text-xs' : 'text-sm'} text-ssf-text-muted`}>Enter the participant details.</Text>
               </View>
               <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.closeButton}>
                 <X size={18} color={ui.colors.text} />
@@ -285,16 +315,23 @@ export default function AddParticipant() {
 
             <ScrollView
               style={styles.formScroll}
-              contentContainerStyle={[styles.formContent, compactViewport && styles.formContentCompact]}
-              scrollEnabled={false}
+              contentContainerStyle={[
+                styles.formContent,
+                {
+                  paddingHorizontal: modalLayout.bodyPaddingX,
+                  paddingVertical: modalLayout.bodyPaddingY,
+                  gap: modalLayout.isPhone ? 12 : 18,
+                },
+              ]}
+              scrollEnabled
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              <View style={[styles.formRow, width >= 640 && styles.formRowWide, compactViewport && styles.formRowCompact]}>
-                <Field label="Full Name" required dense={compactViewport}>
+              <View style={[styles.formRow, isWideForm && styles.formRowWide, { gap: isWideForm ? 18 : 14 }]}>
+                <Field label="Full Name" required dense={compactViewport} wide={isWideForm}>
                   <TextInput
                     accessibilityLabel="Full Name"
-                    className={`${compactViewport && width >= 640 ? 'h-9 text-xs px-2.5' : 'h-10 text-sm px-3'} rounded-lg border border-ssf-border bg-white font-poppins text-ssf-text`}
+                    className={`${modalLayout.isPhone ? 'h-11 text-sm px-3' : 'h-11 text-sm px-3.5'} rounded-lg border border-ssf-border bg-white font-poppins text-ssf-text`}
                     placeholder="Enter full name"
                     placeholderTextColor={ui.colors.textSubtle}
                     value={name}
@@ -304,13 +341,13 @@ export default function AddParticipant() {
                   />
                 </Field>
 
-                <Field label="Date of Birth" optional dense={compactViewport}>
+                <Field label="Date of Birth" optional dense={compactViewport} wide={isWideForm}>
                   {Platform.OS === 'web' ? (
-                    <SsfDatePicker value={dob} onValueChange={setDob} style={{ width: '100%', height: compactViewport && width >= 640 ? 36 : 40 }} />
+                    <SsfDatePicker value={dob} onValueChange={setDob} style={{ width: '100%', height: 44 }} />
                   ) : (
                     <TextInput
                       accessibilityLabel="Date of Birth (optional)"
-                      className={`${compactViewport && width >= 640 ? 'h-9 text-xs px-2.5' : 'h-10 text-sm px-3'} rounded-lg border border-ssf-border bg-white font-poppins text-ssf-text`}
+                      className="h-11 text-sm px-3.5 rounded-lg border border-ssf-border bg-white font-poppins text-ssf-text"
                       placeholder="YYYY-MM-DD (optional)"
                       placeholderTextColor={ui.colors.textSubtle}
                       value={dob}
@@ -322,8 +359,8 @@ export default function AddParticipant() {
                 </Field>
               </View>
 
-              <View style={[styles.formRow, width >= 640 && styles.formRowWide, compactViewport && styles.formRowCompact]}>
-                <Field label="Category" required dense={compactViewport}>
+              <View style={[styles.formRow, isWideForm && styles.formRowWide, { gap: isWideForm ? 18 : 14 }]}>
+                <Field label="Category" required dense={compactViewport} wide={isWideForm}>
                   {categoriesLoading && isCollegeFest ? (
                     <View style={styles.loadingRow}><ActivityIndicator size="small" color={ui.colors.primary} /><Text className="font-poppins text-xs text-ssf-text-muted">Loading categories…</Text></View>
                   ) : categoriesError && isCollegeFest ? (
@@ -337,12 +374,12 @@ export default function AddParticipant() {
                       accessibilityLabel="Category (required)"
                       searchable={categoryOptions.length > 7}
                       searchPlaceholder="Search categories..."
-                      compact={compactViewport}
+                      compact={false}
                     />
                   )}
                 </Field>
 
-                <Field label="Organisation" required dense={compactViewport}>
+                <Field label="Organisation" required dense={compactViewport} wide={isWideForm}>
                   {isFormLoading ? (
                     <View style={styles.loadingRow}><ActivityIndicator size="small" color={ui.colors.primary} /><Text className="font-poppins text-xs text-ssf-text-muted">Loading organisations…</Text></View>
                   ) : organisationsLoadError ? (
@@ -364,7 +401,7 @@ export default function AddParticipant() {
                       accessibilityLabel="Organisation (required)"
                       searchable={organisationOptions.length > 7}
                       searchPlaceholder="Search organisations..."
-                      compact={compactViewport}
+                      compact={false}
                     />
                   )}
                 </Field>
@@ -392,8 +429,22 @@ export default function AddParticipant() {
               )}
             </ScrollView>
 
-            <View style={[styles.footer, compactViewport && styles.footerCompact]}>
-              <TouchableOpacity accessibilityRole="button" onPress={close} disabled={loading} style={styles.cancelButton}>
+            <View
+              style={[
+                styles.footer,
+                {
+                  paddingHorizontal: modalLayout.footerPaddingX,
+                  paddingVertical: modalLayout.footerPaddingY,
+                  paddingBottom: modalLayout.useBottomSheet && Platform.OS === 'ios' ? 28 : modalLayout.footerPaddingY,
+                },
+              ]}
+            >
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={close}
+                disabled={loading}
+                style={[styles.cancelButton, modalLayout.isPhone && { flex: 1 }]}
+              >
                 <Text className="font-poppins-bold text-sm text-ssf-text">Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -402,7 +453,11 @@ export default function AddParticipant() {
                 accessibilityState={{ disabled: loading || categoryUnavailable || isFormLoading || !activeFestival }}
                 onPress={handleSave}
                 disabled={loading || categoryUnavailable || isFormLoading || !activeFestival}
-                style={[styles.saveButton, (loading || categoryUnavailable || isFormLoading || !activeFestival) && styles.saveButtonDisabled]}
+                style={[
+                  styles.saveButton,
+                  modalLayout.isPhone && { flex: 1 },
+                  (loading || categoryUnavailable || isFormLoading || !activeFestival) && styles.saveButtonDisabled,
+                ]}
               >
                 {loading ? <ActivityIndicator size="small" color="#fff" /> : null}
                 <Text style={styles.saveText}>{loading ? 'Saving…' : 'Save Participant'}</Text>
@@ -421,15 +476,17 @@ function Field({
   optional,
   children,
   dense = false,
+  wide = false,
 }: {
   label: string;
   required?: boolean;
   optional?: boolean;
   children: React.ReactNode;
   dense?: boolean;
+  wide?: boolean;
 }) {
   return (
-    <View style={dense ? styles.fieldDense : styles.field}>
+    <View style={[dense ? styles.fieldDense : styles.field, wide ? styles.fieldWide : styles.fieldStacked]}>
       <Text className={`font-poppins-semibold ${dense ? 'text-[11px]' : 'text-xs'} text-ssf-text`}>
         {label}{' '}
         {required ? <Text className="text-red-600">*</Text> : null}
@@ -442,8 +499,9 @@ function Field({
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15, 23, 42, 0.42)' },
-  centerer: { width: '100%', maxHeight: '100%', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12 },
+  overlayBottomSheet: { justifyContent: 'flex-end' },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15, 23, 42, 0.46)' },
+  centerer: { width: '100%', maxHeight: '100%', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16 },
   dialog: {
     overflow: 'hidden',
     borderRadius: 14,
@@ -482,8 +540,10 @@ const styles = StyleSheet.create({
   formRow: { gap: 12 },
   formRowWide: { flexDirection: 'row' },
   formRowCompact: { gap: 8 },
-  field: { flex: 1, minWidth: 0, gap: 6 },
-  fieldDense: { flex: 1, minWidth: 0, gap: 4 },
+  field: { minWidth: 0, gap: 6 },
+  fieldDense: { minWidth: 0, gap: 6 },
+  fieldWide: { flex: 1 },
+  fieldStacked: { width: '100%' },
   loadingRow: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8 },
   genderRow: { flexDirection: 'row', gap: 8 },
   genderOption: {

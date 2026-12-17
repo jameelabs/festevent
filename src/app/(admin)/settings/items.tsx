@@ -10,17 +10,26 @@ import { useFestivalCategories } from '../../../core/hooks/useFestivalCategories
 import { useAuthStore } from '../../../core/store/authStore';
 import { HANDBOOK_ITEMS } from '../../../constants/items';
 import { useRouter } from 'expo-router';
-import { Search, CheckCircle, Circle, Pencil } from 'lucide-react-native';
+import { Search, CheckCircle, Circle, Pencil, Trash2, ListChecks, BookOpen } from 'lucide-react-native';
 import { Card, CardContent } from '../../../components/ui/shadcn/card';
 import { Button } from '../../../components/ui/shadcn/button';
 import { Input } from '../../../components/ui/shadcn/input';
 import { Label } from '../../../components/ui/shadcn/label';
 import { createRequestId } from '../../../core/utils/requestId';
+import {
+  filterCompetitions,
+  getAddedCompetitions,
+  getCompetitionCategoryCounts,
+  mergeAvailableCompetitions,
+  summarizeAddedCompetitions,
+} from '../../../core/utils/competitionsList';
+import { getResponsiveModalLayout } from '../../../core/utils/responsiveWidget';
 
 export default function ItemActivationSettings() {
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const isDesktop = Platform.OS === 'web' && width >= 1024;
+  const itemModalLayout = getResponsiveModalLayout(width, height, 'formMedium', { allowBottomSheetOnPhone: true });
   const { useActiveFestival, useActiveItems, useSelectableItems, useApplyItemChanges, useUpdateCompetitionItem } = useFestival();
   const { tenant_id: currentTenantId } = useAuthStore();
   const { data: festival } = useActiveFestival();
@@ -42,6 +51,8 @@ export default function ItemActivationSettings() {
   const updateCompetitionItem = useUpdateCompetitionItem(festival?.id);
 
   const [search, setSearch] = useState('');
+  const [activeTab, setActiveTab] = useState<'added' | 'catalog'>('added');
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
   const [selectionBase, setSelectionBase] = useState<string[]>([]);
   const [draftFestivalId, setDraftFestivalId] = useState<string | null>(null);
@@ -115,47 +126,94 @@ export default function ItemActivationSettings() {
     }
   }, [activeCodes, festival?.id, draftFestivalId]);
 
-  const availableItems = useMemo(() => {
-    const combined = [
-      ...HANDBOOK_ITEMS,
-      ...(Array.isArray(persistedItems) ? persistedItems : []),
-      ...customItems,
-    ];
-    const unique = new Map<string, any>();
-    combined.forEach(item => {
-      const existing = unique.get(item.item_code);
-      const isCurrentTenantItem = item.tenant_id === currentTenantId || item.source === 'custom';
-      if (!existing || isCurrentTenantItem) unique.set(item.item_code, item);
-    });
-    return Array.from(unique.values()).filter(item =>
-      !showTenantItemsOnly || item.tenant_id === currentTenantId || item.source === 'custom'
+  const allKnownItems = useMemo(
+    () =>
+      mergeAvailableCompetitions({
+        handbookItems: HANDBOOK_ITEMS,
+        persistedItems: Array.isArray(persistedItems) ? persistedItems : [],
+        customItems,
+        currentTenantId,
+        showTenantItemsOnly: false,
+      }),
+    [currentTenantId, customItems, persistedItems],
+  );
+
+  const availableItems = useMemo(
+    () =>
+      mergeAvailableCompetitions({
+        handbookItems: HANDBOOK_ITEMS,
+        persistedItems: Array.isArray(persistedItems) ? persistedItems : [],
+        customItems,
+        currentTenantId,
+        showTenantItemsOnly,
+      }),
+    [currentTenantId, customItems, persistedItems, showTenantItemsOnly],
+  );
+
+  const addedEntries = useMemo(
+    () =>
+      getAddedCompetitions({
+        allKnownItems,
+        selectedCodes,
+        selectionBase,
+        customItems,
+      }),
+    [allKnownItems, selectedCodes, selectionBase, customItems],
+  );
+
+  const addedSummary = useMemo(
+    () =>
+      summarizeAddedCompetitions(
+        selectedCodes,
+        selectionBase,
+        addedEntries.map((entry) => entry.item),
+      ),
+    [selectedCodes, selectionBase, addedEntries],
+  );
+
+  const categoryCounts = useMemo(
+    () =>
+      getCompetitionCategoryCounts(
+        activeTab === 'added'
+          ? addedEntries.map((entry) => entry.item)
+          : availableItems,
+      ),
+    [activeTab, addedEntries, availableItems],
+  );
+
+  const filteredAddedEntries = useMemo(() => {
+    const allowedCodes = new Set(
+      filterCompetitions(
+        addedEntries.map((entry) => entry.item),
+        { query: search, category: selectedCategory },
+      ).map((item) => item.item_code),
     );
-  }, [currentTenantId, customItems, persistedItems, showTenantItemsOnly]);
+    return addedEntries.filter((entry) => allowedCodes.has(entry.item.item_code));
+  }, [addedEntries, search, selectedCategory]);
+
+  const allItems = useMemo(
+    () => filterCompetitions(availableItems, { query: search, category: selectedCategory }),
+    [availableItems, search, selectedCategory],
+  );
 
   const groupedItems = useMemo(() => {
-    const combined = availableItems;
-    const list = combined.filter(item =>
-      String(item.item_name_ml ?? '').toLowerCase().includes(search.toLowerCase()) ||
-      String(item.item_name_en ?? '').toLowerCase().includes(search.toLowerCase()) ||
-      String(item.item_code ?? '').toLowerCase().includes(search.toLowerCase())
-    );
-
-    const grouped: Record<string, typeof list> = {};
-    list.forEach(item => {
-      const cat = item.category_codes[0] || 'Other';
+    const grouped: Record<string, typeof allItems> = {};
+    allItems.forEach((item) => {
+      const cat = item.category_codes?.[0] || 'Other';
       if (!grouped[cat]) grouped[cat] = [];
       grouped[cat].push(item);
     });
     return grouped;
-  }, [availableItems, search]);
+  }, [allItems]);
 
-  const allItems = useMemo(() => {
-    return availableItems.filter(item =>
-      String(item.item_name_ml ?? '').toLowerCase().includes(search.toLowerCase()) ||
-      String(item.item_name_en ?? '').toLowerCase().includes(search.toLowerCase()) ||
-      String(item.item_code ?? '').toLowerCase().includes(search.toLowerCase())
-    );
-  }, [availableItems, search]);
+  useEffect(() => {
+    if (
+      selectedCategory !== 'ALL' &&
+      !categoryCounts.some((entry) => entry.code === selectedCategory)
+    ) {
+      setSelectedCategory('ALL');
+    }
+  }, [categoryCounts, selectedCategory]);
 
   const toggleItem = (code: string) => {
     setSelectedCodes(prev =>
@@ -338,208 +396,586 @@ export default function ItemActivationSettings() {
     );
   }
 
+  const formatStageLabel = (itemType?: string | null) => {
+    if (itemType === 'stage') return 'On Stage';
+    if (itemType === 'offstage') return 'Off Stage';
+    return 'Unspecified';
+  };
+
+  const hasUnsavedChanges = addedSummary.unsavedAdditions > 0 || addedSummary.unsavedRemovals > 0;
+
   return (
     <View className="flex-1 bg-ssf-bg">
-      <ScrollView className="flex-1 py-6 px-4" contentContainerStyle={{ paddingBottom: 120 }}>
-        {/* Page Title — matches schedule page pattern */}
-        <View className="mb-6">
-          <Text className="text-3xl font-poppins-black text-ui-text">Item Activation</Text>
-          <Text className="text-sm font-poppins text-ui-text-muted mt-1">
-            Enable items from the {HANDBOOK_ITEMS.length} official events
-          </Text>
-        </View>
-
-        {/* Search + Actions Bar */}
-        <View className="flex-row items-center gap-3 mb-4">
-          <View className="flex-1 flex-row items-center bg-core-surface-white border border-ui-border rounded-lg px-3 h-10">
-            <Search size={16} color={ui.colors.textSubtle} />
-            <TextInput
-              className="flex-1 ml-2 font-poppins text-sm text-ui-text"
-              placeholder="Search items or codes..."
-              placeholderTextColor={ui.colors.textSubtle}
-              value={search}
-              onChangeText={setSearch}
-            />
+      <ScrollView className="flex-1 py-6 px-4" contentContainerStyle={{ paddingBottom: 124 }}>
+        <View style={{ maxWidth: 1240, width: '100%', alignSelf: 'center' }}>
+          {/* Page Header */}
+          <View className="mb-5 flex-row flex-wrap items-start justify-between gap-3">
+            <View className="flex-1 min-w-[240px]">
+              <Text className="text-3xl font-poppins-black text-ui-text">Competitions</Text>
+              <Text
+                className="text-sm font-poppins text-ui-text-muted mt-1"
+                style={Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : undefined}
+              >
+                {addedSummary.totalAdded} added · {addedSummary.individualCount} Individual · {addedSummary.groupCount} Group
+                {addedSummary.stageCount + addedSummary.offstageCount > 0
+                  ? ` · ${addedSummary.stageCount} On Stage · ${addedSummary.offstageCount} Off Stage`
+                  : ''}
+              </Text>
+            </View>
+            <View className="flex-row items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onPress={() => setActiveTab((prev) => (prev === 'added' ? 'catalog' : 'added'))}
+              >
+                {activeTab === 'added' ? 'Browse Handbook' : `View Added (${addedSummary.totalAdded})`}
+              </Button>
+              <Button
+                size="sm"
+                disabled={isCollegeFest && (categoriesLoading || itemCategoryOptions.length === 0)}
+                onPress={() => setIsAddModalOpen(true)}
+              >
+                + Custom Competition
+              </Button>
+            </View>
           </View>
-          <Button variant="outline" size="sm" disabled={isCollegeFest && (categoriesLoading || itemCategoryOptions.length === 0)} onPress={() => setIsAddModalOpen(true)}>
-            + Custom
-          </Button>
-          <Button variant="ghost" size="sm" onPress={() => setSelectedCodes(availableItems.map(i => i.item_code))}>
-            Select All
-          </Button>
-        </View>
 
-        <TouchableOpacity
-          className="mb-4 flex-row items-center gap-2 self-start rounded-lg border border-ui-border bg-core-surface-white px-3 py-2"
-          onPress={() => setShowTenantItemsOnly(current => !current)}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: showTenantItemsOnly }}
-        >
-          {showTenantItemsOnly ? <CheckCircle size={17} color={coreColor("#0F766E", 'primaryText')} /> : <Circle size={17} color={ui.colors.textSubtle} />}
-          <Text className="font-poppins text-xs text-ui-text">
-            Show this tenant&apos;s competitions only
-          </Text>
-        </TouchableOpacity>
+          {/* Segmented View Switcher: All Added Competitions vs Handbook & Catalog */}
+          <View
+            accessibilityRole="tablist"
+            className="mb-4 flex-row rounded-xl border border-ui-border bg-core-surface-white p-1 self-start"
+          >
+            <TouchableOpacity
+              testID="competitions-tab-added"
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeTab === 'added' }}
+              onPress={() => setActiveTab('added')}
+              className={`flex-row items-center gap-2 rounded-lg px-4 py-2 ${
+                activeTab === 'added' ? 'bg-ui-primary/10' : 'bg-transparent'
+              }`}
+            >
+              <ListChecks
+                size={15}
+                color={activeTab === 'added' ? ui.colors.primaryText : ui.colors.textSubtle}
+              />
+              <Text
+                className={`font-poppins-bold text-xs ${
+                  activeTab === 'added' ? 'text-ui-primary-text' : 'text-ui-text-muted'
+                }`}
+                style={Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : undefined}
+              >
+                All Added Competitions ({addedSummary.totalAdded})
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="competitions-tab-catalog"
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeTab === 'catalog' }}
+              onPress={() => setActiveTab('catalog')}
+              className={`flex-row items-center gap-2 rounded-lg px-4 py-2 ${
+                activeTab === 'catalog' ? 'bg-ui-primary/10' : 'bg-transparent'
+              }`}
+            >
+              <BookOpen
+                size={15}
+                color={activeTab === 'catalog' ? ui.colors.primaryText : ui.colors.textSubtle}
+              />
+              <Text
+                className={`font-poppins-bold text-xs ${
+                  activeTab === 'catalog' ? 'text-ui-primary-text' : 'text-ui-text-muted'
+                }`}
+                style={Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : undefined}
+              >
+                Handbook & Catalog ({availableItems.length})
+              </Text>
+            </TouchableOpacity>
+          </View>
 
-        {/* Stats */}
-        <Text className="text-sm font-poppins-bold text-ui-text-muted mb-4 px-1">
-          {selectedCodes.length} items selected
-        </Text>
-        <Text className="mb-4 px-1 font-poppins text-xs text-ui-text-muted">
-          Item editing is temporarily unavailable.
-        </Text>
+          {/* Search + Actions Bar */}
+          <View className="flex-row flex-wrap items-center gap-3 mb-3">
+            <View className="flex-1 min-w-[220px] flex-row items-center bg-core-surface-white border border-ui-border rounded-lg px-3 h-10">
+              <Search size={16} color={ui.colors.textSubtle} />
+              <TextInput
+                testID="competitions-search-input"
+                className="flex-1 ml-2 font-poppins text-sm text-ui-text"
+                placeholder={
+                  activeTab === 'added'
+                    ? 'Search added competitions by name, code, or category...'
+                    : 'Search handbook catalog by name, code, or category...'
+                }
+                placeholderTextColor={ui.colors.textSubtle}
+                value={search}
+                onChangeText={setSearch}
+              />
+            </View>
+            {activeTab === 'catalog' && (
+              <>
+                <TouchableOpacity
+                  className="flex-row items-center gap-2 rounded-lg border border-ui-border bg-core-surface-white px-3 h-10"
+                  onPress={() => setShowTenantItemsOnly((current) => !current)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: showTenantItemsOnly }}
+                >
+                  {showTenantItemsOnly ? (
+                    <CheckCircle size={16} color={coreColor('#0F766E', 'primaryText')} />
+                  ) : (
+                    <Circle size={16} color={ui.colors.textSubtle} />
+                  )}
+                  <Text className="font-poppins text-xs text-ui-text">
+                    This tenant only
+                  </Text>
+                </TouchableOpacity>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => setSelectedCodes(availableItems.map((i) => i.item_code))}
+                >
+                  Select All
+                </Button>
+              </>
+            )}
+          </View>
 
-        {/* Desktop: Table View */}
-        {isDesktop ? (
-          <Card className="mb-6">
-            <CardContent className="p-0">
-              {/* Table Header */}
-              <View className="flex-row bg-ui-muted px-4 py-3 border-b border-ui-border">
-                <View className="w-10" />
-                <View className="flex-1">
-                  <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Code</Text>
-                </View>
-                <View className="flex-[2]">
-                  <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Name</Text>
-                </View>
-                <View className="w-24">
-                  <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Category</Text>
-                </View>
-                <View className="w-24">
-                  <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Type</Text>
-                </View>
-                <View className="w-10" />
-              </View>
-
-              {/* Table Rows */}
-              {allItems.map((item, idx) => {
-                const isSelected = selectedCodes.includes(item.item_code);
+          {/* Interactive Category Filter Row */}
+          {categoryCounts.length > 0 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              className="mb-4"
+              contentContainerStyle={{ gap: 6, paddingVertical: 2 }}
+            >
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ selected: selectedCategory === 'ALL' }}
+                onPress={() => setSelectedCategory('ALL')}
+                className={`rounded-lg border px-3 py-1.5 ${
+                  selectedCategory === 'ALL'
+                    ? 'border-ui-primary bg-ui-primary/10'
+                    : 'border-ui-border bg-core-surface-white'
+                }`}
+              >
+                <Text
+                  className={`font-poppins-bold text-xs ${
+                    selectedCategory === 'ALL' ? 'text-ui-primary-text' : 'text-ui-text-muted'
+                  }`}
+                >
+                  All Categories ({activeTab === 'added' ? addedEntries.length : availableItems.length})
+                </Text>
+              </TouchableOpacity>
+              {categoryCounts.map((entry) => {
+                const isSelectedCat = selectedCategory === entry.code;
                 return (
-                  <View
-                    key={item.item_code}
-                    className={`flex-row items-center px-4 py-3 border-b border-ui-border ${
-                      isSelected ? 'bg-core-success-soft-green-50' : idx % 2 === 0 ? 'bg-core-surface-white' : 'bg-ui-muted/30'
+                  <TouchableOpacity
+                    key={entry.code}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelectedCat }}
+                    onPress={() => setSelectedCategory(entry.code)}
+                    className={`rounded-lg border px-3 py-1.5 ${
+                      isSelectedCat
+                        ? 'border-ui-primary bg-ui-primary/10'
+                        : 'border-ui-border bg-core-surface-white'
                     }`}
                   >
-                    <TouchableOpacity
-                      className="flex-1 flex-row items-center"
-                      onPress={() => toggleItem(item.item_code)}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: isSelected }}
+                    <Text
+                      className={`font-poppins-bold text-xs ${
+                        isSelectedCat ? 'text-ui-primary-text' : 'text-ui-text-muted'
+                      }`}
                     >
-                      <View className="w-10">
-                        {isSelected ? (
-                          <CheckCircle size={18} color={coreColor("#0F766E", 'primaryText')} />
-                        ) : (
-                          <Circle size={18} color={coreColor("#CBD5E1", 'text')} />
-                        )}
+                      {entry.code} ({entry.count})
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+
+          {/* TAB 1: ALL ADDED COMPETITIONS */}
+          {activeTab === 'added' ? (
+            <View testID="all-added-competitions-section">
+              {addedEntries.length === 0 ? (
+                <Card className="mb-6">
+                  <CardContent className="py-12 px-6 items-center">
+                    <ListChecks size={34} color={ui.colors.textSubtle} />
+                    <Text className="mt-3 font-poppins-bold text-base text-ui-text">
+                      No competitions added yet
+                    </Text>
+                    <Text className="mt-1 text-center font-poppins text-sm text-ui-text-muted max-w-md">
+                      Enable competitions from the {HANDBOOK_ITEMS.length}-event handbook or create a custom competition for this festival.
+                    </Text>
+                    <View className="mt-5 flex-row flex-wrap items-center justify-center gap-3">
+                      <Button size="sm" onPress={() => setActiveTab('catalog')}>
+                        Browse Handbook Catalog
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isCollegeFest && (categoriesLoading || itemCategoryOptions.length === 0)}
+                        onPress={() => setIsAddModalOpen(true)}
+                      >
+                        + Add Custom Competition
+                      </Button>
+                    </View>
+                  </CardContent>
+                </Card>
+              ) : isDesktop ? (
+                <Card className="mb-6">
+                  <CardContent className="p-0">
+                    {/* Table Header */}
+                    <View className="flex-row items-center bg-ui-muted px-4 py-3 border-b border-ui-border">
+                      <View className="w-28">
+                        <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Code</Text>
                       </View>
-                      <View className="flex-1">
-                        <Text className="font-poppins-bold text-xs text-ui-primary-text">{item.item_code}</Text>
+                      <View className="flex-[2.2]">
+                        <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Competition Name</Text>
                       </View>
-                      <View className="flex-[2]">
-                        <Text className="font-poppins text-sm text-ui-text">{item.item_name_ml}</Text>
+                      <View className="w-28">
+                        <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Category</Text>
+                      </View>
+                      <View className="w-36">
+                        <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Format</Text>
                       </View>
                       <View className="w-24">
-                        <View className="bg-ui-primary/10 px-2 py-0.5 rounded self-start">
-                          <Text className="font-poppins-bold text-[10px] text-ui-primary-text">
+                        <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Stage</Text>
+                      </View>
+                      <View className="w-24 items-end">
+                        <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Actions</Text>
+                      </View>
+                    </View>
+
+                    {filteredAddedEntries.map(({ item, isDraftCustom, isUnsavedAddition }, idx) => (
+                      <View
+                        key={item.item_code}
+                        testID={`added-competition-row-${item.item_code}`}
+                        className={`flex-row items-center px-4 py-3 border-b border-ui-border ${
+                          idx % 2 === 0 ? 'bg-core-surface-white' : 'bg-ui-muted/30'
+                        }`}
+                      >
+                        <View className="w-28 pr-2">
+                          <Text className="font-poppins-bold text-xs text-ui-primary-text">
+                            {item.item_code}
+                          </Text>
+                        </View>
+                        <View className="flex-[2.2] pr-3">
+                          <Text className="font-poppins-bold text-sm text-ui-text">
+                            {item.item_name_ml}
+                          </Text>
+                          {(isDraftCustom || isUnsavedAddition) && (
+                            <Text className="font-poppins text-[11px] text-ui-primary-text mt-0.5">
+                              {isDraftCustom ? 'New custom draft · Save to activate' : 'Pending save'}
+                            </Text>
+                          )}
+                        </View>
+                        <View className="w-28 pr-2">
+                          <Text className="font-poppins-bold text-xs text-ui-text">
                             {(item.category_codes || []).join(', ') || 'GN'}
                           </Text>
                         </View>
+                        <View className="w-36 pr-2">
+                          <Text className="font-poppins text-xs text-ui-text-muted">
+                            {item.participation_type === 'group'
+                              ? `Group · ${getGroupMemberLabel(item)}`
+                              : 'Individual'}
+                          </Text>
+                        </View>
+                        <View className="w-24 pr-2">
+                          <Text className="font-poppins text-xs text-ui-text-muted">
+                            {formatStageLabel(item.item_type)}
+                          </Text>
+                        </View>
+                        <View className="w-24 flex-row items-center justify-end gap-2">
+                          {canEditItem(item) && (
+                            <TouchableOpacity
+                              className="h-8 w-8 items-center justify-center rounded-md border border-ui-border bg-core-surface-white"
+                              onPress={() => beginEditItem(item)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Edit ${item.item_name_ml}`}
+                            >
+                              <Pencil size={14} color={ui.colors.textSubtle} />
+                            </TouchableOpacity>
+                          )}
+                          <TouchableOpacity
+                            className="h-8 w-8 items-center justify-center rounded-md border border-ui-border bg-core-surface-white"
+                            onPress={() => toggleItem(item.item_code)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Remove ${item.item_name_ml}`}
+                          >
+                            <Trash2 size={14} color="#DC2626" />
+                          </TouchableOpacity>
+                        </View>
                       </View>
-                      <View className="w-24">
-                        <Text className="font-poppins text-xs text-ui-text-muted">
-                          {item.participation_type === 'individual' ? 'Individual' : `Group · ${getGroupMemberLabel(item)}`}
+                    ))}
+
+                    {filteredAddedEntries.length === 0 && (
+                      <View className="py-10 items-center">
+                        <Text className="font-poppins text-sm text-ui-text-muted">
+                          No added competitions match your search or category filter.
                         </Text>
                       </View>
-                    </TouchableOpacity>
-                    <View className="w-10 items-end">
-                      {canEditItem(item) && (
-                        <TouchableOpacity
-                          className="h-9 w-9 items-center justify-center rounded-md border border-ui-border bg-core-surface-white"
-                          onPress={() => beginEditItem(item)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Edit ${item.item_name_ml}`}
-                        >
-                          <Pencil size={15} color={ui.colors.textSubtle} />
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  </View>
-                );
-              })}
-
-              {allItems.length === 0 && (
-                <View className="py-12 items-center">
-                  <Text className="font-poppins text-ui-text-muted">No items found</Text>
-                </View>
-              )}
-            </CardContent>
-          </Card>
-        ) : (
-          /* Mobile: Card View */
-          <View>
-            {Object.entries(groupedItems).map(([category, items]) => (
-              <View key={category} className="mb-4">
-                <View className="bg-ui-primary/10 py-1 px-3 rounded self-start mb-3">
-                  <Text className="font-poppins-bold text-ui-primary-text text-sm">{category} Category</Text>
-                </View>
-
-                {items.map((item) => {
-                  const isSelected = selectedCodes.includes(item.item_code);
-                  return (
-                    <Card key={item.item_code} className={`mb-2 ${isSelected ? 'border-ui-primary/30 bg-core-success-soft-green-50' : ''}`}>
-                      <CardContent className="p-0 flex-row items-center">
-                        <TouchableOpacity
-                          className="flex-1 flex-row items-center p-4"
-                          onPress={() => toggleItem(item.item_code)}
-                          accessibilityRole="checkbox"
-                          accessibilityState={{ checked: isSelected }}
-                        >
-                          <View className="flex-1">
-                            <Text className="text-xs font-poppins-bold text-ui-primary-text mb-1">{item.item_code}</Text>
-                            <Text className="text-base font-poppins-bold text-ui-text">{item.item_name_ml}</Text>
-                            <Text className="text-xs text-ui-text-muted mt-1">
-                              {item.participation_type === 'individual' ? 'Individual match' : `Group match · ${getGroupMemberLabel(item)}`}
-                            </Text>
-                          </View>
-                          {isSelected ? (
-                            <CheckCircle size={22} color={coreColor("#0F766E", 'primaryText')} />
-                          ) : (
-                            <Circle size={22} color={coreColor("#CBD5E1", 'text')} />
+                    )}
+                  </CardContent>
+                </Card>
+              ) : (
+                <View className="mb-6">
+                  {filteredAddedEntries.map(({ item, isDraftCustom, isUnsavedAddition }) => (
+                    <Card
+                      key={item.item_code}
+                      testID={`added-competition-card-${item.item_code}`}
+                      className="mb-2.5"
+                    >
+                      <CardContent className="p-4 flex-row items-center gap-3">
+                        <View className="flex-1 min-w-0">
+                          <Text className="text-xs font-poppins-bold text-ui-primary-text">
+                            {item.item_code} · {(item.category_codes || []).join(', ') || 'GN'}
+                          </Text>
+                          <Text className="text-base font-poppins-bold text-ui-text mt-0.5">
+                            {item.item_name_ml}
+                          </Text>
+                          <Text className="text-xs font-poppins text-ui-text-muted mt-1">
+                            {item.participation_type === 'group'
+                              ? `Group · ${getGroupMemberLabel(item)}`
+                              : 'Individual'}
+                            {` · ${formatStageLabel(item.item_type)}`}
+                            {isDraftCustom
+                              ? ' · New custom draft'
+                              : isUnsavedAddition
+                                ? ' · Pending save'
+                                : ''}
+                          </Text>
+                        </View>
+                        <View className="flex-row items-center gap-2">
+                          {canEditItem(item) && (
+                            <TouchableOpacity
+                              className="h-10 w-10 items-center justify-center rounded-md border border-ui-border bg-core-surface-white"
+                              onPress={() => beginEditItem(item)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Edit ${item.item_name_ml}`}
+                            >
+                              <Pencil size={15} color={ui.colors.textSubtle} />
+                            </TouchableOpacity>
                           )}
-                        </TouchableOpacity>
-                        {canEditItem(item) && (
                           <TouchableOpacity
-                            className="h-11 w-11 mr-2 items-center justify-center rounded-md border border-ui-border bg-core-surface-white"
-                            onPress={() => beginEditItem(item)}
+                            className="h-10 w-10 items-center justify-center rounded-md border border-ui-border bg-core-surface-white"
+                            onPress={() => toggleItem(item.item_code)}
                             accessibilityRole="button"
-                            accessibilityLabel={`Edit ${item.item_name_ml}`}
+                            accessibilityLabel={`Remove ${item.item_name_ml}`}
                           >
-                            <Pencil size={15} color={ui.colors.textSubtle} />
+                            <Trash2 size={15} color="#DC2626" />
                           </TouchableOpacity>
-                        )}
+                        </View>
                       </CardContent>
                     </Card>
-                  );
-                })}
-              </View>
-            ))}
-          </View>
-        )}
+                  ))}
+
+                  {filteredAddedEntries.length === 0 && (
+                    <Card>
+                      <CardContent className="py-10 items-center">
+                        <Text className="font-poppins text-sm text-ui-text-muted">
+                          No added competitions match your search or category filter.
+                        </Text>
+                      </CardContent>
+                    </Card>
+                  )}
+                </View>
+              )}
+            </View>
+          ) : (
+            /* TAB 2: FULL HANDBOOK & CATALOG */
+            <View testID="handbook-catalog-section">
+              {isDesktop ? (
+                <Card className="mb-6">
+                  <CardContent className="p-0">
+                    {/* Table Header */}
+                    <View className="flex-row bg-ui-muted px-4 py-3 border-b border-ui-border">
+                      <View className="w-10" />
+                      <View className="flex-1">
+                        <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Code</Text>
+                      </View>
+                      <View className="flex-[2]">
+                        <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Name</Text>
+                      </View>
+                      <View className="w-24">
+                        <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Category</Text>
+                      </View>
+                      <View className="w-32">
+                        <Text className="font-poppins-bold text-[10px] uppercase tracking-wider text-ui-text-muted">Type</Text>
+                      </View>
+                      <View className="w-10" />
+                    </View>
+
+                    {/* Table Rows */}
+                    {allItems.map((item, idx) => {
+                      const isSelected = selectedCodes.includes(item.item_code);
+                      return (
+                        <View
+                          key={item.item_code}
+                          className={`flex-row items-center px-4 py-3 border-b border-ui-border ${
+                            isSelected ? 'bg-core-success-soft-green-50' : idx % 2 === 0 ? 'bg-core-surface-white' : 'bg-ui-muted/30'
+                          }`}
+                        >
+                          <TouchableOpacity
+                            className="flex-1 flex-row items-center"
+                            onPress={() => toggleItem(item.item_code)}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{ checked: isSelected }}
+                          >
+                            <View className="w-10">
+                              {isSelected ? (
+                                <CheckCircle size={18} color={coreColor('#0F766E', 'primaryText')} />
+                              ) : (
+                                <Circle size={18} color={coreColor('#CBD5E1', 'text')} />
+                              )}
+                            </View>
+                            <View className="flex-1">
+                              <Text className="font-poppins-bold text-xs text-ui-primary-text">{item.item_code}</Text>
+                            </View>
+                            <View className="flex-[2]">
+                              <Text className="font-poppins text-sm text-ui-text">{item.item_name_ml}</Text>
+                            </View>
+                            <View className="w-24">
+                              <Text className="font-poppins-bold text-xs text-ui-text">
+                                {(item.category_codes || []).join(', ') || 'GN'}
+                              </Text>
+                            </View>
+                            <View className="w-32">
+                              <Text className="font-poppins text-xs text-ui-text-muted">
+                                {item.participation_type === 'individual' ? 'Individual' : `Group · ${getGroupMemberLabel(item)}`}
+                              </Text>
+                            </View>
+                          </TouchableOpacity>
+                          <View className="w-10 items-end">
+                            {canEditItem(item) && (
+                              <TouchableOpacity
+                                className="h-9 w-9 items-center justify-center rounded-md border border-ui-border bg-core-surface-white"
+                                onPress={() => beginEditItem(item)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Edit ${item.item_name_ml}`}
+                              >
+                                <Pencil size={15} color={ui.colors.textSubtle} />
+                              </TouchableOpacity>
+                            )}
+                          </View>
+                        </View>
+                      );
+                    })}
+
+                    {allItems.length === 0 && (
+                      <View className="py-12 items-center">
+                        <Text className="font-poppins text-ui-text-muted">No items found</Text>
+                      </View>
+                    )}
+                  </CardContent>
+                </Card>
+              ) : (
+                /* Mobile: Card View */
+                <View>
+                  {Object.entries(groupedItems).map(([category, items]) => (
+                    <View key={category} className="mb-4">
+                      <Text className="font-poppins-bold text-ui-primary-text text-xs uppercase tracking-wider mb-2 px-1">
+                        {category} Category
+                      </Text>
+
+                      {items.map((item) => {
+                        const isSelected = selectedCodes.includes(item.item_code);
+                        return (
+                          <Card key={item.item_code} className={`mb-2 ${isSelected ? 'border-ui-primary/30 bg-core-success-soft-green-50' : ''}`}>
+                            <CardContent className="p-0 flex-row items-center">
+                              <TouchableOpacity
+                                className="flex-1 flex-row items-center p-4"
+                                onPress={() => toggleItem(item.item_code)}
+                                accessibilityRole="checkbox"
+                                accessibilityState={{ checked: isSelected }}
+                              >
+                                <View className="flex-1">
+                                  <Text className="text-xs font-poppins-bold text-ui-primary-text mb-1">{item.item_code}</Text>
+                                  <Text className="text-base font-poppins-bold text-ui-text">{item.item_name_ml}</Text>
+                                  <Text className="text-xs text-ui-text-muted mt-1">
+                                    {item.participation_type === 'individual' ? 'Individual match' : `Group match · ${getGroupMemberLabel(item)}`}
+                                  </Text>
+                                </View>
+                                {isSelected ? (
+                                  <CheckCircle size={22} color={coreColor('#0F766E', 'primaryText')} />
+                                ) : (
+                                  <Circle size={22} color={coreColor('#CBD5E1', 'text')} />
+                                )}
+                              </TouchableOpacity>
+                              {canEditItem(item) && (
+                                <TouchableOpacity
+                                  className="h-11 w-11 mr-2 items-center justify-center rounded-md border border-ui-border bg-core-surface-white"
+                                  onPress={() => beginEditItem(item)}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={`Edit ${item.item_name_ml}`}
+                                >
+                                  <Pencil size={15} color={ui.colors.textSubtle} />
+                                </TouchableOpacity>
+                              )}
+                            </CardContent>
+                          </Card>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
+        </View>
       </ScrollView>
 
-      {/* Fixed Save Button */}
-      <View className="absolute bottom-0 left-0 right-0 bg-ssf-bg border-t border-ui-border px-4 py-4">
-        <Button onPress={handleSave} disabled={applyItemChanges.isPending || !draftFestivalId}>
-          {applyItemChanges.isPending ? 'Saving...' : `Save Changes (${selectedCodes.length} Items)`}
-        </Button>
+      {/* Fixed Save Bar */}
+      <View className="absolute bottom-0 left-0 right-0 bg-ssf-bg border-t border-ui-border px-4 py-3.5">
+        <View
+          style={{ maxWidth: 1240, width: '100%', alignSelf: 'center' }}
+          className="flex-row items-center justify-between gap-3"
+        >
+          <View className="flex-1 min-w-0">
+            <Text
+              className="font-poppins-bold text-xs text-ui-text"
+              style={Platform.OS === 'web' ? ({ fontVariantNumeric: 'tabular-nums' } as any) : undefined}
+            >
+              {addedSummary.totalAdded} competitions active
+            </Text>
+            <Text className="font-poppins text-[11px] text-ui-text-muted">
+              {hasUnsavedChanges
+                ? `${addedSummary.unsavedAdditions > 0 ? `+${addedSummary.unsavedAdditions} to add` : ''}${
+                    addedSummary.unsavedAdditions > 0 && addedSummary.unsavedRemovals > 0 ? ' · ' : ''
+                  }${addedSummary.unsavedRemovals > 0 ? `${addedSummary.unsavedRemovals} to remove` : ''}`
+                : 'All competitions synced with this festival'}
+            </Text>
+          </View>
+          <Button onPress={handleSave} disabled={applyItemChanges.isPending || !draftFestivalId}>
+            {applyItemChanges.isPending ? 'Saving...' : `Save Changes (${selectedCodes.length})`}
+          </Button>
+        </View>
       </View>
 
       {/* Add Custom Item Modal */}
-      <Modal visible={isAddModalOpen} transparent animationType="slide">
-        <View className="flex-1 bg-core-surface-strong-black/50 justify-end">
-          <View className="bg-core-surface-white p-6 rounded-t-3xl min-h-[50%] max-h-[90%]">
+      <Modal visible={isAddModalOpen} transparent animationType={itemModalLayout.useBottomSheet ? 'slide' : 'fade'} onRequestClose={() => setIsAddModalOpen(false)}>
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.52)',
+            justifyContent: itemModalLayout.useBottomSheet ? 'flex-end' : 'center',
+            alignItems: 'center',
+            padding: itemModalLayout.outerPadding,
+          }}
+        >
+          <View
+            testID="add-custom-item-dialog"
+            style={{
+              width: itemModalLayout.width,
+              maxHeight: itemModalLayout.maxHeight,
+              backgroundColor: ui.colors.surface,
+              borderTopLeftRadius: itemModalLayout.borderRadius,
+              borderTopRightRadius: itemModalLayout.borderRadius,
+              borderBottomLeftRadius: itemModalLayout.useBottomSheet ? 0 : itemModalLayout.borderRadius,
+              borderBottomRightRadius: itemModalLayout.useBottomSheet ? 0 : itemModalLayout.borderRadius,
+              borderWidth: 1,
+              borderColor: ui.colors.border,
+              paddingHorizontal: itemModalLayout.bodyPaddingX,
+              paddingVertical: itemModalLayout.bodyPaddingY,
+              overflow: 'hidden',
+            }}
+          >
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 8 }}>
             <Text className="text-xl font-poppins-bold text-ui-text mb-4">Add Custom Item</Text>
 
@@ -687,11 +1123,35 @@ export default function ItemActivationSettings() {
       <Modal
         visible={!!editingItem}
         transparent
-        animationType="slide"
+        animationType={itemModalLayout.useBottomSheet ? 'slide' : 'fade'}
         onRequestClose={() => setEditingItem(null)}
       >
-        <View className="flex-1 bg-core-surface-strong-black/50 justify-end">
-          <View className="bg-core-surface-white p-6 rounded-t-3xl max-h-[90%]">
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(15, 23, 42, 0.52)',
+            justifyContent: itemModalLayout.useBottomSheet ? 'flex-end' : 'center',
+            alignItems: 'center',
+            padding: itemModalLayout.outerPadding,
+          }}
+        >
+          <View
+            testID="edit-competition-dialog"
+            style={{
+              width: itemModalLayout.width,
+              maxHeight: itemModalLayout.maxHeight,
+              backgroundColor: ui.colors.surface,
+              borderTopLeftRadius: itemModalLayout.borderRadius,
+              borderTopRightRadius: itemModalLayout.borderRadius,
+              borderBottomLeftRadius: itemModalLayout.useBottomSheet ? 0 : itemModalLayout.borderRadius,
+              borderBottomRightRadius: itemModalLayout.useBottomSheet ? 0 : itemModalLayout.borderRadius,
+              borderWidth: 1,
+              borderColor: ui.colors.border,
+              paddingHorizontal: itemModalLayout.bodyPaddingX,
+              paddingVertical: itemModalLayout.bodyPaddingY,
+              overflow: 'hidden',
+            }}
+          >
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 16 }}>
               <Text className="text-xl font-poppins-bold text-ui-text mb-1">Edit Competition</Text>
               <Text className="text-xs font-poppins text-ui-text-muted mb-5">{editingItem?.item_code}</Text>

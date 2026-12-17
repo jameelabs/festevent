@@ -1,7 +1,7 @@
 import { apiClient } from '../../core/config/apiClient';
 import { AuthProfile, AuthProvider, AuthResult } from './AuthProvider';
 
-type ProviderError = { code?: string; message?: string };
+type ProviderError = { code?: string; message?: string; status?: number };
 
 type UsernameLoginFunctionResponse = {
   success?: boolean;
@@ -43,6 +43,7 @@ const normalizeError = (error: unknown): AuthResult<never>['error'] => {
   const providerError = error as ProviderError;
   return {
     code: providerError.code,
+    status: providerError.status,
     message: providerError.message || 'Authentication request failed',
   };
 };

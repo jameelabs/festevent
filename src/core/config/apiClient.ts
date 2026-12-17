@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+import { isAuthRejectedError, isSessionAccessTokenExpired } from '../utils/sessionUtils';
 
 const SESSION_STORAGE_KEY = 'festevent_auth_session_v1';
 
@@ -690,19 +691,80 @@ export const apiClient = {
       return { error: null };
     },
 
+    async clearLocalSession() {
+      await persistSession(null);
+      return { error: null };
+    },
+
+    async validateSession(): Promise<{
+      user: any | null;
+      profile: {
+        id: string;
+        tenant_id: string | null;
+        role: string | null;
+        full_name?: string | null;
+        is_superadmin?: boolean;
+        organisation_id?: string | null;
+      } | null;
+      networkError: boolean;
+    }> {
+      try {
+        const res = await apiFetch<any>('/api/auth/session', { method: 'GET' });
+        if (!res.ok) {
+          return { user: null, profile: null, networkError: res.status >= 500 };
+        }
+        const user = res.body?.user ?? null;
+        const profile = res.body?.profile ?? null;
+        if (user) {
+          const stored = await loadStoredSession();
+          if (stored?.access_token) {
+            await persistSession({ ...stored, user });
+          }
+        }
+        return { user, profile, networkError: false };
+      } catch {
+        return { user: null, profile: null, networkError: true };
+      }
+    },
+
     async getSession() {
       const stored = await loadStoredSession();
       if (!stored?.access_token) {
         return { data: { session: null }, error: null };
       }
+
+      if (isSessionAccessTokenExpired(stored)) {
+        if (stored.refresh_token) {
+          const refreshed = await apiClient.auth.refreshSession();
+          if (refreshed.data.session?.user?.id) {
+            return { data: { session: refreshed.data.session }, error: null };
+          }
+          if (isAuthRejectedError(refreshed.error)) {
+            await persistSession(null);
+            return { data: { session: null }, error: null };
+          }
+          // Transient offline failure while holding a refresh token: return stored so team-leader offline mode can prompt retry
+          return { data: { session: stored.user?.id ? stored : null }, error: null };
+        }
+        await persistSession(null);
+        return { data: { session: null }, error: null };
+      }
+
       if (stored.user?.id) {
         return { data: { session: stored }, error: null };
       }
-      const res = await apiFetch<any>('/api/auth/session', { method: 'GET' });
-      if (res.ok && res.body?.user) {
-        const updated: AuthSession = { ...stored, user: res.body.user };
-        await persistSession(updated);
-        return { data: { session: updated }, error: null };
+      try {
+        const res = await apiFetch<any>('/api/auth/session', { method: 'GET' });
+        if (res.ok && res.body?.user) {
+          const updated: AuthSession = { ...stored, user: res.body.user };
+          await persistSession(updated);
+          return { data: { session: updated }, error: null };
+        }
+        if (res.ok && !res.body?.user) {
+          await persistSession(null);
+        }
+      } catch {
+        // Offline or unreachable backend
       }
       return { data: { session: null }, error: null };
     },
@@ -746,17 +808,38 @@ export const apiClient = {
     async refreshSession() {
       const current = await loadStoredSession();
       if (!current?.refresh_token) {
-        return { data: { session: null, user: null }, error: { message: 'No refresh token' } };
+        return {
+          data: { session: null, user: null, profile: null },
+          error: { code: 'NO_REFRESH_TOKEN', message: 'No refresh token' },
+        };
       }
-      const res = await apiFetch<any>('/api/auth/refresh', {
-        method: 'POST',
-        body: JSON.stringify({ refresh_token: current.refresh_token }),
-      });
-      if (!res.ok || !res.body?.session) {
-        return { data: { session: null, user: null }, error: { message: res.body?.message || 'Refresh failed' } };
+      try {
+        const res = await apiFetch<any>('/api/auth/refresh', {
+          method: 'POST',
+          body: JSON.stringify({ refresh_token: current.refresh_token }),
+        });
+        if (!res.ok || !res.body?.session) {
+          const err = {
+            code: res.body?.error || (res.status === 401 ? 'INVALID_TOKEN' : undefined),
+            status: res.status,
+            message: res.body?.message || 'Refresh failed',
+          };
+          if (res.status === 401 || res.status === 400) {
+            await persistSession(null);
+          }
+          return { data: { session: null, user: null, profile: null }, error: err };
+        }
+        await persistSession(res.body.session, 'TOKEN_REFRESHED');
+        return {
+          data: { session: res.body.session, user: res.body.user, profile: res.body.profile ?? null },
+          error: null,
+        };
+      } catch (err: any) {
+        return {
+          data: { session: null, user: null, profile: null },
+          error: { code: 'NETWORK_ERROR', message: err?.message || 'Refresh failed' },
+        };
       }
-      await persistSession(res.body.session, 'TOKEN_REFRESHED');
-      return { data: { session: res.body.session, user: res.body.user }, error: null };
     },
 
     onAuthStateChange(callback: AuthListener) {

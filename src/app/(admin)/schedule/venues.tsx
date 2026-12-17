@@ -1,16 +1,19 @@
 import { coreColor, coreAlpha } from '@/constants/coreTheme';
 import { ui } from '@/constants/designSystem';
 import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, TextInput } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, TextInput, useWindowDimensions } from 'react-native';
 import { useGoBack } from '../../../core/hooks/useGoBack';
 import { SsfCard } from '../../../components/ui/SsfCard';
 import { SsfButton } from '../../../components/ui/SsfButton';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
 import { useSchedule } from '../../../core/hooks/useSchedule';
 import { ArrowLeft, Trash2, MapPin, Edit3, Plus } from 'lucide-react-native';
+import { getResponsiveModalLayout } from '@/core/utils/responsiveWidget';
 
 export default function VenuesManagement() {
   const goBack = useGoBack('/(admin)/schedule');
+  const { width, height } = useWindowDimensions();
+  const venueModalLayout = getResponsiveModalLayout(width, height, 'formCompact', { allowBottomSheetOnPhone: true });
   const { venues, isLoadingVenues, createVenue, updateVenue, deleteVenue, isCreatingVenue, isUpdatingVenue, isDeletingVenue } = useSchedule();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -162,39 +165,41 @@ export default function VenuesManagement() {
       </ScrollView>
 
       {isModalOpen && (
-        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: coreAlpha(coreColor('#000000', 'overlay'), 0.5), justifyContent: 'center', alignItems: 'center', zIndex: 50, padding: 20 }}>
-          <View style={{ backgroundColor: ui.colors.surface, borderRadius: 16, width: '100%', maxWidth: 420, padding: 24 }}>
-            <Text className="font-poppins-bold text-lg mb-4 text-ssf-text">
-              {editingId ? 'Edit Venue' : 'Add Venue'}
-            </Text>
+        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: coreAlpha(coreColor('#000000', 'overlay'), 0.5), justifyContent: venueModalLayout.useBottomSheet ? 'flex-end' : 'center', alignItems: 'center', zIndex: 50, padding: venueModalLayout.outerPadding }}>
+          <View style={{ backgroundColor: ui.colors.surface, borderTopLeftRadius: venueModalLayout.borderRadius, borderTopRightRadius: venueModalLayout.borderRadius, borderBottomLeftRadius: venueModalLayout.useBottomSheet ? 0 : venueModalLayout.borderRadius, borderBottomRightRadius: venueModalLayout.useBottomSheet ? 0 : venueModalLayout.borderRadius, borderWidth: 1, borderColor: ui.colors.border, width: venueModalLayout.width, maxHeight: venueModalLayout.maxHeight, overflow: 'hidden' }}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: venueModalLayout.bodyPaddingX, paddingVertical: venueModalLayout.bodyPaddingY }}>
+              <Text className="font-poppins-bold text-lg mb-4 text-ssf-text">
+                {editingId ? 'Edit Venue' : 'Add Venue'}
+              </Text>
 
-            <View className="gap-y-4 mb-5">
-              <View>
-                <Text className="font-poppins text-xs text-ssf-text-muted mb-1">Venue Name *</Text>
-                <TextInput className="border border-ssf-border rounded-xl p-3 font-poppins text-sm text-ssf-text" value={name} onChangeText={setName} placeholder="e.g. Stage 1 (Main)" />
+              <View className="gap-y-4 mb-5">
+                <View>
+                  <Text className="font-poppins text-xs text-ssf-text-muted mb-1">Venue Name *</Text>
+                  <TextInput className="border border-ssf-border rounded-xl p-3 font-poppins text-sm text-ssf-text" value={name} onChangeText={setName} placeholder="e.g. Stage 1 (Main)" />
+                </View>
+                <View>
+                  <Text className="font-poppins text-xs text-ssf-text-muted mb-1">Capacity</Text>
+                  <TextInput className="border border-ssf-border rounded-xl p-3 font-poppins text-sm text-ssf-text" value={capacity} onChangeText={setCapacity} keyboardType="numeric" placeholder="e.g. 500" />
+                </View>
+                <View>
+                  <Text className="font-poppins text-xs text-ssf-text-muted mb-1">Location Details</Text>
+                  <TextInput className="border border-ssf-border rounded-xl p-3 font-poppins text-sm text-ssf-text" value={locationStr} onChangeText={setLocationStr} placeholder="e.g. Near Main Gate" />
+                </View>
+                {formError ? (
+                  <Text className="font-poppins text-xs text-core-danger-red-700">{formError}</Text>
+                ) : null}
               </View>
-              <View>
-                <Text className="font-poppins text-xs text-ssf-text-muted mb-1">Capacity</Text>
-                <TextInput className="border border-ssf-border rounded-xl p-3 font-poppins text-sm text-ssf-text" value={capacity} onChangeText={setCapacity} keyboardType="numeric" placeholder="e.g. 500" />
-              </View>
-              <View>
-                <Text className="font-poppins text-xs text-ssf-text-muted mb-1">Location Details</Text>
-                <TextInput className="border border-ssf-border rounded-xl p-3 font-poppins text-sm text-ssf-text" value={locationStr} onChangeText={setLocationStr} placeholder="e.g. Near Main Gate" />
-              </View>
-              {formError ? (
-                <Text className="font-poppins text-xs text-core-danger-red-700">{formError}</Text>
-              ) : null}
-            </View>
 
-            <View className="flex-row gap-x-3">
-              <SsfButton label="Cancel" variant="outline" className="flex-1" onPress={resetForm} />
-              <SsfButton
-                label={isCreatingVenue || isUpdatingVenue ? "Saving..." : "Save"}
-                className="flex-1"
-                onPress={handleSave}
-                disabled={isCreatingVenue || isUpdatingVenue}
-              />
-            </View>
+              <View className="flex-row gap-x-3">
+                <SsfButton label="Cancel" variant="outline" className="flex-1" onPress={resetForm} />
+                <SsfButton
+                  label={isCreatingVenue || isUpdatingVenue ? "Saving..." : "Save"}
+                  className="flex-1"
+                  onPress={handleSave}
+                  disabled={isCreatingVenue || isUpdatingVenue}
+                />
+              </View>
+            </ScrollView>
           </View>
         </View>
       )}
