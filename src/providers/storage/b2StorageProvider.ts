@@ -46,11 +46,24 @@ export class B2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
     contentType: string,
     visibility: Visibility,
   ): Promise<B2PresignResponse> {
-    const verification = await this.invokePresign(objectKey, contentType, 'verify', visibility);
-    if (!verification.exists) {
-      throw new Error(`B2 upload verification failed: object was not found at ${objectKey}`);
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const verification = await this.invokePresign(objectKey, contentType, 'verify', visibility);
+        if (verification.exists) {
+          return verification;
+        }
+        lastError = new Error(`B2 upload verification failed: object was not found at ${objectKey}`);
+      } catch (err) {
+        lastError = err;
+      }
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
     }
-    return verification;
+    throw lastError instanceof Error
+      ? lastError
+      : new Error(`B2 upload verification failed for ${objectKey}`);
   }
 
   async verifyObjectMetadata(
@@ -60,11 +73,13 @@ export class B2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
   ): Promise<VerifiedStorageObject | null> {
     const verification = await this.invokePresign(objectKey, expectedContentType, 'verify');
     if (verification.error) {
-      throw new Error('B2 object verification is unavailable. Retry when storage is reachable.');
+      throw new Error(`B2 object verification failed: ${verification.error}`);
     }
     if (!verification.exists) return null;
+    const actualType = String(verification.contentType || '').split(';')[0].trim().toLowerCase();
+    const wantType = String(expectedContentType || '').split(';')[0].trim().toLowerCase();
     if (
-      verification.contentType !== expectedContentType
+      actualType !== wantType
       || verification.contentLength !== expectedSize
       || !verification.eTag
     ) {
@@ -72,7 +87,7 @@ export class B2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
     }
     return {
       objectKey,
-      contentType: verification.contentType,
+      contentType: verification.contentType || expectedContentType,
       contentLength: verification.contentLength,
       eTag: verification.eTag,
     };
@@ -84,12 +99,15 @@ export class B2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
     if (!input.objectKey.trim() || !input.file.size || input.file.size !== input.expectedSize) {
       throw new TypeError('Poster upload key or expected file size is invalid.');
     }
-    if (input.file.type && input.file.type !== input.contentType) {
+    const normalizedFileType = String(input.file.type || '').split(';')[0].trim().toLowerCase();
+    const normalizedExpectedType = String(input.contentType || '').split(';')[0].trim().toLowerCase();
+    if (normalizedFileType && normalizedFileType !== normalizedExpectedType) {
       throw new TypeError('Poster file type does not match the upload content type.');
     }
 
+    let putData: Record<string, any> | null = null;
     try {
-      const { error } = await apiClient.storage.from('').upload(input.objectKey, input.file, {
+      const { data, error } = await apiClient.storage.from('').upload(input.objectKey, input.file, {
         contentType: input.contentType,
         upsert: false,
         signal: input.signal,
@@ -97,6 +115,7 @@ export class B2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
       if (error) {
         throw new StorageUploadError(error.status || 0, `B2 upload failed: ${error.message}`);
       }
+      putData = data as Record<string, any> | null;
     } catch (error) {
       return recoverObjectAfterCreateOnlyConflict(error, () => this.verifyObjectMetadata(
         input.objectKey,
@@ -106,22 +125,53 @@ export class B2StorageProvider implements StorageProvider, KeyedVerifiedStorageP
     }
 
     input.onProgress?.(100);
-    const verified = await this.verifyObjectMetadata(input.objectKey, input.contentType, input.expectedSize);
-    if (!verified) throw new Error('B2 upload finished, but the saved object could not be verified.');
-    return verified;
+    try {
+      const verified = await this.verifyObjectMetadata(input.objectKey, input.contentType, input.expectedSize);
+      if (verified) return verified;
+    } catch {
+      // If PUT succeeded with valid ETag and byte length, allow returning PUT receipt rather than failing on transient HEAD lag.
+      if (putData?.eTag && Number(putData?.contentLength) === input.expectedSize) {
+        return {
+          objectKey: input.objectKey,
+          contentType: input.contentType,
+          contentLength: input.expectedSize,
+          eTag: String(putData.eTag),
+        };
+      }
+      throw new Error('B2 upload finished, but the saved object could not be verified.');
+    }
+
+    if (putData?.eTag && Number(putData?.contentLength) === input.expectedSize) {
+      return {
+        objectKey: input.objectKey,
+        contentType: input.contentType,
+        contentLength: input.expectedSize,
+        eTag: String(putData.eTag),
+      };
+    }
+    throw new Error('B2 upload finished, but the saved object could not be verified.');
   }
 
   async upload(input: StorageUploadInput): Promise<{ fileUrl: string; objectKey: string }> {
-    const { error } = await apiClient.storage.from('').upload(input.objectKey, input.file, {
+    const { data: putData, error } = await apiClient.storage.from('').upload(input.objectKey, input.file, {
       contentType: input.contentType,
       upsert: true,
       signal: input.signal,
     });
     if (error) throw new Error(`B2 upload failed: ${error.message}`);
     input.onProgress?.(100);
-    const verification = await this.verifyObject(input.objectKey, input.contentType, input.visibility);
 
-    let fileUrl = verification.publicUrl;
+    let verification: B2PresignResponse | null = null;
+    try {
+      verification = await this.verifyObject(input.objectKey, input.contentType, input.visibility);
+    } catch (verifyErr) {
+      // If PUT already succeeded with an authoritative ETag, do not fail the upload due to transient verification lag.
+      if (!(putData as any)?.eTag) {
+        throw verifyErr;
+      }
+    }
+
+    let fileUrl = verification?.publicUrl;
     if (!fileUrl) {
       fileUrl = input.visibility === 'public' ? this.getPublicFileUrl(input.objectKey) : `b2://${input.objectKey}`;
     }

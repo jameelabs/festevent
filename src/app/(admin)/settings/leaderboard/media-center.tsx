@@ -419,11 +419,9 @@ export default function MediaCenterPage() {
         if (result.cancelled) {
           const msg = `Upload stopped. ${result.completed} uploaded before cancel.`;
           setUploadErrorBanner(msg);
-          alert(msg);
         } else if (result.failed > 0 || result.errors.length > 0) {
           const msg = `Uploaded ${result.completed} media items (${result.skipped} skipped, ${result.failed} failed).\n${result.errors.slice(0, 3).join('\n')}`;
           setUploadErrorBanner(msg);
-          alert(msg);
         } else if (result.completed === 0 && result.skipped > 0) {
           setUploadErrorBanner(`All ${result.skipped} selected files were already uploaded or are unsupported image types.`);
         }
@@ -433,7 +431,6 @@ export default function MediaCenterPage() {
       } catch (err: any) {
         const msg = 'Media upload failed: ' + (err?.message || 'Unknown error');
         setUploadErrorBanner(msg);
-        alert(msg);
       } finally {
         uploadAbortRef.current = null;
         setIsUploading(false);
@@ -477,7 +474,6 @@ export default function MediaCenterPage() {
     } catch (err: any) {
       const msg = 'Upload failed: ' + (err?.message || 'Unknown error');
       setUploadErrorBanner(msg);
-      alert(msg);
     } finally {
       setIsUploading(false);
     }

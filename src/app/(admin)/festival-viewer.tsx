@@ -7,6 +7,7 @@ import { useAuthStore } from '@/core/store/authStore';
 import { apiClient } from '@/core/config/apiClient';
 import { ui } from '@/constants/designSystem';
 import { PortalManagementPage } from '@/components/layout/PortalManagementPage';
+import { ColorPickerCircle } from '@/components/ui/ColorPickerCircle';
 
 type TemplateThemeId = 'apple-editorial' | 'vibrant-stage' | 'classic-campus';
 
@@ -329,6 +330,13 @@ export default function FestivalViewerSettings() {
                     </Pressable>
                   );
                 })}
+                <ColorPickerCircle
+                  value={accentColor}
+                  fallbackColor="#007AFF"
+                  size={28}
+                  accessibilityLabel="Pick custom accent color"
+                  onChange={setAccentColor}
+                />
                 <TextInput
                   accessibilityLabel="Custom accent hex color"
                   value={accentColor}

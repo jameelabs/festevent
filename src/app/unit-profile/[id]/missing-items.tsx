@@ -19,6 +19,7 @@ import {
 } from 'lucide-react-native';
 import { useUnitProfile } from '../../../core/hooks/useUnitProfile';
 import { useFestival } from '../../../core/hooks/useFestival';
+import { parseCategoryCodes } from '../../../core/utils/dataVisibility';
 
 const palette = {
   bg: '#ECE7E8',
@@ -75,16 +76,19 @@ export default function MissingItemsScreen() {
   const unregisteredItems = useMemo(() => {
     if (!unitData || !allItems.length) return [];
     
-    // Get all item IDs the unit has registered for
+    // Get all item IDs the unit has registered for (individual + group/general team programs)
     const registeredItemIds = new Set<string>();
     unitData.participants.forEach((p: any) => {
       (p.registrations || []).forEach((r: any) => {
-        registeredItemIds.add(r.item_id);
+        if (r.item_id) registeredItemIds.add(String(r.item_id));
       });
+    });
+    (unitData.programs || []).forEach((prog) => {
+      if (prog.item_id) registeredItemIds.add(String(prog.item_id));
     });
 
     // Filter all festival items to find the ones not registered
-    return allItems.filter((i: any) => !registeredItemIds.has(i.id));
+    return allItems.filter((i: any) => !registeredItemIds.has(String(i.id)));
   }, [unitData, allItems]);
 
   if (profileQuery.isLoading || itemsQuery.isLoading) {
@@ -222,7 +226,7 @@ export default function MissingItemsScreen() {
                           <Text style={styles.itemName}>{item.item_name_ml || item.item_name_en}</Text>
                           <View style={styles.itemMeta}>
                             <Text style={styles.itemMetaText}>
-                              {(item.category_codes || []).join(', ')}
+                              {parseCategoryCodes(item.category_codes).join(', ') || 'General'}
                             </Text>
                           </View>
                         </View>

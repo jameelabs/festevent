@@ -159,7 +159,7 @@ async function apiFetch<T = any>(
     mergedHeaders['X-D1-Bookmark'] = bookmark;
   }
 
-  if (init.body instanceof FormData || init.body instanceof Blob || init.body instanceof ArrayBuffer) {
+  if (init.body instanceof FormData) {
     delete mergedHeaders['Content-Type'];
   }
 
@@ -924,9 +924,15 @@ export const apiClient = {
               signal: options?.signal,
             });
             if (!res.ok) {
-              return { data: null, error: { status: res.status, message: res.body?.error || 'Upload failed' } };
+              return {
+                data: null,
+                error: {
+                  status: res.status,
+                  message: res.body?.message || res.body?.error || `Upload failed (HTTP ${res.status})`,
+                },
+              };
             }
-            return { data: { path: key }, error: null };
+            return { data: { path: key, ...(res.body && typeof res.body === 'object' ? res.body : {}) }, error: null };
           } catch (err: any) {
             return { data: null, error: { message: err?.message || 'Upload failed' } };
           }

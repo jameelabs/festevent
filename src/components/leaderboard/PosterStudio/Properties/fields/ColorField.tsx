@@ -1,4 +1,5 @@
 import { coreColor } from '@/constants/coreTheme';
+import { normalizePickerHex } from '@/core/utils/colorHex';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useDebounce } from '../../Hooks/useDebounce';
 
@@ -75,7 +76,7 @@ export default function ColorField({ label, value, onChange }: ColorFieldProps) 
         {/* Color Swatch */}
         <button
           onClick={() => setPickerOpen((v) => !v)}
-          style={{ ...styles.swatch, backgroundColor: isValidHex(localHex) ? localHex : coreColor('#000000', 'surfaceStrong') }}
+          style={{ ...styles.swatch, backgroundColor: normalizePickerHex(localHex, coreColor('#000000', 'surfaceStrong')) }}
           title="Open color picker"
         />
         {/* Hex Input */}
@@ -100,7 +101,7 @@ export default function ColorField({ label, value, onChange }: ColorFieldProps) 
           {/* Native Color Input as Hue Picker */}
           <input
             type="color"
-            value={isValidHex(localHex) ? localHex : '#000000'}
+            value={normalizePickerHex(localHex, '#000000')}
             onChange={(e) => { setLocalHex(e.target.value); onChange(e.target.value); addRecentColor(e.target.value); }}
             style={styles.nativePicker}
           />
@@ -142,7 +143,7 @@ const styles: Record<string, React.CSSProperties> = {
   container: { display: 'flex', flexDirection: 'column', gap: 6, position: 'relative' },
   label: { fontSize: 10, color: coreColor('#94A3B8', 'textSubtle'), fontFamily: "Outfit_400Regular", fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' },
   row: { display: 'flex', alignItems: 'center', gap: 8, border: `1px solid ${coreColor('#2a2a2a', 'border')}`, borderRadius: 8, padding: '0 8px', height: 36, backgroundColor: coreColor('#171717', 'surfaceStrong') },
-  swatch: { width: 20, height: 20, borderRadius: 4, border: `1px solid ${coreColor('#2a2a2a', 'border')}`, cursor: 'pointer', flexShrink: 0, boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.05)' },
+  swatch: { width: 22, height: 22, borderRadius: '50%', border: `1.5px solid ${coreColor('#2a2a2a', 'border')}`, cursor: 'pointer', flexShrink: 0, boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.12)' },
   hexInput: { flex: 1, fontFamily: "Outfit_400Regular", fontSize: 12, border: 'none', outline: 'none', color: coreColor('#E2E8F0', 'text'), background: 'transparent', letterSpacing: '0.05em' },
   eyeBtn: { background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, padding: 0, color: coreColor('#94A3B8', 'textSubtle') },
   picker: { position: 'absolute', top: '100%', left: 0, zIndex: 9999, backgroundColor: coreColor('#1f1f1f', 'surfaceStrong'), border: `1px solid ${coreColor('#2a2a2a', 'border')}`, borderRadius: 12, padding: 12, boxShadow: '0 8px 24px rgba(0,0,0,0.5)', marginTop: 4, minWidth: 200 },

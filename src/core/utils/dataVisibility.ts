@@ -659,6 +659,148 @@ export function normalizePublicUnitProfilePayload(raw: unknown) {
     }
   }
 
+  const rawPrograms = Array.isArray(data.programs) ? (data.programs as Record<string, unknown>[]) : [];
+  const programMap = new Map<string, UnitProgramSummary>();
+
+  const upsertProgram = (entry: {
+    item_id: string;
+    item_code?: string | null;
+    name?: string | null;
+    name_ml?: string | null;
+    participation_type?: string | null;
+    category_codes?: unknown;
+    registration_id?: string | null;
+    status?: string | null;
+    participant?: UnitProgramParticipant | null;
+  }) => {
+    const itemId = String(entry.item_id || '').trim();
+    if (!itemId) return;
+    const existing = programMap.get(itemId);
+    const parsedCategories = parseCategoryCodes(entry.category_codes);
+    const isGroup = String(entry.participation_type ?? '').toLowerCase() === 'group';
+    const nextStatus = String(entry.status ?? 'approved').trim() || 'approved';
+
+    if (!existing) {
+      programMap.set(itemId, {
+        item_id: itemId,
+        item_code: entry.item_code ? String(entry.item_code) : null,
+        name: String(entry.name || entry.name_ml || 'Program'),
+        name_ml: entry.name_ml ? String(entry.name_ml) : null,
+        participation_type: isGroup ? 'group' : 'individual',
+        category_codes: parsedCategories,
+        registration_count: entry.registration_id ? 1 : 0,
+        registration_ids: entry.registration_id ? [String(entry.registration_id)] : [],
+        participants: entry.participant ? [entry.participant] : [],
+        statuses: [nextStatus],
+      });
+      return;
+    }
+
+    if (!existing.item_code && entry.item_code) existing.item_code = String(entry.item_code);
+    if ((!existing.name || existing.name === 'Program') && entry.name) existing.name = String(entry.name);
+    if (!existing.name_ml && entry.name_ml) existing.name_ml = String(entry.name_ml);
+    if (isGroup) existing.participation_type = 'group';
+    for (const code of parsedCategories) {
+      if (!existing.category_codes.includes(code)) existing.category_codes.push(code);
+    }
+    if (entry.registration_id && !existing.registration_ids.includes(String(entry.registration_id))) {
+      existing.registration_ids.push(String(entry.registration_id));
+      existing.registration_count = existing.registration_ids.length;
+    }
+    if (entry.participant && !existing.participants.some((p) => p.id === entry.participant!.id)) {
+      existing.participants.push(entry.participant);
+    }
+    if (!existing.statuses.includes(nextStatus)) {
+      existing.statuses.push(nextStatus);
+    }
+  };
+
+  for (const rawProg of rawPrograms) {
+    const itemId = String(rawProg.item_id ?? rawProg.id ?? '').trim();
+    if (!itemId) continue;
+    const rawProgParts = Array.isArray(rawProg.participants) ? (rawProg.participants as Record<string, unknown>[]) : [];
+    const normalizedProgParts: UnitProgramParticipant[] = rawProgParts
+      .map((pp) => ({
+        id: String(pp.id ?? '').trim(),
+        name: String(pp.name ?? '').trim(),
+        chest_number: pp.chest_number != null ? String(pp.chest_number) : '',
+        category_code: pp.category_code != null ? String(pp.category_code) : '',
+        status: String(pp.status ?? 'active'),
+      }))
+      .filter((pp) => pp.id || pp.name);
+    const regIds = Array.isArray(rawProg.registration_ids)
+      ? (rawProg.registration_ids as unknown[]).map((rid) => String(rid)).filter(Boolean)
+      : [];
+    const regCount = Math.max(Number(rawProg.registration_count ?? 0) || 0, regIds.length);
+    programMap.set(itemId, {
+      item_id: itemId,
+      item_code: rawProg.item_code ? String(rawProg.item_code) : null,
+      name: String(rawProg.name ?? rawProg.item_name_en ?? rawProg.item_name_ml ?? 'Program'),
+      name_ml: rawProg.name_ml ?? rawProg.item_name_ml ? String(rawProg.name_ml ?? rawProg.item_name_ml) : null,
+      participation_type: String(rawProg.participation_type ?? '').toLowerCase() === 'group' ? 'group' : 'individual',
+      category_codes: parseCategoryCodes(rawProg.category_codes),
+      registration_count: regCount || (normalizedProgParts.length > 0 ? 1 : 0),
+      registration_ids: regIds,
+      participants: normalizedProgParts,
+      statuses: Array.isArray(rawProg.statuses)
+        ? (rawProg.statuses as unknown[]).map((s) => String(s)).filter(Boolean)
+        : ['approved'],
+    });
+  }
+
+  for (const p of participants) {
+    for (const reg of p.registrations as any[]) {
+      const itemId = String(reg.item_id ?? reg.item?.id ?? '').trim();
+      if (!itemId) continue;
+      upsertProgram({
+        item_id: itemId,
+        item_code: reg.item?.item_code ?? null,
+        name: reg.item?.name ?? reg.item?.item_name_en ?? reg.item?.item_name_ml ?? 'Program',
+        name_ml: reg.item?.name_ml ?? reg.item?.item_name_ml ?? null,
+        participation_type: reg.is_group_registration ? 'group' : reg.item?.participation_type ?? 'individual',
+        category_codes: reg.item?.category_codes ?? (p.category_code ? [p.category_code] : []),
+        registration_id: reg.id ? String(reg.id) : null,
+        status: reg.status ?? 'approved',
+        participant: {
+          id: p.id,
+          name: p.name,
+          chest_number: p.chest_number,
+          category_code: p.category_code,
+          status: String((p as any).status ?? 'active'),
+        },
+      });
+    }
+  }
+
+  for (const res of rawResults) {
+    const itemId = String(res.item_id ?? '').trim();
+    if (!itemId) continue;
+    upsertProgram({
+      item_id: itemId,
+      item_code: res.item_code ? String(res.item_code) : null,
+      name: String(res.item_name ?? res.item_name_en ?? res.item_name_ml ?? 'Program'),
+      name_ml: res.item_name_ml ? String(res.item_name_ml) : null,
+      participation_type: res.is_group ? 'group' : 'individual',
+      registration_id: res.registration_id ? String(res.registration_id) : null,
+      status: 'approved',
+    });
+  }
+
+  const programs = Array.from(programMap.values()).sort((a, b) => {
+    const codeA = (a.item_code || '').toLowerCase();
+    const codeB = (b.item_code || '').toLowerCase();
+    if (codeA && codeB && codeA !== codeB) return codeA.localeCompare(codeB, undefined, { numeric: true });
+    return a.name.localeCompare(b.name);
+  });
+
+  const uniqueRegistrationIds = new Set<string>();
+  for (const prog of programs) {
+    for (const rid of prog.registration_ids) {
+      if (rid) uniqueRegistrationIds.add(rid);
+    }
+  }
+  const resolvedTotalRegistrations = Math.max(totalRegistrations, uniqueRegistrationIds.size);
+
   const explicitTotalPoints =
     typeof data.total_points === 'number' && Number.isFinite(data.total_points)
       ? data.total_points
@@ -681,10 +823,12 @@ export function normalizePublicUnitProfilePayload(raw: unknown) {
     show_competition_points_grades: data.show_competition_points_grades !== false,
     total_points: totalPoints,
     participants,
+    programs,
     results: rawResults,
     stats: {
       totalParticipants: participants.length,
-      totalRegistrations,
+      totalPrograms: programs.length,
+      totalRegistrations: resolvedTotalRegistrations,
       totalResults: Math.max(totalResults, rawResults.length),
       totalPoints,
       firstPlaces,
@@ -694,3 +838,296 @@ export function normalizePublicUnitProfilePayload(raw: unknown) {
     },
   };
 }
+
+export interface UnitProgramParticipant {
+  id: string;
+  name: string;
+  chest_number: string;
+  category_code: string;
+  status: string;
+}
+
+export interface UnitProgramSummary {
+  item_id: string;
+  item_code: string | null;
+  name: string;
+  name_ml: string | null;
+  participation_type: 'individual' | 'group';
+  category_codes: string[];
+  registration_count: number;
+  registration_ids: string[];
+  participants: UnitProgramParticipant[];
+  statuses: string[];
+}
+
+export interface TeamOrganisationStats {
+  participantCount: number;
+  programCount: number;
+  registrationCount: number;
+}
+
+function normalizeTeamMatchName(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toLowerCase().replace(/\s+/g, ' ') : '';
+}
+
+function participantBelongsToTeam(
+  participant: Record<string, unknown>,
+  organisationId: string,
+  normalizedOrgName: string,
+): boolean {
+  if (participant.is_terminated === true || participant.is_terminated === 1) return false;
+  const partOrgId = typeof participant.organisation_id === 'string' ? participant.organisation_id.trim() : '';
+  if (partOrgId && partOrgId === organisationId) return true;
+  if (!partOrgId && normalizedOrgName) {
+    const partOrgName = normalizeTeamMatchName(participant.org_name);
+    if (partOrgName && partOrgName === normalizedOrgName) return true;
+  }
+  return false;
+}
+
+/**
+ * Pure team aggregation helper used by both Team Detail (unit-profile) and Admin Teams board.
+ * Matches participants by organisation_id or org_name fallback, and links individual,
+ * group-leader, group_members, AND participant-less general_team registrations.
+ */
+export function buildTeamProgramSummary(params: {
+  organisationId: string;
+  organisationName?: string | null;
+  participants: Record<string, unknown>[];
+  registrations: Record<string, unknown>[];
+  groupMembers?: Record<string, unknown>[];
+  items?: Record<string, unknown>[];
+}): {
+  participants: Array<{
+    id: string;
+    name: string;
+    chest_number: string;
+    category_code: string;
+    profile_slug: string | null;
+    status: string;
+    photo_url: string | null;
+    festival_id: string | null;
+    registrations: Array<{
+      id: string;
+      status: string;
+      item_id: string;
+      is_group_registration: boolean;
+      entry_kind: string | null;
+      item: {
+        id: string;
+        item_code: string | null;
+        name: string;
+        name_ml: string | null;
+        category_codes: string[];
+        participation_type: 'individual' | 'group';
+      };
+      results: Array<{
+        rank: number | null;
+        grade: string | null;
+        points_awarded: number | null;
+      }>;
+    }>;
+  }>;
+  programs: UnitProgramSummary[];
+  totalRegistrations: number;
+} {
+  const orgId = String(params.organisationId || '').trim();
+  const normOrgName = normalizeTeamMatchName(params.organisationName);
+
+  const itemById = new Map<string, Record<string, unknown>>();
+  for (const item of params.items ?? []) {
+    const iid = String(item.id ?? '').trim();
+    if (iid) itemById.set(iid, item);
+  }
+
+  const teamParticipantsRaw = (params.participants ?? []).filter((p) =>
+    participantBelongsToTeam(p, orgId, normOrgName),
+  );
+  const teamPartMap = new Map<string, Record<string, unknown>>();
+  for (const p of teamParticipantsRaw) {
+    const pid = String(p.id ?? '').trim();
+    if (pid) teamPartMap.set(pid, p);
+  }
+
+  const groupMembersByRegId = new Map<string, string[]>();
+  for (const gm of params.groupMembers ?? []) {
+    const rid = String(gm.registration_id ?? '').trim();
+    const pid = String(gm.participant_id ?? '').trim();
+    if (!rid || !pid) continue;
+    const list = groupMembersByRegId.get(rid) ?? [];
+    if (!list.includes(pid)) list.push(pid);
+    groupMembersByRegId.set(rid, list);
+  }
+
+  const regsByPartId = new Map<string, any[]>();
+  const programMap = new Map<string, UnitProgramSummary>();
+  const matchedRegistrationIds = new Set<string>();
+
+  for (const reg of params.registrations ?? []) {
+    const rid = String(reg.id ?? '').trim();
+    const itemId = String(reg.item_id ?? '').trim();
+    if (!itemId) continue;
+
+    const regOrgId = typeof reg.organisation_id === 'string' ? reg.organisation_id.trim() : '';
+    const linkedPartIds = new Set<string>();
+    const pId = typeof reg.participant_id === 'string' ? reg.participant_id.trim() : '';
+    const leaderId = typeof reg.group_leader_participant_id === 'string' ? reg.group_leader_participant_id.trim() : '';
+    if (pId) linkedPartIds.add(pId);
+    if (leaderId) linkedPartIds.add(leaderId);
+    for (const memberId of groupMembersByRegId.get(rid) ?? []) {
+      linkedPartIds.add(memberId);
+    }
+
+    const teamLinkedPartIds = Array.from(linkedPartIds).filter((pid) => teamPartMap.has(pid));
+    const belongsToTeam = regOrgId === orgId || teamLinkedPartIds.length > 0;
+    if (!belongsToTeam) continue;
+
+    const status = String(reg.status ?? 'approved').trim() || 'approved';
+    const isRejected = status.toLowerCase() === 'rejected';
+    const itemRecord =
+      itemById.get(itemId) ||
+      (reg.item && typeof reg.item === 'object' ? (reg.item as Record<string, unknown>) : null);
+    const itemNameEn = String(
+      itemRecord?.item_name_en ?? itemRecord?.name ?? itemRecord?.item_name_ml ?? 'Program',
+    );
+    const itemNameMl = itemRecord?.item_name_ml ? String(itemRecord.item_name_ml) : null;
+    const itemCode = itemRecord?.item_code ? String(itemRecord.item_code) : null;
+    const entryKind = typeof reg.entry_kind === 'string' ? reg.entry_kind : null;
+    const isGroup =
+      Boolean(reg.is_group_registration) ||
+      entryKind === 'general_team' ||
+      String(itemRecord?.participation_type ?? '').toLowerCase() === 'group';
+    const categoryCodes = parseCategoryCodes(itemRecord?.category_codes);
+
+    const regEntry = {
+      id: rid || `${itemId}-${teamLinkedPartIds[0] || orgId}`,
+      status,
+      item_id: itemId,
+      is_group_registration: isGroup,
+      entry_kind: entryKind,
+      item: {
+        id: itemId,
+        item_code: itemCode,
+        name: itemNameEn,
+        name_ml: itemNameMl,
+        category_codes: categoryCodes,
+        participation_type: (isGroup ? 'group' : 'individual') as 'individual' | 'group',
+      },
+      results: Array.isArray(reg.results) ? (reg.results as any[]) : [],
+    };
+
+    for (const pid of teamLinkedPartIds) {
+      const list = regsByPartId.get(pid) ?? [];
+      if (!list.some((existing) => existing.id === regEntry.id && existing.item_id === regEntry.item_id)) {
+        list.push(regEntry);
+        regsByPartId.set(pid, list);
+      }
+    }
+
+    if (isRejected) continue;
+    matchedRegistrationIds.add(regEntry.id);
+
+    const existingProg = programMap.get(itemId);
+    const progParticipants: UnitProgramParticipant[] = teamLinkedPartIds.map((pid) => {
+      const part = teamPartMap.get(pid)!;
+      return {
+        id: pid,
+        name: String(part.name ?? ''),
+        chest_number: part.chest_number != null ? String(part.chest_number) : '',
+        category_code: part.category_code != null ? String(part.category_code) : '',
+        status: String(part.status ?? 'active'),
+      };
+    });
+
+    if (!existingProg) {
+      programMap.set(itemId, {
+        item_id: itemId,
+        item_code: itemCode,
+        name: itemNameEn,
+        name_ml: itemNameMl,
+        participation_type: isGroup ? 'group' : 'individual',
+        category_codes: categoryCodes,
+        registration_count: 1,
+        registration_ids: [regEntry.id],
+        participants: progParticipants,
+        statuses: [status],
+      });
+    } else {
+      if (!existingProg.registration_ids.includes(regEntry.id)) {
+        existingProg.registration_ids.push(regEntry.id);
+        existingProg.registration_count = existingProg.registration_ids.length;
+      }
+      for (const pp of progParticipants) {
+        if (!existingProg.participants.some((x) => x.id === pp.id)) {
+          existingProg.participants.push(pp);
+        }
+      }
+      if (!existingProg.statuses.includes(status)) {
+        existingProg.statuses.push(status);
+      }
+    }
+  }
+
+  const participants = teamParticipantsRaw
+    .map((p) => {
+      const pid = String(p.id ?? '');
+      return {
+        id: pid,
+        name: String(p.name ?? ''),
+        chest_number: p.chest_number != null ? String(p.chest_number) : '',
+        category_code: p.category_code != null ? String(p.category_code) : '',
+        profile_slug: p.profile_slug ? String(p.profile_slug) : null,
+        status: String(p.status ?? 'active'),
+        photo_url: p.photo_url ? String(p.photo_url) : null,
+        festival_id: p.festival_id ? String(p.festival_id) : null,
+        registrations: regsByPartId.get(pid) ?? [],
+      };
+    })
+    .sort((a, b) => {
+      const chestA = a.chest_number || 'ZZZ';
+      const chestB = b.chest_number || 'ZZZ';
+      if (chestA !== chestB) return chestA.localeCompare(chestB, undefined, { numeric: true });
+      return a.name.localeCompare(b.name);
+    });
+
+  const programs = Array.from(programMap.values()).sort((a, b) => {
+    const codeA = (a.item_code || '').toLowerCase();
+    const codeB = (b.item_code || '').toLowerCase();
+    if (codeA && codeB && codeA !== codeB) return codeA.localeCompare(codeB, undefined, { numeric: true });
+    return a.name.localeCompare(b.name);
+  });
+
+  return {
+    participants,
+    programs,
+    totalRegistrations: matchedRegistrationIds.size,
+  };
+}
+
+/**
+ * Computes participant count, distinct program count, and registration count for every team organisation.
+ */
+export function buildTeamStatsByOrganisation(params: {
+  organisations: Array<{ id: string; name?: string | null }>;
+  participants: Record<string, unknown>[];
+  registrations: Record<string, unknown>[];
+  groupMembers?: Record<string, unknown>[];
+}): Record<string, TeamOrganisationStats> {
+  const result: Record<string, TeamOrganisationStats> = {};
+  for (const org of params.organisations ?? []) {
+    const summary = buildTeamProgramSummary({
+      organisationId: org.id,
+      organisationName: org.name ?? null,
+      participants: params.participants,
+      registrations: params.registrations,
+      groupMembers: params.groupMembers,
+    });
+    result[org.id] = {
+      participantCount: summary.participants.length,
+      programCount: summary.programs.length,
+      registrationCount: summary.totalRegistrations,
+    };
+  }
+  return result;
+}
+

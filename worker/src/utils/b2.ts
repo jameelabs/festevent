@@ -12,9 +12,9 @@ function encodeObjectKey(objectKey: string): string {
 let client: { keyId: string; applicationKey: string; region: string; aws: AwsClient } | undefined;
 
 function getB2Client(env: Env): AwsClient {
-  const keyId = env.B2_KEY_ID!;
-  const applicationKey = env.B2_APPLICATION_KEY!;
-  const region = env.B2_REGION!;
+  const keyId = env.B2_KEY_ID!.trim();
+  const applicationKey = env.B2_APPLICATION_KEY!.trim();
+  const region = env.B2_REGION!.trim();
   if (
     !client
     || client.keyId !== keyId
@@ -38,11 +38,42 @@ function getB2Client(env: Env): AwsClient {
 }
 
 export function isB2Selected(env: Env): boolean {
-  return Boolean(env.B2_BUCKET_NAME || env.B2_REGION || env.B2_KEY_ID || env.B2_APPLICATION_KEY);
+  return Boolean(
+    env.B2_BUCKET_NAME?.trim()
+    || env.B2_REGION?.trim()
+    || env.B2_KEY_ID?.trim()
+    || env.B2_APPLICATION_KEY?.trim(),
+  );
 }
 
 export function isB2Configured(env: Env): boolean {
-  return Boolean(env.B2_BUCKET_NAME?.trim() && env.B2_REGION?.trim() && env.B2_KEY_ID?.trim() && env.B2_APPLICATION_KEY?.trim());
+  return Boolean(
+    env.B2_BUCKET_NAME?.trim()
+    && env.B2_REGION?.trim()
+    && env.B2_KEY_ID?.trim()
+    && env.B2_APPLICATION_KEY?.trim(),
+  );
+}
+
+async function sha256BufferHex(buffer: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', buffer);
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export async function extractB2ErrorDetail(response: Response): Promise<string> {
+  try {
+    const raw = (await response.text()).trim();
+    if (!raw) return `HTTP ${response.status}`;
+    const code = raw.match(/<Code>([^<]+)<\/Code>/i)?.[1]?.trim();
+    const message = raw.match(/<Message>([^<]+)<\/Message>/i)?.[1]?.trim();
+    if (code && message) return `HTTP ${response.status} (${code}): ${message}`;
+    if (code || message) return `HTTP ${response.status}: ${code || message}`;
+    return `HTTP ${response.status}: ${raw.slice(0, 180)}`;
+  } catch {
+    return `HTTP ${response.status}`;
+  }
 }
 
 export async function fetchB2Object(
@@ -56,12 +87,16 @@ export async function fetchB2Object(
     throw new Error('Backblaze B2 storage is not fully configured.');
   }
 
-  const region = env.B2_REGION!;
-  const bucket = env.B2_BUCKET_NAME!;
+  const region = env.B2_REGION!.trim();
+  const bucket = env.B2_BUCKET_NAME!.trim();
   const host = `s3.${region}.backblazeb2.com`;
   const url = new URL(`https://${host}/${encodeURIComponent(bucket)}/${encodeObjectKey(objectKey)}`);
   const headers = new Headers();
   if (contentType) headers.set('Content-Type', contentType);
+  if (method === 'PUT' && body) {
+    headers.set('Content-Length', String(body.byteLength));
+    headers.set('x-amz-content-sha256', await sha256BufferHex(body));
+  }
   const startedAt = performance.now();
   try {
     const signedRequest = await getB2Client(env).sign(url, {

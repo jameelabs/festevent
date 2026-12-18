@@ -1,6 +1,5 @@
 import { Hono } from 'hono';
 import type { AppContext, AuthUser, Env } from '../types';
-import { sha256Hex } from '../utils/crypto.ts';
 import {
   normalizePublicDomain,
   normalizeStorageKey,
@@ -9,7 +8,7 @@ import {
   verifyStorageDownloadToken,
   verifyStorageUploadToken,
 } from '../utils/secretCrypto.ts';
-import { fetchB2Object, isB2Configured, isB2Selected } from '../utils/b2.ts';
+import { extractB2ErrorDetail, fetchB2Object, isB2Configured, isB2Selected } from '../utils/b2.ts';
 
 export const storageRoutes = new Hono<AppContext>();
 export const publicFileRoutes = new Hono<AppContext>();
@@ -46,8 +45,19 @@ async function objectBelongsToTenant(env: Env, objectKey: string, tenantId: stri
   return metadata?.tenant_id === tenantId;
 }
 
+const STORAGE_ADMIN_ROLES = new Set([
+  'admin',
+  'tenant_admin',
+  'super_admin',
+  'festival_admin',
+  'root_admin',
+  'org_admin',
+]);
+
 async function canManageObject(env: Env, user: AuthUser | null, objectKey: string): Promise<boolean> {
-  if (!user || (user.role !== 'admin' && !user.is_superadmin)) return false;
+  if (!user) return false;
+  const role = String(user.role || '').trim().toLowerCase();
+  if (!user.is_superadmin && !STORAGE_ADMIN_ROLES.has(role)) return false;
   if (user.is_superadmin) return true;
   if (!user.tenant_id) return false;
   return objectBelongsToTenant(env, objectKey, user.tenant_id);
@@ -91,13 +101,24 @@ async function invalidatePublicFileCache(env: Env, origin: string, objectKey: st
   ]);
 }
 
+const MAX_D1_FALLBACK_BYTES = 3.5 * 1024 * 1024; // 3.5 MB safe cap for D1 base64 fallback
+
+async function sha256ArrayBufferHex(buffer: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', buffer);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  const chunkSize = 0x8000;
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize);
+    chunks.push(String.fromCharCode.apply(null, slice as unknown as number[]));
   }
-  return btoa(binary);
+  return btoa(chunks.join(''));
 }
 
 function base64ToUint8Array(base64: string): Uint8Array {
@@ -155,29 +176,54 @@ export async function handleStoragePresign(
 
   if (operation === 'verify') {
     if (isB2Configured(env)) {
-      const head = await fetchB2Object(env, 'HEAD', objectKey);
-      if (head.status === 404) {
-        return {
-          status: 200 as const,
-          payload: { exists: false, objectKey, bucket, storageBackend },
-        };
+      try {
+        const head = await fetchB2Object(env, 'HEAD', objectKey);
+        if (head.ok) {
+          return {
+            status: 200 as const,
+            payload: {
+              exists: true,
+              objectKey,
+              bucket,
+              storageBackend,
+              publicUrl,
+              contentType: head.headers.get('Content-Type') || contentType,
+              contentLength: Number(head.headers.get('Content-Length') || 0),
+              eTag: head.headers.get('ETag'),
+            },
+          };
+        }
+        if (head.status !== 404) {
+          // Check D1 fallback before failing verification
+          const fallbackRow = await env.DB.prepare(
+            `SELECT content_type, content_length, etag FROM storage_objects WHERE object_key = ? LIMIT 1`,
+          )
+            .bind(objectKey)
+            .first<{ content_type: string; content_length: number; etag: string }>();
+          if (fallbackRow) {
+            return {
+              status: 200 as const,
+              payload: {
+                exists: true,
+                objectKey,
+                bucket,
+                storageBackend: 'd1-fallback',
+                publicUrl,
+                contentType: fallbackRow.content_type,
+                contentLength: Number(fallbackRow.content_length),
+                eTag: fallbackRow.etag,
+              },
+            };
+          }
+          const detail = await extractB2ErrorDetail(head);
+          return {
+            status: 502 as const,
+            payload: { error: `Backblaze B2 object verification failed (${detail}).` },
+          };
+        }
+      } catch {
+        // Fall through to D1 fallback check
       }
-      if (!head.ok) {
-        return { status: 502 as const, payload: { error: 'Backblaze B2 object verification failed.' } };
-      }
-      return {
-        status: 200 as const,
-        payload: {
-          exists: true,
-          objectKey,
-          bucket,
-          storageBackend,
-          publicUrl,
-          contentType: head.headers.get('Content-Type') || contentType,
-          contentLength: Number(head.headers.get('Content-Length') || 0),
-          eTag: head.headers.get('ETag'),
-        },
-      };
     }
 
     const row = await env.DB.prepare(
@@ -198,7 +244,7 @@ export async function handleStoragePresign(
         exists: true,
         objectKey,
         bucket,
-        storageBackend,
+        storageBackend: 'd1-fallback',
         publicUrl,
         contentType: row.content_type,
         contentLength: Number(row.content_length),
@@ -291,32 +337,52 @@ storageRoutes.put('/object/*', async (c) => {
     return c.json({ error: 'File exceeds maximum allowed size (50MB)' }, 413);
   }
 
-  const etag = `"${(await sha256Hex(arrayBufferToBase64(buf))).slice(0, 32)}"`;
+  const etag = `"${(await sha256ArrayBufferHex(buf)).slice(0, 32)}"`;
 
   if (isB2Configured(c.env)) {
-    if (ifNoneMatch === '*') {
-      const existing = await fetchB2Object(c.env, 'HEAD', objectKey);
-      if (existing.ok) {
-        return c.json({ error: 'Object already exists' }, 412);
+    let b2ErrorDetail = '';
+    try {
+      if (ifNoneMatch === '*') {
+        const existing = await fetchB2Object(c.env, 'HEAD', objectKey);
+        if (existing.ok) {
+          return c.json({ error: 'Object already exists' }, 412);
+        }
+        if (existing.status !== 404) {
+          b2ErrorDetail = await extractB2ErrorDetail(existing);
+        }
       }
-      if (existing.status !== 404) return c.json({ error: 'Backblaze B2 object check failed.' }, 502);
+
+      if (!b2ErrorDetail) {
+        const putResult = await fetchB2Object(c.env, 'PUT', objectKey, buf, contentType);
+        if (putResult.ok) {
+          await invalidatePublicFileCache(c.env, new URL(c.req.url).origin, objectKey);
+          const finalEtag = putResult.headers.get('ETag') || etag;
+          c.header('ETag', finalEtag);
+          return c.json(
+            {
+              ok: true,
+              storageBackend: 'b2',
+              objectKey,
+              eTag: finalEtag,
+              contentLength: buf.byteLength,
+            },
+            200,
+          );
+        }
+        b2ErrorDetail = await extractB2ErrorDetail(putResult);
+      }
+    } catch (err: any) {
+      b2ErrorDetail = err?.message || 'Network or signing error';
     }
 
-    const putResult = await fetchB2Object(c.env, 'PUT', objectKey, buf, contentType);
-    if (!putResult.ok) return c.json({ error: 'Backblaze B2 upload failed.' }, 502);
-    await invalidatePublicFileCache(c.env, new URL(c.req.url).origin, objectKey);
-    const finalEtag = putResult.headers.get('ETag') || etag;
-    c.header('ETag', finalEtag);
-    return c.json(
-      {
-        ok: true,
-        storageBackend: 'b2',
-        objectKey,
-        eTag: finalEtag,
-        contentLength: buf.byteLength,
-      },
-      200,
-    );
+    // If B2 upload failed and the object fits safely in D1 fallback storage, persist to D1 instead of returning 502.
+    if (buf.byteLength > MAX_D1_FALLBACK_BYTES) {
+      return c.json(
+        { error: `Backblaze B2 upload failed (${b2ErrorDetail}). File exceeds 3.5MB D1 fallback limit.` },
+        502,
+      );
+    }
+    console.warn(`B2 upload failed for ${objectKey} (${b2ErrorDetail}); falling back to D1 storage_objects.`);
   }
 
   if (ifNoneMatch === '*') {
@@ -396,30 +462,35 @@ storageRoutes.get('/object/*', async (c) => {
   }
 
   if (isB2Configured(c.env)) {
-    const obj = await fetchB2Object(c.env, 'GET', objectKey);
-    if (obj.status === 404) return c.json({ error: 'Not found' }, 404);
-    if (!obj.ok) return c.json({ error: 'Backblaze B2 object fetch failed.' }, 502);
-    const etag = obj.headers.get('ETag') || '';
-    if (clientEtag && (clientEtag === etag || clientEtag === `W/${etag}`)) {
-      return new Response(null, {
-        status: 304,
-        headers: {
-          ETag: etag,
-          'Cache-Control': cacheControl,
-          'X-Content-Type-Options': 'nosniff',
-        },
-      });
+    try {
+      const obj = await fetchB2Object(c.env, 'GET', objectKey);
+      if (obj.ok) {
+        const etag = obj.headers.get('ETag') || '';
+        if (clientEtag && (clientEtag === etag || clientEtag === `W/${etag}`)) {
+          return new Response(null, {
+            status: 304,
+            headers: {
+              ETag: etag,
+              'Cache-Control': cacheControl,
+              'X-Content-Type-Options': 'nosniff',
+            },
+          });
+        }
+        const response = new Response(obj.body, {
+          headers: {
+            'Content-Type': obj.headers.get('Content-Type') || 'application/octet-stream',
+            ETag: etag,
+            'Cache-Control': cacheControl,
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+        if (cacheKey) c.executionCtx.waitUntil(caches.default.put(cacheKey, response.clone()));
+        return response;
+      }
+      // If B2 returned 404 or 5xx, fall through and check D1 fallback before returning error.
+    } catch {
+      // Fall through to D1 fallback check
     }
-    const response = new Response(obj.body, {
-      headers: {
-        'Content-Type': obj.headers.get('Content-Type') || 'application/octet-stream',
-        ETag: etag,
-        'Cache-Control': cacheControl,
-        'X-Content-Type-Options': 'nosniff',
-      },
-    });
-    if (cacheKey) c.executionCtx.waitUntil(caches.default.put(cacheKey, response.clone()));
-    return response;
   }
 
   const row = await c.env.DB.prepare(
@@ -508,15 +579,21 @@ publicFileRoutes.get('/*', async (c) => {
 
   let contentType = 'application/octet-stream';
   let etag = '';
-  let body: ReadableStream | null;
+  let body: ReadableStream | null = null;
   if (isB2Configured(c.env)) {
-    const object = await fetchB2Object(c.env, 'GET', objectKey);
-    if (object.status === 404) return c.text('Not found', 404);
-    if (!object.ok) return c.text('Backblaze B2 object fetch failed', 502);
-    contentType = object.headers.get('Content-Type') || contentType;
-    etag = object.headers.get('ETag') || '';
-    body = object.body;
-  } else {
+    try {
+      const object = await fetchB2Object(c.env, 'GET', objectKey);
+      if (object.ok) {
+        contentType = object.headers.get('Content-Type') || contentType;
+        etag = object.headers.get('ETag') || '';
+        body = object.body;
+      }
+    } catch {
+      // Fall through to D1 fallback check
+    }
+  }
+
+  if (!body) {
     const row = await c.env.DB.prepare(
       `SELECT content_type, etag, body_base64 FROM storage_objects WHERE object_key = ? LIMIT 1`,
     )

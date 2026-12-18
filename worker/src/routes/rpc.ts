@@ -2220,42 +2220,74 @@ rpcRoutes.post('/:fn', async (c) => {
           data = null;
           break;
         }
-        const [orgResult, partsRes, regsRes, gmRes, resultsRes] = await db.batch<Record<string, unknown>>([
-          db.prepare(`SELECT * FROM organisations WHERE id = ? AND archived_at IS NULL LIMIT 1`).bind(orgId),
-          db
-            .prepare(
-              `SELECT id, tenant_id, festival_id, organisation_id, name, chest_number, category_code, profile_slug, photo_url, gender, status
-               FROM participants
-               WHERE organisation_id = ? AND is_terminated = 0
-               ORDER BY COALESCE(chest_number, 'ZZZ') ASC, name ASC`,
-            )
-            .bind(orgId),
-          db
-            .prepare(
-              `SELECT reg.id, reg.festival_id, reg.item_id, reg.participant_id, reg.group_leader_participant_id,
-                      reg.organisation_id, reg.status, reg.is_group_registration, reg.entry_chest_number,
-                      i.item_code, i.item_name_en, i.item_name_ml, i.category_codes, i.participation_type
-               FROM registrations reg
-               LEFT JOIN items i ON i.id = reg.item_id
-               WHERE reg.organisation_id = ? AND reg.status != 'rejected'`,
-            )
-            .bind(orgId),
-          db
-            .prepare(
-              `SELECT gm.registration_id, gm.participant_id
-               FROM group_members gm
-               JOIN registrations reg ON reg.id = gm.registration_id
-               WHERE reg.organisation_id = ? AND reg.status != 'rejected'`,
-            )
-            .bind(orgId),
-          db.prepare(`SELECT * FROM vw_public_results WHERE organisation_id = ? ORDER BY published_at DESC`).bind(orgId),
-        ]);
-        const org = orgResult.results[0] ?? null;
+        const org = await db
+          .prepare(`SELECT * FROM organisations WHERE id = ? AND archived_at IS NULL LIMIT 1`)
+          .bind(orgId)
+          .first<Record<string, unknown>>();
         if (!org) {
           data = null;
           break;
         }
         const hydratedOrg = hydrateRow(org);
+        const orgNameLower = String(hydratedOrg.name ?? '').trim().toLowerCase();
+
+        const [partsRes, regsRes, gmRes, resultsRes] = await db.batch<Record<string, unknown>>([
+          db
+            .prepare(
+              `SELECT id, tenant_id, festival_id, organisation_id, org_name, name, chest_number, category_code, profile_slug, photo_url, gender, status
+               FROM participants
+               WHERE is_terminated = 0
+                 AND (
+                   organisation_id = ?
+                   OR ((organisation_id IS NULL OR TRIM(organisation_id) = '') AND ? != '' AND LOWER(TRIM(COALESCE(org_name, ''))) = ?)
+                 )
+               ORDER BY COALESCE(chest_number, 'ZZZ') ASC, name ASC`,
+            )
+            .bind(orgId, orgNameLower, orgNameLower),
+          db
+            .prepare(
+              `SELECT DISTINCT reg.id, reg.festival_id, reg.item_id, reg.participant_id, reg.group_leader_participant_id,
+                      reg.organisation_id, reg.status, reg.is_group_registration, reg.entry_kind, reg.entry_chest_number,
+                      i.item_code, i.item_name_en, i.item_name_ml, i.category_codes, i.participation_type
+               FROM registrations reg
+               LEFT JOIN items i ON i.id = reg.item_id
+               LEFT JOIN participants p ON p.id = reg.participant_id
+               LEFT JOIN participants gl ON gl.id = reg.group_leader_participant_id
+               LEFT JOIN group_members gm ON gm.registration_id = reg.id
+               LEFT JOIN participants gmp ON gmp.id = gm.participant_id
+               WHERE reg.status != 'rejected'
+                 AND (
+                   reg.organisation_id = ?
+                   OR p.organisation_id = ?
+                   OR gl.organisation_id = ?
+                   OR gmp.organisation_id = ?
+                   OR (
+                     ? != '' AND (
+                       ((p.organisation_id IS NULL OR TRIM(p.organisation_id) = '') AND LOWER(TRIM(COALESCE(p.org_name, ''))) = ?)
+                       OR ((gl.organisation_id IS NULL OR TRIM(gl.organisation_id) = '') AND LOWER(TRIM(COALESCE(gl.org_name, ''))) = ?)
+                       OR ((gmp.organisation_id IS NULL OR TRIM(gmp.organisation_id) = '') AND LOWER(TRIM(COALESCE(gmp.org_name, ''))) = ?)
+                     )
+                   )
+                 )`,
+            )
+            .bind(orgId, orgId, orgId, orgId, orgNameLower, orgNameLower, orgNameLower, orgNameLower),
+          db
+            .prepare(
+              `SELECT DISTINCT gm.registration_id, gm.participant_id
+               FROM group_members gm
+               JOIN registrations reg ON reg.id = gm.registration_id
+               LEFT JOIN participants gmp ON gmp.id = gm.participant_id
+               WHERE reg.status != 'rejected'
+                 AND (
+                   reg.organisation_id = ?
+                   OR gmp.organisation_id = ?
+                   OR ((gmp.organisation_id IS NULL OR TRIM(gmp.organisation_id) = '') AND ? != '' AND LOWER(TRIM(COALESCE(gmp.org_name, ''))) = ?)
+                 )`,
+            )
+            .bind(orgId, orgId, orgNameLower, orgNameLower),
+          db.prepare(`SELECT * FROM vw_public_results WHERE organisation_id = ? ORDER BY published_at DESC`).bind(orgId),
+        ]);
+
         const results = (resultsRes.results ?? []).map(hydrateRow);
         const resultsByRegId = new Map<string, Record<string, unknown>[]>();
         for (const r of results) {
@@ -2266,6 +2298,13 @@ rpcRoutes.post('/:fn', async (c) => {
           resultsByRegId.set(rid, list);
         }
 
+        const participantLookup = new Map<string, Record<string, unknown>>();
+        for (const rawPart of partsRes.results ?? []) {
+          const p = hydrateRow(rawPart);
+          const pid = String(p.id || '');
+          if (pid) participantLookup.set(pid, p);
+        }
+
         const regsByPartId = new Map<string, Record<string, unknown>[]>();
         const groupMemberMap = new Map<string, string[]>();
         for (const gm of gmRes.results ?? []) {
@@ -2273,26 +2312,55 @@ rpcRoutes.post('/:fn', async (c) => {
           const pid = String(gm.participant_id || '');
           if (!rid || !pid) continue;
           const list = groupMemberMap.get(rid) ?? [];
-          list.push(pid);
+          if (!list.includes(pid)) list.push(pid);
           groupMemberMap.set(rid, list);
         }
+
+        const programsMap = new Map<
+          string,
+          {
+            item_id: string;
+            item_code: string | null;
+            name: string;
+            name_ml: string | null;
+            participation_type: string;
+            category_codes: string[];
+            registration_count: number;
+            registration_ids: string[];
+            participants: Array<{
+              id: string;
+              name: string;
+              chest_number: string;
+              category_code: string;
+              status: string;
+            }>;
+            statuses: string[];
+          }
+        >();
 
         for (const rawReg of regsRes.results ?? []) {
           const reg = hydrateRow(rawReg);
           const rid = String(reg.id || '');
+          const itemId = String(reg.item_id || '');
+          const isGroup =
+            Boolean(reg.is_group_registration) ||
+            reg.entry_kind === 'general_team' ||
+            String(reg.participation_type || '').toLowerCase() === 'group';
+          const categoryCodes = parseJsonArray<string>(reg.category_codes);
           const regPayload = {
             id: rid,
             item_id: reg.item_id,
             status: reg.status || 'approved',
-            is_group_registration: Boolean(reg.is_group_registration),
+            is_group_registration: isGroup,
+            entry_kind: reg.entry_kind || null,
             entry_chest_number: reg.entry_chest_number || null,
             item: {
               id: reg.item_id,
               item_code: reg.item_code || null,
               item_name_en: reg.item_name_en || reg.item_name_ml || 'Program',
               item_name_ml: reg.item_name_ml || null,
-              category_codes: parseJsonArray<string>(reg.category_codes),
-              participation_type: reg.participation_type || 'individual',
+              category_codes: categoryCodes,
+              participation_type: isGroup ? 'group' : (reg.participation_type || 'individual'),
             },
             results: resultsByRegId.get(rid) ?? [],
           };
@@ -2306,18 +2374,68 @@ rpcRoutes.post('/:fn', async (c) => {
           }
           for (const pid of linkedPartIds) {
             const list = regsByPartId.get(pid) ?? [];
-            list.push(regPayload);
-            regsByPartId.set(pid, list);
+            if (!list.some((existing) => existing.id === rid)) {
+              list.push(regPayload);
+              regsByPartId.set(pid, list);
+            }
+          }
+
+          if (itemId) {
+            const linkedTeamParticipants = Array.from(linkedPartIds)
+              .map((pid) => participantLookup.get(pid))
+              .filter(Boolean)
+              .map((part) => ({
+                id: String(part!.id || ''),
+                name: String(part!.name || ''),
+                chest_number: part!.chest_number != null ? String(part!.chest_number) : '',
+                category_code: part!.category_code != null ? String(part!.category_code) : '',
+                status: String(part!.status || 'active'),
+              }));
+            const statusStr = String(reg.status || 'approved');
+            const existingProg = programsMap.get(itemId);
+            if (!existingProg) {
+              programsMap.set(itemId, {
+                item_id: itemId,
+                item_code: reg.item_code ? String(reg.item_code) : null,
+                name: String(reg.item_name_en || reg.item_name_ml || 'Program'),
+                name_ml: reg.item_name_ml ? String(reg.item_name_ml) : null,
+                participation_type: isGroup ? 'group' : 'individual',
+                category_codes: categoryCodes,
+                registration_count: 1,
+                registration_ids: rid ? [rid] : [],
+                participants: linkedTeamParticipants,
+                statuses: [statusStr],
+              });
+            } else {
+              if (rid && !existingProg.registration_ids.includes(rid)) {
+                existingProg.registration_ids.push(rid);
+                existingProg.registration_count = existingProg.registration_ids.length;
+              }
+              for (const lp of linkedTeamParticipants) {
+                if (!existingProg.participants.some((x) => x.id === lp.id)) {
+                  existingProg.participants.push(lp);
+                }
+              }
+              if (!existingProg.statuses.includes(statusStr)) {
+                existingProg.statuses.push(statusStr);
+              }
+            }
           }
         }
 
-        const participants = (partsRes.results ?? []).map((rawPart) => {
-          const p = hydrateRow(rawPart);
+        const participants = Array.from(participantLookup.values()).map((p) => {
           const pid = String(p.id || '');
           return {
             ...p,
             registrations: regsByPartId.get(pid) ?? [],
           };
+        });
+
+        const programs = Array.from(programsMap.values()).sort((a, b) => {
+          const codeA = (a.item_code || '').toLowerCase();
+          const codeB = (b.item_code || '').toLowerCase();
+          if (codeA && codeB && codeA !== codeB) return codeA.localeCompare(codeB, undefined, { numeric: true });
+          return a.name.localeCompare(b.name);
         });
 
         const firstFestivalId =
@@ -2337,6 +2455,7 @@ rpcRoutes.post('/:fn', async (c) => {
           show_competition_points_grades: true,
           organisation: hydratedOrg,
           participants,
+          programs,
           results,
           total_points: totalPoints,
         };

@@ -24,6 +24,8 @@ import { useFestival } from '../../../core/hooks/useFestival';
 import { useAuthStore } from '../../../core/store/authStore';
 import { getCurrentOriginAppUrl } from '@/core/utils/appUrls';
 import { uploadService } from '../../../services/storage/uploadService';
+import { useResolvedImageUrl } from '../../../core/hooks/useResolvedImageUrl';
+import { ColorPickerCircle } from '@/components/ui/ColorPickerCircle';
 import {
   ArrowLeft,
   Check,
@@ -329,7 +331,8 @@ const ChestCard = ({
     ? participant.name || 'General competition'
     : formatParticipantName(participant.name);
   const participantUnit = participant.organisations?.name || 'Unit Name';
-  const isPlainGroup = participant.entry_kind === 'general_team' && !template.backgroundUri;
+  const resolvedBackgroundUri = useResolvedImageUrl(template.backgroundUri);
+  const isPlainGroup = participant.entry_kind === 'general_team' && !resolvedBackgroundUri;
   const qrSize = 300; // Fixed size to prevent re-fetching on print scale change
   const qrUrl = createQrUrl(chestNumber, participant.profile_slug || participant.id, categoryCode, qrSize, template.fields.qr.color, template.fields.qr.backgroundColor);
 
@@ -347,9 +350,9 @@ const ChestCard = ({
         position: 'relative',
       }}
     >
-      {template.backgroundUri ? (
+      {resolvedBackgroundUri ? (
         <Image
-          source={{ uri: template.backgroundUri }}
+          source={{ uri: resolvedBackgroundUri }}
           style={{
             position: 'absolute',
             left: (template.backgroundX || 0) * scale,
@@ -526,6 +529,7 @@ export default function ChestCardsPage() {
   const [selectedField, setSelectedField] = useState<keyof ChestTemplate['fields']>('chest');
   const [printSize, setPrintSize] = useState<'auto' | 'A3'>('auto');
   const [isUploadingBackground, setIsUploadingBackground] = useState(false);
+  const [backgroundNotice, setBackgroundNotice] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null);
 
   useEffect(() => saveTemplates(templates), [templates]);
   useEffect(() => saveIdMap(LOCK_STORAGE_KEY, lockedIds), [lockedIds]);
@@ -609,6 +613,23 @@ export default function ChestCardsPage() {
     }));
   };
 
+  const applyFileAsLocalBackground = (file: File, noticeText: string, tone: 'ok' | 'warn' = 'ok') => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const dataUrl = e.target?.result as string;
+      updateTemplate(template => ({
+        ...template,
+        backgroundUri: dataUrl,
+        updatedAt: new Date().toISOString(),
+      }));
+      setBackgroundNotice({ tone, text: noticeText });
+    };
+    reader.onerror = () => {
+      setBackgroundNotice({ tone: 'err', text: 'Failed to read selected image file.' });
+    };
+    reader.readAsDataURL(file);
+  };
+
   const uploadBackground = () => {
     if (Platform.OS !== 'web') {
       Alert.alert('Upload unavailable', 'Template upload is currently available on web.');
@@ -616,14 +637,14 @@ export default function ChestCardsPage() {
     }
     
     if (!activeFestival?.id || !tenantId) {
-      Alert.alert('Error', 'Missing festival or tenant context.');
+      setBackgroundNotice({ tone: 'err', text: 'Missing active festival or tenant context.' });
       return;
     }
 
     if (!fileInputRef.current) {
       const input = document.createElement('input');
       input.type = 'file';
-      input.accept = 'image/png,image/jpeg,image/webp';
+      input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/avif';
       input.style.display = 'none';
       document.body.appendChild(input);
       
@@ -633,6 +654,7 @@ export default function ChestCardsPage() {
         
         try {
           setIsUploadingBackground(true);
+          setBackgroundNotice(null);
           const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg';
           const metadata = await uploadService.uploadTemplate(
             file,
@@ -648,9 +670,15 @@ export default function ChestCardsPage() {
             backgroundUri: metadata.file_url,
             updatedAt: new Date().toISOString(),
           }));
+          setBackgroundNotice({ tone: 'ok', text: 'Background image uploaded to cloud storage.' });
         } catch (err: any) {
-          console.error("Upload failed", err);
-          Alert.alert("Upload Failed", err.message || "Failed to upload background image.");
+          console.error('Upload failed', err);
+          const errDetail = err?.message || 'Cloud storage upload failed.';
+          applyFileAsLocalBackground(
+            file,
+            `Cloud upload failed (${errDetail}). Applied locally so you can preview and print immediately.`,
+            'warn',
+          );
         } finally {
           setIsUploadingBackground(false);
           // reset value to allow selecting the same file again
@@ -915,6 +943,44 @@ export default function ChestCardsPage() {
                   <Text className="font-poppins-bold text-ssf-text text-xs">Set Active</Text>
                 </TouchableOpacity>
               </View>
+              {backgroundNotice ? (
+                <View
+                  style={{
+                    marginTop: 10,
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    backgroundColor:
+                      backgroundNotice.tone === 'ok'
+                        ? '#ECFDF5'
+                        : backgroundNotice.tone === 'warn'
+                          ? '#FFFBEB'
+                          : '#FEF2F2',
+                    borderColor:
+                      backgroundNotice.tone === 'ok'
+                        ? '#A7F3D0'
+                        : backgroundNotice.tone === 'warn'
+                          ? '#FDE68A'
+                          : '#FECACA',
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: 'Outfit_500Medium',
+                      fontSize: 11.5,
+                      color:
+                        backgroundNotice.tone === 'ok'
+                          ? '#065F46'
+                          : backgroundNotice.tone === 'warn'
+                            ? '#92400E'
+                            : '#991B1B',
+                    }}
+                  >
+                    {backgroundNotice.text}
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             {!isMobile && (
@@ -945,12 +1011,21 @@ export default function ChestCardsPage() {
                       return (
                         <View key={key}>
                           <Text className="font-poppins-bold text-xs text-ssf-text mb-1">{label}</Text>
-                          <TextInput
-                            value={String(value)}
-                            onChangeText={(val) => updateField(selectedField, { [key]: val })}
-                            className="bg-core-surface-white border border-ssf-border px-3 py-2 rounded-lg font-poppins text-xs text-ssf-text"
-                            placeholder={key === 'backgroundColor' ? 'transparent or #FFFFFF' : '#000000'}
-                          />
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            <ColorPickerCircle
+                              value={String(value)}
+                              fallbackColor={key === 'backgroundColor' ? '#FFFFFF' : '#000000'}
+                              accessibilityLabel={`Pick ${label}`}
+                              onChange={(hex) => updateField(selectedField, { [key]: hex })}
+                            />
+                            <TextInput
+                              value={String(value)}
+                              onChangeText={(val) => updateField(selectedField, { [key]: val })}
+                              style={{ flex: 1 }}
+                              className="bg-core-surface-white border border-ssf-border px-3 py-2 rounded-lg font-poppins text-xs text-ssf-text"
+                              placeholder={key === 'backgroundColor' ? 'transparent or #FFFFFF' : '#000000'}
+                            />
+                          </View>
                         </View>
                       );
                     }

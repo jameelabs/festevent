@@ -28,7 +28,8 @@ import {
   AlertCircle,
   BarChart3,
   Search,
-  Download
+  Download,
+  Layers
 } from 'lucide-react-native';
 import { useUnitProfile } from '../../core/hooks/useUnitProfile';
 import { usePublicLeaderboard } from '../../core/hooks/useLeaderboard';
@@ -66,6 +67,7 @@ export default function PublicUnitProfileScreen() {
   const [activeChartPoint, setActiveChartPoint] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
+  const [activeSection, setActiveSection] = useState<'all' | 'programs' | 'participants'>('all');
 
   const profileQuery = useUnitProfile(unitId);
   const unitData = profileQuery.data;
@@ -100,6 +102,18 @@ export default function PublicUnitProfileScreen() {
         bg: palette.softBlue,
         border: palette.borderBlue,
         glow: 'rgba(11, 112, 184, 0.14)',
+        onPress: () => setActiveSection('participants'),
+      },
+      {
+        id: 'programs',
+        label: 'Total Programs',
+        value: `${unitData.stats.totalPrograms ?? unitData.programs?.length ?? 0}`,
+        icon: Layers,
+        tone: palette.green,
+        bg: palette.softGreen,
+        border: palette.borderGreen,
+        glow: 'rgba(12, 139, 105, 0.14)',
+        onPress: () => setActiveSection('programs'),
       },
       {
         id: 'points',
@@ -134,6 +148,87 @@ export default function PublicUnitProfileScreen() {
       },
     ];
   }, [unitData, unitLeaderboardInfo, router]);
+
+  const participants = useMemo(() => unitData?.participants ?? [], [unitData]);
+  const programs = useMemo(() => unitData?.programs ?? [], [unitData]);
+
+  const categories = useMemo(() => {
+    const cats = new Set<string>();
+    participants.forEach(p => {
+      if (p.category_code) cats.add(p.category_code);
+    });
+    programs.forEach(prog => {
+      (prog.category_codes || []).forEach(c => {
+        if (c) cats.add(c);
+      });
+    });
+    return ['All', ...Array.from(cats).sort()];
+  }, [participants, programs]);
+
+  const filteredParticipants = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return participants.filter(p => {
+      const matchSearch =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        (p.chest_number || '').toLowerCase().includes(q) ||
+        (p.registrations || []).some(
+          r =>
+            (r.item?.name || '').toLowerCase().includes(q) ||
+            (r.item?.name_ml || '').toLowerCase().includes(q) ||
+            (r.item?.item_code || '').toLowerCase().includes(q)
+        );
+      const matchCat = selectedCategory === 'All' || p.category_code === selectedCategory;
+      return matchSearch && matchCat;
+    });
+  }, [participants, searchQuery, selectedCategory]);
+
+  const filteredPrograms = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return programs.filter(prog => {
+      const matchSearch =
+        !q ||
+        prog.name.toLowerCase().includes(q) ||
+        (prog.name_ml || '').toLowerCase().includes(q) ||
+        (prog.item_code || '').toLowerCase().includes(q) ||
+        prog.participants.some(
+          pp =>
+            pp.name.toLowerCase().includes(q) ||
+            (pp.chest_number || '').toLowerCase().includes(q)
+        );
+      const matchCat =
+        selectedCategory === 'All' ||
+        prog.category_codes.includes(selectedCategory) ||
+        prog.participants.some(pp => pp.category_code === selectedCategory);
+      return matchSearch && matchCat;
+    });
+  }, [programs, searchQuery, selectedCategory]);
+
+  const categoryStats = useMemo(() => {
+    if (!unitData) return [];
+    const map: Record<string, { points: number; participants: number }> = {};
+    unitData.participants.forEach((p: any) => {
+      const cat = p.category_code || 'Uncategorized';
+      if (!map[cat]) map[cat] = { points: 0, participants: 0 };
+      
+      map[cat].participants += 1;
+
+      p.registrations.forEach((r: any) => {
+        r.results.forEach((res: any) => {
+          map[cat].points += (res.points_awarded || 0);
+        });
+      });
+    });
+
+    return Object.keys(map)
+      .map(cat => ({
+        category: cat,
+        points: map[cat].points,
+        participants: map[cat].participants,
+      }))
+      .filter(c => c.points > 0 || c.participants > 0)
+      .sort((a, b) => b.participants - a.participants);
+  }, [unitData]);
 
   if (profileQuery.isLoading || leaderboardQuery.isLoading) {
     return (
@@ -176,25 +271,6 @@ export default function PublicUnitProfileScreen() {
     );
   }
 
-  const { participants } = unitData;
-
-  const categories = useMemo(() => {
-    const cats = new Set<string>();
-    participants.forEach(p => {
-      if (p.category_code) cats.add(p.category_code);
-    });
-    return ['All', ...Array.from(cats)].sort();
-  }, [participants]);
-
-  const filteredParticipants = useMemo(() => {
-    return participants.filter(p => {
-      const matchSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          p.chest_number?.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchCat = selectedCategory === 'All' || p.category_code === selectedCategory;
-      return matchSearch && matchCat;
-    });
-  }, [participants, searchQuery, selectedCategory]);
-
   const getParticipantStatus = (p: any) => {
     let maxRank = Infinity;
     let hasResult = false;
@@ -221,31 +297,6 @@ export default function PublicUnitProfileScreen() {
     return { label: `${totalPts} Pts`, color: palette.green, icon: Award };
   };
 
-  const categoryStats = useMemo(() => {
-    if (!unitData) return [];
-    const map: Record<string, { points: number; participants: number }> = {};
-    unitData.participants.forEach((p: any) => {
-      const cat = p.category_code || 'Uncategorized';
-      if (!map[cat]) map[cat] = { points: 0, participants: 0 };
-      
-      map[cat].participants += 1;
-
-      p.registrations.forEach((r: any) => {
-        r.results.forEach((res: any) => {
-          map[cat].points += (res.points_awarded || 0);
-        });
-      });
-    });
-
-    const items = Object.keys(map).map(cat => ({
-      category: cat,
-      points: map[cat].points,
-      participants: map[cat].participants
-    })).filter(c => c.points > 0 || c.participants > 0).sort((a, b) => b.participants - a.participants);
-    
-    return items;
-  }, [unitData]);
-  
   const maxCategoryParticipants = categoryStats.length > 0 ? Math.max(...categoryStats.map(c => c.participants)) : 0;
 
   return (
@@ -267,7 +318,7 @@ export default function PublicUnitProfileScreen() {
           ]}
         >
           <TouchableOpacity onPress={() => router.back()} style={styles.topBack}>
-            <ArrowLeft size={16} color="rgba(255,255,255,0.76)" />
+            <ArrowLeft size={16} color={palette.text} />
             <Text style={styles.topBackText}>Back to Portal</Text>
           </TouchableOpacity>
 
@@ -363,7 +414,7 @@ export default function PublicUnitProfileScreen() {
                           return `${cx + levelR * Math.cos(angle)},${cy + levelR * Math.sin(angle)}`;
                         }).join(' ');
                         return (
-                          <Polygon key={level} points={levelPoints} stroke="rgba(255,255,255,0.08)" strokeWidth="1" fill={level % 2 === 0 ? "rgba(255,255,255,0.02)" : "none"} />
+                          <Polygon key={level} points={levelPoints} stroke="rgba(29,30,32,0.12)" strokeWidth="1" fill={level % 2 === 0 ? "rgba(29,30,32,0.03)" : "none"} />
                         );
                       })}
 
@@ -371,7 +422,7 @@ export default function PublicUnitProfileScreen() {
                       {paddedData.map((_, i) => {
                         const angle = i * angleStep - Math.PI / 2;
                         return (
-                          <Line key={i} x1={cx} y1={cy} x2={cx + r * Math.cos(angle)} y2={cy + r * Math.sin(angle)} stroke="rgba(255,255,255,0.15)" strokeWidth="1" strokeDasharray="3,3" />
+                          <Line key={i} x1={cx} y1={cy} x2={cx + r * Math.cos(angle)} y2={cy + r * Math.sin(angle)} stroke="rgba(29,30,32,0.18)" strokeWidth="1" strokeDasharray="3,3" />
                         );
                       })}
 
@@ -381,7 +432,7 @@ export default function PublicUnitProfileScreen() {
                       {/* Data Points & Labels */}
                       {points.map((p, i) => (
                         <React.Fragment key={i}>
-                          <Circle cx={p.x} cy={p.y} r={3} fill="#030E21" stroke="#F97316" strokeWidth="1.5" />
+                          <Circle cx={p.x} cy={p.y} r={3} fill="#FFFFFF" stroke="#F97316" strokeWidth="1.5" />
                           
                           {/* Invisible hit area for better touch/hover */}
                           <Circle 
@@ -400,7 +451,7 @@ export default function PublicUnitProfileScreen() {
                             <SvgText
                               x={p.labelX}
                               y={p.labelY}
-                              fill={activeChartPoint === i ? "#F97316" : "rgba(255,255,255,0.8)"}
+                              fill={activeChartPoint === i ? "#F97316" : palette.text}
                               fontSize={activeChartPoint === i ? "10" : "9"}
                               fontFamily={activeChartPoint === i ? "Outfit_700Bold" : "Outfit_500Medium"}
                               textAnchor="middle"
@@ -413,9 +464,9 @@ export default function PublicUnitProfileScreen() {
                           {/* Tooltip */}
                           {activeChartPoint === i && (
                             <G x={p.x} y={p.y - 25}>
-                              <Rect x={-50} y={-14} width={100} height={22} fill="#FFFFFF" rx={4} />
+                              <Rect x={-50} y={-14} width={100} height={22} fill="#1D1E20" rx={4} />
                               <SvgText
-                                fill="#030E21"
+                                fill="#FFFFFF"
                                 fontSize="10"
                                 fontFamily="Outfit_700Bold"
                                 textAnchor="middle"
@@ -466,95 +517,222 @@ export default function PublicUnitProfileScreen() {
             })}
           </View>
 
-          <View style={[
-            styles.sectionCard,
-            { marginTop: 20 },
-            {
-              ...Platform.select({
-                web: { 
-                  boxShadow: '0 15px 30px rgba(0, 0, 0, 0.6), 0 5px 20px rgba(16, 185, 129, 0.12)',
-                  backdropFilter: isMobile ? 'none' : 'blur(16px)'
-                },
-                default: { shadowColor: palette.green, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.25, shadowRadius: 12 }
-              }) as any
-            }
-          ]}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Participants ({filteredParticipants.length})</Text>
-            </View>
+          <View style={styles.sectionSwitcherRow}>
+            {[
+              { id: 'all' as const, label: `All (${filteredPrograms.length + filteredParticipants.length})` },
+              { id: 'programs' as const, label: `Programs (${filteredPrograms.length})` },
+              { id: 'participants' as const, label: `Participants (${filteredParticipants.length})` },
+            ].map((tab) => {
+              const active = activeSection === tab.id;
+              return (
+                <TouchableOpacity
+                  key={tab.id}
+                  onPress={() => setActiveSection(tab.id)}
+                  style={[styles.sectionTabBtn, active && styles.sectionTabBtnActive]}
+                >
+                  <Text style={[styles.sectionTabText, active && styles.sectionTabTextActive]}>
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
-            <View style={styles.filterSection}>
-              <View style={styles.searchContainer}>
-                <Search size={18} color="rgba(255,255,255,0.4)" />
-                <TextInput
-                  style={styles.searchInput}
-                  placeholder="Search by name or chest number..."
-                  placeholderTextColor="rgba(255,255,255,0.4)"
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                />
+          <View style={styles.globalFilterCard}>
+            <View style={styles.searchContainer}>
+              <Search size={18} color={palette.muted} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search participants, chest numbers, or programs..."
+                placeholderTextColor={palette.muted}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+              />
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
+              {categories.map(cat => (
+                <TouchableOpacity
+                  key={cat}
+                  style={[styles.categoryPill, selectedCategory === cat && styles.categoryPillActive]}
+                  onPress={() => setSelectedCategory(cat)}
+                >
+                  <Text style={[styles.categoryPillText, selectedCategory === cat && styles.categoryPillTextActive]}>
+                    {cat}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+
+          {(activeSection === 'all' || activeSection === 'programs') && (
+            <View style={[
+              styles.sectionCard,
+              { marginTop: 16 },
+              {
+                ...Platform.select({
+                  web: { 
+                    boxShadow: '0 10px 24px rgba(0, 0, 0, 0.08), 0 4px 14px rgba(11, 112, 184, 0.08)',
+                    backdropFilter: isMobile ? 'none' : 'blur(16px)'
+                  },
+                  default: { shadowColor: palette.blue, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.15, shadowRadius: 10 }
+                }) as any
+              }
+            ]}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Programs & Competitions ({filteredPrograms.length})</Text>
               </View>
-              
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
-                {categories.map(cat => (
-                  <TouchableOpacity
-                    key={cat}
-                    style={[styles.categoryPill, selectedCategory === cat && styles.categoryPillActive]}
-                    onPress={() => setSelectedCategory(cat)}
-                  >
-                    <Text style={[styles.categoryPillText, selectedCategory === cat && styles.categoryPillTextActive]}>
-                      {cat}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
 
-            {filteredParticipants.length === 0 ? (
-              <Text style={styles.emptySectionText}>No participants found.</Text>
-            ) : (
-              filteredParticipants.map((participant, idx) => {
-                const status = getParticipantStatus(participant);
-                const StatusIcon = status.icon;
-                return (
-                  <TouchableOpacity 
-                    key={participant.id}
-                    onPress={() => {
-                      if (participant.profile_slug) {
-                        router.push(`/candidate/${participant.profile_slug}`);
-                      }
-                    }}
+              {filteredPrograms.length === 0 ? (
+                <Text style={styles.emptySectionText}>No registered programs found for this team.</Text>
+              ) : (
+                filteredPrograms.map((program, idx) => (
+                  <View
+                    key={program.item_id}
                     style={[
-                      styles.participantRow,
-                      idx === filteredParticipants.length - 1 && { borderBottomWidth: 0 }
+                      styles.programRow,
+                      idx === filteredPrograms.length - 1 && { borderBottomWidth: 0 }
                     ]}
                   >
-                    <View style={styles.partAvatar}>
-                      {participant.photo_url ? (
-                        <Image source={{ uri: participant.photo_url }} style={styles.partImage} resizeMode="cover" />
-                      ) : (
-                        <UserRound size={20} color={palette.blue} />
-                      )}
-                    </View>
-                    <View style={styles.partMain}>
-                      <Text style={styles.partName} numberOfLines={1}>
-                        {participant.name}
-                      </Text>
-                      <View style={styles.partMetaRow}>
-                        <Text style={styles.partMetaText}>{participant.chest_number}</Text>
-                        <Text style={styles.partDot}>·</Text>
-                        <Text style={styles.partMetaText}>{participant.category_code}</Text>
+                    <View style={styles.programHeaderRow}>
+                      <View style={styles.programTitleWrap}>
+                        <View style={styles.programBadgesRow}>
+                          {program.item_code ? (
+                            <View style={styles.programCodeBadge}>
+                              <Text style={styles.programCodeText}>{program.item_code}</Text>
+                            </View>
+                          ) : null}
+                          <View style={[
+                            styles.programTypeBadge,
+                            program.participation_type === 'group' ? styles.programTypeGroup : styles.programTypeIndividual
+                          ]}>
+                            <Text style={[
+                              styles.programTypeText,
+                              program.participation_type === 'group' ? { color: palette.green } : { color: palette.blue }
+                            ]}>
+                              {program.participation_type === 'group' ? 'Group' : 'Individual'}
+                            </Text>
+                          </View>
+                          {program.category_codes.map((cat) => (
+                            <View key={`${program.item_id}-${cat}`} style={styles.programCatBadge}>
+                              <Text style={styles.programCatText}>{cat}</Text>
+                            </View>
+                          ))}
+                        </View>
+                        <Text style={styles.programName}>{program.name}</Text>
+                        {program.name_ml && program.name_ml !== program.name ? (
+                          <Text style={styles.programNameMl}>{program.name_ml}</Text>
+                        ) : null}
+                      </View>
+                      <View style={styles.programCountBadge}>
+                        <Text style={styles.programCountText}>
+                          {program.participants.length > 0
+                            ? `${program.participants.length} ${program.participants.length === 1 ? 'Participant' : 'Participants'}`
+                            : `${program.registration_count} ${program.registration_count === 1 ? 'Team Entry' : 'Team Entries'}`}
+                        </Text>
                       </View>
                     </View>
-                    <View style={styles.partStatus}>
-                      <StatusIcon size={14} color={status.color} />
-                      <Text style={[styles.partStatusText, { color: status.color }]}>{status.label}</Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })
-            )}
-          </View>
+
+                    {program.participants.length > 0 ? (
+                      <View style={styles.programParticipantsWrap}>
+                        {program.participants.map((pp) => (
+                          <View key={`${program.item_id}-${pp.id}`} style={styles.programMemberChip}>
+                            <Text style={styles.programMemberText}>
+                              {pp.chest_number ? `${pp.chest_number} · ` : ''}{pp.name}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : (
+                      <Text style={styles.programTeamEntryHint}>General team entry</Text>
+                    )}
+                  </View>
+                ))
+              )}
+            </View>
+          )}
+
+          {(activeSection === 'all' || activeSection === 'participants') && (
+            <View style={[
+              styles.sectionCard,
+              { marginTop: 16 },
+              {
+                ...Platform.select({
+                  web: { 
+                    boxShadow: '0 10px 24px rgba(0, 0, 0, 0.08), 0 4px 14px rgba(12, 139, 105, 0.08)',
+                    backdropFilter: isMobile ? 'none' : 'blur(16px)'
+                  },
+                  default: { shadowColor: palette.green, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.15, shadowRadius: 10 }
+                }) as any
+              }
+            ]}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Participants ({filteredParticipants.length})</Text>
+              </View>
+
+              {filteredParticipants.length === 0 ? (
+                <Text style={styles.emptySectionText}>No participants found.</Text>
+              ) : (
+                filteredParticipants.map((participant, idx) => {
+                  const status = getParticipantStatus(participant);
+                  const StatusIcon = status.icon;
+                  const activeRegs = (participant.registrations || []).filter((r) => r.status !== 'rejected');
+                  return (
+                    <TouchableOpacity 
+                      key={participant.id}
+                      onPress={() => {
+                        if (participant.profile_slug) {
+                          router.push(`/candidate/${participant.profile_slug}`);
+                        }
+                      }}
+                      activeOpacity={participant.profile_slug ? 0.7 : 1}
+                      style={[
+                        styles.participantRow,
+                        idx === filteredParticipants.length - 1 && { borderBottomWidth: 0 }
+                      ]}
+                    >
+                      <View style={styles.partAvatar}>
+                        {participant.photo_url ? (
+                          <Image source={{ uri: participant.photo_url }} style={styles.partImage} resizeMode="cover" />
+                        ) : (
+                          <UserRound size={20} color={palette.blue} />
+                        )}
+                      </View>
+                      <View style={styles.partMain}>
+                        <Text style={styles.partName} numberOfLines={1}>
+                          {participant.name}
+                        </Text>
+                        <View style={styles.partMetaRow}>
+                          <Text style={styles.partMetaText}>{participant.chest_number || 'No Chest'}</Text>
+                          <Text style={styles.partDot}>·</Text>
+                          <Text style={styles.partMetaText}>{participant.category_code || 'GEN'}</Text>
+                          <Text style={styles.partDot}>·</Text>
+                          <Text style={styles.partMetaText}>
+                            {activeRegs.length} {activeRegs.length === 1 ? 'Program' : 'Programs'}
+                          </Text>
+                        </View>
+                        {activeRegs.length > 0 && (
+                          <View style={styles.partProgramsWrap}>
+                            {activeRegs.map((reg) => (
+                              <View key={`${participant.id}-${reg.id || reg.item_id}`} style={styles.partProgramChip}>
+                                <Text style={styles.partProgramChipText} numberOfLines={1}>
+                                  {reg.item?.item_code ? `${reg.item.item_code} ` : ''}
+                                  {reg.item?.name || reg.item?.name_ml || 'Program'}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
+                        )}
+                      </View>
+                      <View style={styles.partStatus}>
+                        <StatusIcon size={14} color={status.color} />
+                        <Text style={[styles.partStatusText, { color: status.color }]}>{status.label}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </View>
+          )}
         </ScrollView>
       </LinearGradient>
     </View>
@@ -941,5 +1119,176 @@ const styles = StyleSheet.create({
   categoryPillTextActive: {
     color: '#F4F0F0',
     fontFamily: "Outfit_700Bold",
-  }
+  },
+  sectionSwitcherRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.82)',
+    padding: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+  },
+  sectionTabBtn: {
+    flex: 1,
+    minWidth: 100,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionTabBtnActive: {
+    backgroundColor: '#1D1E20',
+  },
+  sectionTabText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12.5,
+    color: '#5C5B5D',
+  },
+  sectionTabTextActive: {
+    color: '#FFFFFF',
+  },
+  globalFilterCard: {
+    marginTop: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(29, 30, 32, 0.1)',
+    padding: 14,
+    gap: 10,
+  },
+  programRow: {
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(29, 30, 32, 0.07)',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 8,
+  },
+  programHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  programTitleWrap: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  programBadgesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  programCodeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: '#1D1E20',
+  },
+  programCodeText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 10,
+    color: '#FFFFFF',
+  },
+  programTypeBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  programTypeIndividual: {
+    backgroundColor: 'rgba(11, 112, 184, 0.1)',
+    borderColor: 'rgba(11, 112, 184, 0.25)',
+  },
+  programTypeGroup: {
+    backgroundColor: 'rgba(12, 139, 105, 0.1)',
+    borderColor: 'rgba(12, 139, 105, 0.25)',
+  },
+  programTypeText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 10,
+    textTransform: 'uppercase',
+  },
+  programCatBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: '#F2EDEE',
+  },
+  programCatText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 10,
+    color: '#5C5B5D',
+  },
+  programName: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 14.5,
+    color: '#1D1E20',
+  },
+  programNameMl: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12.5,
+    color: '#5C5B5D',
+  },
+  programCountBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: '#F2EDEE',
+    borderWidth: 1,
+    borderColor: 'rgba(29, 30, 32, 0.08)',
+  },
+  programCountText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11,
+    color: '#1D1E20',
+  },
+  programParticipantsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  programMemberChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: 'rgba(11, 112, 184, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(11, 112, 184, 0.18)',
+  },
+  programMemberText: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 11.5,
+    color: '#0B70B8',
+  },
+  programTeamEntryHint: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 11.5,
+    color: '#5C5B5D',
+  },
+  partProgramsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+    marginTop: 6,
+  },
+  partProgramChip: {
+    maxWidth: 220,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    backgroundColor: '#F2EDEE',
+    borderWidth: 1,
+    borderColor: 'rgba(29, 30, 32, 0.08)',
+  },
+  partProgramChipText: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 10.5,
+    color: '#1D1E20',
+  },
 });

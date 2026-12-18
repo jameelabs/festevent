@@ -1,4 +1,5 @@
 import { FILE_LIMITS, uploadService } from '../../../../services/storage/uploadService';
+import { ALLOWED_IMAGE_MIME_TYPES, normalizeUploadExtension, resolveUploadContentType } from '../../../../core/utils/uploadHelpers';
 import { compressImage } from '../Utils/imageCompressor';
 
 const MAX_BACKGROUND_DIMENSION = 4096;
@@ -16,13 +17,12 @@ function throwIfUploadAborted(signal?: AbortSignal): void {
   throw error;
 }
 
-export function getBackgroundExtension(contentType: string): string {
-  switch (contentType.toLowerCase()) {
-    case 'image/png': return 'png';
-    case 'image/webp': return 'webp';
-    case 'image/jpeg': return 'jpg';
-    default: throw new Error('Choose a JPG, PNG, or WebP image.');
+export function getBackgroundExtension(contentType: string, fileName?: string): string {
+  const resolvedMime = resolveUploadContentType(contentType, fileName, '');
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(resolvedMime)) {
+    throw new Error('Choose a JPG, PNG, WebP, GIF, or AVIF image.');
   }
+  return normalizeUploadExtension(fileName, resolvedMime, 'jpg');
 }
 
 export async function uploadPosterBackground(
@@ -41,7 +41,7 @@ export async function uploadPosterBackground(
 ) {
   options.onPhase?.('preparing');
   throwIfUploadAborted(options.signal);
-  const extension = getBackgroundExtension(file.type);
+  const extension = getBackgroundExtension(file.type, file.name);
   if (file.size > FILE_LIMITS.template) {
     throw new Error(`File size exceeds limit for template. Max allowed is ${FILE_LIMITS.template / 1024 / 1024}MB.`);
   }
@@ -52,12 +52,13 @@ export async function uploadPosterBackground(
   throwIfUploadAborted(options.signal);
   options.onPrepared?.(preparedFile);
   options.onPhase?.('uploading');
+  const preparedExtension = normalizeUploadExtension(preparedFile.name || extension, preparedFile.type, extension);
   const metadata = await uploadService.uploadTemplate(
     preparedFile,
     options.festivalId,
     options.tenantId,
     'background',
-    extension,
+    preparedExtension,
     options.onProgress,
     options.signal,
   );

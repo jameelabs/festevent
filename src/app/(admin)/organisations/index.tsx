@@ -1,15 +1,19 @@
 import { coreColor, coreAlpha } from '@/constants/coreTheme';
 import { Modal } from '@/components/ui/CoreModal';
 import { ui } from '@/constants/designSystem';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Alert, Platform, Clipboard, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import { SsfButton } from '../../../components/ui/SsfButton';
 import { SsfCard } from '../../../components/ui/SsfCard';
 import { getPortalCardAccent, getPortalCardColumns, getPortalCardWidth, PORTAL_CARD_GAP } from '../../../components/admin/portalCardLayout';
 import { SsfInput } from '../../../components/ui/SsfInput';
 import { useOrganisations } from '../../../core/hooks/useOrganisations';
-import { ArrowLeft, Plus, Building2, User, Archive, ExternalLink, RefreshCw, RotateCcw, Trash2 } from 'lucide-react-native';
+import { useFestival } from '../../../core/hooks/useFestival';
+import { apiClient } from '../../../core/config/apiClient';
+import { buildTeamStatsByOrganisation } from '../../../core/utils/dataVisibility';
+import { ArrowLeft, Plus, Building2, User, Archive, ExternalLink, RefreshCw, RotateCcw, Trash2, Users, Layers } from 'lucide-react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SsfTableSkeleton } from '../../../components/ui/SsfSkeleton';
 import { useOnboardingEnabled } from '../../../core/hooks/useOnboardingEnabled';
@@ -48,6 +52,8 @@ export default function SubOrganisationsManager() {
     resetCredential,
     isResettingCredential
   } = useOrganisations();
+  const { useActiveFestival } = useFestival();
+  const { data: activeFestival } = useActiveFestival();
   const [showArchived, setShowArchived] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [orgViewMode, setOrgViewMode] = useState<'table' | 'cards'>('table');
@@ -56,6 +62,48 @@ export default function SubOrganisationsManager() {
     const q = searchQuery.trim().toLowerCase();
     return (org.name || '').toLowerCase().includes(q) || (org.admin_email || '').toLowerCase().includes(q);
   });
+
+  const { data: teamActivityRaw } = useQuery({
+    queryKey: ['team_activity_summary', activeFestival?.id ?? 'all', orgs.length],
+    enabled: orgs.length > 0 || archivedOrgs.length > 0,
+    staleTime: 30_000,
+    queryFn: async () => {
+      let partQuery = apiClient
+        .from('participants')
+        .select('id, organisation_id, org_name, name, chest_number, category_code, status, is_terminated')
+        .eq('is_terminated', false)
+        .limit(5000);
+      let regQuery = apiClient
+        .from('registrations')
+        .select('id, item_id, participant_id, group_leader_participant_id, organisation_id, status, is_group_registration, entry_kind')
+        .limit(10000);
+      if (activeFestival?.id) {
+        partQuery = partQuery.eq('festival_id', activeFestival.id);
+        regQuery = regQuery.eq('festival_id', activeFestival.id);
+      }
+      const [partsRes, regsRes, gmRes] = await Promise.all([
+        partQuery,
+        regQuery,
+        apiClient.from('group_members').select('registration_id, participant_id').limit(10000),
+      ]);
+      return {
+        participants: Array.isArray(partsRes.data) ? (partsRes.data as Record<string, unknown>[]) : [],
+        registrations: Array.isArray(regsRes.data) ? (regsRes.data as Record<string, unknown>[]) : [],
+        groupMembers: Array.isArray(gmRes.data) ? (gmRes.data as Record<string, unknown>[]) : [],
+      };
+    },
+  });
+
+  const teamStatsByOrg = useMemo(() => {
+    const allOrgs = [...orgs, ...archivedOrgs];
+    if (!teamActivityRaw || allOrgs.length === 0) return {};
+    return buildTeamStatsByOrganisation({
+      organisations: allOrgs.map((o: any) => ({ id: String(o.id), name: o.name ?? null })),
+      participants: teamActivityRaw.participants,
+      registrations: teamActivityRaw.registrations,
+      groupMembers: teamActivityRaw.groupMembers,
+    });
+  }, [orgs, archivedOrgs, teamActivityRaw]);
 
   // Modal State
   const [modalVisible, setModalVisible] = useState(false);
@@ -395,16 +443,19 @@ export default function SubOrganisationsManager() {
                 count={listedOrgs.length}
                 columns={width >= 768 ? [
                   { label: 'Team / Organisation', flex: 2 },
-                  { label: 'Type', width: 100 },
-                  { label: 'Admin Account', flex: 1.5 },
-                  { label: 'Status', width: 118, align: 'center' },
-                  { label: 'Actions', width: 230, align: 'right' },
+                  { label: 'Participants', width: 108, align: 'center' },
+                  { label: 'Programs', width: 96, align: 'center' },
+                  { label: 'Admin Account', flex: 1.4 },
+                  { label: 'Status', width: 108, align: 'center' },
+                  { label: 'Actions', width: 226, align: 'right' },
                 ] : undefined}
                 summarySegments={[
                   { label: showArchived ? 'Archived' : 'Active', count: listedOrgs.length, color: showArchived ? '#F2A723' : '#0C8B69' },
                 ]}
               >
-                {listedOrgs.map((org: any, idx: number) => (
+                {listedOrgs.map((org: any, idx: number) => {
+                  const orgStats = teamStatsByOrg[org.id] || { participantCount: 0, programCount: 0, registrationCount: 0 };
+                  return (
                   <View
                     key={org.id}
                     {...(Platform.OS === 'web' ? ({ className: 'workos-row' } as any) : {})}
@@ -420,24 +471,38 @@ export default function SubOrganisationsManager() {
                       gap: width >= 768 ? 0 : 8,
                     }}
                   >
-                    <View style={{ flex: 2, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: width >= 768 ? 6 : 0, minWidth: 0 }}>
+                    <TouchableOpacity
+                      onPress={() => !showArchived && router.push(`/unit-profile/${org.id}`)}
+                      activeOpacity={showArchived ? 1 : 0.7}
+                      style={{ flex: 2, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: width >= 768 ? 6 : 0, minWidth: 0 }}
+                    >
                       <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: '#E8F2FF', alignItems: 'center', justifyContent: 'center' }}>
                         <Building2 size={16} color="#007AFF" />
                       </View>
-                      <Text numberOfLines={1} style={{ flex: 1, fontFamily: 'Outfit_600SemiBold', fontSize: 14, color: '#1D1D1F' }}>{org.name}</Text>
-                    </View>
-                    <View style={{ width: width >= 768 ? 100 : undefined, paddingHorizontal: width >= 768 ? 6 : 0 }}>
-                      <View style={{ alignSelf: 'flex-start', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: '#EFEFF4' }}>
-                        <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 10.5, color: '#6E6E73', textTransform: 'uppercase' }}>{org.org_type || 'UNIT'}</Text>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text numberOfLines={1} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 14, color: '#1D1D1F' }}>{org.name}</Text>
+                        <Text numberOfLines={1} style={{ fontFamily: 'Outfit_500Medium', fontSize: 10.5, color: '#86868B', textTransform: 'uppercase' }}>{org.org_type || 'UNIT'}</Text>
+                      </View>
+                    </TouchableOpacity>
+                    <View style={{ width: width >= 768 ? 108 : undefined, paddingHorizontal: width >= 768 ? 6 : 0, alignItems: width >= 768 ? 'center' : 'flex-start' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: '#EBF4FF' }}>
+                        <Users size={12} color="#007AFF" />
+                        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 12, color: '#007AFF' }}>{orgStats.participantCount}</Text>
                       </View>
                     </View>
-                    <View style={{ flex: 1.5, paddingHorizontal: width >= 768 ? 6 : 0, minWidth: 0 }}>
+                    <View style={{ width: width >= 768 ? 96 : undefined, paddingHorizontal: width >= 768 ? 6 : 0, alignItems: width >= 768 ? 'center' : 'flex-start' }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: '#E6F7F1' }}>
+                        <Layers size={12} color="#0C8B69" />
+                        <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 12, color: '#0C8B69' }}>{orgStats.programCount}</Text>
+                      </View>
+                    </View>
+                    <View style={{ flex: 1.4, paddingHorizontal: width >= 768 ? 6 : 0, minWidth: 0 }}>
                       <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 13, color: '#6E6E73' }}>{org.admin_email || '—'}</Text>
                     </View>
-                    <View style={{ width: width >= 768 ? 118 : undefined, paddingHorizontal: width >= 768 ? 6 : 0, alignItems: width >= 768 ? 'center' : 'flex-start' }}>
-                      <WorkOsStatusCell label={showArchived ? 'Archived' : 'Active'} color={showArchived ? 'amber' : 'green'} minWidth={96} style={{ height: 28 }} />
+                    <View style={{ width: width >= 768 ? 108 : undefined, paddingHorizontal: width >= 768 ? 6 : 0, alignItems: width >= 768 ? 'center' : 'flex-start' }}>
+                      <WorkOsStatusCell label={showArchived ? 'Archived' : 'Active'} color={showArchived ? 'amber' : 'green'} minWidth={90} style={{ height: 28 }} />
                     </View>
-                    <View style={{ width: width >= 768 ? 230 : undefined, paddingHorizontal: width >= 768 ? 6 : 0, flexDirection: 'row', justifyContent: 'flex-end', gap: 6 }}>
+                    <View style={{ width: width >= 768 ? 226 : undefined, paddingHorizontal: width >= 768 ? 6 : 0, flexDirection: 'row', justifyContent: 'flex-end', gap: 6 }}>
                       {!showArchived && (
                         <TouchableOpacity
                           onPress={() => router.push(`/unit-profile/${org.id}`)}
@@ -487,12 +552,14 @@ export default function SubOrganisationsManager() {
                       )}
                     </View>
                   </View>
-                ))}
+                  );
+                })}
               </WorkOsGroup>
             ) : (
               <View onLayout={event => setCardsWidth(event.nativeEvent.layout.width)} style={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', gap: PORTAL_CARD_GAP, paddingBottom: 8 }}>
                 {listedOrgs.map((org: any, index: number) => {
                   const accent = getPortalCardAccent(index);
+                  const orgStats = teamStatsByOrg[org.id] || { participantCount: 0, programCount: 0, registrationCount: 0 };
                   const actionStyle = (backgroundColor: string, borderColor: string) => ({
                     flex: 1,
                     minWidth: 70,
@@ -527,6 +594,19 @@ export default function SubOrganisationsManager() {
                           <View style={{ alignSelf: 'flex-start', backgroundColor: '#EFEFF4', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999 }}>
                             <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 10, color: '#6E6E73', textTransform: 'uppercase' }}>{org.org_type || 'UNIT'}</Text>
                           </View>
+                        </View>
+                      </View>
+
+                      <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: '#EBF4FF' }}>
+                          <Users size={13} color="#007AFF" />
+                          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 12, color: '#007AFF' }}>{orgStats.participantCount}</Text>
+                          <Text style={{ fontFamily: 'Outfit_500Medium', fontSize: 11, color: '#4B5563' }}>Participants</Text>
+                        </View>
+                        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: '#E6F7F1' }}>
+                          <Layers size={13} color="#0C8B69" />
+                          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 12, color: '#0C8B69' }}>{orgStats.programCount}</Text>
+                          <Text style={{ fontFamily: 'Outfit_500Medium', fontSize: 11, color: '#4B5563' }}>Programs</Text>
                         </View>
                       </View>
 

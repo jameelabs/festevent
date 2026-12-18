@@ -16,6 +16,7 @@ import { useGetPosterTemplates, useUpsertPosterTemplate, useDeletePosterTemplate
 import { uploadService } from '../../services/storage/uploadService';
 import { useQueryClient } from '@tanstack/react-query';
 import CreateTemplateModal from './PosterStudio/Templates/CreateTemplateModal';
+import { ColorPickerCircle } from '../ui/ColorPickerCircle';
 
 const colors = {
   navy: '#0B1F3A',
@@ -65,6 +66,7 @@ export default function PosterTemplateManager({
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [statusBanner, setStatusBanner] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
   // New template form state
   const [name, setName] = useState('');
@@ -106,6 +108,7 @@ export default function PosterTemplateManager({
 
       setIsUploading(true);
       setUploadProgress(0);
+      setStatusBanner(null);
       try {
         const metadata = await uploadService.uploadTemplate(
           file,
@@ -128,10 +131,10 @@ export default function PosterTemplateManager({
           version: 1,
         });
 
-        alert('Template background uploaded and saved!');
+        setStatusBanner({ tone: 'ok', text: 'Template background uploaded and saved.' });
         setName('');
       } catch (err: any) {
-        alert('Upload failed: ' + err.message);
+        setStatusBanner({ tone: 'err', text: `Upload failed: ${err?.message || 'Unknown error'}` });
       } finally {
         setIsUploading(false);
       }
@@ -141,14 +144,15 @@ export default function PosterTemplateManager({
 
   const handleSaveMappings = async () => {
     if (!selectedTemplate) return;
+    setStatusBanner(null);
     try {
       await upsertTemplate.mutateAsync({
         ...selectedTemplate,
         field_mappings: mappings,
       });
-      alert('Mappings updated successfully!');
+      setStatusBanner({ tone: 'ok', text: 'Mappings updated successfully.' });
     } catch (err: any) {
-      alert('Error updating mappings: ' + err.message);
+      setStatusBanner({ tone: 'err', text: `Error updating mappings: ${err?.message || 'Unknown error'}` });
     }
   };
 
@@ -192,6 +196,29 @@ export default function PosterTemplateManager({
             <Text style={styles.createBtnText}>Create Database Template</Text>
           </TouchableOpacity>
         </View>
+        {statusBanner ? (
+          <View
+            style={{
+              marginTop: 12,
+              paddingHorizontal: 12,
+              paddingVertical: 9,
+              borderRadius: 10,
+              borderWidth: 1,
+              backgroundColor: statusBanner.tone === 'ok' ? '#ECFDF5' : '#FEF2F2',
+              borderColor: statusBanner.tone === 'ok' ? '#A7F3D0' : '#FECACA',
+            }}
+          >
+            <Text
+              style={{
+                fontFamily: 'Outfit_500Medium',
+                fontSize: 12,
+                color: statusBanner.tone === 'ok' ? '#065F46' : '#991B1B',
+              }}
+            >
+              {statusBanner.text}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.layout}>
@@ -222,7 +249,7 @@ export default function PosterTemplateManager({
                       onPress={async () => {
                         if (confirm('Are you sure you want to delete this template?')) {
                           await deleteTemplate.mutateAsync(tpl.id!);
-                          alert('Template deleted.');
+                          setStatusBanner({ tone: 'ok', text: 'Template deleted.' });
                         }
                       }}
                     >
@@ -335,11 +362,20 @@ export default function PosterTemplateManager({
                     </View>
                     <View style={styles.gridCell}>
                       <Text style={styles.cellLabel}>Color (Hex)</Text>
-                      <TextInput
-                        value={mappings[field]?.color ?? '#FFFFFF'}
-                        onChangeText={(v) => handleFieldMappingChange(field, 'color', v)}
-                        style={styles.gridInput}
-                      />
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <ColorPickerCircle
+                          value={mappings[field]?.color ?? '#FFFFFF'}
+                          fallbackColor="#FFFFFF"
+                          size={24}
+                          accessibilityLabel={`Pick ${field} color`}
+                          onChange={(hex) => handleFieldMappingChange(field, 'color', hex)}
+                        />
+                        <TextInput
+                          value={mappings[field]?.color ?? '#FFFFFF'}
+                          onChangeText={(v) => handleFieldMappingChange(field, 'color', v)}
+                          style={[styles.gridInput, { flex: 1, minWidth: 64 }]}
+                        />
+                      </View>
                     </View>
                   </View>
                 </View>

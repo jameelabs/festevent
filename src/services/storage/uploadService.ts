@@ -1,11 +1,15 @@
 import { AssetType, FileMetadata, Visibility } from '../../providers/storage';
 import { storageService } from './storageService';
 import { FILE_LIMITS } from './storageLimits';
+import {
+  ALLOWED_IMAGE_MIME_TYPES,
+  normalizeUploadExtension,
+  resolveUploadContentType,
+} from '../../core/utils/uploadHelpers';
 
 export { FILE_LIMITS } from './storageLimits';
 
 const BUCKET_NAME = process.env.EXPO_PUBLIC_STORAGE_BUCKET || 'festevent-assets';
-const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export const uploadService = {
   /**
@@ -22,8 +26,7 @@ export const uploadService = {
       extStr = 'jpg';
     }
     
-    extStr = extStr.toLowerCase().replace(/[^a-z0-9]/gi, '');
-    if (!extStr) extStr = 'jpg';
+    extStr = normalizeUploadExtension(extStr, '', 'jpg');
     
     // e.g. 1682348123-abc123.jpg
     return `${timestamp}-${randomStr}.${extStr}`;
@@ -45,18 +48,20 @@ export const uploadService = {
   ): Promise<FileMetadata> {
     const size = file.size;
     const limit = FILE_LIMITS[assetType] || 10 * 1024 * 1024;
-    const contentType = file.type || 'application/octet-stream';
+    const fileNameHint = typeof (file as File).name === 'string' && (file as File).name ? (file as File).name : extension;
+    const contentType = resolveUploadContentType(file.type, fileNameHint, 'application/octet-stream');
+    const resolvedExtension = normalizeUploadExtension(extension || fileNameHint, contentType, 'jpg');
     
     if (size > limit) {
       throw new Error(`File size exceeds limit for ${assetType}. Max allowed is ${limit / 1024 / 1024}MB.`);
     }
 
-    if ((assetType === 'profile' || assetType === 'logo' || assetType === 'poster') && !ALLOWED_IMAGE_TYPES.has(contentType)) {
-      throw new Error('Only JPG, PNG, and WEBP image uploads are allowed.');
+    if ((assetType === 'profile' || assetType === 'logo' || assetType === 'poster') && !ALLOWED_IMAGE_MIME_TYPES.has(contentType)) {
+      throw new Error('Only JPG, PNG, WEBP, GIF, and AVIF image uploads are allowed.');
     }
     // Note: Fonts can have varying content types (font/woff2, application/x-font-ttf, etc.), so we skip explicit content-type validation for 'font'.
 
-    const safeFileName = this.generateSafeFileName(extension);
+    const safeFileName = this.generateSafeFileName(resolvedExtension);
     let objectKey = '';
     
     if (assetType === 'template') {
