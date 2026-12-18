@@ -32,6 +32,11 @@ import {
   loadProgramIntakeMapForFestival,
 } from '../utils/participantAndImportRpcs';
 import { handleOperationsAndSuperRpc } from '../utils/operationsAndSuperRpcs';
+import {
+  ensurePointsConfigTables,
+  extractPointsConfigColumns,
+  hydratePointsConfigRow,
+} from '../utils/pointsConfig';
 
 export const rpcRoutes = new Hono<AppContext>();
 
@@ -2009,15 +2014,38 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'save_scoring_configuration': {
-        const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
-        const cfg = (params.p_config && typeof params.p_config === 'object' ? params.p_config : {}) as Record<string, unknown>;
+        if (!authUser) {
+          return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication is required to save points configuration.' } }, 401);
+        }
+        if (authUser.role !== 'admin' && !authUser.is_superadmin) {
+          return c.json({ data: null, error: { code: 'FORBIDDEN', message: 'Administrator access is required to update points configuration.' } }, 403);
+        }
+        await ensurePointsConfigTables(db);
+        const festivalId = asString(params.p_festival_id);
+        if (!festivalId) {
+          throw new Error('Festival ID is required to save points configuration.');
+        }
+        const fest = await db
+          .prepare(`SELECT id, tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`)
+          .bind(festivalId)
+          .first<{ id: string; tenant_id: string }>();
         const existing = await db
           .prepare(`SELECT id, config_version, tenant_id FROM points_config WHERE festival_id = ? ORDER BY config_version DESC LIMIT 1`)
           .bind(festivalId)
           .first<{ id: string; config_version: number; tenant_id: string }>();
-        const nextVersion = (existing?.config_version ?? 0) + 1;
-        const tenantId = existing?.tenant_id || authUser?.tenant_id || 'fe-tenant-0001';
+        const tenantId = fest?.tenant_id || existing?.tenant_id || authUser.tenant_id || 'fe-tenant-0001';
+        if (!authUser.is_superadmin && authUser.tenant_id && tenantId !== authUser.tenant_id) {
+          return c.json({ data: null, error: { code: 'FORBIDDEN', message: 'Cannot modify points configuration for another tenant.' } }, 403);
+        }
+
+        const cfg = (params.p_config && typeof params.p_config === 'object' ? params.p_config : {}) as Record<string, unknown>;
+        const extracted = extractPointsConfigColumns(cfg);
+        const nextVersion = Number(existing?.config_version ?? 0) + 1;
+        const changeReason = asString(params.p_reason);
         const id = generateUuid();
+        const thresholdsJson = JSON.stringify(extracted.thresholds);
+        const configJson = JSON.stringify(extracted.config_json);
+
         const row = await db
           .prepare(
             `INSERT INTO points_config (id, tenant_id, festival_id, config_version, individual_first, individual_second, individual_third, group_first, group_second, group_third, grade_a_plus, grade_a, grade_b, grade_c, thresholds, config_json, change_reason, updated_at)
@@ -2028,23 +2056,46 @@ rpcRoutes.post('/:fn', async (c) => {
             tenantId,
             festivalId,
             nextVersion,
-            asNumber(cfg.individual_first, 5),
-            asNumber(cfg.individual_second, 3),
-            asNumber(cfg.individual_third, 1),
-            asNumber(cfg.group_first, 10),
-            asNumber(cfg.group_second, 6),
-            asNumber(cfg.group_third, 3),
-            asNumber(cfg.grade_a_plus, 5),
-            asNumber(cfg.grade_a, 3),
-            asNumber(cfg.grade_b, 1),
-            asNumber(cfg.grade_c, 0),
-            JSON.stringify(cfg.thresholds || { 'A+': 80, A: 70, B: 60, C: 50 }),
-            JSON.stringify(cfg),
-            asString(params.p_reason),
+            extracted.individual_first,
+            extracted.individual_second,
+            extracted.individual_third,
+            extracted.group_first,
+            extracted.group_second,
+            extracted.group_third,
+            extracted.grade_a_plus,
+            extracted.grade_a,
+            extracted.grade_b,
+            extracted.grade_c,
+            thresholdsJson,
+            configJson,
+            changeReason,
             now,
           )
           .first<Record<string, unknown>>();
-        data = row ? hydrateRow(row) : null;
+
+        // Record immutable version history snapshot
+        try {
+          await db
+            .prepare(
+              `INSERT INTO points_config_versions (id, tenant_id, festival_id, config_version, config_snapshot, change_reason, created_by, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .bind(
+              generateUuid(),
+              tenantId,
+              festivalId,
+              nextVersion,
+              configJson,
+              changeReason,
+              authUser.id ?? null,
+              now,
+            )
+            .run();
+        } catch (versionErr) {
+          console.warn('Could not insert points_config_versions snapshot:', versionErr);
+        }
+
+        data = row ? hydratePointsConfigRow(hydrateRow(row)) : null;
         break;
       }
 
@@ -3584,6 +3635,8 @@ rpcRoutes.post('/:fn', async (c) => {
           .bind(jt.festival_id)
           .first<{ thresholds?: string; config_json?: string }>();
         const parsedThresh = parseJsonObject(pc?.thresholds);
+        const parsedCfg = parseJsonObject(pc?.config_json);
+        const cfgGt = parseJsonObject(parsedCfg.grade_thresholds);
         data = {
           token: jt.token,
           token_id: jt.token_id,
@@ -3593,10 +3646,10 @@ rpcRoutes.post('/:fn', async (c) => {
           judge_id: jt.judge_id,
           tenant_id: jt.tenant_id,
           grade_thresholds: {
-            a_plus: Number(parsedThresh.a_plus ?? parsedThresh['A+'] ?? 80),
-            a: Number(parsedThresh.a ?? parsedThresh['A'] ?? 70),
-            b: Number(parsedThresh.b ?? parsedThresh['B'] ?? 60),
-            c: Number(parsedThresh.c ?? parsedThresh['C'] ?? 50),
+            a_plus: Number(cfgGt.a_plus ?? parsedThresh.a_plus ?? parsedThresh['A+'] ?? 80),
+            a: Number(cfgGt.a ?? parsedThresh.a ?? parsedThresh['A'] ?? 70),
+            b: Number(cfgGt.b ?? parsedThresh.b ?? parsedThresh['B'] ?? 60),
+            c: Number(cfgGt.c ?? parsedThresh.c ?? parsedThresh['C'] ?? 50),
           },
         };
         break;

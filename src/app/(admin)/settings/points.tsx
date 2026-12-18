@@ -47,22 +47,24 @@ export default function PointsSettings() {
   );
   const update = useUpdatePoints();
   const [form, setForm] = useState<FlexiblePointsConfig>(() => normalizePointsConfig());
-  const [hydratedFestivalId, setHydratedFestivalId] = useState<string | null>(null);
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [versions, setVersions] = useState<any[]>([]);
   const [search, setSearch] = useState('');
   const [notice, setNotice] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [competitionPanel, setCompetitionPanel] = useState<{
     mode: 'select' | 'preview' | 'both';
     boost?: 'gradeBoostItemIds' | 'rankBoostItemIds';
     sectionId?: string;
   } | null>(null);
   const [selectionPanelOrderIds, setSelectionPanelOrderIds] = useState<string[] | null>(null);
+  const currentRecordKey = festival?.id ? `${festival.id}:${record?.id ?? 'none'}:${record?.config_version ?? 0}` : null;
   useEffect(() => {
-    if (!festival?.id || isLoading || isFetching || error || hydratedFestivalId === festival.id) return;
+    if (!festival?.id || !currentRecordKey || isLoading || isFetching || error || hydratedKey === currentRecordKey) return;
     setForm(normalizePointsConfig(record));
-    setHydratedFestivalId(festival.id);
-  }, [festival?.id, record, isLoading, isFetching, error, hydratedFestivalId]);
+    setHydratedKey(currentRecordKey);
+  }, [festival?.id, currentRecordKey, record, isLoading, isFetching, error, hydratedKey]);
   useEffect(() => {
     if (!festival?.id) return;
     let active = true;
@@ -70,7 +72,7 @@ export default function PointsSettings() {
       .eq('festival_id', festival.id).order('config_version', { ascending: false }).limit(5)
       .then(({ data }) => { if (active) setVersions(data ?? []); });
     return () => { active = false; };
-  }, [festival?.id, record?.config_version]);
+  }, [festival?.id, record?.config_version, form.version]);
   const errors = useMemo(() => validateFlexiblePointsConfig(form), [form]);
   const generalEnabled = isGeneralCategoryEnabled(festival);
   const enabledCategoryCodes = useMemo(() => new Set(enabledCategories
@@ -199,22 +201,31 @@ export default function PointsSettings() {
   };
   const save = async () => {
     setNotice('');
+    setSaveError('');
     if (!festival || errors.length) return;
     try {
       const savedRecord = await update.mutateAsync({ ...serializePointsConfig(form), festival_id: festival.id, expected_version: form.version, change_reason: reason.trim() || null });
-      setForm(normalizePointsConfig(savedRecord));
-      setReason(''); setNotice('Points configuration saved. Published awards retain their recorded version.');
-    } catch (e) { Alert.alert('Could not save', e instanceof Error ? e.message : 'Please reload and try again.'); }
+      const normalized = normalizePointsConfig(savedRecord);
+      setForm(normalized);
+      setHydratedKey(`${festival.id}:${(savedRecord as any)?.id ?? 'none'}:${(savedRecord as any)?.config_version ?? normalized.version}`);
+      setReason('');
+      setNotice(`Points configuration saved (Version ${normalized.version || form.version + 1}). Published awards retain their recorded version.`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Please reload and try again.';
+      setSaveError(`Could not save points configuration: ${msg}`);
+      Alert.alert('Could not save', msg);
+    }
   };
-  if (isFestivalLoading || isLoading || (!!festival?.id && hydratedFestivalId !== festival.id && !error))
+  if (isFestivalLoading || isLoading || (!!festival?.id && !hydratedKey && !error))
     return <View className="flex-1 items-center justify-center"><ActivityIndicator /></View>;
   if (role !== 'admin' && !is_superadmin) return <View className="p-5"><Text>Administrator access is required.</Text></View>;
   if (error) return <View className="p-5"><Text className="text-core-danger-red-700">Could not load points configuration.</Text><SsfButton label="Retry" onPress={() => refetch()} /></View>;
   return <ScrollView className="flex-1 bg-ssf-bg px-4 py-5" contentContainerStyle={{ paddingBottom: 36 }}>
     <View className="mb-5"><Text className="font-poppins-black text-2xl text-ui-text">Points Configuration</Text>
       <Text className="font-poppins text-xs text-ui-text-muted mt-1">Version {form.version || 'not configured'} · Baseline, grade boost, rank boost and grace fields</Text></View>
+    {!!saveError && <Text accessibilityRole="alert" className="font-poppins text-core-danger-red-700 mb-4">{saveError}</Text>}
     {!!notice && <Text accessibilityRole="alert" className="font-poppins text-core-success-green-800 mb-4">{notice}</Text>}
-    {!record && <Text className="font-poppins text-ui-text-muted mb-4">Enter the baseline rules to enable scoring. No scoring values are filled automatically.</Text>}
+    {!record && form.version === 0 && <Text className="font-poppins text-ui-text-muted mb-4">Enter the baseline rules to enable scoring. No scoring values are filled automatically.</Text>}
     <SsfCard className="mb-4"><Text className="font-poppins-bold text-lg text-ui-text mb-3">Baseline points</Text>
       <Text className="font-poppins-bold text-sm text-ui-text mb-2">Rank points</Text>
       <View className="flex-row gap-3">{ranks.map((label, i) => <Numeric key={label} label={label} value={form.rankPoints[i]} onChange={value => {

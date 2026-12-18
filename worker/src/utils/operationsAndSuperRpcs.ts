@@ -666,10 +666,30 @@ export async function handleOperationsAndSuperRpc(
       const stateKey = `grace_workspace_${festivalId}`;
       const existing = await getSystemEventState(db, stateKey);
       const current = existing?.data ?? {};
+      const latestPointsRow = await db
+        .prepare(`SELECT config_version, config_json FROM points_config WHERE festival_id = ? ORDER BY config_version DESC LIMIT 1`)
+        .bind(festivalId)
+        .first<{ config_version?: number; config_json?: string }>()
+        .catch(() => null);
+      const latestPointsCfg = asObj(latestPointsRow?.config_json);
+      const configuredGraceFields = asArr<{ id?: string; name?: string; max_marks?: number }>(latestPointsCfg.grace_fields)
+        .filter((f) => f && f.id && f.name && Number.isFinite(Number(f.max_marks)))
+        .map((f) => ({ id: String(f.id), name: String(f.name), max_marks: Number(f.max_marks) }));
+      const hasPointsConfig = Boolean(latestPointsRow);
+      const graceEnabled = hasPointsConfig
+        ? latestPointsCfg.enable_grace_marks === true
+        : current.enabled !== false;
+
       const revision = asNum(current.revision, 1);
-      const configVersion = asNum(current.config_version, 1);
-      const fields = asArr<{ id: string; name: string; max_marks: number }>(current.fields);
-      const effectiveFields = fields.length > 0 ? fields : [{ id: 'grace-general', name: 'Grace Marks', max_marks: 10 }];
+      const configVersion = hasPointsConfig
+        ? asNum(latestPointsRow?.config_version, 1)
+        : asNum(current.config_version, 1);
+      const fields = hasPointsConfig
+        ? configuredGraceFields
+        : asArr<{ id: string; name: string; max_marks: number }>(current.fields);
+      const effectiveFields = hasPointsConfig
+        ? fields
+        : (fields.length > 0 ? fields : [{ id: 'grace-general', name: 'Grace Marks', max_marks: 10 }]);
       let entries = asObj(current.entries) as Record<string, Record<string, number>>;
       let nextRevision = revision;
       let lastSubmission = (current.last_submission as Record<string, unknown> | null) ?? null;
@@ -683,7 +703,7 @@ export async function handleOperationsAndSuperRpc(
           tenantId,
           {
             config_version: configVersion,
-            enabled: current.enabled !== false,
+            enabled: graceEnabled,
             fields: effectiveFields,
             entries,
             revision: nextRevision,
@@ -724,7 +744,7 @@ export async function handleOperationsAndSuperRpc(
           tenantId,
           {
             config_version: configVersion,
-            enabled: current.enabled !== false,
+            enabled: graceEnabled,
             fields: effectiveFields,
             entries,
             revision: nextRevision,
@@ -740,7 +760,7 @@ export async function handleOperationsAndSuperRpc(
         handled: true,
         data: {
           config_version: configVersion,
-          enabled: current.enabled !== false,
+          enabled: graceEnabled,
           fields: effectiveFields,
           teams,
           entries,

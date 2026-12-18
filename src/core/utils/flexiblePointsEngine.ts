@@ -50,7 +50,82 @@ const keepDefaultPointMap = (value: any, key: string | undefined): Record<string
   const parsed = boostMap(value);
   return key && Object.prototype.hasOwnProperty.call(parsed, key) ? { [key]: parsed[key] } : {};
 };
-export const normalizePointsConfig = (record?: any): FlexiblePointsConfig => {
+const parseJsonRecord = (raw: unknown): Record<string, any> | null => {
+  if (!raw) return null;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, any>) : null;
+};
+
+export const unwrapPointsConfigRecord = (rawRecord?: any): Record<string, any> | null => {
+  const row = parseJsonRecord(rawRecord);
+  if (!row) return null;
+  const nested = parseJsonRecord(row.config_json);
+  const merged: Record<string, any> = { ...(nested ?? {}) };
+  for (const [key, value] of Object.entries(row)) {
+    if (key === 'config_json') continue;
+    if (value !== undefined && value !== null) {
+      merged[key] = value;
+    } else if (!(key in merged)) {
+      merged[key] = value;
+    }
+  }
+
+  // Fallback for legacy SQL-column-only rows where config_json was empty '{}'
+  const hasFlexibleRanks =
+    Number.isFinite(configurationNumber(merged.rank_1_points)) ||
+    Number.isFinite(configurationNumber(merged.rank_2_points)) ||
+    Number.isFinite(configurationNumber(merged.rank_3_points));
+  if (!hasFlexibleRanks) {
+    if (Number.isFinite(configurationNumber(merged.individual_first))) merged.rank_1_points = merged.individual_first;
+    if (Number.isFinite(configurationNumber(merged.individual_second))) merged.rank_2_points = merged.individual_second;
+    if (Number.isFinite(configurationNumber(merged.individual_third))) merged.rank_3_points = merged.individual_third;
+  }
+
+  const existingThresholds = parseJsonRecord(merged.grade_thresholds);
+  const legacyThresholds = parseJsonRecord(merged.thresholds);
+  if (!existingThresholds && legacyThresholds) {
+    merged.grade_thresholds = {
+      a_plus: legacyThresholds.a_plus ?? legacyThresholds['A+'],
+      a: legacyThresholds.a ?? legacyThresholds.A,
+      b: legacyThresholds.b ?? legacyThresholds.B,
+      c: legacyThresholds.c ?? legacyThresholds.C,
+    };
+  }
+
+  const parsedBrackets = parseBrackets(merged.point_brackets);
+  if (parsedBrackets.length === 0) {
+    const legacyGrades: GradePoints = [
+      configurationNumber(merged.grade_a_plus),
+      configurationNumber(merged.grade_a),
+      configurationNumber(merged.grade_b),
+      configurationNumber(merged.grade_c),
+    ];
+    if (legacyGrades.every(Number.isFinite)) {
+      merged.point_brackets = [
+        {
+          key: 'default',
+          label: 'Default grade points',
+          min: 1,
+          max: null,
+          points: legacyGrades,
+          enabled: true,
+        },
+      ];
+    }
+  }
+
+  return merged;
+};
+
+export const normalizePointsConfig = (rawRecord?: any): FlexiblePointsConfig => {
+  const record = unwrapPointsConfigRecord(rawRecord);
   const brackets = singleDefaultBracket(parseBrackets(record?.point_brackets));
   const separateGroupBrackets = record?.separate_group_brackets === true;
   const groupBrackets = separateGroupBrackets ? singleDefaultBracket(parseBrackets(record?.group_point_brackets)) : brackets;
@@ -71,13 +146,14 @@ export const normalizePointsConfig = (record?: any): FlexiblePointsConfig => {
     points: [0, 1, 2].map(i => configurationNumber(section.points?.[i])) as [number, number, number],
   })) : [{ id: 'legacy-rank-section', itemIds: array(record?.rank_boost_item_ids),
     points: [0, 1, 2].map(i => configurationNumber(record?.rank_boost_points?.[i])) as [number, number, number] }];
+  const gt = parseJsonRecord(record?.grade_thresholds);
   return {
     // Legacy mode remains metadata; it never supplies numerical scoring rules.
     mode: ['official', 'hybrid', 'custom'].includes(record?.points_mode) ? record.points_mode : 'custom',
     rankPoints: [record?.rank_1_points, record?.rank_2_points, record?.rank_3_points].map(configurationNumber) as [number, number, number],
     thresholds: {
-      aPlus: configurationNumber(record?.grade_thresholds?.a_plus), a: configurationNumber(record?.grade_thresholds?.a),
-      b: configurationNumber(record?.grade_thresholds?.b), c: configurationNumber(record?.grade_thresholds?.c),
+      aPlus: configurationNumber(gt?.a_plus), a: configurationNumber(gt?.a),
+      b: configurationNumber(gt?.b), c: configurationNumber(gt?.c),
     },
     brackets, groupBrackets,
     separateGroupBrackets,
@@ -89,7 +165,7 @@ export const normalizePointsConfig = (record?: any): FlexiblePointsConfig => {
     autoBracketSelection: record?.auto_bracket_selection === true, allowBracketOverride: false,
     rule12Enabled: record?.less_than_3_teams_rule === true, rule12MinTeams: configurationNumber(record?.rule12_min_teams),
     rule12Behavior: record?.rule12_behavior ?? null, enableGraceMarks: record?.enable_grace_marks === true,
-    version: Number.isInteger(record?.config_version) ? record.config_version : 0,
+    version: Number.isInteger(Number(record?.config_version)) && Number(record?.config_version) > 0 ? Number(record?.config_version) : 0,
     gradeBoostPoints, groupGradeBoostPoints,
     rankBoostPoints: [0, 1, 2].map(i => configurationNumber(record?.rank_boost_points?.[i])) as [number, number, number],
     gradeBoostItemIds: array(record?.grade_boost_item_ids), rankBoostItemIds: array(record?.rank_boost_item_ids),

@@ -104,8 +104,13 @@ export const useFestival = () => {
         if (!tenant_id) throw new Error('Tenant is required to update points configuration');
         return festivalSettingsService.updatePointsConfig<PointsConfigRecord>(tenant_id, payload);
       },
-      onSuccess: (data) => {
-        queryClient.invalidateQueries({ queryKey: ['points-config', data.festival_id] });
+      onSuccess: (data, variables) => {
+        const fid = data?.festival_id || variables?.festival_id;
+        if (fid) {
+          queryClient.setQueryData(['points-config', fid], data);
+          queryClient.invalidateQueries({ queryKey: ['points-config', fid] });
+          queryClient.invalidateQueries({ queryKey: ['grace-workspace', fid] });
+        }
       },
     });
   };

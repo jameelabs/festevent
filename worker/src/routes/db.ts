@@ -7,6 +7,7 @@ import {
   resolveOrganisationInsertTenantId,
 } from '../utils/organisations';
 import { ensureTableSchema, isMissingSchemaFeatureError } from '../utils/schemaSync';
+import { hydratePointsConfigRow } from '../utils/pointsConfig';
 
 export const dbRoutes = new Hono<AppContext>();
 
@@ -766,7 +767,10 @@ dbRoutes.get('/:table', async (c) => {
       await ensureTableSchema(c.env.DB, table, true);
       rowsResult = await executeSelect();
     }
-    let rows = (rowsResult.results ?? []).map(hydrateRow);
+    let rows = (rowsResult.results ?? []).map((raw) => {
+      const hydrated = hydrateRow(raw);
+      return table === 'points_config' ? hydratePointsConfigRow(hydrated) : hydrated;
+    });
 
     if (parsedSelect.relations.length > 0) {
       rows = await hydrateRelations(c.env.DB, table, rows, parsedSelect.relations, relationFilters);
