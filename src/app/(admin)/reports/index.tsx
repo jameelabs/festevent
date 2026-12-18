@@ -12,16 +12,14 @@ import { ui } from '@/constants/designSystem';
 import { loadAdminExportGroupMembers, loadAdminExportPeople, loadAdminExportRegistrations, loadAdminExportTeams, loadAdminParticipantCategories, loadAdminTeamExportRegistrations } from '@/services/adminParticipantListService';
 import type { ExportAssignment, ExportItem, ExportParticipant } from '@/services/participantExportService';
 import { scheduleService } from '@/services/scheduleService';
+import { categoriesMatch, parseCategoryCodes } from '@/core/utils/dataVisibility';
 
 type ReportKind = 'program_list' | 'team_items' | 'participant_slips' | 'team_results' | 'podium_winners' | 'festival_schedule' | 'venue_schedule' | 'organisation_schedule' | 'blank_schedule' | 'team_attendance' | 'chance_sheet';
 
-const CATEGORY_EQUIVALENTS: Record<string, string> = {
-  JUNIOR: 'JR', JR: 'JR', SENIOR: 'SR', SR: 'SR', CAMPUS: 'CA', CA: 'CA', GENERAL: 'GN', GN: 'GN',
-};
-
 function itemHasCategory(item: ExportItem, selectedCategory: string) {
-  const target = CATEGORY_EQUIVALENTS[selectedCategory.trim().toUpperCase()] || selectedCategory.trim().toUpperCase();
-  return item.category_codes?.some((code) => (CATEGORY_EQUIVALENTS[code.trim().toUpperCase()] || code.trim().toUpperCase()) === target) ?? false;
+  return parseCategoryCodes(item.category_codes).some((code) =>
+    categoriesMatch(code, selectedCategory) || code.trim().toUpperCase() === selectedCategory.trim().toUpperCase()
+  );
 }
 
 function itemMatchesStageType(item: ExportItem, scope: 'all' | 'off_stage' | 'on_stage') {
@@ -114,16 +112,28 @@ export default function ReportsAndPrintouts() {
     item_code: row.item_code,
     item_name_en: row.item_name_en,
     item_name_ml: row.item_name_ml,
-    category_codes: Array.isArray(row.category_codes) ? row.category_codes : row.category_codes ? [row.category_codes] : [],
+    category_codes: parseCategoryCodes(row.category_codes),
     item_type: row.item_type,
     participation_type: row.participation_type,
   })).sort((a, b) => `${a.item_code || ''} ${a.item_name_en || a.item_name_ml || ''}`.localeCompare(`${b.item_code || ''} ${b.item_name_en || b.item_name_ml || ''}`)), [rawItems]);
   const categoryOptions = useMemo(() => {
-    const values = festival?.festival_template === 'college_fest'
+    const baseValues = festival?.festival_template === 'college_fest'
       ? festivalCategories.map((entry: any) => ({ value: entry.code, label: entry.name }))
       : (legacyCategoriesQuery.data ?? []).map((code) => ({ value: code, label: code }));
-    return [{ value: 'All', label: 'All categories' }, ...values.filter((entry) => entry.value.toLowerCase() !== 'gn')];
-  }, [festival?.festival_template, festivalCategories, legacyCategoriesQuery.data]);
+    const seen = new Set(baseValues.map((entry) => entry.value.trim().toUpperCase()));
+    const itemCategoryExtras: { value: string; label: string }[] = [];
+    for (const item of items) {
+      for (const code of item.category_codes ?? []) {
+        const cleaned = code.trim();
+        const key = cleaned.toUpperCase();
+        if (!cleaned || key === 'GN' || seen.has(key)) continue;
+        seen.add(key);
+        itemCategoryExtras.push({ value: cleaned, label: cleaned });
+      }
+    }
+    const merged = [...baseValues, ...itemCategoryExtras].filter((entry) => entry.value.toLowerCase() !== 'gn');
+    return [{ value: 'All', label: 'All categories' }, ...merged];
+  }, [festival?.festival_template, festivalCategories, legacyCategoriesQuery.data, items]);
   const programOptions = useMemo(() => [{ value: 'All', label: 'All permitted programs' }, ...items.map((item) => ({
     value: item.id,
     label: `${item.item_code ? `${item.item_code} · ` : ''}${item.item_name_en || item.item_name_ml || 'Unnamed program'}${item.category_codes?.length ? ` · ${item.category_codes.join(', ')}` : ''}`,

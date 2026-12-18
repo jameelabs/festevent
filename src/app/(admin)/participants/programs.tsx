@@ -27,7 +27,8 @@ import { invalidateCodeLetters } from '../../../core/utils/invalidateCodeLetters
 import { matchesCompetitionCategory } from '../../../core/utils/groupParticipation';
 import { programReadService, programCacheOptions, programDetailCacheOptions, type ProgramItem, type ProgramCard } from '../../../services/programReadService';
 import { isLegacyGeneralCategoryCode } from '../../../core/utils/generalCategory';
-import { categoriesMatch } from '../../../core/utils/dataVisibility';
+import { categoriesMatch, gendersMatch } from '../../../core/utils/dataVisibility';
+import { invalidateFestivalCaches } from '../../../core/utils/invalidateFestivalCaches';
 import { teamSubstitutionService } from '../../../services/teamSubstitutionService';
 import { exportSubstitutionRequestsPdf } from '../../../services/teamSubstitutionPdfService';
 
@@ -63,6 +64,7 @@ export default function ProgramsScreen() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
   const [participantCategoryFilter, setParticipantCategoryFilter] = useState('All categories');
+  const [showAllCategoriesInModal, setShowAllCategoriesInModal] = useState(false);
   const [typeFilter, setTypeFilter] = useState('All types');
   const [stageFilter, setStageFilter] = useState('All stages');
   const [statusFilter, setStatusFilter] = useState('All statuses');
@@ -162,10 +164,7 @@ export default function ProgramsScreen() {
   const visibleOrganisations = detailQuery;
   const visibleOrganisationIds = useMemo(() => new Set(detailQuery.data?.organisation_ids ?? []), [detailQuery.data]);
   const invalidateProgramReads = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['program-cards', visibilityTenantId, festival?.id] }),
-      queryClient.invalidateQueries({ queryKey: ['program-detail', visibilityTenantId, festival?.id] }),
-    ]);
+    await invalidateFestivalCaches(queryClient, ['registrations', 'items']);
   };
   useCodeLetterUpdates(festival?.id ? `festival:${festival.id}` : null, () => Promise.all([
     invalidateCodeLetters(queryClient, { festivalId: festival?.id }),
@@ -231,29 +230,26 @@ export default function ProgramsScreen() {
     }
   }, [pageQuery.data, page]);
 
-  const eligibleParticipants = useMemo(() => (participants as any[]).filter(person => {
+  const allFestivalEligibleParticipants = useMemo(() => (participants as any[]).filter(person => {
     if (person.festival_id && festival?.id && person.festival_id !== festival.id) return false;
     if (person.status === 'rejected' || person.is_terminated) return false;
     if (visibleOrganisationIds.size > 0 && person.organisation_id && !visibleOrganisationIds.has(person.organisation_id)) {
       return false;
     }
+    return gendersMatch(activeCard?.item.gender, person.gender);
+  }), [participants, festival?.id, visibleOrganisationIds, activeCard?.item.gender]);
+
+  const eligibleParticipants = useMemo(() => {
+    if (showAllCategoriesInModal || activeCard?.kind === 'general_team') {
+      return allFestivalEligibleParticipants;
+    }
     const targetCat = activeCard?.category || '';
-    const catMatches =
-      !targetCat ||
+    if (!targetCat) return allFestivalEligibleParticipants;
+    return allFestivalEligibleParticipants.filter(person =>
       matchesCompetitionCategory(String(person.category_code || ''), targetCat, person.is_post_hs_religious === true, festivalCategories) ||
-      categoriesMatch(String(person.category_code || ''), targetCat);
-    if (!catMatches) return false;
-    const itemGender = String(activeCard?.item.gender || '').trim().toLowerCase();
-    const personGender = String(person.gender || '').trim().toLowerCase();
-    const genderMatches =
-      !itemGender ||
-      itemGender === 'all' ||
-      itemGender === 'both' ||
-      itemGender === 'any' ||
-      !personGender ||
-      itemGender === personGender;
-    return genderMatches;
-  }), [participants, festival?.id, visibleOrganisationIds, activeCard?.category, activeCard?.item.gender, festivalCategories]);
+      categoriesMatch(String(person.category_code || ''), targetCat)
+    );
+  }, [allFestivalEligibleParticipants, showAllCategoriesInModal, activeCard?.kind, activeCard?.category, festivalCategories]);
   const currentRegistrations = entries.data ?? [];
   const participantById = useMemo(() => new Map((participants as any[]).map(person => [person.id, person])), [participants]);
   const itemAssignmentsByTeam = useMemo(() => {
@@ -268,13 +264,19 @@ export default function ProgramsScreen() {
     });
     return counts;
   }, [festivalRegistrations, participantById]);
-  const activeAssignedRegistrations = useMemo(() => festivalRegistrations.filter((row: any) =>
-    activeCard?.kind === 'participant' && row.item_id === activeCard.item.id && row.participant_id && row.status !== 'rejected'
-      && (
-        matchesCompetitionCategory(String(participantById.get(row.participant_id)?.category_code || ''), activeCard.category, false, festivalCategories) ||
-        categoriesMatch(String(participantById.get(row.participant_id)?.category_code || ''), activeCard.category)
-      )
-  ), [festivalRegistrations, activeCard, participantById, festivalCategories]);
+  const activeAssignedRegistrations = useMemo(() => festivalRegistrations.filter((row: any) => {
+    if (activeCard?.kind !== 'participant' || row.item_id !== activeCard.item.id || !row.participant_id || row.status === 'rejected' || row.status === 'cancelled') {
+      return false;
+    }
+    const assignedPerson = participantById.get(row.participant_id);
+    if (!assignedPerson?.category_code) return true;
+    const itemCodes = Array.isArray(activeCard.item.category_codes) ? activeCard.item.category_codes : [];
+    if (itemCodes.length <= 1) return true;
+    return (
+      matchesCompetitionCategory(String(assignedPerson.category_code || ''), activeCard.category, false, festivalCategories) ||
+      categoriesMatch(String(assignedPerson.category_code || ''), activeCard.category)
+    );
+  }), [festivalRegistrations, activeCard, participantById, festivalCategories]);
   const activeItemAssignmentsByTeam = activeCard?.kind === 'participant'
     ? itemAssignmentsByTeam.get(activeCard.item.id) ?? new Map<string, number>()
     : new Map<string, number>();
@@ -436,14 +438,14 @@ export default function ProgramsScreen() {
   };
 
   const openCard = (card: typeof programCards[number], mode: 'details' | 'assign') => {
-    setActiveCard(card); setCardModalMode(mode); setSelectedIds([]); setConfirmDeselect(false); setSearch(''); setParticipantCategoryFilter('All categories'); setError(''); setNotice('');
+    setActiveCard(card); setCardModalMode(mode); setSelectedIds([]); setConfirmDeselect(false); setSearch(''); setParticipantCategoryFilter('All categories'); setShowAllCategoriesInModal(false); setError(''); setNotice('');
   };
   const visibleParticipants = (cardModalMode === 'details'
     ? activeAssignedParticipants
     : [...activeAssignedParticipants, ...eligibleParticipants.filter(person => !activeAssignedIds.has(person.id))])
     .filter(person =>
     (participantCategoryFilter === 'All categories' || normalizedCategory(String(person.category_code || '')) === participantCategoryFilter)
-      && `${person.name ?? ''} ${person.chest_number ?? ''} ${person.organisations?.name ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()));
+      && `${person.name ?? ''} ${person.chest_number ?? ''} ${person.organisations?.name ?? person.org_name ?? ''}`.toLowerCase().includes(search.trim().toLowerCase()));
   const participantCategoryOptions = Array.from(new Set(eligibleParticipants
     .map(person => normalizedCategory(String(person.category_code || ''))).filter(Boolean))).sort();
   const deactivateItem = async () => {
@@ -747,10 +749,34 @@ export default function ProgramsScreen() {
           </> : <>
           {activeCard?.kind === 'general_team' && <Text className="mb-2 font-poppins text-xs text-ui-text-muted">Choose {requiredMin}{requiredMax > requiredMin ? `–${requiredMax}` : ''} eligible members from one team. The first selected member becomes the leader.</Text>}
           {activeCard?.kind === 'general_team' && selectedIds.length > 0 && <Text className="mb-2 font-poppins-bold text-xs text-core-success-emerald-800">Leader: {participantById.get(selectedIds[0])?.name || 'Participant'} · {participantById.get(selectedIds[0])?.chest_number || 'No chest number'}</Text>}
-          {activeCard?.kind === 'participant' && <Text className="mb-2 font-poppins text-xs text-ui-text-muted">{cardModalMode === 'details' ? `Showing only participants assigned to this ${activeCard.category} program.` : `Showing only ${activeCard.category} participants. Existing assignments appear first.`}</Text>}
+          {activeCard?.kind === 'participant' && (
+            <View className="mb-2 flex-row flex-wrap items-center justify-between gap-2">
+              <Text className="flex-1 font-poppins text-xs text-ui-text-muted">
+                {cardModalMode === 'details'
+                  ? `Showing participants assigned to this ${activeCard.category} program.`
+                  : showAllCategoriesInModal
+                    ? `Showing all festival participants (${allFestivalEligibleParticipants.length}). Existing assignments appear first.`
+                    : `Showing ${activeCard.category} participants. Existing assignments appear first.`}
+              </Text>
+              {cardModalMode === 'assign' && allFestivalEligibleParticipants.length > 0 && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setShowAllCategoriesInModal((prev) => !prev);
+                    setParticipantCategoryFilter('All categories');
+                  }}
+                  className={`rounded-full border px-2.5 py-1 ${showAllCategoriesInModal ? 'border-button-border bg-button-primary' : 'border-ui-border bg-core-surface-white'}`}
+                >
+                  <Text className={`font-poppins-bold text-[11px] ${showAllCategoriesInModal ? 'text-button-foreground' : 'text-ui-text'}`}>
+                    {showAllCategoriesInModal ? `Filter to ${activeCard.category}` : `Show all categories (${allFestivalEligibleParticipants.length})`}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
           {activeCard?.kind === 'participant' && activeParticipantLimit != null && <View className={`mb-2 rounded-lg border p-2 ${overLimitTeamCount ? 'border-core-danger-soft-red-200 bg-core-danger-soft-red-50' : 'border-ui-border bg-core-surface-muted-slate-100'}`}><Text className={`font-poppins-bold text-xs ${overLimitTeamCount ? 'text-core-danger-red-700' : 'text-ui-text'}`}>{overLimitTeamCount ? `${overLimitTeamCount} team(s) exceed the limit of ${activeParticipantLimit}. Existing assignments can be deselected here.` : `Maximum ${activeParticipantLimit} participant(s) per team.`}</Text></View>}
           <View className="mb-2 h-10 flex-row items-center rounded-lg border border-ui-border px-3"><Search size={15} color={coreColor("#64748B", 'textMuted')}/><TextInput value={search} onChangeText={setSearch} placeholder="Search name, chest number or organisation" className="ml-2 flex-1 font-poppins text-sm outline-none" /></View>
-          {activeCard?.kind === 'general_team' && <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-2 max-h-10 flex-none"><View className="flex-row items-center gap-2"><TouchableOpacity onPress={() => setParticipantCategoryFilter('All categories')} className={`rounded-full border px-3 py-2 ${participantCategoryFilter === 'All categories' ? 'border-button-border bg-button-primary' : 'border-ui-border bg-core-surface-white'}`}><Text className={`font-poppins-bold text-xs ${participantCategoryFilter === 'All categories' ? 'text-button-foreground' : 'text-ui-text'}`}>All categories</Text></TouchableOpacity>{participantCategoryOptions.map(category => <TouchableOpacity key={category} onPress={() => setParticipantCategoryFilter(category)} className={`rounded-full border px-3 py-2 ${participantCategoryFilter === category ? 'border-button-border bg-button-primary' : 'border-ui-border bg-core-surface-white'}`}><Text className={`font-poppins-bold text-xs ${participantCategoryFilter === category ? 'text-button-foreground' : 'text-ui-text'}`}>{category}</Text></TouchableOpacity>)}</View></ScrollView>}
+          {(activeCard?.kind === 'general_team' || showAllCategoriesInModal) && <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-2 max-h-10 flex-none"><View className="flex-row items-center gap-2"><TouchableOpacity onPress={() => setParticipantCategoryFilter('All categories')} className={`rounded-full border px-3 py-2 ${participantCategoryFilter === 'All categories' ? 'border-button-border bg-button-primary' : 'border-ui-border bg-core-surface-white'}`}><Text className={`font-poppins-bold text-xs ${participantCategoryFilter === 'All categories' ? 'text-button-foreground' : 'text-ui-text'}`}>All categories</Text></TouchableOpacity>{participantCategoryOptions.map(category => <TouchableOpacity key={category} onPress={() => setParticipantCategoryFilter(category)} className={`rounded-full border px-3 py-2 ${participantCategoryFilter === category ? 'border-button-border bg-button-primary' : 'border-ui-border bg-core-surface-white'}`}><Text className={`font-poppins-bold text-xs ${participantCategoryFilter === category ? 'text-button-foreground' : 'text-ui-text'}`}>{category}</Text></TouchableOpacity>)}</View></ScrollView>}
           <Text className="mb-2 font-poppins text-xs text-ui-text-muted">{visibleParticipants.length} participants{cardModalMode === 'assign' ? ` · ${selectedIds.length} selected` : ''}</Text>
           {cardModalMode === 'assign' && activeCard?.kind === 'participant' && <View className="mb-1 flex-row gap-3"><TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: activeParticipantLimit != null || saving }} disabled={activeParticipantLimit != null || saving} onPress={selectAllEligibleWithoutLimit} className={`min-h-10 justify-center ${activeParticipantLimit != null ? 'opacity-40' : ''}`}><Text className="font-poppins-bold text-xs text-core-success-emerald-800">Select all eligible</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" disabled={saving} onPress={() => setSelectedIds([])} className="min-h-10 justify-center"><Text className="font-poppins-bold text-xs text-ui-text-muted">Clear selection</Text></TouchableOpacity></View>}
           <ScrollView className="min-h-0 flex-1" style={{ flex: 1, minHeight: 80 }} keyboardShouldPersistTaps="handled">
@@ -769,10 +795,23 @@ export default function ProgramsScreen() {
                     {alreadyAssigned && !chosen && <Check size={12} color={coreColor('#047857', 'success')}/>}
                   </View>
                 </View>
-                <View className="min-w-0 flex-1 py-1"><Text className="font-poppins-bold text-[12px] leading-4 text-ui-text" numberOfLines={1}>{person.name}</Text><Text className="font-poppins text-[10px] leading-3.5 text-ui-text-muted" numberOfLines={1}>{person.chest_number || 'No chest number'} · {person.organisations?.name || 'Organisation unavailable'}{activeCard?.kind === 'general_team' ? ` · ${person.category_code || 'No category'}` : ''}</Text></View>
+                <View className="min-w-0 flex-1 py-1"><Text className="font-poppins-bold text-[12px] leading-4 text-ui-text" numberOfLines={1}>{person.name}</Text><Text className="font-poppins text-[10px] leading-3.5 text-ui-text-muted" numberOfLines={1}>{person.chest_number || 'No chest number'} · {person.organisations?.name || person.org_name || 'No organisation'}{(activeCard?.kind === 'general_team' || showAllCategoriesInModal) ? ` · ${person.category_code || 'No category'}` : ''}</Text></View>
                 {alreadyAssigned && cardModalMode === 'assign' && <Text className="ml-1 font-poppins-bold text-[9px] text-core-success-emerald-800">Assigned</Text>}
               </TouchableOpacity>;
-            }) : <Text className="py-4 font-poppins text-sm text-ui-text-muted">No eligible participants in this category.</Text>}
+            }) : (
+              <View className="py-4">
+                <Text className="font-poppins text-sm text-ui-text-muted">No eligible participants in this category.</Text>
+                {cardModalMode === 'assign' && activeCard?.kind === 'participant' && !showAllCategoriesInModal && allFestivalEligibleParticipants.length > 0 && (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    onPress={() => setShowAllCategoriesInModal(true)}
+                    className="mt-2 self-start rounded-lg border border-ui-border bg-core-surface-white px-3 py-2"
+                  >
+                    <Text className="font-poppins-bold text-xs text-ui-text">Show all {allFestivalEligibleParticipants.length} festival participants</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
           </ScrollView>
           </>}
           {!!error && <Text className="my-2 font-poppins text-xs text-core-danger-red-700">{error}</Text>}{!!notice && <Text className="my-2 font-poppins text-xs text-core-success-emerald-700">{notice}</Text>}

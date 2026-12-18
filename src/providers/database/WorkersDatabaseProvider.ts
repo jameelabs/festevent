@@ -1,6 +1,7 @@
 import { apiClient } from '../../core/config/apiClient';
 import { CompetitionItemUpdate, DatabaseProvider, ListResult, PublicCandidateSearchPage, QueryResult } from './DatabaseProvider';
 import { CompetitionPublication, competitionArguments } from '../../types/scoring';
+import { isItemActiveFlag, parseCategoryCodes } from '../../core/utils/dataVisibility';
 
 const normalizeError = (error: any): QueryResult<never>['error'] => {
   if (!error) return null;
@@ -59,12 +60,15 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
   async getActiveItemCodes(festivalId: string): Promise<ListResult<{ item_code: string }>> {
     const { data, error } = await apiClient
       .from('items')
-      .select('item_code')
-      .eq('festival_id', festivalId)
-      .eq('is_active', true);
+      .select('item_code, is_active')
+      .eq('festival_id', festivalId);
+
+    const active = ((data as any[]) ?? [])
+      .filter((row) => isItemActiveFlag(row?.is_active) && row?.item_code)
+      .map((row) => ({ item_code: String(row.item_code) }));
 
     return {
-      data: data ?? [],
+      data: active,
       error: normalizeError(error),
     };
   }
@@ -73,10 +77,17 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
     const { data, error } = await apiClient
       .from('items')
       .select('*')
-      .eq('festival_id', festivalId)
-      .eq('is_active', true);
-      
-    return { data: (data as T[]) ?? [], error: normalizeError(error) };
+      .eq('festival_id', festivalId);
+
+    const normalized = ((data as any[]) ?? [])
+      .filter((row) => isItemActiveFlag(row?.is_active))
+      .map((row) => ({
+        ...row,
+        is_active: true,
+        category_codes: parseCategoryCodes(row?.category_codes),
+      }));
+
+    return { data: normalized as T[], error: normalizeError(error) };
   }
 
   async getSelectableItems<T = any>(festivalId: string, tenantId: string): Promise<ListResult<T>> {
@@ -85,7 +96,12 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
       .select('*')
       .eq('festival_id', festivalId)
       .eq('tenant_id', tenantId);
-    return { data: (data as T[]) ?? [], error: normalizeError(error) };
+    const normalized = ((data as any[]) ?? []).map((row) => ({
+      ...row,
+      is_active: isItemActiveFlag(row?.is_active),
+      category_codes: parseCategoryCodes(row?.category_codes),
+    }));
+    return { data: normalized as T[], error: normalizeError(error) };
   }
 
   async updateCompetitionItem(input: CompetitionItemUpdate): Promise<QueryResult<void>> {
@@ -545,7 +561,7 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
         recentRegistrationsQuery = recentRegistrationsQuery.eq('tenant_id', tenantId);
       }
 
-      if (organisationIds.length > 0) {
+      if (!activeFest?.id && organisationIds.length > 0) {
         pQuery = pQuery.in('organisation_id', organisationIds);
         recentPQuery = recentPQuery.in('organisation_id', organisationIds);
         partsQuery = partsQuery.in('organisation_id', organisationIds);

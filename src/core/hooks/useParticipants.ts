@@ -4,6 +4,7 @@ import { stageManagementService } from '../../services/stageManagementService';
 import { useAuthStore } from '../store/authStore';
 import { useCodeLetterUpdates } from './useCodeLetterUpdates';
 import { invalidateCodeLetters } from '../utils/invalidateCodeLetters';
+import { invalidateFestivalCaches } from '../utils/invalidateFestivalCaches';
 
 export const usePublicCandidateProfile = (slug?: string | null) =>
   useQuery({
@@ -155,8 +156,8 @@ export const useParticipants = (participantId?: string, options?: { loadList?: b
     mutationFn: ({ id, status, reason }: { id: string; status: ParticipantStatus; reason?: string | null }) => 
       participantService.updateStatus<any>(id, status, reason),
     onSuccess: (data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['participants'] });
       queryClient.invalidateQueries({ queryKey: ['participant', variables.id] });
+      void invalidateFestivalCaches(queryClient, ['participants']);
     },
   });
 
@@ -164,8 +165,8 @@ export const useParticipants = (participantId?: string, options?: { loadList?: b
     mutationFn: ({ id, updates }: { id: string; updates: Record<string, unknown> }) => 
       participantService.updateParticipant<any>(id, updates),
     onSuccess: (data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['participants'] });
       queryClient.invalidateQueries({ queryKey: ['participant', variables.id] });
+      void invalidateFestivalCaches(queryClient, ['participants']);
     },
   });
 
@@ -202,37 +203,37 @@ export const useParticipants = (participantId?: string, options?: { loadList?: b
   const deleteParticipantMutation = useMutation({
     mutationFn: (id: string) => participantService.deleteParticipant(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['participants'] });
+      void invalidateFestivalCaches(queryClient, ['participants', 'registrations']);
     },
   });
 
   const terminateParticipantMutation = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason: string }) => participantService.terminateParticipant(id, reason),
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['participants'] });
       queryClient.invalidateQueries({ queryKey: ['participant', variables.id] });
+      void invalidateFestivalCaches(queryClient, ['participants', 'registrations']);
     },
   });
 
   const revokeTerminationMutation = useMutation({
     mutationFn: (id: string) => participantService.revokeTermination(id),
     onSuccess: (_, id) => {
-      queryClient.invalidateQueries({ queryKey: ['participants'] });
       queryClient.invalidateQueries({ queryKey: ['participant', id] });
+      void invalidateFestivalCaches(queryClient, ['participants', 'registrations']);
     },
   });
 
   const deleteMultipleMutation = useMutation({
     mutationFn: (ids: string[]) => participantService.deleteParticipants(ids),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['participants'] });
+      void invalidateFestivalCaches(queryClient, ['participants', 'registrations']);
     },
   });
 
   const approveMultipleMutation = useMutation({
     mutationFn: (ids: string[]) => participantService.approveParticipants(ids),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['participants'] });
+      void invalidateFestivalCaches(queryClient, ['participants']);
     },
   });
 
@@ -243,15 +244,15 @@ export const useParticipants = (participantId?: string, options?: { loadList?: b
   const regenerateChestNumbersMutation = useMutation({
     mutationFn: (festivalId: string) => participantService.regenerateFestivalChestNumbers(festivalId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['participants'] });
       queryClient.invalidateQueries({ queryKey: ['publicCandidateProfile'] });
+      void invalidateFestivalCaches(queryClient, ['participants']);
     },
   });
 
   const createParticipantMutation = useMutation({
     mutationFn: (payload: Record<string, unknown>) => participantService.createParticipant<any>(payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['participants'] });
+      void invalidateFestivalCaches(queryClient, ['participants', 'organisations']);
     },
   });
 
@@ -262,6 +263,7 @@ export const useParticipants = (participantId?: string, options?: { loadList?: b
       queryClient.invalidateQueries({ queryKey: ['participantRegistrations', variables.participant.id] });
       const tenantId = useAuthStore.getState().tenant_id;
       queryClient.invalidateQueries({ queryKey: ['itemRegistrations', variables.item.id, tenantId] });
+      void invalidateFestivalCaches(queryClient, ['registrations']);
     },
   });
 
@@ -270,7 +272,7 @@ export const useParticipants = (participantId?: string, options?: { loadList?: b
       participantService.safeUnassignRegistration<any>(registrationId, reason).then((result) => ({ ...result, itemId })),
     onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ['participantRegistrations', participantId] });
-      queryClient.invalidateQueries({ queryKey: ['participants'] });
+      void invalidateFestivalCaches(queryClient, ['registrations']);
       if (data.status !== 'removed') return;
       queryClient.invalidateQueries({ queryKey: ['schedules'] });
       queryClient.invalidateQueries({ queryKey: ['public-schedules'] });

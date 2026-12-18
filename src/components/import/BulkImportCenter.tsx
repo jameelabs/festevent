@@ -28,6 +28,7 @@ import {
 } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { ui } from '@/constants/designSystem';
+import { invalidateFestivalCaches } from '@/core/utils/invalidateFestivalCaches';
 import { useAuthStore } from '@/core/store/authStore';
 import { useFestival } from '@/core/hooks/useFestival';
 import { useGoBack } from '@/core/hooks/useGoBack';
@@ -280,11 +281,10 @@ export function BulkImportCenter({
     try {
       const result = await commitBulkImport(dataset, validatedRows, tenantId, festivalId, user?.id || null);
       setSummary(result);
-      void queryClient.invalidateQueries({ queryKey: [dataset] });
-      void queryClient.invalidateQueries({ queryKey: ['participants'] });
-      void queryClient.invalidateQueries({ queryKey: ['items'] });
-      void queryClient.invalidateQueries({ queryKey: ['venues'] });
-      void queryClient.invalidateQueries({ queryKey: ['schedules'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: [dataset] }),
+        invalidateFestivalCaches(queryClient, ['all']),
+      ]);
     } catch (err: any) {
       setErrorMessage(err?.message || 'Import failed while saving records.');
     } finally {

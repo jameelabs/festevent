@@ -16,8 +16,8 @@ export function useAdminDashboard() {
       queryKey: ['adminDashboard', 'aggregates', tenant_id, user?.id, festivalId],
       queryFn: ({ signal }) => adminDashboardService.getDashboardStats(tenant_id!, festivalId, signal),
       enabled: ready,
-      staleTime: Infinity, refetchOnMount: false, refetchOnWindowFocus: false,
-      refetchOnReconnect: false, refetchInterval: false, retry: false,
+      staleTime: 15_000, refetchOnMount: true, refetchOnWindowFocus: false,
+      refetchOnReconnect: true, refetchInterval: false, retry: false,
     });
     const lock = useRef<Promise<unknown> | null>(null);
     const refetch = () => {

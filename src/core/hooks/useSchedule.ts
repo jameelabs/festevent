@@ -8,6 +8,7 @@ import { scheduleLifecycleService } from '../../services/scheduleLifecycleServic
 import { Platform } from 'react-native';
 import { usePublicSnapshot } from './usePublicSnapshot';
 import { useFreshPublicQuery } from './useFreshPublicQuery';
+import { invalidateFestivalCaches } from '../utils/invalidateFestivalCaches';
 
 export const useSchedule = (options?: {
   overview?: boolean;
@@ -30,17 +31,17 @@ export const useSchedule = (options?: {
       ...payload,
       festival_id: payload.festival_id ?? activeFestival?.id ?? null,
     }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['venues', tenant_id] }),
+    onSuccess: () => { void invalidateFestivalCaches(queryClient, ['venues']); },
   });
 
   const updateVenueMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: Record<string, unknown> }) => scheduleService.updateVenue<any>(id, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['venues', tenant_id] }),
+    onSuccess: () => { void invalidateFestivalCaches(queryClient, ['venues']); },
   });
 
   const deleteVenueMutation = useMutation({
     mutationFn: (id: string) => scheduleService.deleteVenue(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['venues', tenant_id] }),
+    onSuccess: () => { void invalidateFestivalCaches(queryClient, ['venues']); },
   });
 
   // Schedules
@@ -71,18 +72,18 @@ export const useSchedule = (options?: {
       ...payload,
       festival_id: payload.festival_id ?? activeFestival?.id ?? null,
     }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['schedules', tenant_id] }),
+    onSuccess: () => { void invalidateFestivalCaches(queryClient, ['schedules']); },
   });
 
   const createSchedulesMutation = useMutation({
     mutationFn: ({ festivalId, payloads }: { festivalId: string; payloads: Record<string, unknown>[] }) =>
       scheduleService.createSchedules<any>(tenant_id!, festivalId, payloads),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['schedules', tenant_id] }),
+    onSuccess: () => { void invalidateFestivalCaches(queryClient, ['schedules']); },
   });
 
   const updateScheduleMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: Record<string, unknown> }) => scheduleService.updateSchedule<any>(id, payload),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['schedules', tenant_id] }),
+    onSuccess: () => { void invalidateFestivalCaches(queryClient, ['schedules']); },
   });
 
   const updateScheduleAssignmentMutation = useMutation({
@@ -92,24 +93,24 @@ export const useSchedule = (options?: {
       updateSubstages: boolean;
       substageConfig: unknown;
     }) => scheduleService.updateScheduleAssignment<any>(scheduleId, venueId, updateSubstages, substageConfig),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['schedules', tenant_id] }),
+    onSuccess: () => { void invalidateFestivalCaches(queryClient, ['schedules', 'venues']); },
   });
 
   const setScheduleStatusMutation = useMutation({
     mutationFn: ({ id, status, expectedStatus }: { id: string; status: 'scheduled' | 'ongoing' | 'completed'; expectedStatus: string | null | undefined }) =>
       scheduleLifecycleService.setStatus(id, status, expectedStatus),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['schedules', tenant_id] }),
+    onSuccess: () => { void invalidateFestivalCaches(queryClient, ['schedules']); },
   });
 
   const setSchedulePostponedMutation = useMutation({
     mutationFn: ({ scheduleId, isPostponed, expectedIsPostponed }: { scheduleId: string; isPostponed: boolean; expectedIsPostponed: boolean }) =>
       scheduleLifecycleService.setPostponed(scheduleId, isPostponed, expectedIsPostponed),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['schedules', tenant_id] }),
+    onSuccess: () => { void invalidateFestivalCaches(queryClient, ['schedules']); },
   });
 
   const deleteScheduleMutation = useMutation({
     mutationFn: (id: string) => scheduleService.deleteSchedule(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['schedules', tenant_id] }),
+    onSuccess: () => { void invalidateFestivalCaches(queryClient, ['schedules']); },
   });
 
   return {

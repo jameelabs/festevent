@@ -41,6 +41,7 @@ import {
   WorkOsSummaryBar,
 } from '@/components/ui/WorkOsBoard';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
+import { parseCategoryCodes } from '@/core/utils/dataVisibility';
 
 const normalizeCategory = (value: string) => {
   const norm = value.trim().toUpperCase();
@@ -259,7 +260,7 @@ export default function ScheduleDashboard() {
     return (activeItems as any[]).filter((item) => {
       if (!item?.id || !chanceSheetScheduledItemIds.has(String(item.id))) return false;
       if (!query) return true;
-      const categories = Array.isArray(item.category_codes) ? item.category_codes : item.category_codes ? [item.category_codes] : [];
+      const categories = parseCategoryCodes(item.category_codes);
       return [item.item_name_en, item.item_name_ml, item.item_code, ...categories]
         .some((value) => String(value ?? '').toLocaleLowerCase().includes(query));
     });
@@ -574,11 +575,11 @@ export default function ScheduleDashboard() {
     const sourceItems = (activeItems as any[]).length > 0
       ? activeItems as any[]
       : schedules.map((schedule: any) => schedule.items).filter(Boolean);
-    const tenantCategories = sourceItems.flatMap((item: any) => {
-      const rawCodes = item?.category_codes;
-      const codes = Array.isArray(rawCodes) ? rawCodes : rawCodes ? [rawCodes] : [];
-      return codes.map((code: unknown) => normalizeCategory(String(code))).filter(Boolean);
-    });
+    const tenantCategories = sourceItems.flatMap((item: any) =>
+      parseCategoryCodes(item?.category_codes)
+        .map((code: unknown) => normalizeCategory(String(code)))
+        .filter(Boolean)
+    );
     return ['All', ...Array.from(new Set(tenantCategories)).sort((a, b) => a.localeCompare(b))];
   }, [activeItems, schedules]);
 

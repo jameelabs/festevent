@@ -53,14 +53,42 @@ export async function loadAllAdminParticipants(filters: AdminParticipantFilters,
 }
 
 export async function loadAdminParticipantCategories() {
-  const codes: string[] = [];
-  for (let offset = 0; ; offset += BATCH_SIZE) {
-    const { data, error } = await apiClient.rpc('admin_participant_categories').select('category_code').order('category_code').range(offset, offset + BATCH_SIZE - 1);
-    if (error) throw error;
-    const batch = responseRows<{ category_code: string }>(data, 'Category');
-    codes.push(...batch.map((row) => row.category_code));
-    if (batch.length < BATCH_SIZE) return codes.sort((a, b) => a.localeCompare(b));
+  const codeSet = new Set<string>();
+  let rpcError: any = null;
+  try {
+    for (let offset = 0; ; offset += BATCH_SIZE) {
+      const { data, error } = await apiClient.rpc('admin_participant_categories').select('category_code').order('category_code').range(offset, offset + BATCH_SIZE - 1);
+      if (error) {
+        rpcError = error;
+        break;
+      }
+      const batch = responseRows<{ category_code: string }>(data, 'Category');
+      batch.forEach((row) => {
+        const cleaned = String(row?.category_code ?? '').trim();
+        if (cleaned) codeSet.add(cleaned);
+      });
+      if (batch.length < BATCH_SIZE) break;
+    }
+  } catch (err) {
+    rpcError = err;
   }
+
+  if (codeSet.size === 0) {
+    const { data: directRows, error: directErr } = await apiClient
+      .from('participants')
+      .select('category_code')
+      .limit(1000);
+    if (!directErr && Array.isArray(directRows)) {
+      directRows.forEach((row: any) => {
+        const cleaned = String(row?.category_code ?? '').trim();
+        if (cleaned) codeSet.add(cleaned);
+      });
+    } else if (rpcError) {
+      throw rpcError;
+    }
+  }
+
+  return Array.from(codeSet).sort((a, b) => a.localeCompare(b));
 }
 
 // Export reads are intentionally separate from the page query and run only for

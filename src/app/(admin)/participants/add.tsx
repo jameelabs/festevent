@@ -16,6 +16,7 @@ import {
   View,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react-native';
 import { SsfDatePicker } from '../../../components/ui/SsfDatePicker';
 import { SsfSelectMenu, type SsfSelectOption } from '../../../components/ui/SsfSelectMenu';
@@ -33,6 +34,7 @@ import {
 import { participantService, type OrganisationOption } from '../../../services/participantService';
 import { resolveAssignableOrganisations } from '../../../core/utils/resolveAssignableOrganisations';
 import { getResponsiveModalLayout } from '../../../core/utils/responsiveWidget';
+import { invalidateFestivalCaches } from '../../../core/utils/invalidateFestivalCaches';
 
 const CATEGORY_LABELS: Record<CategoryCode, string> = {
   LP: 'LP – Lower Primary (Class 1–4)',
@@ -99,6 +101,7 @@ function validateSelectedCategory(category: string, dob: string, festivalYear: n
 
 export default function AddParticipant() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { width, height } = useWindowDimensions();
   const { tenant_id: tenantId } = useAuthStore();
   const { useActiveFestival } = useFestival();
@@ -239,6 +242,7 @@ export default function AddParticipant() {
         public_profile_enabled: true,
         show_organisation_public: true,
       });
+      await invalidateFestivalCaches(queryClient, ['participants', 'organisations']);
       const categoryName = isCollegeFest
         ? availableCollegeCategories.find(category => category.code === selectedCategory)?.name ?? selectedCategory
         : CATEGORY_LABELS[selectedCategory as CategoryCode] ?? selectedCategory;

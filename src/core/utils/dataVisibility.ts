@@ -40,9 +40,11 @@ const CATEGORY_ALIAS_MAP: Record<string, string> = {
   KIDS: 'KIDS',
   KID: 'KIDS',
   JR: 'JUNIOR',
+  JUN: 'JUNIOR',
   JUNIOR: 'JUNIOR',
   JNR: 'JUNIOR',
   SR: 'SENIOR',
+  SEN: 'SENIOR',
   SENIOR: 'SENIOR',
   SNR: 'SENIOR',
   HS: 'HS',
@@ -80,7 +82,7 @@ export function normalizeRpcFilterParam(value: string | null | undefined): strin
 }
 
 /**
- * Normalizes category codes across abbreviated and full forms (e.g. JR <-> JUNIOR).
+ * Normalizes category codes across abbreviated and full forms (e.g. JR/JUN <-> JUNIOR).
  */
 export function normalizeCategoryAlias(code: string | null | undefined): string {
   const cleaned = String(code ?? '')
@@ -104,6 +106,372 @@ export function categoriesMatch(
   const participantNorm = normalizeCategoryAlias(participantCategory);
   if (!participantNorm) return false;
   return participantNorm === targetNorm;
+}
+
+/**
+ * Parses category_codes reliably whether returned as string[], JSON string ('["JUN","SEN"]'),
+ * or comma/semicolon-separated string ('JUN, SEN').
+ */
+export function parseCategoryCodes(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw
+      .flatMap((entry) => parseCategoryCodes(entry))
+      .filter((code, idx, arr) => Boolean(code) && arr.indexOf(code) === idx);
+  }
+  if (typeof raw !== 'string') return [];
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((entry) => String(entry ?? '').trim())
+          .filter((code, idx, arr) => Boolean(code) && arr.indexOf(code) === idx);
+      }
+    } catch {
+      // Fall through to delimiter splitting below
+    }
+  }
+  return trimmed
+    .split(/[,;|/]+/)
+    .map((part) => part.replace(/^["'\[\s]+|["'\]\s]+$/g, '').trim())
+    .filter((code, idx, arr) => Boolean(code) && arr.indexOf(code) === idx);
+}
+
+/**
+ * Normalizes gender values across forms and bulk imports:
+ * boys/boy/male/m -> 'male', girls/girl/female/f -> 'female', all/both/any/'' -> 'all'.
+ */
+export function normalizeGenderToken(value: string | null | undefined): 'male' | 'female' | 'all' | string {
+  const cleaned = String(value ?? '').trim().toLowerCase();
+  if (!cleaned || cleaned === 'all' || cleaned === 'both' || cleaned === 'any' || cleaned === 'open' || cleaned === 'mixed') {
+    return 'all';
+  }
+  if (cleaned === 'm' || cleaned === 'male' || cleaned === 'boy' || cleaned === 'boys' || cleaned === 'boys_only') {
+    return 'male';
+  }
+  if (cleaned === 'f' || cleaned === 'female' || cleaned === 'girl' || cleaned === 'girls' || cleaned === 'girls_only') {
+    return 'female';
+  }
+  return cleaned;
+}
+
+export function gendersMatch(
+  itemGender: string | null | undefined,
+  participantGender: string | null | undefined,
+): boolean {
+  const target = normalizeGenderToken(itemGender);
+  if (target === 'all') return true;
+  const person = normalizeGenderToken(participantGender);
+  if (person === 'all') return true;
+  return target === person;
+}
+
+export function isItemActiveFlag(raw: unknown): boolean {
+  if (raw === undefined || raw === null) return true;
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'number') return raw !== 0;
+  const lower = String(raw).trim().toLowerCase();
+  return lower !== 'false' && lower !== '0' && lower !== 'no' && lower !== 'inactive';
+}
+
+export interface ProgramPageCardShape {
+  item: {
+    id: string;
+    item_code: string;
+    item_name_en?: string;
+    item_name_ml?: string;
+    category_codes?: string[] | string | null;
+    participation_type?: string;
+    item_type?: string | null;
+    max_participants_per_team?: number | null;
+    gender?: string | null;
+    is_active?: boolean;
+    group_min_members?: number | null;
+    group_max_members?: number | null;
+  };
+  category: string;
+  kind: 'participant' | 'general_team';
+  is_complete: boolean;
+  assigned_count: number;
+  over_limit_teams: number;
+}
+
+export interface ProgramPageShape {
+  cards: ProgramPageCardShape[];
+  total: number;
+  section_total: number;
+  completed: number;
+  options: { type: string[]; stage: string[]; category: string[] };
+}
+
+function formatStageOptionLabel(itemType: string | null | undefined): string {
+  const lower = String(itemType ?? '').trim().toLowerCase();
+  if (lower === 'offstage' || lower === 'off_stage' || lower === 'off stage') return 'Off-stage';
+  if (lower === 'stage' || lower === 'onstage' || lower === 'on_stage' || lower === 'on stage') return 'Stage';
+  return 'Unset';
+}
+
+function matchesStageFilter(itemType: string | null | undefined, stageFilter: string | null): boolean {
+  if (!stageFilter) return true;
+  const target = stageFilter.trim().toLowerCase().replace(/[\s_-]+/g, '');
+  const actual = formatStageOptionLabel(itemType).toLowerCase().replace(/[\s_-]+/g, '');
+  if (target === 'onstage' || target === 'stage') return actual === 'stage';
+  if (target === 'offstage') return actual === 'offstage';
+  return actual === target;
+}
+
+function isGroupItem(item: Record<string, unknown>): boolean {
+  const ptype = String(item.participation_type ?? '').trim().toLowerCase();
+  return ptype === 'group' || ptype === 'general_team' || ptype === 'team';
+}
+
+function formatTypeOptionLabel(item: Record<string, unknown>): string {
+  return isGroupItem(item) ? 'Group' : 'Individual';
+}
+
+/**
+ * Pure client-side builder for Programs & Entries cards and dropdown options.
+ * Used as a resilient fallback when the remote RPC filters out 'all' section or omits options.
+ */
+export function buildProgramPageFromRows(input: {
+  items: Record<string, unknown>[];
+  registrations?: Record<string, unknown>[];
+  intakeStatuses?: Record<string, unknown>[];
+  section: string;
+  search: string;
+  type: string;
+  stage: string;
+  status: string;
+  category: string;
+  page: number;
+  pageSize?: number;
+}): ProgramPageShape {
+  const pageSize = Math.max(1, input.pageSize ?? 20);
+  const sectionFilter = normalizeRpcFilterParam(input.section)?.toLowerCase() ?? null;
+  const typeFilter = normalizeRpcFilterParam(input.type)?.toLowerCase() ?? null;
+  const stageFilter = normalizeRpcFilterParam(input.stage);
+  const statusFilter = normalizeRpcFilterParam(input.status)?.toLowerCase() ?? null;
+  const categoryFilter = normalizeRpcFilterParam(input.category);
+  const searchLower = input.search.trim().toLowerCase();
+
+  const regs = input.registrations ?? [];
+  const activeRegs = regs.filter((r) => {
+    const s = String(r.status ?? '').trim().toLowerCase();
+    return s !== 'rejected' && s !== 'cancelled';
+  });
+
+  const completeMap = new Map<string, boolean>();
+  for (const row of input.intakeStatuses ?? []) {
+    const key = `${String(row.item_id ?? '')}::${String(row.category_code ?? '').trim().toUpperCase()}::${String(row.entry_kind ?? '')}`;
+    completeMap.set(key, Boolean(row.is_complete));
+  }
+
+  const activeItems = (input.items ?? []).filter((item) => Boolean(item?.id) && isItemActiveFlag(item.is_active));
+
+  const allSectionCards: ProgramPageCardShape[] = [];
+  const typeSet = new Set<string>();
+  const stageSet = new Set<string>();
+  const categorySet = new Set<string>();
+
+  for (const rawItem of activeItems) {
+    const group = isGroupItem(rawItem);
+    const kind: 'participant' | 'general_team' = group ? 'general_team' : 'participant';
+
+    if (sectionFilter === 'individual' && group) continue;
+    if (sectionFilter === 'group' && !group) continue;
+
+    const codes = parseCategoryCodes(rawItem.category_codes);
+    const cardCategories = group
+      ? [codes[0] || 'GENERAL']
+      : (codes.length > 0 ? codes : ['GENERAL']);
+
+    const normalizedItem: ProgramPageCardShape['item'] = {
+      id: String(rawItem.id),
+      item_code: String(rawItem.item_code ?? ''),
+      item_name_en: rawItem.item_name_en != null ? String(rawItem.item_name_en) : undefined,
+      item_name_ml: rawItem.item_name_ml != null ? String(rawItem.item_name_ml) : undefined,
+      category_codes: codes,
+      participation_type: group ? 'group' : 'individual',
+      item_type: rawItem.item_type != null ? String(rawItem.item_type) : null,
+      max_participants_per_team:
+        rawItem.max_participants_per_team != null ? Number(rawItem.max_participants_per_team) : null,
+      gender: rawItem.gender != null ? String(rawItem.gender) : null,
+      is_active: true,
+      group_min_members: rawItem.group_min_members != null ? Number(rawItem.group_min_members) : null,
+      group_max_members: rawItem.group_max_members != null ? Number(rawItem.group_max_members) : null,
+    };
+
+    const typeLabel = formatTypeOptionLabel(rawItem);
+    const stageLabel = formatStageOptionLabel(normalizedItem.item_type);
+    typeSet.add(typeLabel);
+    stageSet.add(stageLabel);
+
+    const itemRegs = activeRegs.filter((r) => String(r.item_id ?? '') === normalizedItem.id);
+    const maxPerTeam = normalizedItem.max_participants_per_team;
+
+    for (const cat of cardCategories) {
+      categorySet.add(cat);
+      const teamCounts = new Map<string, number>();
+      let assignedCount = 0;
+
+      for (const reg of itemRegs) {
+        if (group) {
+          if (reg.entry_kind === 'general_team' || !reg.participant_id) {
+            assignedCount += 1;
+          }
+        } else if (reg.participant_id) {
+          const pCat = (reg as any).participant_category_code ?? (reg as any).participants?.category_code ?? '';
+          if (!pCat || categoriesMatch(String(pCat), cat) || cardCategories.length === 1) {
+            assignedCount += 1;
+            const orgId = String(reg.organisation_id ?? (reg as any).participants?.organisation_id ?? '');
+            if (orgId) teamCounts.set(orgId, (teamCounts.get(orgId) ?? 0) + 1);
+          }
+        }
+      }
+
+      const overLimitTeams =
+        !group && maxPerTeam != null && maxPerTeam > 0
+          ? Array.from(teamCounts.values()).filter((count) => count > maxPerTeam).length
+          : 0;
+
+      const statusKey = `${normalizedItem.id}::${cat.trim().toUpperCase()}::${kind}`;
+      const isComplete = completeMap.get(statusKey) ?? false;
+
+      allSectionCards.push({
+        item: normalizedItem,
+        category: cat,
+        kind,
+        is_complete: isComplete,
+        assigned_count: assignedCount,
+        over_limit_teams: overLimitTeams,
+      });
+    }
+  }
+
+  allSectionCards.sort((a, b) => {
+    const codeCompare = (a.item.item_code || '').localeCompare(b.item.item_code || '');
+    if (codeCompare !== 0) return codeCompare;
+    const nameA = a.item.item_name_en || a.item.item_name_ml || '';
+    const nameB = b.item.item_name_en || b.item.item_name_ml || '';
+    const nameCompare = nameA.localeCompare(nameB);
+    if (nameCompare !== 0) return nameCompare;
+    return a.category.localeCompare(b.category);
+  });
+
+  const filtered = allSectionCards.filter((card) => {
+    if (searchLower) {
+      const hay = `${card.item.item_name_en ?? ''} ${card.item.item_name_ml ?? ''} ${card.item.item_code ?? ''} ${card.category}`.toLowerCase();
+      if (!hay.includes(searchLower)) return false;
+    }
+    if (typeFilter) {
+      const cardType = card.kind === 'general_team' ? 'group' : 'individual';
+      if (cardType !== typeFilter) return false;
+    }
+    if (!matchesStageFilter(card.item.item_type, stageFilter)) return false;
+    if (statusFilter === 'complete' && !card.is_complete) return false;
+    if (statusFilter === 'open' && card.is_complete) return false;
+    if (categoryFilter && !categoriesMatch(card.category, categoryFilter) && card.category.toUpperCase() !== categoryFilter.toUpperCase()) {
+      return false;
+    }
+    return true;
+  });
+
+  const safePage = Math.max(1, Math.floor(input.page || 1));
+  const start = (safePage - 1) * pageSize;
+  const pagedCards = filtered.slice(start, start + pageSize);
+
+  return {
+    cards: pagedCards,
+    total: filtered.length,
+    section_total: allSectionCards.length,
+    completed: allSectionCards.filter((c) => c.is_complete).length,
+    options: {
+      type: Array.from(typeSet).sort((a, b) => a.localeCompare(b)),
+      stage: Array.from(stageSet).sort((a, b) => a.localeCompare(b)),
+      category: Array.from(categorySet).sort((a, b) => a.localeCompare(b)),
+    },
+  };
+}
+
+/**
+ * Ensures dropdown options on a ProgramPage always include values derived from its cards.
+ */
+export function mergeProgramPageOptions(page: ProgramPageShape): ProgramPageShape {
+  const typeSet = new Set<string>((page.options?.type ?? []).filter(Boolean));
+  const stageSet = new Set<string>((page.options?.stage ?? []).filter(Boolean));
+  const categorySet = new Set<string>((page.options?.category ?? []).filter(Boolean));
+
+  for (const card of page.cards ?? []) {
+    typeSet.add(card.kind === 'general_team' ? 'Group' : 'Individual');
+    stageSet.add(formatStageOptionLabel(card.item?.item_type));
+    if (card.category) categorySet.add(card.category);
+  }
+
+  return {
+    ...page,
+    options: {
+      type: Array.from(typeSet).sort((a, b) => a.localeCompare(b)),
+      stage: Array.from(stageSet).sort((a, b) => a.localeCompare(b)),
+      category: Array.from(categorySet).sort((a, b) => a.localeCompare(b)),
+    },
+  };
+}
+
+/**
+ * Merges RPC participants with direct festival participants and hydrates `organisations`
+ * so participants with `organisation_id = null` (e.g. bulk-imported) are never dropped.
+ */
+export function hydrateProgramParticipants(
+  rpcParticipants: Record<string, unknown>[] | null | undefined,
+  directParticipants: Record<string, unknown>[] | null | undefined,
+  organisations: Record<string, unknown>[] | null | undefined,
+): Record<string, unknown>[] {
+  const orgById = new Map<string, { id: string; name: string; org_type: string }>();
+  for (const org of organisations ?? []) {
+    if (!org?.id) continue;
+    orgById.set(String(org.id), {
+      id: String(org.id),
+      name: String(org.name ?? 'Team'),
+      org_type: String(org.org_type ?? 'unit'),
+    });
+  }
+
+  const merged = new Map<string, Record<string, unknown>>();
+  const upsert = (raw: Record<string, unknown>) => {
+    const id = String(raw?.id ?? '').trim();
+    if (!id) return;
+    if (raw.is_terminated === true || raw.is_terminated === 1) return;
+    if (String(raw.status ?? '').trim().toLowerCase() === 'rejected') return;
+
+    const existing = merged.get(id);
+    const orgId = raw.organisation_id ? String(raw.organisation_id) : (existing?.organisation_id ? String(existing.organisation_id) : null);
+    const existingOrg = existing?.organisations as { id?: string; name?: string; org_type?: string } | null | undefined;
+    const rawOrg = raw.organisations as { id?: string; name?: string; org_type?: string } | null | undefined;
+    const hydratedOrg =
+      (rawOrg && rawOrg.name ? rawOrg : null) ||
+      (existingOrg && existingOrg.name ? existingOrg : null) ||
+      (orgId && orgById.has(orgId) ? orgById.get(orgId)! : null) ||
+      (raw.org_name || existing?.org_name
+        ? { id: orgId ?? '', name: String(raw.org_name ?? existing?.org_name), org_type: 'unit' }
+        : null);
+
+    merged.set(id, {
+      ...(existing ?? {}),
+      ...raw,
+      id,
+      organisation_id: orgId,
+      organisations: hydratedOrg,
+    });
+  };
+
+  for (const p of directParticipants ?? []) upsert(p);
+  for (const p of rpcParticipants ?? []) upsert(p);
+
+  return Array.from(merged.values()).sort((a, b) =>
+    String(a.name ?? '').localeCompare(String(b.name ?? '')),
+  );
 }
 
 /**

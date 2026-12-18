@@ -26,6 +26,7 @@ import { stageManagementService } from '../../../services/stageManagementService
 import { ScheduleTopicSetupModal } from '@/components/schedule/ScheduleTopicSetupModal';
 import { scheduleTopicDrawService, type ScheduleTopicDrawState } from '@/services/scheduleTopicDrawService';
 import { useQuery } from '@tanstack/react-query';
+import { categoriesMatch, parseCategoryCodes } from '@/core/utils/dataVisibility';
 
 const EMPTY_HIDDEN_VENUE_IDS: string[] = [];
 
@@ -278,7 +279,12 @@ function StageManagementDashboardContent({ venueIdOverride, optimizedRead }: { v
     setTopicSetupInitialState(undefined);
   };
 
-  const categoriesList = ['All', 'LP', 'UP', 'HS', 'HSS', 'JUNIOR', 'SENIOR', 'CAMPUS', 'GENERAL'];
+  const categoriesList = React.useMemo(() => {
+    const base = ['LP', 'UP', 'HS', 'HSS', 'JUNIOR', 'SENIOR', 'CAMPUS', 'GENERAL'];
+    const dynamic = schedules.flatMap((schedule: any) => parseCategoryCodes(schedule.items?.category_codes));
+    const unique = Array.from(new Set([...base, ...dynamic.map((c) => c.toUpperCase())]));
+    return ['All', ...unique];
+  }, [schedules]);
 
   const venuesList = React.useMemo(() => {
     return [{ id: 'All', name: 'All Venues' }, ...venues.map((v: any) => ({ id: v.id, name: v.name }))];
@@ -365,7 +371,7 @@ function StageManagementDashboardContent({ venueIdOverride, optimizedRead }: { v
         const query = searchQuery.toLowerCase().trim();
         const matchNameEn = schedule.items?.item_name_en?.toLowerCase().includes(query);
         const matchNameMl = schedule.items?.item_name_ml?.toLowerCase().includes(query);
-        const matchCategory = schedule.items?.category_codes?.some((code: string) => 
+        const matchCategory = parseCategoryCodes(schedule.items?.category_codes).some((code: string) =>
           code.toLowerCase().includes(query)
         );
         matchesSearch = matchNameEn || matchNameMl || matchCategory;
@@ -374,14 +380,8 @@ function StageManagementDashboardContent({ venueIdOverride, optimizedRead }: { v
       // 2. Category Filter
       let matchesCategory = true;
       if (selectedCategory !== 'All') {
-        const codes = Array.isArray(schedule.items?.category_codes) 
-          ? schedule.items.category_codes 
-          : (schedule.items?.category_codes ? [schedule.items.category_codes] : []);
-        
-        const catShort = selectedCategory === 'SENIOR' ? 'SR' : (selectedCategory === 'JUNIOR' ? 'JR' : (selectedCategory === 'CAMPUS' ? 'CA' : (selectedCategory === 'GENERAL' ? 'GN' : selectedCategory)));
-        const catLong = selectedCategory === 'SR' ? 'SENIOR' : (selectedCategory === 'JR' ? 'JUNIOR' : (selectedCategory === 'CA' ? 'CAMPUS' : (selectedCategory === 'GN' ? 'GENERAL' : selectedCategory)));
-
-        matchesCategory = codes.includes(selectedCategory) || codes.includes(catShort) || codes.includes(catLong);
+        const codes = parseCategoryCodes(schedule.items?.category_codes);
+        matchesCategory = codes.some((code) => categoriesMatch(code, selectedCategory) || code.toUpperCase() === selectedCategory.toUpperCase());
       }
       
       // 3. Venue Filter

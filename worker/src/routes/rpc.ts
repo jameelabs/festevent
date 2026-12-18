@@ -61,12 +61,16 @@ function parseJsonArray<T = unknown>(raw: unknown): T[] {
 const RPC_CAT_ALIASES: Record<string, string> = {
   JUNIOR: 'JR',
   JNR: 'JR',
+  JUN: 'JR',
   SENIOR: 'SR',
   SNR: 'SR',
+  SEN: 'SR',
   SUB_JUNIOR: 'SBJ',
   SUBJUNIOR: 'SBJ',
+  SUB: 'SBJ',
   CAMPUS: 'CA',
   GENERAL: 'GN',
+  GEN: 'GN',
 };
 
 function normalizeRpcCat(value: unknown): string {
@@ -1212,8 +1216,9 @@ rpcRoutes.post('/:fn', async (c) => {
             .bind(festivalId),
         ]);
 
+        const includeEligible = Boolean(params.p_include_eligible);
         let participantsRows = (partsRes.results ?? []).map(hydrateParticipantWithOrg);
-        if (catUpper) {
+        if (catUpper && !includeEligible) {
           participantsRows = participantsRows.filter((p) =>
             participantMatchesItemCategories(p.category_code, [catUpper], festCats),
           );

@@ -3,6 +3,7 @@ import { festivalSettingsService } from '../../services/festivalSettingsService'
 import type { CompetitionItemUpdate } from '../../providers/database/DatabaseProvider';
 import { useAuthStore } from '../store/authStore';
 import type { FestivalTemplate } from '../festival/templatePolicy';
+import { invalidateFestivalCaches } from '../utils/invalidateFestivalCaches';
 
 type FestivalCalendarRecord = {
   id: string;
@@ -164,11 +165,7 @@ export const useFestival = () => {
       await festivalSettingsService.updateCompetitionItem({ ...input, festivalId });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === 'program-cards' && query.queryKey[2] === festivalId });
-      queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === 'program-detail' && query.queryKey[2] === festivalId });
-      queryClient.invalidateQueries({ queryKey: ['active-items', festivalId] });
-      queryClient.invalidateQueries({ queryKey: ['items', festivalId] });
-      queryClient.invalidateQueries({ queryKey: ['selectable-items', festivalId] });
+      void invalidateFestivalCaches(queryClient, ['items']);
     },
   });
 
@@ -182,11 +179,7 @@ export const useFestival = () => {
       await festivalSettingsService.applyItemChanges(festivalId, activateCodes, deactivateCodes, itemRecords);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === 'program-cards' && query.queryKey[2] === festivalId });
-      queryClient.invalidateQueries({ predicate: query => query.queryKey[0] === 'program-detail' && query.queryKey[2] === festivalId });
-      queryClient.invalidateQueries({ queryKey: ['active-items', festivalId] });
-      queryClient.invalidateQueries({ queryKey: ['items', festivalId] });
-      queryClient.invalidateQueries({ queryKey: ['selectable-items', festivalId] });
+      void invalidateFestivalCaches(queryClient, ['items']);
     },
   });
 
@@ -198,8 +191,7 @@ export const useFestival = () => {
         await festivalSettingsService.updateActiveItemCodes(festivalId, tenant_id, selectedCodes, itemRecords);
       },
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ['active-items', festivalId] });
-        queryClient.invalidateQueries({ queryKey: ['items', festivalId] });
+        void invalidateFestivalCaches(queryClient, ['items']);
       },
     });
   };

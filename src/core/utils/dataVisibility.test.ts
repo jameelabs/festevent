@@ -9,6 +9,11 @@ import {
   normalizeTeamLeaderAssignmentRow,
   normalizeStageManagementContext,
   normalizePublicUnitProfilePayload,
+  parseCategoryCodes,
+  gendersMatch,
+  buildProgramPageFromRows,
+  mergeProgramPageOptions,
+  hydrateProgramParticipants,
 } from './dataVisibility';
 
 test('normalizeRpcFilterParam strips sentinel UI labels and empty strings', () => {
@@ -30,10 +35,12 @@ test('normalizeRpcFilterParam strips sentinel UI labels and empty strings', () =
   assert.equal(normalizeRpcFilterParam('individual'), 'individual');
 });
 
-test('normalizeCategoryAlias and categoriesMatch handle abbreviated and full category codes', () => {
+test('normalizeCategoryAlias and categoriesMatch handle abbreviated and full category codes including JUN/SEN', () => {
   assert.equal(normalizeCategoryAlias('jr'), 'JUNIOR');
+  assert.equal(normalizeCategoryAlias('jun'), 'JUNIOR');
   assert.equal(normalizeCategoryAlias('Junior'), 'JUNIOR');
   assert.equal(normalizeCategoryAlias('sr'), 'SENIOR');
+  assert.equal(normalizeCategoryAlias('sen'), 'SENIOR');
   assert.equal(normalizeCategoryAlias('sub-junior'), 'SUB_JUNIOR');
   assert.equal(normalizeCategoryAlias('SBJ'), 'SUB_JUNIOR');
   assert.equal(normalizeCategoryAlias('General Single'), 'GEN');
@@ -42,6 +49,9 @@ test('normalizeCategoryAlias and categoriesMatch handle abbreviated and full cat
   assert.equal(isGeneralCategoryCode('general_group'), true);
   assert.equal(isGeneralCategoryCode('JR'), false);
 
+  assert.equal(categoriesMatch('JUN', 'JUNIOR'), true);
+  assert.equal(categoriesMatch('JUNIOR', 'JUN'), true);
+  assert.equal(categoriesMatch('SEN', 'SR'), true);
   assert.equal(categoriesMatch('JR', 'JUNIOR'), true);
   assert.equal(categoriesMatch('JUNIOR', 'JR'), true);
   assert.equal(categoriesMatch('SUB', 'SUB_JUNIOR'), true);
@@ -49,6 +59,131 @@ test('normalizeCategoryAlias and categoriesMatch handle abbreviated and full cat
   assert.equal(categoriesMatch('SR', 'JR'), false);
   assert.equal(categoriesMatch('', 'JR'), false);
   assert.equal(categoriesMatch('', 'GEN'), true);
+});
+
+test('parseCategoryCodes handles arrays, JSON strings, and comma-separated values', () => {
+  assert.deepEqual(parseCategoryCodes(['JUN', 'SEN']), ['JUN', 'SEN']);
+  assert.deepEqual(parseCategoryCodes('["JUN","SEN"]'), ['JUN', 'SEN']);
+  assert.deepEqual(parseCategoryCodes('JUN, SEN; GEN'), ['JUN', 'SEN', 'GEN']);
+  assert.deepEqual(parseCategoryCodes(''), []);
+  assert.deepEqual(parseCategoryCodes(null), []);
+});
+
+test('gendersMatch bridges boys/girls and male/female values cleanly', () => {
+  assert.equal(gendersMatch('boys', 'male'), true);
+  assert.equal(gendersMatch('male', 'boys'), true);
+  assert.equal(gendersMatch('girls', 'female'), true);
+  assert.equal(gendersMatch('female', 'girls'), true);
+  assert.equal(gendersMatch('boys', 'female'), false);
+  assert.equal(gendersMatch('all', 'female'), true);
+  assert.equal(gendersMatch('', 'male'), true);
+  assert.equal(gendersMatch('male', ''), true);
+});
+
+test('buildProgramPageFromRows lists all uploaded individual and group competitions when section and filters are All', () => {
+  const uploadedItems = [
+    {
+      id: 'item-1',
+      item_code: 'IT-001',
+      item_name_en: 'Elocution',
+      category_codes: '["JUN","SEN"]',
+      participation_type: 'individual',
+      item_type: 'stage',
+      is_active: 1,
+    },
+    {
+      id: 'item-2',
+      item_code: 'IT-002',
+      item_name_en: 'Quiz Bowl',
+      category_codes: '["GEN"]',
+      participation_type: 'group',
+      item_type: 'offstage',
+      is_active: 1,
+      group_min_members: 2,
+      group_max_members: 3,
+    },
+    {
+      id: 'item-3',
+      item_code: 'IT-003',
+      item_name_en: 'Inactive Draft',
+      category_codes: '["JUN"]',
+      participation_type: 'individual',
+      item_type: 'stage',
+      is_active: 0,
+    },
+  ];
+
+  const allPage = buildProgramPageFromRows({
+    items: uploadedItems,
+    registrations: [{ id: 'reg-1', item_id: 'item-1', participant_id: 'p-1', participant_category_code: 'JUN', status: 'approved' }],
+    section: 'all',
+    search: '',
+    type: 'All types',
+    stage: 'All stages',
+    status: 'All statuses',
+    category: 'All categories',
+    page: 1,
+  });
+
+  // 2 cards for Elocution (JUN, SEN) + 1 card for Quiz Bowl (GEN); inactive item excluded
+  assert.equal(allPage.total, 3);
+  assert.equal(allPage.section_total, 3);
+  assert.equal(allPage.cards.length, 3);
+  assert.deepEqual(allPage.options.type, ['Group', 'Individual']);
+  assert.deepEqual(allPage.options.stage, ['Off-stage', 'Stage']);
+  assert.deepEqual(allPage.options.category, ['GEN', 'JUN', 'SEN']);
+  assert.equal(allPage.cards[0].assigned_count, 1);
+
+  const indPage = buildProgramPageFromRows({
+    items: uploadedItems,
+    section: 'individual',
+    search: '',
+    type: 'All types',
+    stage: 'All stages',
+    status: 'All statuses',
+    category: 'All categories',
+    page: 1,
+  });
+  assert.equal(indPage.total, 2);
+
+  const stageFiltered = buildProgramPageFromRows({
+    items: uploadedItems,
+    section: 'all',
+    search: '',
+    type: 'All types',
+    stage: 'Off-stage',
+    status: 'All statuses',
+    category: 'All categories',
+    page: 1,
+  });
+  assert.equal(stageFiltered.total, 1);
+  assert.equal(stageFiltered.cards[0].item.item_code, 'IT-002');
+
+  const mergedOpts = mergeProgramPageOptions({
+    cards: allPage.cards,
+    total: 3,
+    section_total: 3,
+    completed: 0,
+    options: { type: [], stage: [], category: [] },
+  });
+  assert.deepEqual(mergedOpts.options.category, ['GEN', 'JUN', 'SEN']);
+  assert.deepEqual(mergedOpts.options.stage, ['Off-stage', 'Stage']);
+});
+
+test('hydrateProgramParticipants retains bulk-imported participants without organisation_id and hydrates organisations', () => {
+  const hydrated = hydrateProgramParticipants(
+    [],
+    [
+      { id: 'p-1', name: 'Aisha', category_code: 'JUN', organisation_id: null, org_name: 'Emerald House', status: 'approved', is_terminated: 0 },
+      { id: 'p-2', name: 'Bilal', category_code: 'SEN', organisation_id: 'org-1', status: 'approved', is_terminated: 0 },
+      { id: 'p-3', name: 'Terminated', category_code: 'JUN', organisation_id: 'org-1', status: 'approved', is_terminated: 1 },
+    ],
+    [{ id: 'org-1', name: 'Sapphire Team', org_type: 'unit' }],
+  );
+
+  assert.equal(hydrated.length, 2);
+  assert.equal((hydrated[0].organisations as any)?.name, 'Emerald House');
+  assert.equal((hydrated[1].organisations as any)?.name, 'Sapphire Team');
 });
 
 test('selectEligibleTeamOrganisations includes teams, houses, departments, single-tier orgs, and participant orgs while excluding archived', () => {
