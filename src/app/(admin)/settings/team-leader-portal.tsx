@@ -22,6 +22,10 @@ import { ChevronLeft, Search, Trash2, Users, Check, AlertCircle, Copy } from 'lu
 import { teamLeaderPortalService } from '@/services/teamLeaderPortalService';
 import { PortalManagementPage } from '@/components/layout/PortalManagementPage';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
+import {
+  normalizeTeamLeaderAssignmentRow,
+  selectEligibleTeamOrganisations,
+} from '@/core/utils/dataVisibility';
 
 interface Participant {
   id: string;
@@ -210,53 +214,69 @@ export default function TeamLeaderPortalAdmin() {
         setLoadingDropdowns(true);
       }
 
-      const { data: visibleOrganisations, error: visibilityError } = await apiClient.rpc('get_visible_organisations', {
+      const { data: visibleOrganisationsRaw, error: visibilityError } = await apiClient.rpc('get_visible_organisations', {
         p_tenant_id: tenantId,
       });
       if (visibilityError) throw visibilityError;
-      const visibleOrganisationIds = (visibleOrganisations || [])
+      const visibleOrganisations = Array.isArray(visibleOrganisationsRaw) ? visibleOrganisationsRaw : [];
+      const visibleOrganisationIds = visibleOrganisations
         .map((organisation: any) => organisation.id)
         .filter(Boolean);
-      if (visibleOrganisationIds.length === 0) {
-        setParticipants([]);
-        setTeams([]);
-        setAssignments([]);
-        teamLeaderManagementCache.set(cacheKey, { participants: [], teams: [], assignments: [] });
-        return [];
+
+      let participantsQuery = apiClient
+        .from('participants')
+        .select('id, name, chest_number, category_code, organisation_id, org_name, user_id')
+        .eq('festival_id', activeFestival.id)
+        .order('name');
+      if (visibleOrganisationIds.length > 0) {
+        participantsQuery = participantsQuery.in('organisation_id', visibleOrganisationIds);
+      } else {
+        participantsQuery = participantsQuery.eq('tenant_id', tenantId);
       }
 
-      const [participantsResult, teamsResult] = await Promise.all([
-        apiClient
-          .from('participants')
-          .select('id, name, chest_number, category_code, organisation_id, user_id')
-          .eq('festival_id', activeFestival.id)
-          .in('organisation_id', visibleOrganisationIds)
-          .order('name'),
-        apiClient
-          .from('festival_teams')
-          .select(`
-            id,
-            festival_id,
-            organisation_id,
-            portal_primary_color,
-            portal_accent_color,
-            organisations!inner(name, org_type)
-          `)
-          .eq('festival_id', activeFestival.id)
-          .in('organisation_id', visibleOrganisationIds)
-          .eq('is_active', true)
-          .order('organisation_id'),
+      let teamsQuery = apiClient
+        .from('festival_teams')
+        .select(`
+          id,
+          festival_id,
+          organisation_id,
+          portal_primary_color,
+          portal_accent_color,
+          organisations(name, org_type)
+        `)
+        .eq('festival_id', activeFestival.id)
+        .eq('is_active', true)
+        .order('organisation_id');
+      if (visibleOrganisationIds.length > 0) {
+        teamsQuery = teamsQuery.in('organisation_id', visibleOrganisationIds);
+      }
+
+      const [participantsResult, teamsResult, assignmentsResult] = await Promise.all([
+        participantsQuery,
+        teamsQuery,
+        apiClient.rpc('get_team_leader_assignments_for_admin', {
+          p_festival_id: activeFestival.id,
+        }),
       ]);
 
-      const assignmentsResult = await apiClient.rpc('get_team_leader_assignments_for_admin', {
-        p_festival_id: activeFestival.id,
-      });
-
       if (participantsResult.error) throw participantsResult.error;
-      if (teamsResult.error) throw teamsResult.error;
       if (assignmentsResult.error) throw assignmentsResult.error;
 
-      const participantList: Participant[] = (participantsResult.data || []).map((p: any) => ({
+      // Fallback: if org-filtered participants returned empty, check all active participants in this festival & tenant
+      let participantRows = participantsResult.data || [];
+      if (participantRows.length === 0 && visibleOrganisationIds.length > 0) {
+        const fallbackParts = await apiClient
+          .from('participants')
+          .select('id, name, chest_number, category_code, organisation_id, org_name, user_id')
+          .eq('festival_id', activeFestival.id)
+          .eq('tenant_id', tenantId)
+          .order('name');
+        if (!fallbackParts.error && Array.isArray(fallbackParts.data)) {
+          participantRows = fallbackParts.data;
+        }
+      }
+
+      const participantList: Participant[] = participantRows.map((p: any) => ({
         id: p.id,
         name: p.name,
         chest_number: p.chest_number,
@@ -267,39 +287,72 @@ export default function TeamLeaderPortalAdmin() {
       setParticipants(participantList);
 
       const existingTeamsByOrganisation = new Map<string, any>(
-        (teamsResult.data || []).map((team: any) => [team.organisation_id, team]),
+        ((teamsResult.error ? [] : teamsResult.data) || []).map((team: any) => [team.organisation_id, team]),
       );
-      const teamList: FestivalTeam[] = (visibleOrganisations || [])
-        .filter((organisation: any) => String(organisation.org_type || '').toLowerCase() === 'unit')
-        .map((organisation: any) => {
-          const existingTeam = existingTeamsByOrganisation.get(organisation.id);
-          return {
-            id: existingTeam?.id || `organisation:${organisation.id}`,
-            organisation_id: organisation.id,
-            organisation_name: organisation.name || 'Unknown Team',
-            festival_id: existingTeam?.festival_id || activeFestival.id,
-            portal_primary_color: existingTeam?.portal_primary_color || '#0F766E',
-            portal_accent_color: existingTeam?.portal_accent_color || '#14B8A6',
-          };
+      const participantOrgIds = participantRows
+        .map((p: any) => p.organisation_id)
+        .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0);
+      const eligibleOrganisations = selectEligibleTeamOrganisations(visibleOrganisations, participantOrgIds);
+
+      const teamMap = new Map<string, FestivalTeam>();
+      eligibleOrganisations.forEach((organisation: any) => {
+        const existingTeam = existingTeamsByOrganisation.get(organisation.id);
+        teamMap.set(organisation.id, {
+          id: existingTeam?.id || `organisation:${organisation.id}`,
+          organisation_id: organisation.id,
+          organisation_name: organisation.name || 'Team',
+          festival_id: existingTeam?.festival_id || activeFestival.id,
+          portal_primary_color: existingTeam?.portal_primary_color || '#0F766E',
+          portal_accent_color: existingTeam?.portal_accent_color || '#14B8A6',
         });
+      });
+
+      // Also include any active festival_teams or participant organisations not present in eligibleOrganisations
+      existingTeamsByOrganisation.forEach((team, orgId) => {
+        if (!teamMap.has(orgId)) {
+          teamMap.set(orgId, {
+            id: team.id,
+            organisation_id: orgId,
+            organisation_name: team.organisations?.name || 'Team',
+            festival_id: team.festival_id || activeFestival.id,
+            portal_primary_color: team.portal_primary_color || '#0F766E',
+            portal_accent_color: team.portal_accent_color || '#14B8A6',
+          });
+        }
+      });
+      participantRows.forEach((p: any) => {
+        if (p.organisation_id && !teamMap.has(p.organisation_id)) {
+          teamMap.set(p.organisation_id, {
+            id: `organisation:${p.organisation_id}`,
+            organisation_id: p.organisation_id,
+            organisation_name: p.org_name || 'Team',
+            festival_id: activeFestival.id,
+            portal_primary_color: '#0F766E',
+            portal_accent_color: '#14B8A6',
+          });
+        }
+      });
+
+      const teamList: FestivalTeam[] = Array.from(teamMap.values()).sort((a, b) =>
+        a.organisation_name.localeCompare(b.organisation_name),
+      );
       setTeams(teamList);
 
-      const formatted: Assignment[] = (assignmentsResult.data || []).map((a: any): Assignment => {
-        const teamName = a.team_name || 'Unknown Team';
-
+      const formatted: Assignment[] = (assignmentsResult.data || []).map((raw: any): Assignment => {
+        const a = normalizeTeamLeaderAssignmentRow(raw);
         return {
           id: a.id,
-          user_id: a.user_id,
-          festival_team_id: a.festival_team_id,
+          user_id: a.user_id || '',
+          festival_team_id: a.festival_team_id || '',
           status: a.status,
-          assigned_at: a.assigned_at,
-          team_name: teamName,
-          organisation_id: a.organisation_id,
+          assigned_at: (a.assigned_at as string) || a.created_at || '',
+          team_name: a.team_name,
+          organisation_id: a.organisation_id || '',
           leader_email: a.leader_email || 'N/A',
-          leader_code: a.leader_code || null,
-          leader_name: a.leader_name || 'Unknown',
-          created_at: a.created_at,
-          password_state: a.password_state,
+          leader_code: a.leader_code,
+          leader_name: a.leader_name,
+          created_at: a.created_at || '',
+          password_state: a.password_state as any,
         };
       });
       formatted.forEach((assignment) => {

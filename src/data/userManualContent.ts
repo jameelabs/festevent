@@ -129,8 +129,8 @@ export const MANUAL_UI_COPY = {
     ml: 'കാറ്റഗറി, ബൾക്ക് ഇംപോർട്ട്, ഷെഡ്യൂൾ, ജഡ്ജിംഗ്, സർട്ടിഫിക്കറ്റ് അല്ലെങ്കിൽ ടീം പോർട്ടൽ എന്ന് തിരയുക.',
   },
   startTourButton: {
-    en: 'Live Screen Tour',
-    ml: 'സ്ക്രീൻ ടൂർ',
+    en: 'Start Guided Tour',
+    ml: 'ഗൈഡഡ് ടൂർ',
   },
   progressLabel: {
     en: 'Setup Mastery',

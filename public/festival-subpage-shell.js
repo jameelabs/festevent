@@ -61,7 +61,7 @@
     '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#F3B5C2"/><circle cx="50" cy="50" r="20" fill="#1D1E20"/></svg>',
   ];
 
-  // Auto-load Photoshop-style rich tooltips across all public subpages
+  // Load on-demand guided tour script across all public subpages
   if (!document.querySelector('link[href^="/rich-tooltips.css"]')) {
     const tipCss = document.createElement('link');
     tipCss.rel = 'stylesheet';
@@ -118,7 +118,7 @@
       </a>
       <nav class="sub-nav__links" aria-label="Festival navigation">${linksHtml}</nav>
       <div style="display:flex;align-items:center;gap:8px;">
-        <button type="button" class="sub-nav__link" id="sub-tour-toggle" data-tour-toggle="1" data-tour-title="Tool Guide Mode" data-tour-desc="Toggle Photoshop-style inspect mode to preview tool descriptions on tap or hover." data-tour-category="Help" style="border:1px solid rgba(29,30,32,0.12);background:rgba(255,255,255,0.65);border-radius:999px;padding:6px 11px;font-weight:700;" aria-pressed="false">?</button>
+        <button type="button" class="sub-nav__link" id="sub-tour-toggle" data-tour-toggle="1" data-tour-title="Guided Tour" data-tour-desc="Launch an on-demand step-by-step spotlight walkthrough of this festival page." data-tour-category="Help" style="border:1px solid rgba(29,30,32,0.12);background:rgba(255,255,255,0.65);border-radius:999px;padding:6px 11px;font-weight:700;" aria-pressed="false" aria-label="Start guided tour">?</button>
         <a class="sub-nav__cta" href="${withTenant('/candidate-search')}" id="sub-portal-btn" data-nav-label="Find Me" data-tour-title="Find Candidate" data-tour-desc="Look up any participant profile, chest number, and results." data-tour-category="Search">
           <span>Find Me</span>
           <span class="sub-nav__cta-arrow" aria-hidden="true">→</span>

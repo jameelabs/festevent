@@ -1,4 +1,5 @@
 import { apiClient } from '../core/config/apiClient';
+import { normalizeRpcFilterParam } from '../core/utils/dataVisibility';
 
 export type ProgramItem = { id: string; item_code: string; item_name_en?: string; item_name_ml?: string; category_codes?: string[] | string | null; participation_type?: string; item_type?: string | null; max_participants_per_team?: number | null; gender?: string | null; is_active?: boolean; group_min_members?: number | null; group_max_members?: number | null };
 export type ProgramCard = { item: ProgramItem; category: string; kind: 'participant' | 'general_team'; is_complete: boolean; assigned_count: number; over_limit_teams: number };
@@ -17,8 +18,15 @@ export const programDetailCacheOptions = { ...programCacheOptions, refetchOnMoun
 export const programReadService = {
   async viewerProgramsPage(input: { linkId: string; pin: string; section: string; search: string; type: string; stage: string; status: string; category: string; page: number }): Promise<ProgramPage> {
     const { data, error } = await apiClient.rpc('festival_readonly_programs_page', {
-      p_link_id: input.linkId, p_pin: input.pin, p_section: input.section, p_search: input.search,
-      p_type: input.type, p_stage: input.stage, p_status: input.status, p_category: input.category, p_page: input.page,
+      p_link_id: input.linkId,
+      p_pin: input.pin,
+      p_section: normalizeRpcFilterParam(input.section) ?? 'all',
+      p_search: input.search.trim(),
+      p_type: normalizeRpcFilterParam(input.type),
+      p_stage: normalizeRpcFilterParam(input.stage),
+      p_status: normalizeRpcFilterParam(input.status),
+      p_category: normalizeRpcFilterParam(input.category),
+      p_page: input.page,
     });
     if (error) throw error;
     if (data?.status !== 'ok') throw new Error(data?.status === 'locked' ? 'Too many incorrect PIN attempts. Try again later.' : 'Viewer access is unavailable.');
@@ -26,7 +34,7 @@ export const programReadService = {
   },
   async viewerProgramDetail(linkId: string, pin: string, itemId: string, category: string): Promise<any[]> {
     const { data, error } = await apiClient.rpc('festival_readonly_program_detail', {
-      p_link_id: linkId, p_pin: pin, p_item_id: itemId, p_category: category,
+      p_link_id: linkId, p_pin: pin, p_item_id: itemId, p_category: normalizeRpcFilterParam(category) ?? category,
     });
     if (error) throw error;
     if (data?.status !== 'ok') throw new Error(data?.status === 'locked' ? 'Too many incorrect PIN attempts. Try again later.' : 'Viewer access is unavailable.');
@@ -34,9 +42,15 @@ export const programReadService = {
   },
   async page(input: { tenantId: string; festivalId: string; section: string; search: string; type: string; stage: string; status: string; category: string; page: number }, signal?: AbortSignal): Promise<ProgramPage> {
     let request = apiClient.rpc('admin_program_cards_page', {
-      p_tenant_id: input.tenantId, p_festival_id: input.festivalId, p_section: input.section,
-      p_search: input.search, p_type: input.type, p_stage: input.stage, p_status: input.status,
-      p_category: input.category, p_page: input.page,
+      p_tenant_id: input.tenantId,
+      p_festival_id: input.festivalId,
+      p_section: normalizeRpcFilterParam(input.section) ?? 'all',
+      p_search: input.search.trim(),
+      p_type: normalizeRpcFilterParam(input.type),
+      p_stage: normalizeRpcFilterParam(input.stage),
+      p_status: normalizeRpcFilterParam(input.status),
+      p_category: normalizeRpcFilterParam(input.category),
+      p_page: input.page,
     });
     if (signal) request = request.abortSignal(signal);
     const { data, error } = await request;
@@ -44,7 +58,13 @@ export const programReadService = {
     return data as ProgramPage;
   },
   async detail(tenantId: string, festivalId: string, itemId: string, category: string, includeEligible: boolean, signal?: AbortSignal): Promise<{ participants: any[]; registrations: any[]; organisation_ids: string[] }> {
-    let request = apiClient.rpc('admin_program_detail', { p_tenant_id: tenantId, p_festival_id: festivalId, p_item_id: itemId, p_category: category, p_include_eligible: includeEligible });
+    let request = apiClient.rpc('admin_program_detail', {
+      p_tenant_id: tenantId,
+      p_festival_id: festivalId,
+      p_item_id: itemId,
+      p_category: normalizeRpcFilterParam(category) ?? category,
+      p_include_eligible: includeEligible,
+    });
     if (signal) request = request.abortSignal(signal);
     const { data, error } = await request;
     if (error) throw error;

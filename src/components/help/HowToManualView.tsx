@@ -809,8 +809,12 @@ export function HowToManualView({
             {Platform.OS === 'web' && (
               <TouchableOpacity
                 onPress={() => {
-                  if (onClose) onClose();
-                  toggleToolTourMode();
+                  if (onClose) {
+                    onClose();
+                    window.setTimeout(() => toggleToolTourMode(true), 120);
+                  } else {
+                    toggleToolTourMode(true);
+                  }
                 }}
                 className="flex-row items-center rounded-xl border border-ssf-border bg-core-surface-white px-3 py-2"
               >

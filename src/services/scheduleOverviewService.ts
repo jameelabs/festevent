@@ -1,4 +1,5 @@
 import { apiClient } from '../core/config/apiClient';
+import { normalizeRpcFilterParam } from '../core/utils/dataVisibility';
 export type ScheduleWorkflowSummary = { schedule_id: string; active_count: number; verified_count: number; coded_count: number; rejected_count: number; assigned_judges: number; submitted_judges: number; marks_completed: boolean; has_manual_result: boolean; has_published_result: boolean; };
 export type ScheduleOverviewFilters = {
  search?: string;
@@ -27,11 +28,11 @@ const toRpcParams = (input: ScheduleOverviewPageRequest) => ({
  p_tenant_id: input.tenantId,
  p_festival_id: input.festivalId,
  p_search: input.search?.trim() || null,
- p_item_id: input.itemId || null,
- p_category: input.category || null,
- p_venue_id: input.venueId || null,
- p_date: input.date || null,
- p_workflow_status: input.workflowStatus || null,
+ p_item_id: normalizeRpcFilterParam(input.itemId),
+ p_category: normalizeRpcFilterParam(input.category),
+ p_venue_id: normalizeRpcFilterParam(input.venueId),
+ p_date: normalizeRpcFilterParam(input.date),
+ p_workflow_status: normalizeRpcFilterParam(input.workflowStatus),
  p_page: input.page,
  p_page_size: input.pageSize,
  p_timezone: input.timezone || 'Asia/Kolkata',

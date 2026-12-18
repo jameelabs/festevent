@@ -27,6 +27,7 @@ import { invalidateCodeLetters } from '../../../core/utils/invalidateCodeLetters
 import { matchesCompetitionCategory } from '../../../core/utils/groupParticipation';
 import { programReadService, programCacheOptions, programDetailCacheOptions, type ProgramItem, type ProgramCard } from '../../../services/programReadService';
 import { isLegacyGeneralCategoryCode } from '../../../core/utils/generalCategory';
+import { categoriesMatch } from '../../../core/utils/dataVisibility';
 import { teamSubstitutionService } from '../../../services/teamSubstitutionService';
 import { exportSubstitutionRequestsPdf } from '../../../services/teamSubstitutionPdfService';
 
@@ -230,11 +231,29 @@ export default function ProgramsScreen() {
     }
   }, [pageQuery.data, page]);
 
-  const eligibleParticipants = useMemo(() => (participants as any[]).filter(person =>
-    person.festival_id === festival?.id && !!person.organisation_id && visibleOrganisationIds.has(person.organisation_id) && person.status !== 'rejected'
-      && matchesCompetitionCategory(String(person.category_code || ''), activeCard?.category || '', person.is_post_hs_religious === true, festivalCategories)
-      && (!activeCard?.item.gender || activeCard.item.gender === 'both' || activeCard.item.gender === person.gender)
-  ), [participants, festival?.id, visibleOrganisationIds, activeCard?.category, activeCard?.item.gender, festivalCategories]);
+  const eligibleParticipants = useMemo(() => (participants as any[]).filter(person => {
+    if (person.festival_id && festival?.id && person.festival_id !== festival.id) return false;
+    if (person.status === 'rejected' || person.is_terminated) return false;
+    if (visibleOrganisationIds.size > 0 && person.organisation_id && !visibleOrganisationIds.has(person.organisation_id)) {
+      return false;
+    }
+    const targetCat = activeCard?.category || '';
+    const catMatches =
+      !targetCat ||
+      matchesCompetitionCategory(String(person.category_code || ''), targetCat, person.is_post_hs_religious === true, festivalCategories) ||
+      categoriesMatch(String(person.category_code || ''), targetCat);
+    if (!catMatches) return false;
+    const itemGender = String(activeCard?.item.gender || '').trim().toLowerCase();
+    const personGender = String(person.gender || '').trim().toLowerCase();
+    const genderMatches =
+      !itemGender ||
+      itemGender === 'all' ||
+      itemGender === 'both' ||
+      itemGender === 'any' ||
+      !personGender ||
+      itemGender === personGender;
+    return genderMatches;
+  }), [participants, festival?.id, visibleOrganisationIds, activeCard?.category, activeCard?.item.gender, festivalCategories]);
   const currentRegistrations = entries.data ?? [];
   const participantById = useMemo(() => new Map((participants as any[]).map(person => [person.id, person])), [participants]);
   const itemAssignmentsByTeam = useMemo(() => {
@@ -251,7 +270,10 @@ export default function ProgramsScreen() {
   }, [festivalRegistrations, participantById]);
   const activeAssignedRegistrations = useMemo(() => festivalRegistrations.filter((row: any) =>
     activeCard?.kind === 'participant' && row.item_id === activeCard.item.id && row.participant_id && row.status !== 'rejected'
-      && matchesCompetitionCategory(String(participantById.get(row.participant_id)?.category_code || ''), activeCard.category, false, festivalCategories)
+      && (
+        matchesCompetitionCategory(String(participantById.get(row.participant_id)?.category_code || ''), activeCard.category, false, festivalCategories) ||
+        categoriesMatch(String(participantById.get(row.participant_id)?.category_code || ''), activeCard.category)
+      )
   ), [festivalRegistrations, activeCard, participantById, festivalCategories]);
   const activeItemAssignmentsByTeam = activeCard?.kind === 'participant'
     ? itemAssignmentsByTeam.get(activeCard.item.id) ?? new Map<string, number>()

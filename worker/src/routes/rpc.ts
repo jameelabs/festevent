@@ -135,13 +135,30 @@ function participantMatchesItemCategories(
   return false;
 }
 
+function normalizeFilterSentinel(value: string | null | undefined): string | null {
+  const clean = (value || '').trim();
+  if (!clean) return null;
+  const lower = clean.toLowerCase();
+  if (
+    lower === 'all' ||
+    lower.startsWith('all ') ||
+    lower === 'any' ||
+    lower === 'none'
+  ) {
+    return null;
+  }
+  return clean;
+}
+
 async function resolveDefaultTenantAndFestival(db: D1DatabaseConnection, tenantId?: string | null, festivalId?: string | null) {
   let resolvedTenantId = tenantId || null;
   let resolvedFestivalId = festivalId || null;
 
-  if (!resolvedTenantId && resolvedFestivalId) {
+  if (resolvedFestivalId) {
     const fest = await db.prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`).bind(resolvedFestivalId).first<{ tenant_id: string }>();
-    resolvedTenantId = fest?.tenant_id ?? null;
+    if (!resolvedTenantId && fest?.tenant_id) {
+      resolvedTenantId = fest.tenant_id;
+    }
   }
   if (!resolvedTenantId) {
     const firstTenant = await db.prepare(`SELECT id FROM tenants WHERE access_disabled = 0 ORDER BY created_at ASC LIMIT 1`).first<{ id: string }>();
@@ -1032,69 +1049,120 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'admin_program_cards_page': {
+        const requestedFestivalId = asString(params.p_festival_id);
+        const requestedTenantId = asString(params.p_tenant_id) || authUser?.tenant_id;
         const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
           db,
-          asString(params.p_tenant_id) || authUser?.tenant_id,
-          asString(params.p_festival_id),
+          requestedTenantId,
+          requestedFestivalId,
         );
-        const search = (asString(params.p_search) || '').toLowerCase();
-        const filterCat = asString(params.p_category);
-        const filterType = asString(params.p_type);
+        if (!festivalId) {
+          data = { cards: [], total: 0, section_total: 0, completed: 0, options: { type: [], stage: [], category: [] } };
+          break;
+        }
+        // Enforce tenant ownership for non-superadmins
+        const festOwner = await db
+          .prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`)
+          .bind(festivalId)
+          .first<{ tenant_id: string | null }>();
+        if (!authUser?.is_superadmin && authUser?.tenant_id && festOwner?.tenant_id && festOwner.tenant_id !== authUser.tenant_id) {
+          data = { cards: [], total: 0, section_total: 0, completed: 0, options: { type: [], stage: [], category: [] } };
+          break;
+        }
+        const effectiveTenantId = festOwner?.tenant_id || tenantId;
+        const search = (asString(params.p_search) || '').trim().toLowerCase();
+        const filterCat = normalizeFilterSentinel(asString(params.p_category));
+        const filterType = normalizeFilterSentinel(asString(params.p_type));
+        const filterStage = normalizeFilterSentinel(asString(params.p_stage));
+        const filterStatus = normalizeFilterSentinel(asString(params.p_status));
+        const filterSection = normalizeFilterSentinel(asString(params.p_section));
         const page = Math.max(1, asNumber(params.p_page, 1));
-        const pageSize = 24;
+        const pageSize = Math.min(100, Math.max(1, asNumber(params.p_page_size, 24)));
 
         const itemsRes = await db
-          .prepare(`SELECT * FROM items WHERE tenant_id = ? AND festival_id = ? AND is_active = 1 ORDER BY item_code ASC`)
-          .bind(tenantId, festivalId)
+          .prepare(`SELECT * FROM items WHERE festival_id = ? AND (tenant_id = ? OR tenant_id IS NULL) AND is_active = 1 ORDER BY item_code ASC, COALESCE(item_name_en, item_name_ml) ASC`)
+          .bind(festivalId, effectiveTenantId)
           .all<Record<string, unknown>>();
 
         const regsRes = await db
-          .prepare(`SELECT item_id, COUNT(*) AS cnt FROM registrations WHERE festival_id = ? GROUP BY item_id`)
+          .prepare(`SELECT item_id, COUNT(*) AS cnt FROM registrations WHERE festival_id = ? AND status != 'rejected' GROUP BY item_id`)
           .bind(festivalId)
           .all<{ item_id: string; cnt: number }>();
         const regCountMap = new Map((regsRes.results ?? []).map((r) => [r.item_id, Number(r.cnt)]));
-        const intakeMap = festivalId ? await loadProgramIntakeMapForFestival(db, festivalId) : {};
+        const intakeMap = await loadProgramIntakeMapForFestival(db, festivalId);
 
-        const allCards: Record<string, unknown>[] = [];
+        const sectionCards: Record<string, unknown>[] = [];
+        const filteredCards: Record<string, unknown>[] = [];
         const cats = new Set<string>();
         const types = new Set<string>();
         const stages = new Set<string>();
+
+        const normStageToken = (raw: string) => {
+          const t = raw.toLowerCase().replace(/[\s_-]/g, '');
+          if (t === 'offstage' || t === 'nonstage') return 'offstage';
+          return 'stage';
+        };
+        const filterCatNorm = filterCat ? normalizeRpcCat(filterCat) : '';
+        const filterTypeLower = filterType ? filterType.toLowerCase() : '';
+        const filterStageNorm = filterStage ? normStageToken(filterStage) : '';
+        const filterStatusLower = filterStatus ? filterStatus.toLowerCase() : '';
+        const filterSectionLower = filterSection ? filterSection.toLowerCase() : '';
 
         for (const raw of itemsRes.results ?? []) {
           const item = hydrateRow(raw);
           const itemCats = parseJsonArray<string>(item.category_codes);
           const effectiveCats = itemCats.length ? itemCats : ['GEN'];
-          if (item.participation_type) types.add(String(item.participation_type));
-          if (item.item_type) stages.add(String(item.item_type));
+          const participationType = String(item.participation_type || 'individual');
+          const itemStage = String(item.item_type || 'stage');
+          const entryKind = participationType.toLowerCase() === 'group' ? 'general_team' : 'participant';
+
+          types.add(participationType);
+          stages.add(itemStage);
+
+          const matchesSection =
+            !filterSectionLower ||
+            (filterSectionLower === 'individual' && entryKind === 'participant') ||
+            (filterSectionLower === 'group' && entryKind === 'general_team');
 
           for (const cat of effectiveCats) {
             cats.add(cat);
-            if (filterCat && filterCat !== 'all' && cat !== filterCat) continue;
-            if (filterType && filterType !== 'all' && item.participation_type !== filterType) continue;
-            const label = `${item.item_name_en || ''} ${item.item_name_ml || ''} ${item.item_code || ''}`.toLowerCase();
-            if (search && !label.includes(search)) continue;
-
             const assignedCount = regCountMap.get(String(item.id)) ?? 0;
-            const entryKind = item.participation_type === 'group' ? 'general_team' : 'participant';
             const intakeKey = `${String(item.id)}::${String(cat).toUpperCase()}::${entryKind}`;
             const intakeOverride = intakeMap[intakeKey];
-            allCards.push({
+            const isComplete = intakeOverride !== undefined ? Boolean(intakeOverride) : assignedCount > 0;
+            const cardObj = {
               item,
               category: cat,
               kind: entryKind,
-              is_complete: intakeOverride !== undefined ? Boolean(intakeOverride) : assignedCount > 0,
+              is_complete: isComplete,
               assigned_count: assignedCount,
               over_limit_teams: 0,
-            });
+            };
+
+            if (!matchesSection) continue;
+            sectionCards.push(cardObj);
+
+            if (filterCat && cat.toUpperCase() !== filterCat.toUpperCase() && normalizeRpcCat(cat) !== filterCatNorm) continue;
+            if (filterTypeLower && participationType.toLowerCase() !== filterTypeLower) continue;
+            if (filterStageNorm && normStageToken(itemStage) !== filterStageNorm) continue;
+            if (filterStatusLower === 'complete' || filterStatusLower === 'completed') {
+              if (!isComplete) continue;
+            } else if (filterStatusLower === 'open' || filterStatusLower === 'pending' || filterStatusLower === 'incomplete') {
+              if (isComplete) continue;
+            }
+            const label = `${item.item_name_en || ''} ${item.item_name_ml || ''} ${item.item_code || ''} ${cat}`.toLowerCase();
+            if (search && !label.includes(search)) continue;
+
+            filteredCards.push(cardObj);
           }
         }
 
         const start = (page - 1) * pageSize;
         data = {
-          cards: allCards.slice(start, start + pageSize),
-          total: allCards.length,
-          section_total: allCards.length,
-          completed: allCards.filter((c) => c.is_complete).length,
+          cards: filteredCards.slice(start, start + pageSize),
+          total: filteredCards.length,
+          section_total: sectionCards.length,
+          completed: sectionCards.filter((c) => Boolean(c.is_complete)).length,
           options: {
             type: Array.from(types),
             stage: Array.from(stages),
@@ -1105,38 +1173,65 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'admin_program_detail': {
-        const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
-        const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
+        const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
+          db,
+          asString(params.p_tenant_id) || authUser?.tenant_id,
+          asString(params.p_festival_id),
+        );
         const itemId = asString(params.p_item_id);
-        const category = asString(params.p_category);
+        const category = normalizeFilterSentinel(asString(params.p_category));
+        if (!festivalId || !itemId) {
+          data = { participants: [], registrations: [], organisation_ids: [] };
+          break;
+        }
+        const festOwner = await db
+          .prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`)
+          .bind(festivalId)
+          .first<{ tenant_id: string | null }>();
+        if (!authUser?.is_superadmin && authUser?.tenant_id && festOwner?.tenant_id && festOwner.tenant_id !== authUser.tenant_id) {
+          data = { participants: [], registrations: [], organisation_ids: [] };
+          break;
+        }
+        const effectiveTenantId = festOwner?.tenant_id || tenantId;
         const festCats = await loadFestivalCategoriesForRpc(db, festivalId);
         const catUpper = (category || '').trim().toUpperCase();
-        const isGeneralFilter = !!catUpper && (
-          isRpcGeneralCode(catUpper) ||
-          festCats.some((c) => c.code === catUpper && c.is_general === 1)
-        );
-        const visibleOrgIds = await getVisibleOrganisationIds(db, tenantId);
+        const visibleOrgIds = await getVisibleOrganisationIds(db, effectiveTenantId);
 
         const [regsRes, partsRes] = await db.batch<Record<string, unknown>>([
           db
             .prepare(`SELECT * FROM registrations WHERE festival_id = ? AND item_id = ?`)
             .bind(festivalId, itemId),
           db
-            .prepare(`SELECT * FROM participants WHERE festival_id = ? ${category && !isGeneralFilter ? 'AND UPPER(category_code) = ?' : ''} AND is_terminated = 0 ORDER BY chest_number ASC`)
-            .bind(...(category && !isGeneralFilter ? [festivalId, catUpper] : [festivalId])),
+            .prepare(
+              `SELECT p.*, o.id AS _org_id, o.name AS _org_name, o.org_type AS _org_type
+               FROM participants p
+               LEFT JOIN organisations o ON o.id = p.organisation_id
+               WHERE p.festival_id = ? AND p.is_terminated = 0
+               ORDER BY COALESCE(p.chest_number, 'ZZZ') ASC, p.name ASC`,
+            )
+            .bind(festivalId),
         ]);
 
-        let participantsRows = (partsRes.results ?? []).map(hydrateRow);
-        if (category && isGeneralFilter) {
+        let participantsRows = (partsRes.results ?? []).map(hydrateParticipantWithOrg);
+        if (catUpper) {
           participantsRows = participantsRows.filter((p) =>
             participantMatchesItemCategories(p.category_code, [catUpper], festCats),
           );
         }
 
+        const combinedOrgIds = Array.from(
+          new Set([
+            ...visibleOrgIds,
+            ...participantsRows
+              .map((p) => (typeof p.organisation_id === 'string' ? p.organisation_id.trim() : ''))
+              .filter(Boolean),
+          ]),
+        );
+
         data = {
           participants: participantsRows,
           registrations: (regsRes.results ?? []).map(hydrateRow),
-          organisation_ids: visibleOrgIds,
+          organisation_ids: combinedOrgIds,
         };
         break;
       }
@@ -1212,15 +1307,29 @@ rpcRoutes.post('/:fn', async (c) => {
           asString(params.p_tenant_id) || authUser?.tenant_id,
           asString(params.p_festival_id),
         );
+        if (!festivalId) {
+          data = { rows: [], total_count: 0, festival_total_count: 0, as_of: now };
+          break;
+        }
+        const festOwner = await db
+          .prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`)
+          .bind(festivalId)
+          .first<{ tenant_id: string | null }>();
+        if (!authUser?.is_superadmin && authUser?.tenant_id && festOwner?.tenant_id && festOwner.tenant_id !== authUser.tenant_id) {
+          data = { rows: [], total_count: 0, festival_total_count: 0, as_of: now };
+          break;
+        }
+        const effectiveTenantId = festOwner?.tenant_id || tenantId;
         const search = asString(params.p_search);
-        const venueId = asString(params.p_venue_id);
-        const itemId = asString(params.p_item_id);
-        const dateFilter = asString(params.p_date);
+        const venueId = normalizeFilterSentinel(asString(params.p_venue_id));
+        const itemId = normalizeFilterSentinel(asString(params.p_item_id));
+        const categoryFilter = normalizeFilterSentinel(asString(params.p_category));
+        const dateFilter = normalizeFilterSentinel(asString(params.p_date));
         const page = Math.max(1, asNumber(params.p_page, 1));
         const pageSize = Math.max(1, asNumber(params.p_page_size, 25));
 
-        const where: string[] = ['s.tenant_id = ?', 's.festival_id = ?'];
-        const bindings: unknown[] = [tenantId, festivalId];
+        const where: string[] = ['s.festival_id = ?', '(s.tenant_id = ? OR s.tenant_id IS NULL)'];
+        const bindings: unknown[] = [festivalId, effectiveTenantId];
 
         if (venueId) {
           where.push('s.venue_id = ?');
@@ -1234,21 +1343,25 @@ rpcRoutes.post('/:fn', async (c) => {
           where.push('SUBSTR(s.start_time, 1, 10) = ?');
           bindings.push(dateFilter);
         }
+        if (categoryFilter) {
+          where.push('UPPER(COALESCE(i.category_codes, \'\')) LIKE UPPER(?)');
+          bindings.push(`%${categoryFilter}%`);
+        }
         if (search) {
-          where.push('(LOWER(COALESCE(i.item_name_en, \'\')) LIKE LOWER(?) OR LOWER(COALESCE(i.item_name_ml, \'\')) LIKE LOWER(?) OR LOWER(COALESCE(v.name, \'\')) LIKE LOWER(?))');
+          where.push('(LOWER(COALESCE(i.item_name_en, \'\')) LIKE LOWER(?) OR LOWER(COALESCE(i.item_name_ml, \'\')) LIKE LOWER(?) OR LOWER(COALESCE(i.item_code, \'\')) LIKE LOWER(?) OR LOWER(COALESCE(v.name, \'\')) LIKE LOWER(?))');
           const pat = `%${search}%`;
-          bindings.push(pat, pat, pat);
+          bindings.push(pat, pat, pat, pat);
         }
 
         const whereSql = `WHERE ${where.join(' AND ')}`;
         const [totalResult, festTotalResult, rowsRes] = await db.batch<Record<string, unknown>>([
-          db.prepare(`SELECT COUNT(*) AS cnt FROM schedules s JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id ${whereSql}`).bind(...bindings),
-          db.prepare(`SELECT COUNT(*) AS cnt FROM schedules WHERE tenant_id = ? AND festival_id = ?`).bind(tenantId, festivalId),
+          db.prepare(`SELECT COUNT(*) AS cnt FROM schedules s LEFT JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id ${whereSql}`).bind(...bindings),
+          db.prepare(`SELECT COUNT(*) AS cnt FROM schedules WHERE festival_id = ? AND (tenant_id = ? OR tenant_id IS NULL)`).bind(festivalId, effectiveTenantId),
           db
             .prepare(
               `SELECT s.*, v.name AS venue_name, i.item_code, i.item_name_en, i.item_name_ml, i.category_codes
                FROM schedules s
-               JOIN items i ON i.id = s.item_id
+               LEFT JOIN items i ON i.id = s.item_id
                LEFT JOIN venues v ON v.id = s.venue_id
                ${whereSql}
                ORDER BY s.start_time ASC
@@ -1343,17 +1456,42 @@ rpcRoutes.post('/:fn', async (c) => {
         }
         const res = await db
           .prepare(
-            `SELECT r.*, p.name AS participant_name, p.chest_number AS participant_chest_number, p.category_code AS participant_category_code,
-                    o.name AS organisation_name, o.org_type AS organisation_type
+            `SELECT r.*,
+                    COALESCE(p.name, o.name, 'Team Entry') AS participant_name,
+                    COALESCE(p.chest_number, r.entry_chest_number) AS participant_chest_number,
+                    p.category_code AS participant_category_code,
+                    COALESCE(o.name, p.org_name, 'Team') AS organisation_name,
+                    o.org_type AS organisation_type
              FROM registrations r
              LEFT JOIN participants p ON p.id = COALESCE(r.participant_id, r.group_leader_participant_id)
              LEFT JOIN organisations o ON o.id = COALESCE(r.organisation_id, p.organisation_id)
              WHERE r.festival_id = ? AND r.item_id = ?
-             ORDER BY COALESCE(r.code_letter, 'ZZZ') ASC, p.chest_number ASC`,
+             ORDER BY COALESCE(r.code_letter, 'ZZZ') ASC, COALESCE(p.chest_number, r.entry_chest_number, 'ZZZ') ASC`,
           )
           .bind(sched.festival_id, sched.item_id)
           .all<Record<string, unknown>>();
-        data = (res.results ?? []).map(hydrateRow);
+        const hydratedRows: Record<string, unknown>[] = [];
+        for (const r of res.results ?? []) {
+          const h = hydrateRow(r);
+          let members: { name: string; chest_number: string | null }[] | undefined;
+          if (Number(r.is_group_registration || 0) === 1) {
+            const mRes = await db
+              .prepare(
+                `SELECT p.name, p.chest_number FROM group_members gm JOIN participants p ON p.id = gm.participant_id WHERE gm.registration_id = ? ORDER BY gm.member_order ASC, p.name ASC`,
+              )
+              .bind(String(r.id))
+              .all<{ name: string; chest_number: string | null }>();
+            members = mRes.results ?? [];
+          }
+          hydratedRows.push({
+            ...h,
+            schedule_id: scheduleId,
+            entry_kind: Number(r.is_group_registration || 0) === 1 ? 'general_team' : 'participant',
+            is_verified: Number(r.is_verified || 0) === 1,
+            members,
+          });
+        }
+        data = hydratedRows;
         break;
       }
 
@@ -1388,35 +1526,100 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'get_stage_management_context': {
-        const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(db, authUser?.tenant_id, asString(params.p_festival_id));
-        const [venues, schedules] = await db.batch<Record<string, unknown>>([
-          db.prepare(`SELECT * FROM venues WHERE tenant_id = ? ORDER BY name ASC`).bind(tenantId),
+        const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
+          db,
+          asString(params.p_tenant_id) || authUser?.tenant_id,
+          asString(params.p_festival_id),
+        );
+        if (!festivalId) {
+          data = [];
+          break;
+        }
+        const [festRow, venues, schedules] = await db.batch<Record<string, unknown>>([
+          db.prepare(`SELECT id, tenant_id, custom_name, level FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId),
           db
-            .prepare(`SELECT s.*, i.item_name_en, i.item_name_ml, i.item_code, v.name AS venue_name FROM schedules s JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id WHERE s.festival_id = ? ORDER BY s.start_time ASC`)
+            .prepare(`SELECT * FROM venues WHERE festival_id = ? OR (tenant_id = ? AND (festival_id IS NULL OR festival_id = '')) ORDER BY name ASC`)
+            .bind(festivalId, tenantId),
+          db
+            .prepare(`SELECT s.*, i.item_name_en, i.item_name_ml, i.item_code, i.category_codes, v.name AS venue_name FROM schedules s LEFT JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id WHERE s.festival_id = ? ORDER BY s.start_time ASC`)
             .bind(festivalId),
         ]);
-        data = {
-          tenant_id: tenantId,
-          festival_id: festivalId,
-          venues: (venues.results ?? []).map(hydrateRow),
-          schedules: (schedules.results ?? []).map(hydrateRow),
-        };
+        const fest = festRow.results[0] as { id?: string; tenant_id?: string; custom_name?: string | null; level?: string | null } | undefined;
+        const levelStr = fest?.level ? String(fest.level) : null;
+        const festivalName =
+          (fest?.custom_name && String(fest.custom_name).trim()) ||
+          (levelStr ? `${levelStr.charAt(0).toUpperCase()}${levelStr.slice(1)} Festival` : 'Festival');
+        data = [
+          {
+            tenant_id: fest?.tenant_id || tenantId,
+            festival_id: festivalId,
+            festival_name: festivalName,
+            festival_level: levelStr,
+            venues: (venues.results ?? []).map(hydrateRow),
+            schedules: (schedules.results ?? []).map(hydrateRow),
+          },
+        ];
         break;
       }
 
       case 'get_stage_management_venues': {
-        const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
-        const res = await db.prepare(`SELECT * FROM venues WHERE tenant_id = ? ORDER BY name ASC`).bind(tenantId).all<Record<string, unknown>>();
-        data = (res.results ?? []).map(hydrateRow);
+        const requestedFestivalId = asString(params.p_festival_id);
+        const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
+          db,
+          asString(params.p_tenant_id) || authUser?.tenant_id,
+          requestedFestivalId,
+        );
+        const festOwner = festivalId
+          ? await db.prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId).first<{ tenant_id: string | null }>()
+          : null;
+        if (!authUser?.is_superadmin && authUser?.tenant_id && festOwner?.tenant_id && festOwner.tenant_id !== authUser.tenant_id) {
+          data = [];
+          break;
+        }
+        const effectiveTenantId = festOwner?.tenant_id || tenantId;
+        const res = festivalId
+          ? await db
+              .prepare(`SELECT * FROM venues WHERE festival_id = ? OR (tenant_id = ? AND (festival_id IS NULL OR festival_id = '')) ORDER BY name ASC`)
+              .bind(festivalId, effectiveTenantId)
+              .all<Record<string, unknown>>()
+          : await db
+              .prepare(`SELECT * FROM venues WHERE tenant_id = ? ORDER BY name ASC`)
+              .bind(effectiveTenantId)
+              .all<Record<string, unknown>>();
+        let venueRows = res.results ?? [];
+        if (venueRows.length === 0 && effectiveTenantId) {
+          const fallbackRes = await db
+            .prepare(`SELECT * FROM venues WHERE tenant_id = ? ORDER BY name ASC`)
+            .bind(effectiveTenantId)
+            .all<Record<string, unknown>>();
+          venueRows = fallbackRes.results ?? [];
+        }
+        data = venueRows.map(hydrateRow);
         break;
       }
 
       case 'get_stage_management_schedules': {
-        const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
-        const venueId = asString(params.p_venue_id);
+        const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
+          db,
+          asString(params.p_tenant_id) || authUser?.tenant_id,
+          asString(params.p_festival_id),
+        );
+        if (!festivalId) {
+          data = [];
+          break;
+        }
+        const festOwner = await db
+          .prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`)
+          .bind(festivalId)
+          .first<{ tenant_id: string | null }>();
+        if (!authUser?.is_superadmin && authUser?.tenant_id && festOwner?.tenant_id && festOwner.tenant_id !== authUser.tenant_id) {
+          data = [];
+          break;
+        }
+        const venueId = normalizeFilterSentinel(asString(params.p_venue_id));
         const sql = venueId
-          ? `SELECT s.*, i.item_name_en, i.item_name_ml, i.item_code, v.name AS venue_name FROM schedules s JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id WHERE s.festival_id = ? AND s.venue_id = ? ORDER BY s.start_time ASC`
-          : `SELECT s.*, i.item_name_en, i.item_name_ml, i.item_code, v.name AS venue_name FROM schedules s JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id WHERE s.festival_id = ? ORDER BY s.start_time ASC`;
+          ? `SELECT s.*, i.item_name_en, i.item_name_ml, i.item_code, i.category_codes, v.name AS venue_name FROM schedules s LEFT JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id WHERE s.festival_id = ? AND s.venue_id = ? ORDER BY s.start_time ASC`
+          : `SELECT s.*, i.item_name_en, i.item_name_ml, i.item_code, i.category_codes, v.name AS venue_name FROM schedules s LEFT JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id WHERE s.festival_id = ? ORDER BY s.start_time ASC`;
         const res = await db
           .prepare(sql)
           .bind(...(venueId ? [festivalId, venueId] : [festivalId]))
@@ -1927,7 +2130,7 @@ rpcRoutes.post('/:fn', async (c) => {
             `SELECT p.*, o.name AS organisation_name, o.org_type AS organisation_type
              FROM participants p
              LEFT JOIN organisations o ON o.id = p.organisation_id
-             WHERE (p.profile_slug = ? OR p.chest_number = ? OR p.id = ?) AND p.public_profile_enabled = 1
+             WHERE (p.profile_slug = ? OR p.chest_number = ? OR p.id = ?) AND p.public_profile_enabled = 1 AND p.is_terminated = 0
              LIMIT 1`,
           )
           .bind(slug, slug, slug)
@@ -1936,25 +2139,43 @@ rpcRoutes.post('/:fn', async (c) => {
           data = null;
           break;
         }
-        const resultsRes = await db
-          .prepare(
-            `SELECT r.id AS result_id, r.rank, r.grade, r.points_awarded, r.published_at,
-                    i.id AS item_id, i.item_code, COALESCE(i.item_name_en, i.item_name_ml) AS item_name, i.item_name_ml
-             FROM results r
-             JOIN registrations reg ON reg.id = r.registration_id
-             JOIN items i ON i.id = r.item_id
-             WHERE reg.participant_id = ? AND r.published = 1 AND r.public_visible = 1
-             ORDER BY r.published_at DESC`,
-          )
-          .bind(String(part.id))
-          .all<Record<string, unknown>>();
+        const partId = String(part.id);
+        const [resultsRes, regsRes] = await db.batch<Record<string, unknown>>([
+          db
+            .prepare(
+              `SELECT DISTINCT r.id AS result_id, r.registration_id, r.rank, r.grade, r.points_awarded, r.published_at,
+                      i.id AS item_id, i.item_code, COALESCE(i.item_name_en, i.item_name_ml) AS item_name, i.item_name_ml, i.item_name_en
+               FROM results r
+               JOIN registrations reg ON reg.id = r.registration_id
+               JOIN items i ON i.id = r.item_id
+               LEFT JOIN group_members gm ON gm.registration_id = reg.id
+               WHERE (reg.participant_id = ? OR reg.group_leader_participant_id = ? OR gm.participant_id = ?)
+                 AND r.published = 1 AND r.public_visible = 1
+               ORDER BY r.published_at DESC`,
+            )
+            .bind(partId, partId, partId),
+          db
+            .prepare(
+              `SELECT DISTINCT reg.id AS registration_id, reg.item_id, reg.status, reg.is_group_registration, reg.entry_chest_number,
+                      i.item_code, i.item_name_en, i.item_name_ml, i.category_codes, i.participation_type
+               FROM registrations reg
+               JOIN items i ON i.id = reg.item_id
+               LEFT JOIN group_members gm ON gm.registration_id = reg.id
+               WHERE (reg.participant_id = ? OR reg.group_leader_participant_id = ? OR gm.participant_id = ?)
+                 AND reg.status != 'rejected'
+               ORDER BY i.item_code ASC`,
+            )
+            .bind(partId, partId, partId),
+        ]);
 
         const results = (resultsRes.results ?? []).map(hydrateRow);
+        const registrations = (regsRes.results ?? []).map(hydrateRow);
         const totalPoints = results.reduce((sum, r) => sum + asNumber(r.points_awarded, 0), 0);
         data = {
           ...hydrateRow(part),
           total_points: totalPoints,
           results,
+          registrations,
         };
         break;
       }
@@ -1990,9 +2211,38 @@ rpcRoutes.post('/:fn', async (c) => {
 
       case 'get_public_unit_profile': {
         const orgId = asString(params.p_organisation_id || params.p_unit_id);
-        const [orgResult, partsRes, resultsRes] = await db.batch<Record<string, unknown>>([
-          db.prepare(`SELECT * FROM organisations WHERE id = ? LIMIT 1`).bind(orgId),
-          db.prepare(`SELECT id, name, chest_number, category_code, profile_slug FROM participants WHERE organisation_id = ? AND is_terminated = 0 ORDER BY chest_number ASC`).bind(orgId),
+        if (!orgId) {
+          data = null;
+          break;
+        }
+        const [orgResult, partsRes, regsRes, gmRes, resultsRes] = await db.batch<Record<string, unknown>>([
+          db.prepare(`SELECT * FROM organisations WHERE id = ? AND archived_at IS NULL LIMIT 1`).bind(orgId),
+          db
+            .prepare(
+              `SELECT id, tenant_id, festival_id, organisation_id, name, chest_number, category_code, profile_slug, photo_url, gender, status
+               FROM participants
+               WHERE organisation_id = ? AND is_terminated = 0
+               ORDER BY COALESCE(chest_number, 'ZZZ') ASC, name ASC`,
+            )
+            .bind(orgId),
+          db
+            .prepare(
+              `SELECT reg.id, reg.festival_id, reg.item_id, reg.participant_id, reg.group_leader_participant_id,
+                      reg.organisation_id, reg.status, reg.is_group_registration, reg.entry_chest_number,
+                      i.item_code, i.item_name_en, i.item_name_ml, i.category_codes, i.participation_type
+               FROM registrations reg
+               LEFT JOIN items i ON i.id = reg.item_id
+               WHERE reg.organisation_id = ? AND reg.status != 'rejected'`,
+            )
+            .bind(orgId),
+          db
+            .prepare(
+              `SELECT gm.registration_id, gm.participant_id
+               FROM group_members gm
+               JOIN registrations reg ON reg.id = gm.registration_id
+               WHERE reg.organisation_id = ? AND reg.status != 'rejected'`,
+            )
+            .bind(orgId),
           db.prepare(`SELECT * FROM vw_public_results WHERE organisation_id = ? ORDER BY published_at DESC`).bind(orgId),
         ]);
         const org = orgResult.results[0] ?? null;
@@ -2000,12 +2250,90 @@ rpcRoutes.post('/:fn', async (c) => {
           data = null;
           break;
         }
+        const hydratedOrg = hydrateRow(org);
         const results = (resultsRes.results ?? []).map(hydrateRow);
+        const resultsByRegId = new Map<string, Record<string, unknown>[]>();
+        for (const r of results) {
+          const rid = String(r.registration_id || '');
+          if (!rid) continue;
+          const list = resultsByRegId.get(rid) ?? [];
+          list.push(r);
+          resultsByRegId.set(rid, list);
+        }
+
+        const regsByPartId = new Map<string, Record<string, unknown>[]>();
+        const groupMemberMap = new Map<string, string[]>();
+        for (const gm of gmRes.results ?? []) {
+          const rid = String(gm.registration_id || '');
+          const pid = String(gm.participant_id || '');
+          if (!rid || !pid) continue;
+          const list = groupMemberMap.get(rid) ?? [];
+          list.push(pid);
+          groupMemberMap.set(rid, list);
+        }
+
+        for (const rawReg of regsRes.results ?? []) {
+          const reg = hydrateRow(rawReg);
+          const rid = String(reg.id || '');
+          const regPayload = {
+            id: rid,
+            item_id: reg.item_id,
+            status: reg.status || 'approved',
+            is_group_registration: Boolean(reg.is_group_registration),
+            entry_chest_number: reg.entry_chest_number || null,
+            item: {
+              id: reg.item_id,
+              item_code: reg.item_code || null,
+              item_name_en: reg.item_name_en || reg.item_name_ml || 'Program',
+              item_name_ml: reg.item_name_ml || null,
+              category_codes: parseJsonArray<string>(reg.category_codes),
+              participation_type: reg.participation_type || 'individual',
+            },
+            results: resultsByRegId.get(rid) ?? [],
+          };
+          const linkedPartIds = new Set<string>();
+          if (typeof reg.participant_id === 'string' && reg.participant_id) linkedPartIds.add(reg.participant_id);
+          if (typeof reg.group_leader_participant_id === 'string' && reg.group_leader_participant_id) {
+            linkedPartIds.add(reg.group_leader_participant_id);
+          }
+          for (const memberPid of groupMemberMap.get(rid) ?? []) {
+            linkedPartIds.add(memberPid);
+          }
+          for (const pid of linkedPartIds) {
+            const list = regsByPartId.get(pid) ?? [];
+            list.push(regPayload);
+            regsByPartId.set(pid, list);
+          }
+        }
+
+        const participants = (partsRes.results ?? []).map((rawPart) => {
+          const p = hydrateRow(rawPart);
+          const pid = String(p.id || '');
+          return {
+            ...p,
+            registrations: regsByPartId.get(pid) ?? [],
+          };
+        });
+
+        const firstFestivalId =
+          participants.find((p) => typeof p.festival_id === 'string' && p.festival_id)?.festival_id ??
+          results.find((r) => typeof r.festival_id === 'string' && r.festival_id)?.festival_id ??
+          null;
+        const totalPoints = results.reduce((sum, r) => sum + asNumber(r.points_awarded, 0), 0);
+
         data = {
-          organisation: hydrateRow(org),
-          participants: (partsRes.results ?? []).map(hydrateRow),
+          id: hydratedOrg.id,
+          name: hydratedOrg.name,
+          parent_id: hydratedOrg.parent_id ?? null,
+          org_type: hydratedOrg.org_type ?? 'unit',
+          tenant_id: hydratedOrg.tenant_id ?? null,
+          festival_id: firstFestivalId,
+          logo_url: hydratedOrg.logo_url ?? null,
+          show_competition_points_grades: true,
+          organisation: hydratedOrg,
+          participants,
           results,
-          total_points: results.reduce((sum, r) => sum + asNumber(r.points_awarded, 0), 0),
+          total_points: totalPoints,
         };
         break;
       }
@@ -2052,10 +2380,28 @@ rpcRoutes.post('/:fn', async (c) => {
       // TEAM LEADER & SUPERADMIN
       // ======================================================================
       case 'get_team_leader_assignments_for_admin': {
-        const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
+        const { festivalId } = await resolveDefaultTenantAndFestival(
+          db,
+          asString(params.p_tenant_id) || authUser?.tenant_id,
+          asString(params.p_festival_id),
+        );
+        if (!festivalId) {
+          data = [];
+          break;
+        }
+        const festOwner = await db
+          .prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`)
+          .bind(festivalId)
+          .first<{ tenant_id: string | null }>();
+        if (!authUser?.is_superadmin && authUser?.tenant_id && festOwner?.tenant_id && festOwner.tenant_id !== authUser.tenant_id) {
+          data = [];
+          break;
+        }
         const res = await db
           .prepare(
-            `SELECT tla.*, ft.organisation_id, o.name AS organisation_name, p.full_name, p.team_leader_code, u.username
+            `SELECT tla.*, ft.organisation_id, o.name AS organisation_name,
+                    p.full_name, p.team_leader_code, p.email AS profile_email, p.team_leader_email,
+                    u.username, u.email AS user_email, u.password_hash
              FROM team_leader_assignments tla
              JOIN festival_teams ft ON ft.id = tla.festival_team_id
              LEFT JOIN organisations o ON o.id = ft.organisation_id
@@ -2066,7 +2412,28 @@ rpcRoutes.post('/:fn', async (c) => {
           )
           .bind(festivalId)
           .all<Record<string, unknown>>();
-        data = (res.results ?? []).map(hydrateRow);
+        data = (res.results ?? []).map((raw) => {
+          const row = hydrateRow(raw);
+          const teamName = row.organisation_name || 'Team';
+          const leaderName = row.full_name || row.username || 'Team Leader';
+          const leaderEmail = row.team_leader_email || row.user_email || row.profile_email || row.username || null;
+          const leaderCode = row.team_leader_code || row.username || null;
+          const hasPassword = Boolean(raw.password_hash);
+          delete row.password_hash;
+          return {
+            ...row,
+            assignment_id: row.id,
+            team_name: teamName,
+            organisation_name: teamName,
+            leader_name: leaderName,
+            full_name: leaderName,
+            leader_code: leaderCode,
+            team_leader_code: leaderCode,
+            leader_email: leaderEmail,
+            password_state: hasPassword ? 'active' : 'not_set',
+            is_active: String(row.status || 'active').toLowerCase() === 'active',
+          };
+        });
         break;
       }
 
@@ -2175,29 +2542,35 @@ rpcRoutes.post('/:fn', async (c) => {
         });
 
         const eligibleOptions = allOptions.filter((o) => o.is_eligible);
-        const available_count = eligibleOptions.length;
-        const active_count = eligibleOptions.filter((o) => o.is_assigned).length;
-        const individual_completed_count = eligibleOptions.filter((o) => o.entry_kind === 'participant' && o.is_completed).length;
+        const visibleOptions =
+          eligibleOptions.length > 0 && parts.length > 0
+            ? eligibleOptions
+            : allOptions;
+        const available_count = visibleOptions.length;
+        const active_count = visibleOptions.filter((o) => o.is_assigned).length;
+        const individual_completed_count = visibleOptions.filter((o) => o.entry_kind === 'participant' && o.is_completed).length;
         const group_entry_count = allOptions
           .filter((o) => o.entry_kind === 'general_team' && o.team_entry_count > 0)
           .reduce((sum, o) => sum + o.team_entry_count, 0);
         const category_codes = allCategories.size > 0 ? Array.from(allCategories) : ['KIDS', 'SUB', 'JR', 'SR', 'HS', 'GEN'];
 
-        const entryKindFilter = asString(params.p_entry_kind) || '';
+        const entryKindFilter = normalizeFilterSentinel(asString(params.p_entry_kind));
         const searchFilter = (asString(params.p_search) || '').trim().toLowerCase();
-        const catFilter = (asString(params.p_category_code) || '').trim();
-        const stageFilter = (asString(params.p_stage_filter) || '').trim();
-        const completionFilter = (asString(params.p_completion_filter) || '').trim();
+        const catFilter = normalizeFilterSentinel(asString(params.p_category_code));
+        const stageFilter = normalizeFilterSentinel(asString(params.p_stage_filter));
+        const completionFilter = normalizeFilterSentinel(asString(params.p_completion_filter));
         const sort = asString(params.p_sort) || 'default';
 
-        const filtered = eligibleOptions.filter((o) => {
-          if (entryKindFilter && entryKindFilter !== 'all' && o.entry_kind !== entryKindFilter) return false;
+        const filtered = visibleOptions.filter((o) => {
+          if (entryKindFilter && o.entry_kind !== entryKindFilter) return false;
           if (searchFilter) {
             const hay = `${o.item_name_en || ''} ${o.item_name_ml || ''} ${o.item_code || ''}`.toLowerCase();
             if (!hay.includes(searchFilter)) return false;
           }
-          if (catFilter && catFilter.toLowerCase() !== 'all' && catFilter !== 'All categories') {
-            if (!o.category_codes.some((c) => c.toUpperCase() === catFilter.toUpperCase())) return false;
+          if (catFilter) {
+            if (!participantMatchesItemCategories(catFilter, o.category_codes.map((c) => c.toUpperCase()), festCats)) {
+              return false;
+            }
           }
           if (stageFilter === 'On Stage' || stageFilter === 'stage') {
             const norm = (o.item_type || 'stage').toLowerCase().replace(/[\s_-]/g, '');

@@ -1160,10 +1160,28 @@ export async function handleOperationsAndSuperRpc(
 
     case 'get_stage_management_venue_codes': {
       const festivalId = asStr(params.p_festival_id);
-      const tenantId = authUser?.tenant_id || null;
+      let tenantId = authUser?.tenant_id || null;
+      if (festivalId) {
+        const festOwner = await db
+          .prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`)
+          .bind(festivalId)
+          .first<{ tenant_id: string | null }>();
+        if (festOwner?.tenant_id) {
+          if (!authUser?.is_superadmin && authUser?.tenant_id && festOwner.tenant_id !== authUser.tenant_id) {
+            return { handled: true, data: [] };
+          }
+          tenantId = festOwner.tenant_id;
+        }
+      }
       const res = festivalId
-        ? await db.prepare(`SELECT id AS venue_id, stage_pin AS pin FROM venues WHERE festival_id = ? OR tenant_id = ?`).bind(festivalId, tenantId || '').all<{ venue_id: string; pin: string | null }>()
-        : await db.prepare(`SELECT id AS venue_id, stage_pin AS pin FROM venues WHERE tenant_id = ?`).bind(tenantId || '').all<{ venue_id: string; pin: string | null }>();
+        ? await db
+            .prepare(`SELECT id AS venue_id, stage_pin AS pin FROM venues WHERE festival_id = ? OR tenant_id = ?`)
+            .bind(festivalId, tenantId || '')
+            .all<{ venue_id: string; pin: string | null }>()
+        : await db
+            .prepare(`SELECT id AS venue_id, stage_pin AS pin FROM venues WHERE tenant_id = ?`)
+            .bind(tenantId || '')
+            .all<{ venue_id: string; pin: string | null }>();
       return { handled: true, data: res.results ?? [] };
     }
 

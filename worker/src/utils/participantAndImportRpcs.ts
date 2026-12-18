@@ -710,7 +710,13 @@ export async function handleAdminTeamProgramProgress(
   const festivalId = asStr(params.p_festival_id);
   if (!festivalId) return [];
 
-  const [teamsRes, itemsRes, partsRes, regsRes, compRes] = await db.batch<Record<string, unknown>>([
+  const fest = await db
+    .prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`)
+    .bind(festivalId)
+    .first<{ tenant_id: string | null }>();
+  const tenantId = fest?.tenant_id || null;
+
+  const [teamsRes, itemsRes, partsRes, regsRes, compRes, visibleOrgs] = await Promise.all([
     db
       .prepare(
         `SELECT ft.id AS festival_team_id, ft.organisation_id, COALESCE(o.name, 'Team') AS team_name
@@ -719,26 +725,36 @@ export async function handleAdminTeamProgramProgress(
          WHERE ft.festival_id = ? AND ft.is_active = 1
          ORDER BY team_name ASC`,
       )
-      .bind(festivalId),
+      .bind(festivalId)
+      .all<Record<string, unknown>>(),
     db
       .prepare(`SELECT id, item_code, COALESCE(item_name_en, item_name_ml) AS item_name FROM items WHERE festival_id = ? AND is_active = 1 ORDER BY item_code ASC`)
-      .bind(festivalId),
+      .bind(festivalId)
+      .all<Record<string, unknown>>(),
     db
-      .prepare(`SELECT id, organisation_id FROM participants WHERE festival_id = ? AND is_terminated = 0`)
-      .bind(festivalId),
+      .prepare(`SELECT id, organisation_id, org_name FROM participants WHERE festival_id = ? AND is_terminated = 0`)
+      .bind(festivalId)
+      .all<Record<string, unknown>>(),
     db
       .prepare(`SELECT id, item_id, participant_id, organisation_id FROM registrations WHERE festival_id = ? AND status != 'rejected'`)
-      .bind(festivalId),
+      .bind(festivalId)
+      .all<Record<string, unknown>>(),
     db
       .prepare(`SELECT festival_team_id, item_id, is_completed FROM team_leader_program_completions WHERE festival_id = ?`)
-      .bind(festivalId),
+      .bind(festivalId)
+      .all<Record<string, unknown>>(),
+    tenantId ? getVisibleOrganisations(db, tenantId) : Promise.resolve([]),
   ]);
 
   const partCountByOrg = new Map<string, number>();
+  const partOrgNames = new Map<string, string>();
   for (const p of partsRes.results ?? []) {
     const orgId = asStr(p.organisation_id);
     if (!orgId) continue;
     partCountByOrg.set(orgId, (partCountByOrg.get(orgId) || 0) + 1);
+    if (typeof p.org_name === 'string' && p.org_name.trim()) {
+      partOrgNames.set(orgId, p.org_name.trim());
+    }
   }
 
   const assignedPartByOrg = new Map<string, Set<string>>();
@@ -766,11 +782,47 @@ export async function handleAdminTeamProgramProgress(
     }
   }
 
+  // Merge explicit festival_teams with visible team/child organisations and any org that has festival participants
+  const mergedTeams = new Map<string, { festival_team_id: string; organisation_id: string; team_name: string }>();
+  for (const t of teamsRes.results ?? []) {
+    const orgId = String(t.organisation_id || '');
+    if (!orgId) continue;
+    mergedTeams.set(orgId, {
+      festival_team_id: String(t.festival_team_id || orgId),
+      organisation_id: orgId,
+      team_name: String(t.team_name || 'Team'),
+    });
+  }
+
+  const activeVisibleOrgs = visibleOrgs.filter((o) => o && typeof o.id === 'string' && !o.archived_at);
+  const hasChildOrgs = activeVisibleOrgs.some((o) => Boolean(o.parent_id));
+  for (const o of activeVisibleOrgs) {
+    const orgId = String(o.id);
+    if (mergedTeams.has(orgId)) continue;
+    const isTeamLike = !hasChildOrgs || Boolean(o.parent_id) || String(o.org_type || '').toLowerCase() === 'unit' || partCountByOrg.has(orgId);
+    if (!isTeamLike) continue;
+    mergedTeams.set(orgId, {
+      festival_team_id: orgId,
+      organisation_id: orgId,
+      team_name: String(o.name || partOrgNames.get(orgId) || 'Team'),
+    });
+  }
+  for (const [orgId, name] of partOrgNames.entries()) {
+    if (!mergedTeams.has(orgId)) {
+      mergedTeams.set(orgId, {
+        festival_team_id: orgId,
+        organisation_id: orgId,
+        team_name: name,
+      });
+    }
+  }
+
+  const teamList = Array.from(mergedTeams.values()).sort((a, b) => a.team_name.localeCompare(b.team_name));
   const items = itemsRes.results ?? [];
   const out: Record<string, unknown>[] = [];
-  for (const t of teamsRes.results ?? []) {
-    const teamId = String(t.festival_team_id);
-    const orgId = String(t.organisation_id);
+  for (const t of teamList) {
+    const teamId = t.festival_team_id;
+    const orgId = t.organisation_id;
     const totalParts = partCountByOrg.get(orgId) || 0;
     const assignedParts = assignedPartByOrg.get(orgId)?.size || 0;
     if (items.length === 0) {

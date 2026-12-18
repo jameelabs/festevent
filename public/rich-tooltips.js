@@ -39,36 +39,7 @@
     ['close', 'Close Panel', 'Dismiss the current drawer or dialog and return to the page.', 'Action'],
   ];
 
-  const INTERACTIVE_SELECTOR = [
-    '[data-tour-title]',
-    'button',
-    'a[href]',
-    '[role="button"]',
-    '[role="tab"]',
-    'summary',
-    'input[type="search"]',
-    'select',
-  ].join(',');
-
-  // Hover tooltip card
-  const card = document.createElement('div');
-  card.className = 'fest-tour-card';
-  card.setAttribute('role', 'tooltip');
-  card.setAttribute('aria-hidden', 'true');
-  card.innerHTML = `
-    <div class="fest-tour-surface">
-      <div class="fest-tour-spectrum"></div>
-      <div class="fest-tour-head">
-        <span class="fest-tour-cat"><i class="fest-tour-dot"></i><span class="fest-tour-cat-text">Tool</span></span>
-        <span class="fest-tour-kbd" hidden></span>
-      </div>
-      <p class="fest-tour-title"></p>
-      <p class="fest-tour-desc"></p>
-    </div>
-    <div class="fest-tour-arrow"></div>
-  `;
-
-  // Opera / Chrome-style Spotlight Flow Tour overlay
+  // On-demand Spotlight Guided Tour overlay (opened only when user clicks the ? button)
   const flowBackdrop = document.createElement('div');
   flowBackdrop.className = 'fest-flow-backdrop';
   flowBackdrop.hidden = true;
@@ -81,6 +52,7 @@
   flowCard.className = 'fest-flow-card';
   flowCard.setAttribute('role', 'dialog');
   flowCard.setAttribute('aria-modal', 'true');
+  flowCard.setAttribute('aria-label', 'Guided Tour');
   flowCard.hidden = true;
   flowCard.innerHTML = `
     <div class="fest-flow-progress-track"><div class="fest-flow-progress-bar"></div></div>
@@ -102,13 +74,6 @@
     </div>
   `;
 
-  const catDot = card.querySelector('.fest-tour-dot');
-  const catText = card.querySelector('.fest-tour-cat-text');
-  const kbdEl = card.querySelector('.fest-tour-kbd');
-  const titleEl = card.querySelector('.fest-tour-title');
-  const descEl = card.querySelector('.fest-tour-desc');
-  const arrowEl = card.querySelector('.fest-tour-arrow');
-
   const flowProgressBar = flowCard.querySelector('.fest-flow-progress-bar');
   const flowDot = flowCard.querySelector('.fest-flow-dot');
   const flowCatText = flowCard.querySelector('.fest-flow-cat-text');
@@ -123,14 +88,9 @@
   let flowActive = false;
   let flowSteps = [];
   let flowIndex = 0;
-  let activeTarget = null;
-  let hoverTimer = 0;
-  let stashedTitleEl = null;
-  let stashedTitleVal = '';
 
   function attachOverlay() {
     if (!document.body) return;
-    if (!card.isConnected) document.body.appendChild(card);
     if (!flowBackdrop.isConnected) document.body.appendChild(flowBackdrop);
     if (!flowSpot.isConnected) document.body.appendChild(flowSpot);
     if (!flowCard.isConnected) document.body.appendChild(flowCard);
@@ -199,80 +159,6 @@
       category: explicitCat || (isLink ? 'Navigation' : 'Action'),
       shortcut: explicitShortcut || '',
     };
-  }
-
-  function stashNativeTitle(el) {
-    restoreNativeTitle();
-    if (el && el.hasAttribute('title')) {
-      stashedTitleEl = el;
-      stashedTitleVal = el.getAttribute('title') || '';
-      el.removeAttribute('title');
-    }
-  }
-
-  function restoreNativeTitle() {
-    if (stashedTitleEl && stashedTitleVal) {
-      stashedTitleEl.setAttribute('title', stashedTitleVal);
-    }
-    stashedTitleEl = null;
-    stashedTitleVal = '';
-  }
-
-  function positionCard(target) {
-    const rect = target.getBoundingClientRect();
-    const cardWidth = card.offsetWidth || 272;
-    const cardHeight = card.offsetHeight || 98;
-    const margin = 12;
-    const gap = 10;
-
-    let placement = 'bottom';
-    let top = rect.bottom + gap;
-    if (top + cardHeight > window.innerHeight - margin && rect.top - gap - cardHeight >= margin) {
-      placement = 'top';
-      top = rect.top - gap - cardHeight;
-    } else if (top + cardHeight > window.innerHeight - margin) {
-      top = Math.max(margin, window.innerHeight - cardHeight - margin);
-    }
-
-    const centerX = rect.left + rect.width / 2;
-    let left = centerX - cardWidth / 2;
-    left = Math.max(margin, Math.min(left, window.innerWidth - cardWidth - margin));
-
-    const arrowLeft = Math.max(18, Math.min(cardWidth - 28, centerX - left - 5));
-    arrowEl.style.left = `${arrowLeft}px`;
-    card.dataset.placement = placement;
-    card.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
-  }
-
-  function showFor(el) {
-    if (flowActive || !el || !el.isConnected || el.closest('[data-tour-ignore="true"]')) return;
-    attachOverlay();
-    stashNativeTitle(el);
-    activeTarget = el;
-    const info = resolveTour(el);
-    catDot.style.background = CAT_COLORS[info.category] || '#007AFF';
-    catText.textContent = info.category;
-    if (info.shortcut) {
-      kbdEl.hidden = false;
-      kbdEl.textContent = info.shortcut;
-    } else {
-      kbdEl.hidden = true;
-    }
-    titleEl.textContent = info.title;
-    descEl.textContent = info.desc;
-    card.setAttribute('aria-hidden', 'false');
-    card.style.top = '0px';
-    card.style.left = '0px';
-    card.classList.add('is-visible');
-    positionCard(el);
-  }
-
-  function hideCard() {
-    clearTimeout(hoverTimer);
-    restoreNativeTitle();
-    activeTarget = null;
-    card.classList.remove('is-visible');
-    card.setAttribute('aria-hidden', 'true');
   }
 
   function isVisibleElement(el) {
@@ -350,6 +236,7 @@
     flowDot.style.background = CAT_COLORS[step.category] || '#0A84FF';
     flowCatText.textContent = step.category || 'Tour';
     flowCounter.textContent = `Step ${flowIndex + 1} / ${flowSteps.length}`;
+    flowCard.setAttribute('aria-label', `Guided Tour Step ${flowIndex + 1} of ${flowSteps.length}`);
     flowTitle.textContent = step.title;
     flowDesc.textContent = step.desc;
     flowPrevBtn.disabled = flowIndex === 0;
@@ -375,7 +262,6 @@
 
   function startFlowTour() {
     attachOverlay();
-    hideCard();
     flowSteps = collectPublicFlowSteps();
     if (flowSteps.length === 0) return;
     flowActive = true;
@@ -418,42 +304,6 @@
     }
   });
 
-  function findInteractive(node) {
-    if (!node || !node.closest) return null;
-    const match = node.closest(INTERACTIVE_SELECTOR);
-    if (!match || match.closest('.fest-tour-card') || match.closest('.fest-flow-card')) return null;
-    if (match.hasAttribute('disabled') && !match.hasAttribute('data-tour-title')) return null;
-    return match;
-  }
-
-  document.addEventListener('pointerover', (e) => {
-    if (flowActive || e.pointerType === 'touch') return;
-    const target = findInteractive(e.target);
-    if (!target || target === activeTarget) return;
-    clearTimeout(hoverTimer);
-    hoverTimer = window.setTimeout(() => showFor(target), 260);
-  }, { passive: true });
-
-  document.addEventListener('pointerout', (e) => {
-    if (flowActive || e.pointerType === 'touch') return;
-    const leaving = findInteractive(e.target);
-    const entering = findInteractive(e.relatedTarget);
-    if (leaving && leaving !== entering) {
-      clearTimeout(hoverTimer);
-      if (leaving === activeTarget) hideCard();
-    }
-  }, { passive: true });
-
-  document.addEventListener('focusin', (e) => {
-    if (flowActive) return;
-    const target = findInteractive(e.target);
-    if (target) showFor(target);
-  });
-
-  document.addEventListener('focusout', () => {
-    if (!flowActive) hideCard();
-  });
-
   document.addEventListener('click', (e) => {
     const toggleBtn = e.target.closest?.('[data-tour-toggle]');
     if (toggleBtn) {
@@ -461,9 +311,7 @@
       e.stopPropagation();
       if (flowActive) stopFlowTour();
       else startFlowTour();
-      return;
     }
-    if (!flowActive) hideCard();
   }, true);
 
   document.addEventListener('keydown', (e) => {
@@ -489,11 +337,9 @@
 
   window.addEventListener('scroll', () => {
     if (flowActive) positionFlowOverlay();
-    else if (activeTarget) positionCard(activeTarget);
   }, { passive: true });
   window.addEventListener('resize', () => {
     if (flowActive) positionFlowOverlay();
-    else if (activeTarget) positionCard(activeTarget);
   }, { passive: true });
 
   function isHomeLandingPath() {
@@ -544,7 +390,5 @@
     toggle: () => (flowActive ? stopFlowTour() : startFlowTour()),
     start: startFlowTour,
     stop: stopFlowTour,
-    show: showFor,
-    hide: hideCard,
   };
 })();

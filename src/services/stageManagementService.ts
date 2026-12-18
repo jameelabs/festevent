@@ -1,6 +1,7 @@
 import { apiClient } from '../core/config/apiClient';
 import type { ScheduleLifecycleStatus } from '../core/utils/scheduleLifecycle';
 import type { ScheduleSubstage } from '../core/utils/scheduleSubstages';
+import { normalizeStageManagementContext } from '../core/utils/dataVisibility';
 
 export type StageManagementContext = {
   tenant_id: string;
@@ -129,7 +130,7 @@ export const stageManagementService = {
     return (data as ScheduleSubstage[] | null) ?? [];
   },
   async getContext(tenantId?: string | null): Promise<StageManagementContext | null> {
-    const { data, error } = await apiClient.rpc('get_stage_management_context');
+    const { data, error } = await apiClient.rpc('get_stage_management_context', tenantId ? { p_tenant_id: tenantId } : undefined);
     const rpcError = error as any;
     const rpcUnavailable = rpcError && ['42883', 'PGRST202'].includes(rpcError.code);
 
@@ -137,7 +138,7 @@ export const stageManagementService = {
       throwIfError(error);
     }
 
-    const rpcContext = ((data as StageManagementContext[] | null) ?? [])[0] ?? null;
+    const rpcContext = normalizeStageManagementContext(data);
     if (rpcContext && (!tenantId || rpcContext.tenant_id === tenantId)) {
       return rpcContext;
     }
@@ -192,8 +193,24 @@ export const stageManagementService = {
     throwIfError(venuesError);
     const codesUnavailable = codesError && ['42883', 'PGRST202'].includes((codesError as any).code);
     if (codesError && !codesUnavailable) throwIfError(codesError);
+
+    let venueList = (venues as StageVenueRow[] | null) ?? [];
+    if (venueList.length === 0 && festivalId) {
+      const fallback = await apiClient
+        .from('venues')
+        .select('*')
+        .eq('festival_id', festivalId)
+        .order('name');
+      if (!fallback.error && Array.isArray(fallback.data) && fallback.data.length > 0) {
+        venueList = fallback.data as StageVenueRow[];
+      }
+    }
+
     const pinByVenue = new Map((codes ?? []).map((row: any) => [row.venue_id, row.pin]));
-    return ((venues as StageVenueRow[] | null) ?? []).map((venue) => ({ ...venue, pin: pinByVenue.get(venue.id) as string | undefined }));
+    return venueList.map((venue) => ({
+      ...venue,
+      pin: (pinByVenue.get(venue.id) as string | undefined) ?? (venue as any).stage_pin ?? venue.pin,
+    }));
   },
 
   async getVenuePin(festivalId: string, venueId: string): Promise<string | null> {

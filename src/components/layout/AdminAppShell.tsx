@@ -861,7 +861,7 @@ function DesktopSidebar({
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Tool Flow Tour"
+            accessibilityLabel="Guided Tour"
             accessibilityState={{ selected: tourActive }}
             onPress={() => toggleToolTourMode()}
             style={[
@@ -876,7 +876,7 @@ function DesktopSidebar({
               ? ({
                   dataSet: {
                     tourToggle: 'true',
-                    tourTitle: 'Tool Flow Tour',
+                    tourTitle: 'Guided Tour',
                     tourDesc: 'Launch a step-by-step spotlight walkthrough of every key control on this screen.',
                     tourCategory: 'Guide',
                     tourShortcut: '?',

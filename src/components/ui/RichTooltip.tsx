@@ -3,20 +3,7 @@ import { Platform } from 'react-native';
 import { usePathname, useSegments } from 'expo-router';
 import { resolveToolTour, type ToolTourEntry } from '@/core/utils/toolTourCatalog';
 
-const WELCOME_SEEN_KEY = 'festevent-flow-tour-welcome-v1';
 const STYLE_ELEMENT_ID = 'festevent-rich-tooltip-styles';
-const INTERACTIVE_SELECTOR = [
-  'button',
-  'a[href]',
-  '[role="button"]',
-  '[role="tab"]',
-  '[role="menuitem"]',
-  '[data-tour-title]',
-  '[data-tour-desc]',
-  'input[type="button"]',
-  'input[type="submit"]',
-  'summary',
-].join(', ');
 
 let tourModeEnabled = false;
 const tourListeners = new Set<(enabled: boolean) => void>();
@@ -115,24 +102,6 @@ function getCategoryColor(category?: string): string {
   return CATEGORY_DOT_COLORS[category.toLowerCase()] || '#0A84FF';
 }
 
-function markWelcomeSeen() {
-  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
-  try {
-    localStorage.setItem(WELCOME_SEEN_KEY, 'seen');
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-function hasSeenWelcome(): boolean {
-  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return true;
-  try {
-    return localStorage.getItem(WELCOME_SEEN_KEY) === 'seen';
-  } catch {
-    return true;
-  }
-}
-
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -143,90 +112,14 @@ function injectTooltipStyles() {
   const style = document.createElement('style');
   style.id = STYLE_ELEMENT_ID;
   style.textContent = `
-    .fest-rich-tip {
-      position: fixed;
-      z-index: 2147483600;
-      width: min(304px, calc(100vw - 24px));
-      padding: 12px 14px 11px;
-      border-radius: 15px;
-      background: rgba(20, 22, 28, 0.93);
-      color: #F5F5F7;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow:
-        0 20px 44px rgba(0, 0, 0, 0.36),
-        0 2px 8px rgba(0, 0, 0, 0.22),
-        inset 0 1px 0 rgba(255, 255, 255, 0.12);
-      backdrop-filter: blur(24px) saturate(185%);
-      -webkit-backdrop-filter: blur(24px) saturate(185%);
-      pointer-events: none;
-      opacity: 0;
-      transform: translateY(4px) scale(0.98);
-      transition: opacity 160ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-      overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", sans-serif;
-    }
-    .fest-rich-tip[data-visible="true"] {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
-    .fest-rich-tip-spectrum {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 2px;
-      background: linear-gradient(90deg, #0A84FF 0%, #30D158 36%, #FF9F0A 70%, #BF5AF2 100%);
-      opacity: 0.92;
-    }
-    .fest-rich-tip-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 5px;
-    }
-    .fest-rich-tip-cat {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.07em;
-      text-transform: uppercase;
-      color: rgba(235, 235, 245, 0.68);
-    }
     .fest-rich-tip-dot {
       width: 6px;
       height: 6px;
       border-radius: 99px;
       flex-shrink: 0;
     }
-    .fest-rich-tip-key {
-      font-size: 10px;
-      font-weight: 700;
-      color: #F5F5F7;
-      background: rgba(255, 255, 255, 0.13);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      border-radius: 5px;
-      padding: 1px 6px;
-      letter-spacing: 0.04em;
-    }
-    .fest-rich-tip-title {
-      font-size: 13.5px;
-      font-weight: 700;
-      letter-spacing: -0.015em;
-      color: #FFFFFF;
-      margin: 0 0 4px;
-      line-height: 1.3;
-    }
-    .fest-rich-tip-desc {
-      font-size: 12px;
-      line-height: 1.46;
-      color: rgba(235, 235, 245, 0.82);
-      margin: 0;
-    }
 
-    /* Opera / Chrome-style Interactive Tool Flow Tour */
+    /* On-demand Spotlight Guided Tour */
     .fest-flow-backdrop {
       position: fixed;
       inset: 0;
@@ -458,8 +351,7 @@ function injectTooltipStyles() {
     @media (prefers-reduced-motion: reduce) {
       .fest-flow-spotlight,
       .fest-flow-card,
-      .fest-flow-progress-bar,
-      .fest-rich-tip {
+      .fest-flow-progress-bar {
         transition: none !important;
       }
     }
@@ -553,35 +445,7 @@ function isElementVisible(el: HTMLElement): boolean {
   return rect.width >= 10 && rect.height >= 10;
 }
 
-function findTourTarget(rawTarget: EventTarget | null): HTMLElement | null {
-  if (!(rawTarget instanceof Element)) return null;
-  if (rawTarget.closest('[data-tour-ignore="true"]')) return null;
 
-  const candidate = rawTarget.closest(INTERACTIVE_SELECTOR) as HTMLElement | null;
-  if (!candidate) return null;
-  if (candidate.getAttribute('aria-hidden') === 'true') return null;
-  if ((candidate as HTMLButtonElement).disabled || candidate.getAttribute('aria-disabled') === 'true') {
-    if (!candidate.getAttribute('data-tour-title') && !candidate.getAttribute('aria-label')) {
-      return null;
-    }
-  }
-
-  const rect = candidate.getBoundingClientRect();
-  if (rect.width < 6 || rect.height < 6) return null;
-
-  const hasExplicitTour =
-    candidate.hasAttribute('data-tour-title')
-    || candidate.hasAttribute('data-tour-desc')
-    || candidate.hasAttribute('aria-label')
-    || candidate.hasAttribute('title')
-    || candidate.hasAttribute('data-stashed-title');
-
-  if (!hasExplicitTour && rect.width > 420 && rect.height > 140) {
-    return null;
-  }
-
-  return candidate;
-}
 
 function buildEntryForElement(el: HTMLElement): ToolTourEntry | null {
   stashNativeTitle(el);
@@ -617,37 +481,7 @@ function buildEntryForElement(el: HTMLElement): ToolTourEntry | null {
   };
 }
 
-function placePopoverNear(tip: HTMLElement, target: HTMLElement) {
-  const rect = target.getBoundingClientRect();
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const tipRect = tip.getBoundingClientRect();
-  const tipW = tipRect.width || 292;
-  const tipH = tipRect.height || 104;
-  const margin = 12;
-  const gap = 10;
 
-  let left = rect.left + rect.width / 2 - tipW / 2;
-  let top = rect.bottom + gap;
-
-  if (rect.left < 96 && rect.width < 110 && rect.right + gap + tipW < vw - margin) {
-    left = rect.right + gap;
-    top = rect.top + rect.height / 2 - tipH / 2;
-  } else if (top + tipH > vh - margin) {
-    const aboveTop = rect.top - tipH - gap;
-    if (aboveTop >= margin) {
-      top = aboveTop;
-    } else {
-      top = vh - tipH - margin;
-    }
-  }
-
-  left = Math.max(margin, Math.min(vw - tipW - margin, left));
-  top = Math.max(margin, Math.min(vh - tipH - margin, top));
-
-  tip.style.left = `${Math.round(left)}px`;
-  tip.style.top = `${Math.round(top)}px`;
-}
 
 interface FlowStep {
   element: HTMLElement;
@@ -772,7 +606,6 @@ export function GlobalRichTooltipOverlay() {
   const [stepIndex, setStepIndex] = useState(0);
   const [spotlightRect, setSpotlightRect] = useState<BoxRect | null>(null);
   const [cardPos, setCardPos] = useState<{ top: number; left: number }>({ top: 96, left: 96 });
-  const [showWelcome, setShowWelcome] = useState(false);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
   const firstSegment = String(segments?.[0] || '');
@@ -797,10 +630,13 @@ export function GlobalRichTooltipOverlay() {
       browserPath === '/festevent.html');
 
   const closeTour = useCallback(() => {
-    markWelcomeSeen();
-    setShowWelcome(false);
     setToolTourMode(false);
   }, []);
+
+  // Automatically close an active Guided Tour when navigating between routes
+  useEffect(() => {
+    setToolTourMode(false);
+  }, [normalizedPath]);
 
   const syncSpotlightForStep = useCallback((targetStep: FlowStep | undefined) => {
     if (!targetStep || !targetStep.element.isConnected) return;
@@ -818,37 +654,16 @@ export function GlobalRichTooltipOverlay() {
     setCardPos(computeTourCardPosition(spot, cardW, cardH));
   }, []);
 
-  // Show gentle first-visit welcome prompt once inside workspace portals
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined' || typeof window === 'undefined') return;
-    injectTooltipStyles();
-    if (hasSeenWelcome() || tourActive) return;
-
-    const timer = window.setTimeout(() => {
-      if (hasSeenWelcome() || getToolTourMode()) return;
-      const pathname = window.location.pathname || '';
-      if (pathname === '/login' || pathname.startsWith('/login')) return;
-      const hasWorkspaceTourButton = Boolean(document.querySelector('[data-tour-toggle]'));
-      if (hasWorkspaceTourButton) {
-        setShowWelcome(true);
-      }
-    }, 950);
-
-    return () => window.clearTimeout(timer);
-  }, [tourActive]);
-
-  // Discover steps when Tool Flow Tour activates
+  // Discover steps when the on-demand Guided Tour is explicitly started
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    injectTooltipStyles();
     if (!tourActive) {
       setSteps([]);
       setStepIndex(0);
       setSpotlightRect(null);
       return;
     }
-
-    setShowWelcome(false);
-    markWelcomeSeen();
 
     const discovered = collectFlowTourSteps();
     if (discovered.length === 0) {
@@ -917,7 +732,7 @@ export function GlobalRichTooltipOverlay() {
     return () => window.removeEventListener('keydown', onTourKey, true);
   }, [tourActive, steps.length, stepIndex, closeTour]);
 
-  // Lightweight hover tooltip when NOT in active step-by-step tour + `?` keyboard shortcut
+  // Inject Guided Tour styles and listen for the on-demand `?` keyboard shortcut only
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined' || typeof window === 'undefined') {
       return;
@@ -925,114 +740,6 @@ export function GlobalRichTooltipOverlay() {
 
     injectTooltipStyles();
     syncTourBodyClass(getToolTourMode());
-
-    const tip = document.createElement('div');
-    tip.className = 'fest-rich-tip';
-    tip.setAttribute('role', 'tooltip');
-    tip.setAttribute('data-tour-ignore', 'true');
-    tip.setAttribute('data-visible', 'false');
-    tip.innerHTML = `
-      <div class="fest-rich-tip-spectrum"></div>
-      <div class="fest-rich-tip-head">
-        <span class="fest-rich-tip-cat"><span class="fest-rich-tip-dot"></span><span class="fest-rich-tip-cat-label">Tool</span></span>
-        <span class="fest-rich-tip-key" style="display:none"></span>
-      </div>
-      <p class="fest-rich-tip-title"></p>
-      <p class="fest-rich-tip-desc"></p>
-    `;
-    document.body.appendChild(tip);
-
-    const dotEl = tip.querySelector('.fest-rich-tip-dot') as HTMLElement;
-    const catEl = tip.querySelector('.fest-rich-tip-cat-label') as HTMLElement;
-    const keyEl = tip.querySelector('.fest-rich-tip-key') as HTMLElement;
-    const titleEl = tip.querySelector('.fest-rich-tip-title') as HTMLElement;
-    const descEl = tip.querySelector('.fest-rich-tip-desc') as HTMLElement;
-
-    let currentTarget: HTMLElement | null = null;
-    let hoverTimer: number | null = null;
-    let lastHideTimestamp = 0;
-
-    const clearTimers = () => {
-      if (hoverTimer !== null) {
-        window.clearTimeout(hoverTimer);
-        hoverTimer = null;
-      }
-    };
-
-    const hideTooltip = () => {
-      clearTimers();
-      if (tip.getAttribute('data-visible') === 'true') {
-        lastHideTimestamp = Date.now();
-      }
-      tip.setAttribute('data-visible', 'false');
-      currentTarget = null;
-    };
-
-    const showTooltip = (target: HTMLElement) => {
-      if (getToolTourMode()) return false;
-      const entry = buildEntryForElement(target);
-      if (!entry) return false;
-
-      currentTarget = target;
-      dotEl.style.backgroundColor = getCategoryColor(entry.category);
-      catEl.textContent = entry.category || 'Tool';
-      if (entry.shortcut) {
-        keyEl.style.display = 'inline-block';
-        keyEl.textContent = entry.shortcut;
-      } else {
-        keyEl.style.display = 'none';
-      }
-      titleEl.textContent = entry.title;
-      descEl.textContent = entry.description;
-
-      tip.style.left = '-9999px';
-      tip.style.top = '-9999px';
-      tip.setAttribute('data-visible', 'true');
-      placePopoverNear(tip, target);
-      return true;
-    };
-
-    const onMouseOver = (e: MouseEvent) => {
-      if (getToolTourMode()) {
-        hideTooltip();
-        return;
-      }
-      const target = findTourTarget(e.target);
-      if (!target) {
-        hideTooltip();
-        return;
-      }
-      if (target === currentTarget && tip.getAttribute('data-visible') === 'true') return;
-
-      clearTimers();
-      stashNativeTitle(target);
-      const quickDelay = Date.now() - lastHideTimestamp < 420 || tip.getAttribute('data-visible') === 'true' ? 90 : 300;
-      hoverTimer = window.setTimeout(() => {
-        showTooltip(target);
-      }, quickDelay);
-    };
-
-    const onMouseOut = (e: MouseEvent) => {
-      if (!currentTarget && hoverTimer === null) return;
-      const related = e.relatedTarget instanceof Element ? findTourTarget(e.relatedTarget) : null;
-      if (related && related === currentTarget) return;
-      hideTooltip();
-    };
-
-    const onFocusIn = (e: FocusEvent) => {
-      if (getToolTourMode()) return;
-      const target = findTourTarget(e.target);
-      if (!target) return;
-      try {
-        if (!target.matches(':focus-visible')) return;
-      } catch {
-        // Fallback cleanly on older WebViews
-      }
-      showTooltip(target);
-    };
-
-    const onFocusOut = () => hideTooltip();
-    const onPointerDown = () => hideTooltip();
 
     const onKeyDown = (e: KeyboardEvent) => {
       const activeEl = document.activeElement as HTMLElement | null;
@@ -1045,37 +752,13 @@ export function GlobalRichTooltipOverlay() {
 
       if (!typing && e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
-        hideTooltip();
         toggleToolTourMode();
       }
     };
 
-    const onScrollOrResize = () => {
-      if (currentTarget && tip.getAttribute('data-visible') === 'true') {
-        placePopoverNear(tip, currentTarget);
-      }
-    };
-
-    document.addEventListener('mouseover', onMouseOver, true);
-    document.addEventListener('mouseout', onMouseOut, true);
-    document.addEventListener('focusin', onFocusIn, true);
-    document.addEventListener('focusout', onFocusOut, true);
-    document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', onKeyDown, true);
-    window.addEventListener('scroll', onScrollOrResize, true);
-    window.addEventListener('resize', onScrollOrResize);
-
     return () => {
-      clearTimers();
-      document.removeEventListener('mouseover', onMouseOver, true);
-      document.removeEventListener('mouseout', onMouseOut, true);
-      document.removeEventListener('focusin', onFocusIn, true);
-      document.removeEventListener('focusout', onFocusOut, true);
-      document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDown, true);
-      window.removeEventListener('scroll', onScrollOrResize, true);
-      window.removeEventListener('resize', onScrollOrResize);
-      tip.remove();
     };
   }, []);
 
@@ -1107,46 +790,7 @@ export function GlobalRichTooltipOverlay() {
         </a>
       ) : null}
 
-      {/* First-visit non-blocking welcome card */}
-      {showWelcome && !tourActive ? (
-        <div
-          className="fest-flow-welcome"
-          data-tour-ignore="true"
-          role="dialog"
-          aria-label="Workspace Tool Flow Tour"
-        >
-          <div className="fest-flow-welcome-eyebrow">Quick Walkthrough</div>
-          <p className="fest-flow-welcome-title">Take a 30-second Tool Flow Tour</p>
-          <p className="fest-flow-welcome-desc">
-            Step through the key tools on this screen with guided highlights — or relaunch anytime from the ? button.
-          </p>
-          <div className="fest-flow-welcome-actions">
-            <button
-              type="button"
-              className="fest-flow-btn-ghost"
-              onClick={() => {
-                markWelcomeSeen();
-                setShowWelcome(false);
-              }}
-            >
-              Maybe Later
-            </button>
-            <button
-              type="button"
-              className="fest-flow-btn-primary"
-              onClick={() => {
-                markWelcomeSeen();
-                setShowWelcome(false);
-                setToolTourMode(true);
-              }}
-            >
-              Start Tour
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Opera / Chrome-style Spotlight + Step-by-Step Tour Flow */}
+      {/* On-demand Spotlight Guided Tour */}
       {activeStep && spotlightRect ? (
         <>
           <div
@@ -1172,7 +816,7 @@ export function GlobalRichTooltipOverlay() {
             data-tour-ignore="true"
             role="dialog"
             aria-modal="true"
-            aria-label={`Tool Flow Tour Step ${stepIndex + 1} of ${steps.length}`}
+            aria-label={`Guided Tour Step ${stepIndex + 1} of ${steps.length}`}
             style={{
               top: cardPos.top,
               left: cardPos.left,

@@ -653,6 +653,16 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
       .order('name');
     if (festivalId) query = query.or(`festival_id.eq.${festivalId},festival_id.is.null`);
     const { data, error } = await query;
+    if (!error && Array.isArray(data) && data.length === 0 && festivalId) {
+      const fallback = await apiClient
+        .from('venues')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .order('name');
+      if (!fallback.error && Array.isArray(fallback.data) && fallback.data.length > 0) {
+        return { data: fallback.data as T[], error: null };
+      }
+    }
     return { data: (data as T[]) ?? [], error: normalizeError(error) };
   }
 

@@ -71,20 +71,21 @@ export default function PublicUnitProfileScreen() {
   const unitData = profileQuery.data;
   const showCompetitionPointsGrades = unitData?.show_competition_points_grades !== false;
 
-  // We can just omit tenantId and festivalId for now to get global
-  const leaderboardQuery = usePublicLeaderboard(null, null);
+  const leaderboardQuery = usePublicLeaderboard(unitData?.tenant_id ?? null, unitData?.festival_id ?? null);
 
   const unitLeaderboardInfo = useMemo(() => {
-    if (!leaderboardQuery.data || !unitData) return null;
-    const sorted = [...leaderboardQuery.data].sort((a, b) => b.total_points - a.total_points);
-    const index = sorted.findIndex(row => row.organisation_id === unitData.id);
-    if (index !== -1) {
-      return {
-        rank: index + 1,
-        totalPoints: sorted[index].total_points,
-      };
+    if (!unitData) return null;
+    if (leaderboardQuery.data && leaderboardQuery.data.length > 0) {
+      const sorted = [...leaderboardQuery.data].sort((a, b) => b.total_points - a.total_points);
+      const index = sorted.findIndex(row => row.organisation_id === unitData.id);
+      if (index !== -1) {
+        return {
+          rank: index + 1,
+          totalPoints: sorted[index].total_points,
+        };
+      }
     }
-    return { rank: '-', totalPoints: 0 };
+    return { rank: '-', totalPoints: unitData.total_points ?? 0 };
   }, [leaderboardQuery.data, unitData]);
 
   const stats = useMemo(() => {

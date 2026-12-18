@@ -1,4 +1,5 @@
 import { apiClient } from '@/core/config/apiClient';
+import { normalizeRpcFilterParam } from '@/core/utils/dataVisibility';
 import type { TeamLeaderParticipantExportRow } from '@/services/participantExportService';
 
 export interface TeamLeaderScheduleParticipants {
@@ -210,11 +211,11 @@ export const teamLeaderPortalService = {
   },
   getProgramsForTeamPage: async (params: TeamLeaderProgramsPageParams) => {
     const { data, error } = await apiClient.rpc('get_team_leader_programs_page', {
-      p_entry_kind: params.entryKind,
-      p_search: params.search,
-      p_category_code: params.categoryCode,
-      p_stage_filter: params.stageFilter,
-      p_completion_filter: params.completionFilter,
+      p_entry_kind: normalizeRpcFilterParam(params.entryKind) ?? 'all',
+      p_search: params.search.trim(),
+      p_category_code: normalizeRpcFilterParam(params.categoryCode),
+      p_stage_filter: normalizeRpcFilterParam(params.stageFilter),
+      p_completion_filter: normalizeRpcFilterParam(params.completionFilter),
       p_sort: params.sort,
       p_category_order: params.categoryOrder,
       p_page: params.page,
