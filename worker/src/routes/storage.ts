@@ -9,6 +9,13 @@ import {
   verifyStorageUploadToken,
 } from '../utils/secretCrypto.ts';
 import { extractB2ErrorDetail, fetchB2Object, isB2Configured, isB2Selected } from '../utils/b2.ts';
+import {
+  base64ToUint8Array,
+  MAX_D1_FALLBACK_BYTES,
+  parseChunkedSentinel,
+  reassembleChunksToBytes,
+  splitBufferForD1,
+} from '../utils/storageFallback.ts';
 
 export const storageRoutes = new Hono<AppContext>();
 export const publicFileRoutes = new Hono<AppContext>();
@@ -94,14 +101,16 @@ function getPublicFileCacheKey(env: Env, origin: string, objectKey: string): Req
 }
 
 async function invalidatePublicFileCache(env: Env, origin: string, objectKey: string): Promise<void> {
-  const encodedKey = objectKey.split('/').map(encodeURIComponent).join('/');
-  await Promise.all([
-    caches.default.delete(getPublicFileCacheKey(env, origin, objectKey)),
-    caches.default.delete(new Request(`${origin}/api/storage/object/${encodedKey}`, { method: 'GET' })),
-  ]);
+  try {
+    const encodedKey = objectKey.split('/').map(encodeURIComponent).join('/');
+    await Promise.allSettled([
+      caches.default.delete(getPublicFileCacheKey(env, origin, objectKey)),
+      caches.default.delete(new Request(`${origin}/api/storage/object/${encodedKey}`, { method: 'GET' })),
+    ]);
+  } catch {
+    // Cache invalidation is best-effort and must never fail uploads or deletes.
+  }
 }
-
-const MAX_D1_FALLBACK_BYTES = 3.5 * 1024 * 1024; // 3.5 MB safe cap for D1 base64 fallback
 
 async function sha256ArrayBufferHex(buffer: ArrayBuffer): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', buffer);
@@ -110,24 +119,129 @@ async function sha256ArrayBufferHex(buffer: ArrayBuffer): Promise<string> {
     .join('');
 }
 
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  const chunkSize = 0x8000;
-  const chunks: string[] = [];
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const slice = bytes.subarray(i, i + chunkSize);
-    chunks.push(String.fromCharCode.apply(null, slice as unknown as number[]));
-  }
-  return btoa(chunks.join(''));
+let d1FallbackTablesReady = false;
+
+async function ensureD1FallbackTables(db: Env['DB']): Promise<void> {
+  if (d1FallbackTablesReady) return;
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS storage_objects (
+        object_key TEXT PRIMARY KEY,
+        content_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+        content_length INTEGER NOT NULL DEFAULT 0,
+        etag TEXT NOT NULL,
+        body_base64 TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+        updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+      )`,
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS storage_object_chunks (
+        object_key TEXT NOT NULL,
+        chunk_index INTEGER NOT NULL,
+        chunk_base64 TEXT NOT NULL,
+        PRIMARY KEY (object_key, chunk_index)
+      )`,
+    ),
+  ]);
+  d1FallbackTablesReady = true;
 }
 
-function base64ToUint8Array(base64: string): Uint8Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
+async function putD1FallbackObject(
+  db: Env['DB'],
+  params: { objectKey: string; contentType: string; etag: string; buf: ArrayBuffer },
+): Promise<void> {
+  await ensureD1FallbackTables(db);
+  const now = new Date().toISOString();
+  const encoded = splitBufferForD1(params.buf);
+  const bodyField = encoded.mode === 'inline' ? encoded.bodyBase64 : encoded.sentinel;
+
+  await db
+    .prepare(
+      `INSERT INTO storage_objects (object_key, content_type, content_length, etag, body_base64, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(object_key) DO UPDATE SET
+         content_type = excluded.content_type,
+         content_length = excluded.content_length,
+         etag = excluded.etag,
+         body_base64 = excluded.body_base64,
+         updated_at = excluded.updated_at`,
+    )
+    .bind(params.objectKey, params.contentType, params.buf.byteLength, params.etag, bodyField, now, now)
+    .run();
+
+  await db.prepare(`DELETE FROM storage_object_chunks WHERE object_key = ?`).bind(params.objectKey).run();
+
+  if (encoded.mode === 'chunked') {
+    for (let i = 0; i < encoded.chunks.length; i++) {
+      await db
+        .prepare(
+          `INSERT INTO storage_object_chunks (object_key, chunk_index, chunk_base64)
+           VALUES (?, ?, ?)`,
+        )
+        .bind(params.objectKey, i, encoded.chunks[i])
+        .run();
+    }
   }
-  return bytes;
+}
+
+async function getD1FallbackMeta(
+  db: Env['DB'],
+  objectKey: string,
+): Promise<{ content_type: string; content_length: number; etag: string } | null> {
+  try {
+    return await db
+      .prepare(`SELECT content_type, content_length, etag FROM storage_objects WHERE object_key = ? LIMIT 1`)
+      .bind(objectKey)
+      .first<{ content_type: string; content_length: number; etag: string }>();
+  } catch {
+    return null;
+  }
+}
+
+async function getD1FallbackObject(
+  db: Env['DB'],
+  objectKey: string,
+): Promise<{ contentType: string; etag: string; bytes: Uint8Array } | null> {
+  try {
+    const row = await db
+      .prepare(`SELECT content_type, etag, body_base64 FROM storage_objects WHERE object_key = ? LIMIT 1`)
+      .bind(objectKey)
+      .first<{ content_type: string; etag: string; body_base64: string }>();
+    if (!row) return null;
+
+    const chunkCount = parseChunkedSentinel(row.body_base64);
+    let bytes: Uint8Array;
+    if (chunkCount !== null) {
+      const chunkRes = await db
+        .prepare(
+          `SELECT chunk_base64 FROM storage_object_chunks WHERE object_key = ? ORDER BY chunk_index ASC`,
+        )
+        .bind(objectKey)
+        .all<{ chunk_base64: string }>();
+      const rows = chunkRes.results ?? [];
+      if (rows.length !== chunkCount) return null;
+      bytes = reassembleChunksToBytes(rows.map((r) => r.chunk_base64));
+    } else {
+      bytes = base64ToUint8Array(row.body_base64);
+    }
+    return {
+      contentType: row.content_type || 'application/octet-stream',
+      etag: row.etag,
+      bytes,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function deleteD1FallbackObject(db: Env['DB'], objectKey: string): Promise<void> {
+  try {
+    await db.prepare(`DELETE FROM storage_object_chunks WHERE object_key = ?`).bind(objectKey).run();
+    await db.prepare(`DELETE FROM storage_objects WHERE object_key = ?`).bind(objectKey).run();
+  } catch {
+    // Ignore if fallback tables do not exist yet.
+  }
 }
 
 export async function handleStoragePresign(
@@ -195,11 +309,7 @@ export async function handleStoragePresign(
         }
         if (head.status !== 404) {
           // Check D1 fallback before failing verification
-          const fallbackRow = await env.DB.prepare(
-            `SELECT content_type, content_length, etag FROM storage_objects WHERE object_key = ? LIMIT 1`,
-          )
-            .bind(objectKey)
-            .first<{ content_type: string; content_length: number; etag: string }>();
+          const fallbackRow = await getD1FallbackMeta(env.DB, objectKey);
           if (fallbackRow) {
             return {
               status: 200 as const,
@@ -226,11 +336,7 @@ export async function handleStoragePresign(
       }
     }
 
-    const row = await env.DB.prepare(
-      `SELECT content_type, content_length, etag FROM storage_objects WHERE object_key = ? LIMIT 1`,
-    )
-      .bind(objectKey)
-      .first<{ content_type: string; content_length: number; etag: string }>();
+    const row = await getD1FallbackMeta(env.DB, objectKey);
 
     if (!row) {
       return {
@@ -259,9 +365,8 @@ export async function handleStoragePresign(
       if (!result.ok && result.status !== 404) {
         return { status: 502 as const, payload: { error: 'Backblaze B2 object deletion failed.' } };
       }
-    } else {
-      await env.DB.prepare(`DELETE FROM storage_objects WHERE object_key = ?`).bind(objectKey).run();
     }
+    await deleteD1FallbackObject(env.DB, objectKey);
     await invalidatePublicFileCache(env, origin, objectKey);
     return { status: 200 as const, payload: { deleted: true, objectKey, bucket, storageBackend } };
   }
@@ -339,8 +444,8 @@ storageRoutes.put('/object/*', async (c) => {
 
   const etag = `"${(await sha256ArrayBufferHex(buf)).slice(0, 32)}"`;
 
+  let b2ErrorDetail = '';
   if (isB2Configured(c.env)) {
-    let b2ErrorDetail = '';
     try {
       if (ifNoneMatch === '*') {
         const existing = await fetchB2Object(c.env, 'HEAD', objectKey);
@@ -375,40 +480,33 @@ storageRoutes.put('/object/*', async (c) => {
       b2ErrorDetail = err?.message || 'Network or signing error';
     }
 
-    // If B2 upload failed and the object fits safely in D1 fallback storage, persist to D1 instead of returning 502.
+    // If B2 upload failed and the object fits in chunked D1 fallback storage (<= 8 MB), persist to D1 instead of failing.
     if (buf.byteLength > MAX_D1_FALLBACK_BYTES) {
       return c.json(
-        { error: `Backblaze B2 upload failed (${b2ErrorDetail}). File exceeds 3.5MB D1 fallback limit.` },
+        { error: `Backblaze B2 upload failed (${b2ErrorDetail}). File exceeds 8MB fallback limit.` },
         502,
       );
     }
     console.warn(`B2 upload failed for ${objectKey} (${b2ErrorDetail}); falling back to D1 storage_objects.`);
   }
 
-  if (ifNoneMatch === '*') {
-    const existing = await c.env.DB.prepare(
-      `SELECT object_key FROM storage_objects WHERE object_key = ? LIMIT 1`,
-    )
-      .bind(objectKey)
-      .first();
-    if (existing) {
-      return c.json({ error: 'Object already exists' }, 412);
+  try {
+    if (ifNoneMatch === '*') {
+      const existing = await getD1FallbackMeta(c.env.DB, objectKey);
+      if (existing) {
+        return c.json({ error: 'Object already exists' }, 412);
+      }
     }
-  }
 
-  const now = new Date().toISOString();
-  await c.env.DB.prepare(
-    `INSERT INTO storage_objects (object_key, content_type, content_length, etag, body_base64, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(object_key) DO UPDATE SET
-       content_type = excluded.content_type,
-       content_length = excluded.content_length,
-       etag = excluded.etag,
-       body_base64 = excluded.body_base64,
-       updated_at = excluded.updated_at`,
-  )
-    .bind(objectKey, contentType, buf.byteLength, etag, arrayBufferToBase64(buf), now, now)
-    .run();
+    await putD1FallbackObject(c.env.DB, { objectKey, contentType, etag, buf });
+  } catch (fallbackErr: any) {
+    d1FallbackTablesReady = false;
+    const fallbackDetail = fallbackErr?.message || 'D1 storage write failed';
+    const message = b2ErrorDetail
+      ? `Backblaze B2 upload failed (${b2ErrorDetail}); fallback storage also failed (${fallbackDetail}).`
+      : `Storage upload failed (${fallbackDetail}).`;
+    return c.json({ error: message, message }, 502);
+  }
 
   await invalidatePublicFileCache(c.env, new URL(c.req.url).origin, objectKey);
   c.header('ETag', etag);
@@ -493,28 +591,22 @@ storageRoutes.get('/object/*', async (c) => {
     }
   }
 
-  const row = await c.env.DB.prepare(
-    `SELECT content_type, etag, body_base64 FROM storage_objects WHERE object_key = ? LIMIT 1`,
-  )
-    .bind(objectKey)
-    .first<{ content_type: string; etag: string; body_base64: string }>();
-
-  if (!row) return c.json({ error: 'Not found' }, 404);
-  if (clientEtag && (clientEtag === row.etag || clientEtag === `W/${row.etag}`)) {
+  const fallbackObj = await getD1FallbackObject(c.env.DB, objectKey);
+  if (!fallbackObj) return c.json({ error: 'Not found' }, 404);
+  if (clientEtag && (clientEtag === fallbackObj.etag || clientEtag === `W/${fallbackObj.etag}`)) {
     return new Response(null, {
       status: 304,
       headers: {
-        ETag: row.etag,
+        ETag: fallbackObj.etag,
         'Cache-Control': cacheControl,
         'X-Content-Type-Options': 'nosniff',
       },
     });
   }
-  const bytes = base64ToUint8Array(row.body_base64);
-  const response = new Response(bytes as unknown as BodyInit, {
+  const response = new Response(fallbackObj.bytes as unknown as BodyInit, {
     headers: {
-      'Content-Type': row.content_type || 'application/octet-stream',
-      ETag: row.etag,
+      'Content-Type': fallbackObj.contentType || 'application/octet-stream',
+      ETag: fallbackObj.etag,
       'Cache-Control': cacheControl,
       'X-Content-Type-Options': 'nosniff',
     },
@@ -544,9 +636,8 @@ storageRoutes.delete('/object/*', async (c) => {
     if (!result.ok && result.status !== 404) {
       return c.json({ error: 'Backblaze B2 object deletion failed.' }, 502);
     }
-  } else {
-    await c.env.DB.prepare(`DELETE FROM storage_objects WHERE object_key = ?`).bind(objectKey).run();
   }
+  await deleteD1FallbackObject(c.env.DB, objectKey);
   await invalidatePublicFileCache(c.env, new URL(c.req.url).origin, objectKey);
   return c.json({ deleted: true, objectKey });
 });
@@ -594,17 +685,13 @@ publicFileRoutes.get('/*', async (c) => {
   }
 
   if (!body) {
-    const row = await c.env.DB.prepare(
-      `SELECT content_type, etag, body_base64 FROM storage_objects WHERE object_key = ? LIMIT 1`,
-    )
-      .bind(objectKey)
-      .first<{ content_type: string; etag: string; body_base64: string }>();
-    if (!row) return c.text('Not found', 404);
-    contentType = row.content_type || contentType;
-    etag = row.etag;
+    const fallbackObj = await getD1FallbackObject(c.env.DB, objectKey);
+    if (!fallbackObj) return c.text('Not found', 404);
+    contentType = fallbackObj.contentType || contentType;
+    etag = fallbackObj.etag;
     body = new ReadableStream({
       start(controller) {
-        controller.enqueue(base64ToUint8Array(row.body_base64));
+        controller.enqueue(fallbackObj.bytes);
         controller.close();
       },
     });

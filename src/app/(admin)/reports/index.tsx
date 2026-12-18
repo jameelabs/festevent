@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronDown, Download, FileText, Printer, Search, Square } from 'lucide-react-native';
+import { Check, ChevronDown, Download, FileText, Search, Square } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useFestival } from '@/core/hooks/useFestival';
 import { useFestivalCategories } from '@/core/hooks/useFestivalCategories';
@@ -13,6 +13,7 @@ import { loadAdminExportGroupMembers, loadAdminExportPeople, loadAdminExportRegi
 import type { ExportAssignment, ExportItem, ExportParticipant } from '@/services/participantExportService';
 import { scheduleService } from '@/services/scheduleService';
 import { categoriesMatch, parseCategoryCodes } from '@/core/utils/dataVisibility';
+import { PrintStudioHeader } from '@/components/studio/PrintStudioHeader';
 
 type ReportKind = 'program_list' | 'team_items' | 'participant_slips' | 'team_results' | 'podium_winners' | 'festival_schedule' | 'venue_schedule' | 'organisation_schedule' | 'blank_schedule' | 'team_attendance' | 'chance_sheet';
 
@@ -384,18 +385,20 @@ export default function ReportsAndPrintouts() {
     } catch (cause: any) {
       const message = cause?.message || 'Unable to create the report.';
       setErrorMessage(message);
-      if (Platform.OS === 'web') window.alert(message);
-      else Alert.alert('Report unavailable', message);
+      if (Platform.OS !== 'web') Alert.alert('Report unavailable', message);
     } finally {
       setBusy(false);
     }
   };
 
-  return <ScrollView contentContainerStyle={{ padding: compact ? 16 : 28, gap: 18, maxWidth: 1440, width: '100%', alignSelf: 'center' }}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 13 }}>
-      <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: ui.colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><Printer size={21} color={ui.colors.primary} /></View>
-      <View style={{ flex: 1 }}><Text style={{ fontSize: 23, fontWeight: '800', color: ui.colors.text }}>Reports & printouts</Text><Text style={{ marginTop: 3, fontSize: 12, color: ui.colors.textMuted }}>Build and download reports for {festival?.custom_name || 'the active festival'}.</Text></View>
-    </View>
+  return <View style={{ flex: 1, backgroundColor: ui.colors.background }}>
+    <PrintStudioHeader
+      activeSection="reports"
+      title="Reports & Printouts"
+      subtitle="Build and download official PDF & CSV printouts"
+      festivalName={festival?.custom_name}
+    />
+    <ScrollView contentContainerStyle={{ padding: compact ? 16 : 28, gap: 18, maxWidth: 1440, width: '100%', alignSelf: 'center' }}>
 
     <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: 'stretch', gap: 16 }}>
       <SsfCard style={{ flex: 1, gap: 18 }}>
@@ -519,6 +522,7 @@ export default function ReportsAndPrintouts() {
         ].map((entry) => <TouchableOpacity key={entry.key} accessibilityRole="button" onPress={() => router.push(entry.route as any)} style={{ minHeight: 42, paddingHorizontal: 13, borderRadius: 9, borderWidth: 1, borderColor: ui.colors.border, backgroundColor: ui.colors.surface, justifyContent: 'center' }}><Text style={{ color: ui.colors.primary, fontSize: 12, fontWeight: '700' }}>{entry.label}</Text></TouchableOpacity>)}
       </View>
     </SsfCard>
-  </ScrollView>;
+  </ScrollView>
+  </View>;
 }
 

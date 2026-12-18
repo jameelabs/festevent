@@ -93,8 +93,9 @@ export async function fetchB2Object(
   const url = new URL(`https://${host}/${encodeURIComponent(bucket)}/${encodeObjectKey(objectKey)}`);
   const headers = new Headers();
   if (contentType) headers.set('Content-Type', contentType);
+  let requestBody: Uint8Array | undefined;
   if (method === 'PUT' && body) {
-    headers.set('Content-Length', String(body.byteLength));
+    requestBody = new Uint8Array(body);
     headers.set('x-amz-content-sha256', await sha256BufferHex(body));
   }
   const startedAt = performance.now();
@@ -102,7 +103,7 @@ export async function fetchB2Object(
     const signedRequest = await getB2Client(env).sign(url, {
       method,
       headers,
-      ...(body ? { body } : {}),
+      ...(requestBody ? { body: requestBody } : {}),
       redirect: 'error',
     });
     return await fetch(signedRequest);

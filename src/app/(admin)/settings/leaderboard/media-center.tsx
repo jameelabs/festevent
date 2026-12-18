@@ -4,7 +4,7 @@ import { ui } from '@/constants/designSystem';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, ActivityIndicator, Linking, Platform, TextInput, Pressable } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, RefreshCw, Share2, Archive, Upload, Trash2, Plus, PenLine, Eye, EyeOff, FolderUp, X } from 'lucide-react-native';
+import { Download, RefreshCw, Share2, Archive, Upload, Trash2, Plus, PenLine, Eye, EyeOff, FolderUp, X, Image as ImageIcon } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { apiClient } from '@/core/config/apiClient';
 import { useFestival } from '@/core/hooks/useFestival';
@@ -20,6 +20,7 @@ import type { PosterDeliveryRecord, PosterDeliveryScope } from '@/components/lea
 import { createPosterOperationId, runPosterDelivery } from '@/components/leaderboard/PosterStudio/Services/posterDeliveryService';
 import { useOfflineStore } from '@/components/leaderboard/PosterStudio/Stores/offlineStore';
 import { shouldShowLocalPosterDelivery } from '@/components/leaderboard/PosterStudio/Services/posterMediaCenterRules';
+import { PrintStudioHeader } from '@/components/studio/PrintStudioHeader';
 
 function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff;
@@ -165,6 +166,10 @@ export default function MediaCenterPage() {
   const [isCleaningBroken, setIsCleaningBroken] = useState(false);
   const retryOwnerIdRef = React.useRef<string | null>(null);
   const [localPreviewUrls, setLocalPreviewUrls] = useState<Record<string, string>>({});
+  const [pageNotice, setPageNotice] = useState<{ tone: 'info' | 'success' | 'error'; text: string } | null>(null);
+  const showNotice = (text: string, tone: 'info' | 'success' | 'error' = 'info') => {
+    setPageNotice({ tone, text });
+  };
 
   // Upload modal states (Media vs Result + Folder Dual-WebP Auto-Compressor)
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -328,7 +333,7 @@ export default function MediaCenterPage() {
       if (uploadTarget === 'result') {
         const file = files[0];
         if (file.size > 15 * 1024 * 1024) {
-          alert('File size must be under 15MB');
+          setUploadErrorBanner('File size must be under 15MB.');
           return;
         }
         setSelectedFile(file);
@@ -357,7 +362,7 @@ export default function MediaCenterPage() {
       const rawFiles = Array.from(e.target.files || []) as File[];
       const imageFiles = rawFiles.filter((f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|avif|gif|bmp)$/i.test(f.name || ''));
       if (!imageFiles.length) {
-        alert('No image files found in the selected folder.');
+        setUploadErrorBanner('No image files found in the selected folder.');
         return;
       }
       const relPath = (imageFiles[0] as File & { webkitRelativePath?: string }).webkitRelativePath || '';
@@ -499,7 +504,7 @@ export default function MediaCenterPage() {
       if (error) throw error;
       queryClient.invalidateQueries({ queryKey: ['generated-assets', activeFestival.id] });
     } catch (err: any) {
-      alert('Failed to update public visibility: ' + (err?.message || 'Unknown error'));
+      showNotice('Failed to update public visibility: ' + (err?.message || 'Unknown error'), 'error');
     } finally {
       setTogglingVisibilityHash(null);
     }
@@ -537,7 +542,7 @@ export default function MediaCenterPage() {
       clearUploadedFingerprintsCache(activeFestival.id);
       queryClient.invalidateQueries({ queryKey: ['generated-assets', activeFestival.id] });
     } catch (err: any) {
-      alert('Delete failed: ' + err.message);
+      showNotice('Delete failed: ' + (err?.message || 'Unknown error'), 'error');
     }
   };
 
@@ -572,7 +577,7 @@ export default function MediaCenterPage() {
       setBrokenAssetHashes({});
       queryClient.invalidateQueries({ queryKey: ['generated-assets', activeFestival.id] });
     } catch (err: any) {
-      alert('Cleanup failed: ' + (err?.message || 'Unknown error'));
+      showNotice('Cleanup failed: ' + (err?.message || 'Unknown error'), 'error');
     } finally {
       setIsCleaningBroken(false);
     }
@@ -631,7 +636,7 @@ export default function MediaCenterPage() {
       const safeName = (asset.event_name || 'poster').replace(/[^a-zA-Z0-9_-]+/g, '_');
       pdf.save(`${safeName}.pdf`);
     } catch (err: any) {
-      alert('PDF export failed: ' + (err?.message || 'Unknown error'));
+      showNotice('PDF export failed: ' + (err?.message || 'Unknown error'), 'error');
     } finally {
       setExportingPdfId(null);
     }
@@ -671,7 +676,7 @@ export default function MediaCenterPage() {
       }
 
       if (entries.length === 0) {
-        alert('No downloadable posters found.');
+        showNotice('No downloadable posters found in the current view.', 'info');
         return;
       }
 
@@ -858,7 +863,7 @@ export default function MediaCenterPage() {
     if (Platform.OS !== 'web') return;
     const blob = delivery.outputs[0]?.blob;
     if (!blob) {
-      alert('This local poster has no saved image bytes.');
+      showNotice('This local poster has no saved image bytes.', 'error');
       return;
     }
     const objectUrl = URL.createObjectURL(blob);
@@ -891,12 +896,12 @@ export default function MediaCenterPage() {
       festivalId: delivery.festivalId,
     };
     if (!isOnline) {
-      alert('This poster is saved on this device. Connect to the internet before retrying upload.');
+      showNotice('This poster is saved on this device. Connect to the internet before retrying upload.', 'info');
       return;
     }
     if (!auth.user?.id || auth.user.id !== scope.userId
       || (auth.tenant_id !== scope.tenantId && auth.is_superadmin !== true)) {
-      alert('Switch back to the account and tenant that created this poster before retrying.');
+      showNotice('Switch back to the account and tenant that created this poster before retrying.', 'error');
       return;
     }
     if (!retryOwnerIdRef.current) retryOwnerIdRef.current = createPosterOperationId();
@@ -937,11 +942,11 @@ export default function MediaCenterPage() {
           queryClient.invalidateQueries({ queryKey: ['generated-assets', delivery.festivalId] }),
         ]);
       }
-      if (result.status === 'failed') alert(`Upload is still pending. ${result.error}`);
-      else if (result.status === 'busy') alert('Another Studio tab is already uploading this poster.');
-      else if (result.status === 'missing') alert('The saved local poster could not be found.');
+      if (result.status === 'failed') showNotice(`Upload is still pending. ${result.error}`, 'error');
+      else if (result.status === 'busy') showNotice('Another Studio tab is already uploading this poster.', 'info');
+      else if (result.status === 'missing') showNotice('The saved local poster could not be found.', 'error');
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Poster upload retry failed.');
+      showNotice(error instanceof Error ? error.message : 'Poster upload retry failed.', 'error');
     } finally {
       setRetryingDeliveryId(null);
     }
@@ -974,8 +979,7 @@ export default function MediaCenterPage() {
 
   const handleWhatsAppShare = async (asset: any) => {
     if (!waNumber.trim()) {
-      alert('Please enter a WhatsApp number at the top of the page first.');
-      // Focus could be done if we had a ref
+      showNotice('Enter a WhatsApp number in the sharing panel below first.', 'info');
       return;
     }
     
@@ -1036,13 +1040,13 @@ export default function MediaCenterPage() {
           
           const waUrl = `https://wa.me/${cleanNumber}?text=${encodeURIComponent(text + '\n\n[Please paste the image that was just copied to your clipboard!]')}`;
           window.open(waUrl, '_blank');
-          alert('✅ Image copied to clipboard!\n\nWhatsApp will now open. Just press Paste (Ctrl+V) in the chat to send the image.');
+          showNotice('Image copied to clipboard. Paste (Ctrl+V) in WhatsApp to send the poster.', 'success');
         } catch (clipboardError) {
           console.error('Clipboard write failed:', clipboardError);
           // Fallback if clipboard fails
           const fallbackUrl = `https://wa.me/${cleanNumber}?text=${encodeURIComponent(text + '\n\nView Poster: ' + imageUrl)}`;
           window.open(fallbackUrl, '_blank');
-          alert('Could not copy image automatically. Sent link instead.');
+          showNotice('Opened WhatsApp with poster link (automatic image copy unavailable).', 'info');
         }
       } else {
         // Mobile fallback
@@ -1068,7 +1072,7 @@ export default function MediaCenterPage() {
       }
     } catch (e) {
       console.error('Share error:', e);
-      alert('Failed to share image.');
+      showNotice('Failed to share image.', 'error');
     } finally {
       setIsSharingId(null);
     }
@@ -1093,51 +1097,83 @@ export default function MediaCenterPage() {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>Media Center</Text>
-          <Text style={styles.subtitle}>Manage and share generated assets</Text>
-          {savedFestivalContext && (!activeFestival?.id || !isOnline) && (
-            <Text style={{ color: colors.muted, fontSize: 11, marginTop: 4 }}>
-              Showing posters for the last festival saved on this device.
-            </Text>
-          )}
-          {isCloudAssetsError && (
-            <Text style={{ color: '#9A3412', fontSize: 12, marginTop: 4 }}>
-              Cloud Media Center is unavailable. Saved posters on this device are still shown below.
-            </Text>
-          )}
-        </View>
-        <View style={styles.headerActions}>
-          {isProcessing && (
-            <View style={styles.queueBadge}>
-              <ActivityIndicator size="small" color={coreColor(colors.navy, 'primaryText')} />
-              <Text style={styles.queueText}>{jobs.length} Jobs Queued</Text>
-            </View>
-          )}
-          <TouchableOpacity style={styles.btnSecondary} onPress={() => refetch()}>
-            <RefreshCw size={16} color={coreColor(colors.navy, 'primaryText')} />
-            <Text style={styles.btnSecondaryText}>Refresh</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.btnPrimary, (isExportingZip || filteredAssets.length === 0) && styles.btnDisabled]}
-            onPress={() => handleBatchZipExport(filteredAssets)}
-            disabled={isExportingZip || filteredAssets.length === 0}
-          >
-            <Archive size={16} color={ui.colors.onPrimary} />
-            <Text style={styles.btnPrimaryText}>
-              {isExportingZip ? 'Exporting ZIP...' : `Batch Export (${filteredAssets.length})`}
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.btnPrimary, { backgroundColor: coreColor('#0F766E', 'primary') }]} onPress={() => openUploadModal()}>
-            <Upload size={16} color={ui.colors.onPrimary} />
-            <Text style={styles.btnPrimaryText}>Upload Media / Poster</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <PrintStudioHeader
+        activeSection="media-center"
+        title="Media Center"
+        subtitle="Manage, upload & share festival media and result posters"
+        festivalName={activeFestival?.custom_name}
+        rightActions={
+          <>
+            {isProcessing && (
+              <View style={styles.queueBadge}>
+                <ActivityIndicator size="small" color={coreColor(colors.navy, 'primaryText')} />
+                <Text style={styles.queueText}>{jobs.length} Jobs Queued</Text>
+              </View>
+            )}
+            <TouchableOpacity style={styles.btnSecondary} onPress={() => refetch()}>
+              <RefreshCw size={15} color={coreColor(colors.navy, 'primaryText')} />
+              <Text style={styles.btnSecondaryText}>Refresh</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.btnPrimary, (isExportingZip || filteredAssets.length === 0) && styles.btnDisabled]}
+              onPress={() => handleBatchZipExport(filteredAssets)}
+              disabled={isExportingZip || filteredAssets.length === 0}
+            >
+              <Archive size={15} color={ui.colors.onPrimary} />
+              <Text style={styles.btnPrimaryText}>
+                {isExportingZip ? 'Exporting ZIP...' : `Batch Export (${filteredAssets.length})`}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.btnPrimary, { backgroundColor: coreColor('#0F766E', 'primary') }]} onPress={() => openUploadModal()}>
+              <Upload size={15} color={ui.colors.onPrimary} />
+              <Text style={styles.btnPrimaryText}>Upload Media / Poster</Text>
+            </TouchableOpacity>
+          </>
+        }
+      />
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
+        {pageNotice && (
+          <View
+            style={{
+              marginBottom: 14,
+              paddingHorizontal: 14,
+              paddingVertical: 10,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: pageNotice.tone === 'error' ? '#FCA5A5' : pageNotice.tone === 'success' ? '#86EFAC' : '#BFDBFE',
+              backgroundColor: pageNotice.tone === 'error' ? '#FEF2F2' : pageNotice.tone === 'success' ? '#F0FDF4' : '#EFF6FF',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <Text
+              style={{
+                flex: 1,
+                fontSize: 12.5,
+                fontWeight: '600',
+                color: pageNotice.tone === 'error' ? '#B91C1C' : pageNotice.tone === 'success' ? '#166534' : '#1E40AF',
+              }}
+            >
+              {pageNotice.text}
+            </Text>
+            <TouchableOpacity onPress={() => setPageNotice(null)} accessibilityLabel="Dismiss notice">
+              <X size={15} color="#64748B" />
+            </TouchableOpacity>
+          </View>
+        )}
+        {savedFestivalContext && (!activeFestival?.id || !isOnline) && (
+          <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 10 }}>
+            Showing posters for the last festival saved on this device.
+          </Text>
+        )}
+        {isCloudAssetsError && (
+          <Text style={{ color: '#9A3412', fontSize: 12, marginBottom: 10 }}>
+            Cloud Media Center is unavailable. Saved posters on this device are still shown below.
+          </Text>
+        )}
         {isLoading ? (
           <ActivityIndicator size="large" color={coreColor(colors.navy, 'primaryText')} style={{ marginTop: 40 }} />
         ) : (
@@ -1288,10 +1324,10 @@ export default function MediaCenterPage() {
               }}>
                 <View style={{ flex: 1, minWidth: 220 }}>
                   <Text style={{ fontSize: 13, fontWeight: '700', color: '#9A3412' }}>
-                    {Object.keys(brokenAssetHashes).length} item(s) could not load from B2 storage (404 Not Found).
+                    {Object.keys(brokenAssetHashes).length} item(s) could not load from cloud storage (404 Not Found).
                   </Text>
                   <Text style={{ fontSize: 12, color: '#9A3412', marginTop: 2 }}>
-                    Their image files are missing from the current R2 bucket. Remove these broken entries and re-upload.
+                    Their image files are missing from cloud storage. Remove these broken entries and re-upload.
                   </Text>
                 </View>
                 <TouchableOpacity
@@ -1307,15 +1343,23 @@ export default function MediaCenterPage() {
             <View style={styles.grid}>
               {filteredAssets.map((asset: any) => {
               const isBroken = Boolean(!asset.is_local_delivery && brokenAssetHashes[asset.render_hash]);
+              const thumbnailUri = asset.resolutions?.thumb || asset.resolutions?.standard || asset.resolutions?.hd || null;
               return (
               <View key={asset.render_hash} style={styles.card}>
                 <View style={styles.imageContainer}>
-                  <Image 
-                    source={{ uri: asset.resolutions?.thumb || asset.resolutions?.standard || asset.resolutions?.hd || 'https://via.placeholder.com/400' }}
-                    style={styles.thumbnail}
-                    resizeMode="cover"
-                    onError={() => setBrokenAssetHashes((prev) => prev[asset.render_hash] ? prev : { ...prev, [asset.render_hash]: true })}
-                  />
+                  {thumbnailUri ? (
+                    <Image 
+                      source={{ uri: thumbnailUri }}
+                      style={styles.thumbnail}
+                      resizeMode="cover"
+                      onError={() => setBrokenAssetHashes((prev) => prev[asset.render_hash] ? prev : { ...prev, [asset.render_hash]: true })}
+                    />
+                  ) : (
+                    <View style={[styles.thumbnail, { backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center', gap: 6 }]}>
+                      <ImageIcon size={28} color="#94A3B8" />
+                      <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748B' }}>Preview unavailable</Text>
+                    </View>
+                  )}
                   {isBroken && (
                     <View style={{
                       position: 'absolute',
@@ -1326,10 +1370,10 @@ export default function MediaCenterPage() {
                       padding: 16,
                     }}>
                       <Text style={{ color: '#FDBA74', fontSize: 13, fontWeight: '700', textAlign: 'center' }}>
-                        File missing in R2 (404)
+                        File missing in storage (404)
                       </Text>
                       <Text style={{ color: '#E2E8F0', fontSize: 11.5, textAlign: 'center', marginTop: 4 }}>
-                        Delete & re-upload this image
+                        Delete &amp; re-upload this image
                       </Text>
                     </View>
                   )}
@@ -1422,9 +1466,9 @@ export default function MediaCenterPage() {
                       disabled={isBroken}
                       onPress={() => {
                         const url = asset.resolutions?.share || asset.resolutions?.hd || asset.resolutions?.standard;
-                        if(Platform.OS === 'web') {
+                        if (Platform.OS === 'web' && url) {
                           navigator.clipboard.writeText(url);
-                          alert('Link copied to clipboard!');
+                          showNotice('Asset link copied to clipboard.', 'success');
                         }
                       }}
                     >

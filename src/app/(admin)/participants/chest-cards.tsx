@@ -26,6 +26,7 @@ import { getCurrentOriginAppUrl } from '@/core/utils/appUrls';
 import { uploadService } from '../../../services/storage/uploadService';
 import { useResolvedImageUrl } from '../../../core/hooks/useResolvedImageUrl';
 import { ColorPickerCircle } from '@/components/ui/ColorPickerCircle';
+import { PrintStudioHeader } from '@/components/studio/PrintStudioHeader';
 import {
   ArrowLeft,
   Check,
@@ -141,8 +142,7 @@ const saveTemplates = (templates: ChestTemplate[]) => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(templates));
     } catch (e) {
-      console.error('Failed to save templates', e);
-      alert('Failed to save template. The image might be too large for browser storage. Please try uploading a smaller image or delete older templates.');
+      console.error('Failed to save templates to browser storage (image may exceed quota):', e);
     }
   }
 };
@@ -891,18 +891,22 @@ export default function ChestCardsPage() {
       )}
 
       <View className="no-print">
-        <View className="flex-row items-center justify-between mb-6">
-          <View className="flex-row items-center flex-1">
-            <TouchableOpacity onPress={goBack} className="mr-3 p-2 bg-core-surface-white border border-ssf-border rounded-full">
-              <ArrowLeft size={22} color={coreColor("#07143D", 'info')} />
-            </TouchableOpacity>
-            <View className="flex-1">
-              <Text className="text-2xl font-poppins-black text-ssf-text">Chest Card Templates</Text>
-              <Text className="font-poppins text-ssf-text-muted text-sm">
-                Blind judging cards with dynamic template overlays
-              </Text>
-            </View>
-          </View>
+        <View style={{ marginHorizontal: -16, marginTop: -16, marginBottom: 16 }}>
+          <PrintStudioHeader
+            activeSection="chest-cards"
+            title="Chest Card Studio"
+            subtitle="Blind judging cards with draggable template overlays"
+            festivalName={activeFestival?.custom_name}
+            rightActions={
+              <TouchableOpacity
+                onPress={goBack}
+                className="flex-row items-center gap-1.5 rounded-xl border border-ssf-border bg-core-surface-white px-3 py-2"
+              >
+                <ArrowLeft size={15} color={coreColor("#07143D", 'info')} />
+                <Text className="font-poppins-bold text-xs text-ssf-text">Participants</Text>
+              </TouchableOpacity>
+            }
+          />
         </View>
 
         <View style={{ flexDirection: isDesktop ? 'row' : 'column', gap: 16 }}>

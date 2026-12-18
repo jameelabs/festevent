@@ -132,6 +132,31 @@ export function formatOrdinalRank(rank?: number | null): string {
   return `${rank}th Place`;
 }
 
+export type CertificateBorderStyle = 'double' | 'solid' | 'minimal' | 'none';
+export type CertificateFontStyle = 'classic' | 'modern' | 'editorial';
+export type IdCardLayoutStyle = 'classic_band' | 'lanyard_portrait' | 'minimal_split';
+
+export function sanitizeCssColor(value: string | undefined | null, fallback: string): string {
+  const cleaned = String(value ?? '').trim();
+  if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(cleaned)) {
+    return cleaned;
+  }
+  return fallback;
+}
+
+export function sanitizeSafeImageSrc(value: string | undefined | null): string | null {
+  const cleaned = String(value ?? '').trim();
+  if (!cleaned) return null;
+  if (/[\s"'()<>\\]/.test(cleaned)) return null;
+  if (/^https?:\/\/[^\s"'()<>\\]+$/i.test(cleaned)) {
+    return cleaned;
+  }
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(cleaned)) {
+    return cleaned;
+  }
+  return null;
+}
+
 const TEMPLATE_THEMES: Record<
   CertificateTemplateId,
   { border: string; accent: string; softBg: string; headingColor: string }
@@ -156,37 +181,87 @@ const TEMPLATE_THEMES: Record<
   },
 };
 
+export interface CertificateDesignOptions {
+  festivalName: string;
+  subtitle: string;
+  template: CertificateTemplateId;
+  signatoryLeft: string;
+  signatoryRight: string;
+  issueDate: string;
+  origin?: string;
+  accentColor?: string;
+  surfaceColor?: string;
+  textColor?: string;
+  borderStyle?: CertificateBorderStyle;
+  fontStyle?: CertificateFontStyle;
+  backgroundImageUrl?: string | null;
+  showQr?: boolean;
+  showSeal?: boolean;
+  showDate?: boolean;
+  certificateHeading?: string;
+}
+
 export function buildCertificatePrintHtml(
   records: CertificateRecord[],
-  options: {
-    festivalName: string;
-    subtitle: string;
-    template: CertificateTemplateId;
-    signatoryLeft: string;
-    signatoryRight: string;
-    issueDate: string;
-    origin?: string;
-  },
+  options: CertificateDesignOptions,
 ): string {
-  const theme = TEMPLATE_THEMES[options.template] || TEMPLATE_THEMES.classic_gold;
+  const baseTheme = TEMPLATE_THEMES[options.template] || TEMPLATE_THEMES.classic_gold;
+  const accentColor = sanitizeCssColor(options.accentColor, baseTheme.accent);
+  const borderColor = sanitizeCssColor(options.accentColor, baseTheme.border);
+  const surfaceColor = sanitizeCssColor(options.surfaceColor, baseTheme.softBg);
+  const textColor = sanitizeCssColor(options.textColor, baseTheme.headingColor);
+  const borderStyle: CertificateBorderStyle = options.borderStyle ?? 'double';
+  const fontStyle: CertificateFontStyle = options.fontStyle ?? 'classic';
+  const safeBg = sanitizeSafeImageSrc(options.backgroundImageUrl);
+  const showQr = options.showQr !== false;
+  const showSeal = options.showSeal !== false;
+  const showDate = options.showDate !== false;
+
+  const fontFamily =
+    fontStyle === 'classic'
+      ? 'Georgia, "Times New Roman", serif'
+      : fontStyle === 'editorial'
+      ? '"Palatino Linotype", "Book Antiqua", Palatino, serif'
+      : '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+  const outerBorderCss =
+    borderStyle === 'none'
+      ? 'none'
+      : borderStyle === 'minimal'
+      ? `2px solid ${borderColor}`
+      : borderStyle === 'solid'
+      ? `8px solid ${borderColor}`
+      : `6px double ${borderColor}`;
+
+  const innerBorderCss =
+    borderStyle === 'double'
+      ? `1.5px solid ${borderColor}`
+      : borderStyle === 'solid'
+      ? `1px solid ${borderColor}55`
+      : 'none';
+
   const pages = records
     .map((rec) => {
       const verifyUrl = buildVerifyUrl('certificate', rec.id, options.origin);
-      const qrSvg = renderInlineQrSvg(verifyUrl, 86);
+      const qrSvg = showQr ? renderInlineQrSvg(verifyUrl, 84) : '';
       const certCode = `CERT-${rec.id.slice(0, 8).toUpperCase()}`;
       const isAchievement = rec.awardKind === 'achievement';
       const rankLabel = formatOrdinalRank(rec.rank);
       const gradeLabel = rec.grade ? `Grade ${rec.grade}` : '';
       const meritParts = [rankLabel, gradeLabel].filter(Boolean).join(' · ');
+      const headingLabel =
+        options.certificateHeading?.trim() ||
+        (isAchievement ? 'CERTIFICATE OF ACHIEVEMENT' : 'CERTIFICATE OF PARTICIPATION');
 
       return `
         <section class="cert-page">
           <div class="cert-frame">
+            ${safeBg ? `<img class="cert-bg-img" src="${escapeHtml(safeBg)}" alt="" />` : ''}
             <div class="cert-inner">
               <div class="cert-top">
                 <span class="cert-kicker">${escapeHtml(options.subtitle || 'OFFICIAL FESTIVAL CERTIFICATE')}</span>
                 <h1 class="cert-festival">${escapeHtml(options.festivalName)}</h1>
-                <div class="cert-title">${isAchievement ? 'CERTIFICATE OF ACHIEVEMENT' : 'CERTIFICATE OF PARTICIPATION'}</div>
+                <div class="cert-title">${escapeHtml(headingLabel)}</div>
               </div>
 
               <div class="cert-body">
@@ -213,15 +288,23 @@ export function buildCertificatePrintHtml(
                   <div class="sign-line"></div>
                   <div class="sign-label">${escapeHtml(options.signatoryLeft || 'Festival Director')}</div>
                 </div>
-                <div class="cert-qr-box">
-                  ${qrSvg}
-                  <div class="cert-code">${escapeHtml(certCode)}</div>
-                  <div class="cert-verify-hint">Scan QR to Verify</div>
+                <div class="cert-center-mark">
+                  ${
+                    showQr
+                      ? `<div class="cert-qr-box">
+                          ${qrSvg}
+                          <div class="cert-code">${escapeHtml(certCode)}</div>
+                          <div class="cert-verify-hint">Scan QR to Verify</div>
+                        </div>`
+                      : showSeal
+                      ? `<div class="cert-seal"><div class="cert-seal-inner">OFFICIAL<br/>SEAL</div></div>`
+                      : ''
+                  }
                 </div>
                 <div class="cert-sign">
                   <div class="sign-line"></div>
                   <div class="sign-label">${escapeHtml(options.signatoryRight || 'General Convener')}</div>
-                  <div class="sign-date">${escapeHtml(options.issueDate)}</div>
+                  ${showDate ? `<div class="sign-date">${escapeHtml(options.issueDate)}</div>` : ''}
                 </div>
               </div>
             </div>
@@ -237,56 +320,135 @@ export function buildCertificatePrintHtml(
 <title>${escapeHtml(options.festivalName)} — QR Certificates</title>
 <style>
   @page { size: A4 landscape; margin: 10mm; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #fff; color: #0f172a; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: ${fontFamily}; background: #fff; color: ${textColor}; }
   .cert-page { width: 100%; min-height: 185mm; page-break-after: always; display: flex; align-items: stretch; }
   .cert-page:last-child { page-break-after: auto; }
-  .cert-frame { width: 100%; border: 6px double ${theme.border}; padding: 14px; background: ${theme.softBg}; display: flex; }
-  .cert-inner { width: 100%; border: 1.5px solid ${theme.border}; padding: 28px 42px; display: flex; flex-direction: column; justify-content: space-between; text-align: center; }
-  .cert-kicker { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: ${theme.accent}; }
-  .cert-festival { margin: 8px 0 4px; font-size: 30px; font-weight: 800; color: ${theme.headingColor}; letter-spacing: -0.02em; }
-  .cert-title { display: inline-block; margin-top: 6px; padding: 6px 18px; border-radius: 999px; background: ${theme.accent}; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.14em; }
+  .cert-frame { position: relative; overflow: hidden; width: 100%; border: ${outerBorderCss}; padding: 14px; background: ${surfaceColor}; display: flex; }
+  .cert-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.22; pointer-events: none; }
+  .cert-inner { position: relative; z-index: 1; width: 100%; border: ${innerBorderCss}; padding: 28px 42px; display: flex; flex-direction: column; justify-content: space-between; text-align: center; }
+  .cert-kicker { display: inline-block; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: ${accentColor}; }
+  .cert-festival { margin: 8px 0 4px; font-size: 32px; font-weight: 800; color: ${textColor}; letter-spacing: -0.02em; }
+  .cert-title { display: inline-block; margin-top: 8px; padding: 6px 20px; border-radius: 6px; background: ${accentColor}; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; }
   .cert-lead { margin: 18px 0 6px; font-size: 14px; color: #475569; }
-  .cert-name { font-size: 34px; font-weight: 800; color: ${theme.headingColor}; border-bottom: 2px solid ${theme.border}; display: inline-block; padding: 4px 28px 6px; }
-  .cert-meta { margin: 12px 0 10px; font-size: 14px; color: #334155; }
-  .cert-statement { margin: 0 auto; max-width: 680px; font-size: 16px; line-height: 1.6; color: #1e293b; }
-  .cert-footer { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-top: 24px; }
+  .cert-name { font-size: 36px; font-weight: 800; color: ${textColor}; border-bottom: 2px solid ${accentColor}; display: inline-block; padding: 4px 28px 6px; }
+  .cert-meta { margin: 12px 0 10px; font-size: 14px; color: #334155; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .cert-statement { margin: 0 auto; max-width: 680px; font-size: 16px; line-height: 1.65; color: ${textColor}; }
+  .cert-footer { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-top: 24px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   .cert-sign { width: 210px; text-align: center; }
   .sign-line { border-top: 1.5px solid #475569; margin-bottom: 6px; }
-  .sign-label { font-size: 13px; font-weight: 700; color: #0f172a; }
+  .sign-label { font-size: 13px; font-weight: 700; color: ${textColor}; }
   .sign-date { font-size: 11px; color: #64748b; margin-top: 2px; }
-  .cert-qr-box { text-align: center; }
-  .cert-code { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; margin-top: 4px; color: #0f172a; }
-  .cert-verify-hint { font-size: 9px; color: #64748b; }
+  .cert-center-mark { display: flex; align-items: center; justify-content: center; }
+  .cert-qr-box { text-align: center; background: #fff; padding: 6px; border-radius: 8px; border: 1px solid #e2e8f0; }
+  .cert-code { font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; margin-top: 4px; color: #0f172a; }
+  .cert-verify-hint { font-size: 8.5px; color: #64748b; }
+  .cert-seal { width: 76px; height: 76px; border-radius: 999px; border: 3px double ${accentColor}; display: flex; align-items: center; justify-content: center; color: ${accentColor}; font-size: 9px; font-weight: 800; letter-spacing: 0.1em; }
+  .cert-seal-inner { text-align: center; line-height: 1.3; }
 </style>
 </head>
 <body>${pages}</body>
 </html>`;
 }
 
+export interface IdCardDesignOptions {
+  festivalName: string;
+  subtitle: string;
+  origin?: string;
+  layout?: IdCardLayoutStyle;
+  headerColor?: string;
+  surfaceColor?: string;
+  textColor?: string;
+  backgroundImageUrl?: string | null;
+  showQr?: boolean;
+  showCategory?: boolean;
+  showRoleBadge?: boolean;
+}
+
 export function buildIdCardsPrintHtml(
   records: IdCardRecord[],
-  options: {
-    festivalName: string;
-    subtitle: string;
-    origin?: string;
-  },
+  options: IdCardDesignOptions,
 ): string {
+  const layout: IdCardLayoutStyle = options.layout ?? 'classic_band';
+  const surfaceColor = sanitizeCssColor(options.surfaceColor, '#FFFFFF');
+  const textColor = sanitizeCssColor(options.textColor, '#0F172A');
+  const safeBg = sanitizeSafeImageSrc(options.backgroundImageUrl);
+  const showQr = options.showQr !== false;
+  const showCategory = options.showCategory !== false;
+  const showRoleBadge = options.showRoleBadge !== false;
+  const globalAccentOverride = options.headerColor ? sanitizeCssColor(options.headerColor, '') : '';
+
   const cards = records
     .map((card) => {
       const verifyUrl = buildVerifyUrl('id_card', card.id, options.origin);
-      const qrSvg = renderInlineQrSvg(verifyUrl, 68);
-      const accent = /^#[0-9a-fA-F]{3,8}$/.test(card.accentColor || '') ? card.accentColor! : '#0B70B8';
+      const qrSvg = showQr ? renderInlineQrSvg(verifyUrl, layout === 'lanyard_portrait' ? 74 : 66) : '';
+      const accent =
+        globalAccentOverride ||
+        sanitizeCssColor(card.accentColor, '#0B70B8');
+
+      if (layout === 'lanyard_portrait') {
+        return `
+          <article class="id-card id-card--portrait">
+            ${safeBg ? `<img class="id-bg-img" src="${escapeHtml(safeBg)}" alt="" />` : ''}
+            <div class="id-band id-band--portrait" style="background:${escapeHtml(accent)};">
+              <div class="id-slot"></div>
+              <div class="id-fest">${escapeHtml(options.festivalName)}</div>
+              <div class="id-sub">${escapeHtml(options.subtitle || 'OFFICIAL PASS')}</div>
+            </div>
+            <div class="id-body id-body--portrait">
+              <div class="id-top-meta">
+                ${showRoleBadge ? `<span class="id-role" style="color:${escapeHtml(accent)};">${escapeHtml(card.roleLabel)}</span>` : ''}
+                ${showCategory && card.categoryCode ? `<span class="id-cat">${escapeHtml(card.categoryCode.toUpperCase())}</span>` : ''}
+              </div>
+              <div class="id-name id-name--portrait">${escapeHtml(card.fullName)}</div>
+              <div class="id-org">${escapeHtml(card.organisationName || 'Official Delegate')}</div>
+              <div class="id-code-pill">
+                <span class="id-code-label">PASS / CHEST NO</span>
+                <span class="id-code">${escapeHtml(card.codeNumber || card.id.slice(0, 6).toUpperCase())}</span>
+              </div>
+              ${showQr ? `<div class="id-qr id-qr--center">${qrSvg}</div>` : ''}
+            </div>
+          </article>`;
+      }
+
+      if (layout === 'minimal_split') {
+        return `
+          <article class="id-card id-card--minimal">
+            ${safeBg ? `<img class="id-bg-img" src="${escapeHtml(safeBg)}" alt="" />` : ''}
+            <div class="id-minimal-top">
+              <div>
+                <div class="id-minimal-sub" style="color:${escapeHtml(accent)};">${escapeHtml(options.subtitle || 'OFFICIAL PASS')}</div>
+                <div class="id-minimal-fest">${escapeHtml(options.festivalName)}</div>
+              </div>
+              ${showCategory && card.categoryCode ? `<span class="id-cat">${escapeHtml(card.categoryCode.toUpperCase())}</span>` : ''}
+            </div>
+            <div class="id-minimal-divider" style="background:${escapeHtml(accent)};"></div>
+            <div class="id-body">
+              ${showRoleBadge ? `<div class="id-role-inline">${escapeHtml(card.roleLabel)}</div>` : ''}
+              <div class="id-name">${escapeHtml(card.fullName)}</div>
+              <div class="id-org">${escapeHtml(card.organisationName || 'Official Delegate')}</div>
+              <div class="id-bottom">
+                <div class="id-code-wrap">
+                  <div class="id-code-label">CHEST / PASS NO</div>
+                  <div class="id-code">${escapeHtml(card.codeNumber || card.id.slice(0, 6).toUpperCase())}</div>
+                </div>
+                ${showQr ? `<div class="id-qr">${qrSvg}</div>` : ''}
+              </div>
+            </div>
+          </article>`;
+      }
+
       return `
         <article class="id-card">
+          ${safeBg ? `<img class="id-bg-img" src="${escapeHtml(safeBg)}" alt="" />` : ''}
           <div class="id-band" style="background:${escapeHtml(accent)};">
             <div class="id-fest">${escapeHtml(options.festivalName)}</div>
             <div class="id-sub">${escapeHtml(options.subtitle || 'OFFICIAL PASS')}</div>
           </div>
           <div class="id-body">
             <div class="id-role-row">
-              <span class="id-role">${escapeHtml(card.roleLabel)}</span>
-              ${card.categoryCode ? `<span class="id-cat">${escapeHtml(card.categoryCode.toUpperCase())}</span>` : ''}
+              ${showRoleBadge ? `<span class="id-role">${escapeHtml(card.roleLabel)}</span>` : '<span></span>'}
+              ${showCategory && card.categoryCode ? `<span class="id-cat">${escapeHtml(card.categoryCode.toUpperCase())}</span>` : ''}
             </div>
             <div class="id-name">${escapeHtml(card.fullName)}</div>
             <div class="id-org">${escapeHtml(card.organisationName || 'Official Delegate')}</div>
@@ -295,12 +457,14 @@ export function buildIdCardsPrintHtml(
                 <div class="id-code-label">CHEST / PASS NO</div>
                 <div class="id-code">${escapeHtml(card.codeNumber || card.id.slice(0, 6).toUpperCase())}</div>
               </div>
-              <div class="id-qr">${qrSvg}</div>
+              ${showQr ? `<div class="id-qr">${qrSvg}</div>` : ''}
             </div>
           </div>
         </article>`;
     })
     .join('\n');
+
+  const gridColumns = layout === 'lanyard_portrait' ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)';
 
   return `<!doctype html>
 <html lang="en">
@@ -309,23 +473,37 @@ export function buildIdCardsPrintHtml(
 <title>${escapeHtml(options.festivalName)} — ID Cards</title>
 <style>
   @page { size: A4 portrait; margin: 10mm; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; background: #fff; }
-  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10mm; }
-  .id-card { border: 1.5px solid #cbd5e1; border-radius: 12px; overflow: hidden; break-inside: avoid; min-height: 62mm; display: flex; flex-direction: column; }
-  .id-band { color: #fff; padding: 10px 14px; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: ${textColor}; background: #fff; }
+  .grid { display: grid; grid-template-columns: ${gridColumns}; gap: 8mm; }
+  .id-card { position: relative; border: 1.5px solid #cbd5e1; border-radius: 12px; overflow: hidden; break-inside: avoid; min-height: 62mm; display: flex; flex-direction: column; background: ${surfaceColor}; }
+  .id-card--portrait { min-height: 88mm; text-align: center; }
+  .id-bg-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.14; pointer-events: none; }
+  .id-band { position: relative; z-index: 1; color: #fff; padding: 10px 14px; }
+  .id-band--portrait { padding: 10px 12px 14px; }
+  .id-slot { width: 32px; height: 6px; border-radius: 999px; background: rgba(255,255,255,0.45); margin: 0 auto 8px; }
   .id-fest { font-size: 13px; font-weight: 800; letter-spacing: -0.01em; }
-  .id-sub { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.88; margin-top: 2px; }
-  .id-body { padding: 12px 14px; display: flex; flex-direction: column; flex: 1; justify-content: space-between; }
+  .id-sub { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.9; margin-top: 2px; }
+  .id-minimal-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 8px; }
+  .id-minimal-sub { font-size: 8.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
+  .id-minimal-fest { font-size: 14px; font-weight: 800; color: ${textColor}; margin-top: 2px; }
+  .id-minimal-divider { position: relative; z-index: 1; height: 3px; width: 100%; }
+  .id-body { position: relative; z-index: 1; padding: 12px 14px; display: flex; flex-direction: column; flex: 1; justify-content: space-between; }
+  .id-body--portrait { align-items: center; gap: 6px; padding: 12px; }
+  .id-top-meta { display: flex; align-items: center; justify-content: center; gap: 6px; }
   .id-role-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
-  .id-role { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; background: #f1f5f9; color: #0f172a; padding: 3px 8px; border-radius: 999px; }
+  .id-role { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; background: #f1f5f9; color: #0f172a; padding: 3px 8px; border-radius: 6px; }
+  .id-role-inline { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: #64748b; margin-bottom: 3px; }
   .id-cat { font-size: 10px; font-weight: 800; color: #047857; background: #ecfdf5; padding: 3px 8px; border-radius: 6px; }
-  .id-name { font-size: 17px; font-weight: 800; line-height: 1.2; color: #0f172a; }
+  .id-name { font-size: 17px; font-weight: 800; line-height: 1.2; color: ${textColor}; }
+  .id-name--portrait { font-size: 16px; margin-top: 2px; }
   .id-org { font-size: 12px; color: #475569; margin-top: 3px; }
+  .id-code-pill { margin-top: 6px; padding: 6px 12px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; display: flex; flex-direction: column; align-items: center; }
   .id-bottom { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 10px; border-top: 1px dashed #cbd5e1; padding-top: 8px; }
-  .id-code-label { font-size: 8.5px; font-weight: 700; letter-spacing: 0.1em; color: #64748b; }
-  .id-code { font-size: 20px; font-weight: 800; letter-spacing: 0.02em; color: #0f172a; }
-  .id-qr { line-height: 0; }
+  .id-code-label { font-size: 8px; font-weight: 700; letter-spacing: 0.1em; color: #64748b; }
+  .id-code { font-size: 19px; font-weight: 800; letter-spacing: 0.02em; color: ${textColor}; font-variant-numeric: tabular-nums; }
+  .id-qr { line-height: 0; background: #fff; padding: 3px; border-radius: 6px; border: 1px solid #e2e8f0; }
+  .id-qr--center { margin-top: 6px; }
 </style>
 </head>
 <body><div class="grid">${cards}</div></body>

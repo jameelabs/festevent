@@ -1025,6 +1025,13 @@ CREATE TABLE IF NOT EXISTS storage_objects (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+CREATE TABLE IF NOT EXISTS storage_object_chunks (
+  object_key TEXT NOT NULL,
+  chunk_index INTEGER NOT NULL,
+  chunk_base64 TEXT NOT NULL,
+  PRIMARY KEY (object_key, chunk_index)
+);
+
 CREATE TABLE IF NOT EXISTS festival_appeals (
   id TEXT PRIMARY KEY,
   appeal_code TEXT NOT NULL,
