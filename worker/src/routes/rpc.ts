@@ -2423,7 +2423,7 @@ rpcRoutes.post('/:fn', async (c) => {
           }
         }
 
-        const participants = Array.from(participantLookup.values()).map((p) => {
+        const participants: Record<string, unknown>[] = Array.from(participantLookup.values()).map((p) => {
           const pid = String(p.id || '');
           return {
             ...p,
