@@ -40,6 +40,7 @@ export interface DatabaseProvider {
   getActiveFestival<T = any>(tenantId: string): Promise<QueryResult<T>>;
   getPointsConfig<T = any>(festivalId: string): Promise<QueryResult<T>>;
   upsertPointsConfig<T = any>(payload: Record<string, unknown>): Promise<QueryResult<T>>;
+  deletePointsConfig(festivalId: string): Promise<QueryResult<{ deleted: boolean }>>;
   upsertFestival<T = any>(payload: Record<string, unknown>): Promise<QueryResult<T>>;
   getActiveItemCodes(festivalId: string): Promise<ListResult<{ item_code: string }>>;
   getItems<T = any>(festivalId: string): Promise<ListResult<T>>;

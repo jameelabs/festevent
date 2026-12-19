@@ -296,3 +296,56 @@ test('save_scoring_configuration self-heals legacy points_config tables missing 
   assert.equal(save.body.data.rank_1_points, 7);
   assert.deepEqual(save.body.data.grade_thresholds, { a_plus: 90, a: 75, b: 60, c: 45 });
 });
+
+test('delete_scoring_configuration removes saved points_config and version history and advances bookmark', async () => {
+  const { festivalId, call } = await setupWorkerHarness();
+
+  const save = await call('/api/rpc/save_scoring_configuration', {
+    method: 'POST',
+    body: JSON.stringify({
+      params: {
+        p_festival_id: festivalId,
+        p_expected_version: 0,
+        p_config: {
+          rank_1_points: 5,
+          rank_2_points: 3,
+          rank_3_points: 1,
+          grade_thresholds: { a_plus: 80, a: 70, b: 60, c: 50 },
+          point_brackets: [{ key: 'def', label: 'Default grade points', min: 1, max: null, points: [6, 4, 3, 1], enabled: true }],
+        },
+        p_reason: 'Applied Standard Arts Fest template',
+      },
+    }),
+  });
+  assert.equal(save.status, 200);
+  const saveBookmark = save.headers.get('x-d1-bookmark');
+
+  const del = await call('/api/rpc/delete_scoring_configuration', {
+    method: 'POST',
+    headers: { 'X-D1-Bookmark': saveBookmark },
+    body: JSON.stringify({
+      params: { p_festival_id: festivalId },
+    }),
+  });
+  assert.equal(del.status, 200);
+  assert.equal(del.body.error, null);
+  assert.equal(del.body.data.deleted, true);
+  const deleteBookmark = del.headers.get('x-d1-bookmark');
+  assert.ok(deleteBookmark && deleteBookmark !== saveBookmark, 'Expected bookmark to advance after delete');
+
+  const filters = encodeURIComponent(JSON.stringify([{ column: 'festival_id', op: 'eq', value: festivalId }]));
+  const order = encodeURIComponent(JSON.stringify([{ column: 'config_version', ascending: false }]));
+  const fetched = await call(`/api/db/points_config?select=*&filters=${filters}&order=${order}&limit=1&maybeSingle=1`, {
+    method: 'GET',
+    headers: { 'X-D1-Bookmark': deleteBookmark },
+  });
+  assert.equal(fetched.status, 200);
+  assert.equal(fetched.body.data, null);
+
+  const history = await call(`/api/db/points_config_versions?select=id,config_version&filters=${filters}&order=${order}&limit=5`, {
+    method: 'GET',
+  });
+  assert.equal(history.status, 200);
+  assert.deepEqual(history.body.data, []);
+});
+

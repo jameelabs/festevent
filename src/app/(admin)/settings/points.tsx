@@ -23,6 +23,14 @@ import {
   FlexiblePointsConfig, GradePoints, GradeBoostSection, normalizePointsConfig, serializePointsConfig,
   setDefaultGradePoint, validateFlexiblePointsConfig,
 } from '../../../core/utils/flexiblePointsEngine';
+import {
+  applyPointsTemplate,
+  PointsConfigTemplate,
+} from '../../../core/utils/pointsConfigTemplates';
+import {
+  CommonTemplatesCard,
+  SavedPointsShowcaseCard,
+} from '../../../components/settings/PointsConfigOverview';
 
 const grades = ['A+', 'A', 'B', 'C'];
 const ranks = ['1st', '2nd', '3rd'];
@@ -36,7 +44,7 @@ const Numeric = ({ label, value, onChange }: { label: string; value: number; onC
 export default function PointsSettings() {
   const router = useRouter();
   const { role, is_superadmin } = useAuthStore();
-  const { useActiveFestival, usePointsConfig, useUpdatePoints, useItems } = useFestival();
+  const { useActiveFestival, usePointsConfig, useUpdatePoints, useDeletePoints, useItems } = useFestival();
   const { data: festival, isLoading: isFestivalLoading } = useActiveFestival();
   const { data: record, isLoading, isFetching, error, refetch } = usePointsConfig(festival?.id);
   const { data: items = [], isLoading: itemsLoading, error: itemsError } = useItems(festival?.id);
@@ -46,7 +54,15 @@ export default function PointsSettings() {
     true,
   );
   const update = useUpdatePoints();
+  const deletePoints = useDeletePoints();
   const [form, setForm] = useState<FlexiblePointsConfig>(() => normalizePointsConfig());
+  const [savedSnapshot, setSavedSnapshot] = useState<{
+    config: FlexiblePointsConfig;
+    updatedAt: string | null;
+    changeReason: string | null;
+  } | null>(null);
+  const [isEditorOpen, setIsEditorOpen] = useState(true);
+  const [applyingTemplateId, setApplyingTemplateId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [versions, setVersions] = useState<any[]>([]);
   const [search, setSearch] = useState('');
@@ -63,12 +79,27 @@ export default function PointsSettings() {
   const currentRecordKey = festival?.id ? `${festival.id}:${record?.id ?? 'none'}:${currentRecordVersion}` : null;
   useEffect(() => {
     if (!festival?.id || !currentRecordKey || isLoading || isFetching || error) return;
-    if (hydratedMeta?.festivalId === festival.id) {
+    const isSameFestival = hydratedMeta?.festivalId === festival.id;
+    if (isSameFestival) {
       if (hydratedMeta.key === currentRecordKey) return;
       // Never downgrade a newer saved configuration back to an older/empty read-replica response.
       if (currentRecordVersion < hydratedMeta.version) return;
     }
-    setForm(normalizePointsConfig(record));
+    const normalized = normalizePointsConfig(record);
+    setForm(normalized);
+    if (record && (currentRecordVersion > 0 || normalized.rankPoints.some(Number.isFinite))) {
+      setSavedSnapshot({
+        config: { ...normalized, version: currentRecordVersion || normalized.version || 1 },
+        updatedAt: (record as any)?.updated_at ?? (record as any)?.created_at ?? null,
+        changeReason: (record as any)?.change_reason ?? null,
+      });
+      if (!isSameFestival) {
+        setIsEditorOpen(false);
+      }
+    } else {
+      setSavedSnapshot(null);
+      setIsEditorOpen(true);
+    }
     setHydratedMeta({ festivalId: festival.id, key: currentRecordKey, version: currentRecordVersion });
   }, [festival?.id, currentRecordKey, currentRecordVersion, record, isLoading, isFetching, error, hydratedMeta]);
   useEffect(() => {
@@ -213,17 +244,33 @@ export default function PointsSettings() {
         }} />)}</View>
     </View>;
   };
-  const save = async () => {
+  const persistConfiguration = async (targetForm: FlexiblePointsConfig, submittedReason: string | null) => {
     setNotice('');
     setSaveError('');
-    if (!festival || errors.length) return;
-    const submittedReason = reason.trim() || null;
+    if (!festival) return;
+    const validationErrors = validateFlexiblePointsConfig(targetForm);
+    if (validationErrors.length) {
+      setSaveError(validationErrors[0]);
+      return;
+    }
     try {
-      const savedRecord = await update.mutateAsync({ ...serializePointsConfig(form), festival_id: festival.id, expected_version: form.version, change_reason: submittedReason });
+      const savedRecord = await update.mutateAsync({
+        ...serializePointsConfig(targetForm),
+        festival_id: festival.id,
+        expected_version: targetForm.version,
+        change_reason: submittedReason,
+      });
       const normalized = normalizePointsConfig(savedRecord);
-      const savedVersion = Number((savedRecord as any)?.config_version ?? normalized.version) || (form.version + 1);
+      const savedVersion = Number((savedRecord as any)?.config_version ?? normalized.version) || (targetForm.version + 1);
       const savedForm: FlexiblePointsConfig = { ...normalized, version: savedVersion };
+      const updatedAt = (savedRecord as any)?.updated_at ?? new Date().toISOString();
       setForm(savedForm);
+      setSavedSnapshot({
+        config: savedForm,
+        updatedAt,
+        changeReason: submittedReason ?? (savedRecord as any)?.change_reason ?? null,
+      });
+      setIsEditorOpen(false);
       setHydratedMeta({
         festivalId: festival.id,
         key: `${festival.id}:${(savedRecord as any)?.id ?? 'saved'}:${savedVersion}`,
@@ -234,7 +281,7 @@ export default function PointsSettings() {
           id: (savedRecord as any)?.id ?? `local-v${savedVersion}`,
           config_version: savedVersion,
           change_reason: submittedReason,
-          created_at: (savedRecord as any)?.updated_at ?? new Date().toISOString(),
+          created_at: updatedAt,
         };
         return [entry, ...current.filter(v => Number(v.config_version) !== savedVersion)].slice(0, 5);
       });
@@ -246,16 +293,94 @@ export default function PointsSettings() {
       Alert.alert('Could not save', msg);
     }
   };
+  const save = async () => {
+    await persistConfiguration(form, reason.trim() || null);
+  };
+  const handleUseTemplate = (template: PointsConfigTemplate) => {
+    const base = savedSnapshot ? savedSnapshot.config : form;
+    const nextForm = applyPointsTemplate(base, template, createRequestId());
+    setForm(nextForm);
+    setReason(`Applied ${template.name} template`);
+    setSaveError('');
+    setIsEditorOpen(true);
+    setNotice(`Loaded "${template.name}" template into the editor. Review or edit values and click Save configuration.`);
+  };
+  const handleApplyAndSaveTemplate = async (template: PointsConfigTemplate) => {
+    const base = savedSnapshot ? savedSnapshot.config : form;
+    const nextForm = applyPointsTemplate(base, template, createRequestId());
+    setApplyingTemplateId(template.id);
+    try {
+      setForm(nextForm);
+      await persistConfiguration(nextForm, `Applied ${template.name} template`);
+    } finally {
+      setApplyingTemplateId(null);
+    }
+  };
+  const handleEditToggle = () => {
+    if (!isEditorOpen) {
+      if (savedSnapshot) setForm(savedSnapshot.config);
+      setSaveError('');
+      setIsEditorOpen(true);
+    } else {
+      if (savedSnapshot) setForm(savedSnapshot.config);
+      setReason('');
+      setIsEditorOpen(false);
+    }
+  };
+  const handleDeleteSaved = async () => {
+    if (!festival) return;
+    setNotice('');
+    setSaveError('');
+    try {
+      await deletePoints.mutateAsync(festival.id);
+      const blank = normalizePointsConfig(null);
+      setForm(blank);
+      setSavedSnapshot(null);
+      setVersions([]);
+      setReason('');
+      setIsEditorOpen(true);
+      setHydratedMeta({
+        festivalId: festival.id,
+        key: `${festival.id}:none:0`,
+        version: 0,
+      });
+      setNotice('Saved points configuration deleted. Pick a common template or enter custom points below.');
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Could not delete points configuration.';
+      setSaveError(`Could not delete points configuration: ${msg}`);
+    }
+  };
   if (isFestivalLoading || isLoading || (!!festival?.id && hydratedMeta?.festivalId !== festival.id && !error))
     return <View className="flex-1 items-center justify-center"><ActivityIndicator /></View>;
   if (role !== 'admin' && !is_superadmin) return <View className="p-5"><Text>Administrator access is required.</Text></View>;
   if (error) return <View className="p-5"><Text className="text-core-danger-red-700">Could not load points configuration.</Text><SsfButton label="Retry" onPress={() => refetch()} /></View>;
   return <ScrollView className="flex-1 bg-ssf-bg px-4 py-5" contentContainerStyle={{ paddingBottom: 36 }}>
     <View className="mb-5"><Text className="font-poppins-black text-2xl text-ui-text">Points Configuration</Text>
-      <Text className="font-poppins text-xs text-ui-text-muted mt-1">Version {form.version || 'not configured'} · Baseline, grade boost, rank boost and grace fields</Text></View>
+      <Text className="font-poppins text-xs text-ui-text-muted mt-1">Version {savedSnapshot?.config.version || form.version || 'not configured'} · Baseline, grade boost, rank boost and grace fields</Text></View>
     {!!saveError && <Text accessibilityRole="alert" className="font-poppins text-core-danger-red-700 mb-4">{saveError}</Text>}
     {!!notice && <Text accessibilityRole="alert" className="font-poppins text-core-success-green-800 mb-4">{notice}</Text>}
-    {!record && form.version === 0 && <Text className="font-poppins text-ui-text-muted mb-4">Enter the baseline rules to enable scoring. No scoring values are filled automatically.</Text>}
+    {savedSnapshot && (
+      <SavedPointsShowcaseCard
+        savedConfig={savedSnapshot.config}
+        lastUpdatedAt={savedSnapshot.updatedAt}
+        lastChangeReason={savedSnapshot.changeReason}
+        isEditing={isEditorOpen}
+        isDeleting={deletePoints.isPending}
+        onEdit={handleEditToggle}
+        onDelete={handleDeleteSaved}
+      />
+    )}
+    {!savedSnapshot && (
+      <Text className="font-poppins text-ui-text-muted mb-4">No points configuration saved yet. Apply a common template below or enter custom values.</Text>
+    )}
+    <CommonTemplatesCard
+      hasSavedConfig={!!savedSnapshot}
+      applyingTemplateId={applyingTemplateId}
+      disabled={!festival || update.isPending || deletePoints.isPending}
+      onUseTemplate={handleUseTemplate}
+      onApplyAndSaveTemplate={handleApplyAndSaveTemplate}
+    />
+    {isEditorOpen && <>
     <SsfCard className="mb-4"><Text className="font-poppins-bold text-lg text-ui-text mb-3">Baseline points</Text>
       <Text className="font-poppins-bold text-sm text-ui-text mb-2">Rank points</Text>
       <View className="flex-row gap-3">{ranks.map((label, i) => <Numeric key={label} label={label} value={form.rankPoints[i]} onChange={value => {
@@ -339,7 +464,16 @@ export default function PointsSettings() {
     {!!notice && <Text accessibilityRole="alert" className="font-poppins text-xs text-core-success-green-800 mb-3">{notice}</Text>}
     <SsfInput label="Change reason" value={reason} onChangeText={setReason} style={{ minHeight: 40, minWidth: 0, width: 0 }} />
     <View className="flex-row flex-wrap gap-3 mb-4"><SsfButton label="Save configuration" onPress={save} isLoading={update.isPending} disabled={!festival || !!errors.length || !!itemsError} />
-      <SsfButton label="Cancel" variant="ghost" onPress={() => router.back()} /></View>
+      <SsfButton label="Cancel" variant="ghost" onPress={() => {
+        if (savedSnapshot) {
+          setForm(savedSnapshot.config);
+          setReason('');
+          setIsEditorOpen(false);
+        } else {
+          router.back();
+        }
+      }} /></View>
+    </>}
     {!!versions.length && <SsfCard><Text className="font-poppins-bold text-sm text-ui-text mb-2">Configuration history</Text>{versions.map(v =>
       <Text key={v.id} className="font-poppins text-xs text-ui-text-muted py-1">Version {v.config_version} · {v.change_reason || new Date(v.created_at).toLocaleString()}</Text>)}</SsfCard>}
     <SsfSheet visible={!!competitionPanel} onClose={closeCompetitionPanel} title={panelTitle} description={panelDescription}

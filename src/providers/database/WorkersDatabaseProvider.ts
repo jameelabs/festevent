@@ -47,6 +47,31 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
     return { data: (data as T) ?? null, error: normalizeError(error) };
   }
 
+  async deletePointsConfig(festivalId: string): Promise<QueryResult<{ deleted: boolean }>> {
+    const rpcRes = await apiClient.rpc('delete_scoring_configuration', {
+      p_festival_id: festivalId,
+    });
+    if (!rpcRes.error) {
+      return { data: { deleted: true }, error: null };
+    }
+    const errText = `${rpcRes.error.code ?? ''} ${rpcRes.error.message ?? ''}`.toLowerCase();
+    const isMissingRpc =
+      errText.includes('unknown') ||
+      errText.includes('not found') ||
+      errText.includes('404') ||
+      errText.includes('unsupported rpc');
+    if (!isMissingRpc) {
+      return { data: null, error: normalizeError(rpcRes.error) };
+    }
+    // Compatibility fallback if the deployed Worker does not expose delete_scoring_configuration yet.
+    const delCfg = await apiClient.from('points_config').delete().eq('festival_id', festivalId);
+    if (delCfg.error) {
+      return { data: null, error: normalizeError(delCfg.error) };
+    }
+    await apiClient.from('points_config_versions').delete().eq('festival_id', festivalId).catch(() => null);
+    return { data: { deleted: true }, error: null };
+  }
+
   async upsertFestival<T = any>(payload: Record<string, unknown>): Promise<QueryResult<T>> {
     const { data, error } = await apiClient
       .from('festival_calendar')

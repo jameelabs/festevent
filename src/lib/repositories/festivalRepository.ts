@@ -14,6 +14,10 @@ export const festivalRepository = {
     return databaseProvider.upsertPointsConfig<T>(payload);
   },
 
+  async deletePointsConfig(festivalId: string) {
+    return databaseProvider.deletePointsConfig(festivalId);
+  },
+
   async upsertFestival<T>(payload: Record<string, unknown>) {
     return databaseProvider.upsertFestival<T>(payload);
   },

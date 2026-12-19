@@ -10,6 +10,11 @@ import {
   extractPointsConfigColumns,
   hydratePointsConfigRow,
 } from '../../../worker/src/utils/pointsConfig';
+import {
+  applyPointsTemplate,
+  COMMON_POINTS_TEMPLATES,
+  formatSavedPointsSummary,
+} from './pointsConfigTemplates';
 
 test('points config round-trips through Worker extraction, D1 storage, hydration, and frontend normalization', () => {
   let cfg = normalizePointsConfig(null);
@@ -235,4 +240,24 @@ test('normalizePointsConfig and serializePointsConfig preserve array-wrapped row
   assert.equal(rehydrated.rankBoostSections[0].points[1], 10);
   assert.ok(Number.isNaN(rehydrated.rankBoostSections[0].points[2]));
 });
+
+test('common points templates include Standard Arts Fest (5-3-1 / 6-4-3-1) and apply + summarize cleanly', () => {
+  const standard = COMMON_POINTS_TEMPLATES[0];
+  assert.equal(standard.id, 'standard-arts-fest');
+  assert.deepEqual(standard.rankPoints, [5, 3, 1]);
+  assert.deepEqual(standard.gradePoints, [6, 4, 3, 1]);
+
+  const applied = applyPointsTemplate(normalizePointsConfig(null), standard, 'default-bkt');
+  assert.deepEqual(validateFlexiblePointsConfig(applied), []);
+  assert.deepEqual(applied.rankPoints, [5, 3, 1]);
+  assert.deepEqual(applied.brackets[0].points, [6, 4, 3, 1]);
+  assert.deepEqual(applied.thresholds, { aPlus: 80, a: 70, b: 60, c: 50 });
+
+  const summary = formatSavedPointsSummary({ ...applied, version: 1 });
+  assert.equal(summary.hasSavedValues, true);
+  assert.equal(summary.rankCompactLine, '1st - 5 · 2nd - 3 · 3rd - 1');
+  assert.equal(summary.gradeCompactLine, 'A+ - 6 · A - 4 · B - 3 · C - 1');
+  assert.deepEqual(summary.gradeEntries.map(g => g.cutoff), ['≥ 80%', '≥ 70%', '≥ 60%', '≥ 50%']);
+});
+
 

@@ -33,6 +33,11 @@ export const festivalSettingsService = {
     return data;
   },
 
+  async deletePointsConfig(festivalId: string): Promise<void> {
+    const { error } = await festivalRepository.deletePointsConfig(festivalId);
+    if (error) throw new Error(error.message);
+  },
+
   async updateFestival<T>(tenantId: string, payload: Record<string, unknown>): Promise<T> {
     const { data, error } = await festivalRepository.upsertFestival<T>({
       ...payload,

@@ -121,6 +121,20 @@ export const useFestival = () => {
     });
   };
 
+  const useDeletePoints = () => {
+    return useMutation({
+      mutationFn: async (festivalId: string) => {
+        if (!festivalId) throw new Error('Festival ID is required to delete points configuration');
+        await festivalSettingsService.deletePointsConfig(festivalId);
+        return { festivalId };
+      },
+      onSuccess: ({ festivalId }) => {
+        queryClient.setQueryData(['points-config', festivalId], null);
+        queryClient.invalidateQueries({ queryKey: ['grace-workspace', festivalId] });
+      },
+    });
+  };
+
   // 4. Mutation: Update Festival Dates
   const useUpdateFestival = () => {
     return useMutation({
@@ -211,6 +225,7 @@ export const useFestival = () => {
     useActiveFestival,
     usePointsConfig,
     useUpdatePoints,
+    useDeletePoints,
     useUpdateFestival,
     useActiveItems,
     useItems,

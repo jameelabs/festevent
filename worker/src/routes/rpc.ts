@@ -2107,6 +2107,42 @@ rpcRoutes.post('/:fn', async (c) => {
         break;
       }
 
+      case 'delete_scoring_configuration': {
+        if (!authUser) {
+          return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication is required to delete points configuration.' } }, 401);
+        }
+        const normalizedRole = String(authUser.role ?? '').trim().toLowerCase();
+        if (!authUser.is_superadmin && normalizedRole !== 'admin' && normalizedRole !== 'superadmin' && normalizedRole !== 'tenant_admin') {
+          return c.json({ data: null, error: { code: 'FORBIDDEN', message: 'Administrator access is required to delete points configuration.' } }, 403);
+        }
+        await ensurePointsConfigTables(db);
+        const festivalId = asString(params.p_festival_id);
+        if (!festivalId) {
+          throw new Error('Festival ID is required to delete points configuration.');
+        }
+        const fest = await db
+          .prepare(`SELECT id, tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`)
+          .bind(festivalId)
+          .first<{ id: string; tenant_id: string }>();
+        const existing = await db
+          .prepare(`SELECT id, tenant_id FROM points_config WHERE festival_id = ? ORDER BY config_version DESC LIMIT 1`)
+          .bind(festivalId)
+          .first<{ id: string; tenant_id: string }>();
+        const tenantId = fest?.tenant_id || existing?.tenant_id || authUser.tenant_id || '';
+        if (!authUser.is_superadmin && authUser.tenant_id && tenantId && tenantId.trim() !== authUser.tenant_id.trim()) {
+          return c.json({ data: null, error: { code: 'FORBIDDEN', message: 'Cannot delete points configuration for another tenant.' } }, 403);
+        }
+
+        await db.prepare(`DELETE FROM points_config WHERE festival_id = ?`).bind(festivalId).run();
+        try {
+          await db.prepare(`DELETE FROM points_config_versions WHERE festival_id = ?`).bind(festivalId).run();
+        } catch (versionErr) {
+          console.warn('Could not delete points_config_versions rows:', versionErr);
+        }
+        data = { deleted: true, festival_id: festivalId };
+        break;
+      }
+
       // ======================================================================
       // LEADERBOARD, PUBLIC RESULTS & CANDIDATE/UNIT PROFILES
       // ======================================================================
