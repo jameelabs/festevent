@@ -2017,7 +2017,8 @@ rpcRoutes.post('/:fn', async (c) => {
         if (!authUser) {
           return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication is required to save points configuration.' } }, 401);
         }
-        if (authUser.role !== 'admin' && !authUser.is_superadmin) {
+        const normalizedRole = String(authUser.role ?? '').trim().toLowerCase();
+        if (!authUser.is_superadmin && normalizedRole !== 'admin' && normalizedRole !== 'superadmin' && normalizedRole !== 'tenant_admin') {
           return c.json({ data: null, error: { code: 'FORBIDDEN', message: 'Administrator access is required to update points configuration.' } }, 403);
         }
         await ensurePointsConfigTables(db);
@@ -2034,22 +2035,21 @@ rpcRoutes.post('/:fn', async (c) => {
           .bind(festivalId)
           .first<{ id: string; config_version: number; tenant_id: string }>();
         const tenantId = fest?.tenant_id || existing?.tenant_id || authUser.tenant_id || 'fe-tenant-0001';
-        if (!authUser.is_superadmin && authUser.tenant_id && tenantId !== authUser.tenant_id) {
+        if (!authUser.is_superadmin && authUser.tenant_id && tenantId.trim() !== authUser.tenant_id.trim()) {
           return c.json({ data: null, error: { code: 'FORBIDDEN', message: 'Cannot modify points configuration for another tenant.' } }, 403);
         }
 
-        const cfg = (params.p_config && typeof params.p_config === 'object' ? params.p_config : {}) as Record<string, unknown>;
-        const extracted = extractPointsConfigColumns(cfg);
-        const nextVersion = Number(existing?.config_version ?? 0) + 1;
+        const extracted = extractPointsConfigColumns(params.p_config);
+        const nextVersion = Math.max(Number(existing?.config_version ?? 0), 0) + 1;
         const changeReason = asString(params.p_reason);
         const id = generateUuid();
         const thresholdsJson = JSON.stringify(extracted.thresholds);
         const configJson = JSON.stringify(extracted.config_json);
 
-        const row = await db
+        const insertRes = await db
           .prepare(
-            `INSERT INTO points_config (id, tenant_id, festival_id, config_version, individual_first, individual_second, individual_third, group_first, group_second, group_third, grade_a_plus, grade_a, grade_b, grade_c, thresholds, config_json, change_reason, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
+            `INSERT INTO points_config (id, tenant_id, festival_id, config_version, individual_first, individual_second, individual_third, group_first, group_second, group_third, grade_a_plus, grade_a, grade_b, grade_c, thresholds, config_json, change_reason, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`,
           )
           .bind(
             id,
@@ -2070,8 +2070,16 @@ rpcRoutes.post('/:fn', async (c) => {
             configJson,
             changeReason,
             now,
+            now,
           )
-          .first<Record<string, unknown>>();
+          .all<Record<string, unknown>>();
+
+        const row =
+          insertRes.results?.[0] ??
+          (await db
+            .prepare(`SELECT * FROM points_config WHERE id = ? LIMIT 1`)
+            .bind(id)
+            .first<Record<string, unknown>>());
 
         // Record immutable version history snapshot
         try {

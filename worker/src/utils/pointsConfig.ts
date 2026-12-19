@@ -1,4 +1,5 @@
 import type { D1DatabaseConnection } from '../types';
+import { ensureTableSchema } from './schemaSync';
 
 function finiteOrNull(value: unknown): number | null {
   if (value === null || value === undefined || String(value).trim() === '') return null;
@@ -21,13 +22,27 @@ function parseObject(raw: unknown): Record<string, unknown> {
   return typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 }
 
+function parseArray(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 function extractDefaultBracketPoints(bracketsRaw: unknown): [number | null, number | null, number | null, number | null] {
-  if (!Array.isArray(bracketsRaw)) return [null, null, null, null];
-  const enabled = bracketsRaw
+  const list = parseArray(bracketsRaw);
+  if (list.length === 0) return [null, null, null, null];
+  const enabled = list
     .filter((b): b is Record<string, unknown> => Boolean(b && typeof b === 'object' && (b as any).enabled !== false))
     .sort((a, b) => (finiteOrNull(a.min) ?? 0) - (finiteOrNull(b.min) ?? 0));
-  const target = enabled[0] ?? (bracketsRaw[0] as Record<string, unknown> | undefined);
-  const pts = Array.isArray(target?.points) ? target.points : [];
+  const target = enabled[0] ?? (list[0] as Record<string, unknown> | undefined);
+  const pts = parseArray(target?.points);
   return [
     finiteOrNull(pts[0]),
     finiteOrNull(pts[1]),
@@ -55,7 +70,7 @@ export interface ExtractedPointsConfigColumns {
  * Maps a FlexiblePointsConfig serialized payload into both legacy numeric SQL
  * columns (for Worker-side scoring/judging) and the canonical config_json blob.
  */
-export function extractPointsConfigColumns(cfgRaw: Record<string, unknown>): ExtractedPointsConfigColumns {
+export function extractPointsConfigColumns(cfgRaw: unknown): ExtractedPointsConfigColumns {
   const cfg = parseObject(cfgRaw);
   const bracketPts = extractDefaultBracketPoints(cfg.point_brackets);
 
@@ -171,4 +186,7 @@ export async function ensurePointsConfigTables(db: D1DatabaseConnection): Promis
       )`,
     )
     .run();
+
+  await ensureTableSchema(db, 'points_config');
+  await ensureTableSchema(db, 'points_config_versions');
 }

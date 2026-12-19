@@ -176,3 +176,63 @@ test('normalizePointsConfig falls back to legacy SQL columns when config_json is
   assert.ok(Number.isNaN(unconfigured.thresholds.aPlus));
   assert.equal(unconfigured.brackets.length, 0);
 });
+
+test('normalizePointsConfig and serializePointsConfig preserve array-wrapped rows, mismatched boost keys, partial rank boosts, and stringified JSON arrays', () => {
+  const arrayWrappedRow = [
+    {
+      id: 'pc-edge-1',
+      festival_id: 'fest-2026',
+      config_version: 3,
+      config_json: JSON.stringify({
+        points_mode: 'custom',
+        rank_1_points: 11,
+        rank_2_points: 7,
+        rank_3_points: 3,
+        grade_thresholds: { a_plus: 88, a: 74, b: 60, c: 45 },
+        point_brackets: JSON.stringify([
+          { key: 'primary-bkt', label: 'Default grade points', min: 1, max: null, points: [9, 6, 3, 1], enabled: true },
+        ]),
+        grade_boost_sections: [
+          {
+            id: 'gb-edge',
+            itemIds: ['item-a'],
+            // Saved under an older bracket key that differs from primary-bkt
+            points: { 'legacy-bkt': [14, 10, 6, 2] },
+            groupPoints: {},
+          },
+        ],
+        grace_fields: JSON.stringify([{ id: 'gf-edge', name: 'Punctuality', maxMarks: 4 }]),
+        enable_grace_marks: true,
+      }),
+    },
+  ];
+
+  const normalized = normalizePointsConfig(arrayWrappedRow);
+  assert.equal(normalized.version, 3);
+  assert.deepEqual(normalized.rankPoints, [11, 7, 3]);
+  assert.deepEqual(normalized.brackets[0].points, [9, 6, 3, 1]);
+  assert.deepEqual(normalized.gradeBoostSections[0].points['primary-bkt'], [14, 10, 6, 2]);
+  assert.deepEqual(normalized.graceFields, [{ id: 'gf-edge', name: 'Punctuality', maxMarks: 4 }]);
+
+  // Partial rank boost draft values ([15, 10, NaN]) must survive serialization
+  const withPartialRankBoost = {
+    ...normalized,
+    rankBoostSections: [
+      {
+        id: 'rb-partial',
+        itemIds: ['item-a'],
+        points: [15, 10, Number.NaN] as [number, number, number],
+      },
+    ],
+  };
+  const serialized = serializePointsConfig(withPartialRankBoost);
+  const rehydrated = normalizePointsConfig({
+    config_version: 4,
+    config_json: serialized,
+  });
+  assert.equal(rehydrated.rankBoostSections.length, 1);
+  assert.equal(rehydrated.rankBoostSections[0].points[0], 15);
+  assert.equal(rehydrated.rankBoostSections[0].points[1], 10);
+  assert.ok(Number.isNaN(rehydrated.rankBoostSections[0].points[2]));
+});
+

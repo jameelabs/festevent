@@ -1,6 +1,7 @@
 import type { AuthUser, D1DatabaseConnection } from '../types';
 import { generateRandomHex, generateUuid } from './crypto';
 import { hydrateRow } from '../routes/db';
+import { hydratePointsConfigRow } from './pointsConfig';
 import { getVisibleOrganisations } from './organisations';
 import { ensureTableSchema } from './schemaSync';
 
@@ -824,17 +825,25 @@ export async function handleOperationsAndSuperRpc(
           isGroup = sched.participation_type === 'group';
         }
       }
-      const cfg = festivalId
+      const rawCfg = festivalId
         ? await db
             .prepare(`SELECT * FROM points_config WHERE festival_id = ? ORDER BY config_version DESC LIMIT 1`)
             .bind(festivalId)
             .first<Record<string, unknown>>()
         : null;
-      const thresholds = asObj(cfg?.thresholds);
-      const tAPlus = asNum(thresholds['A+'] ?? thresholds.a_plus, 80);
-      const tA = asNum(thresholds.A ?? thresholds.a, 70);
-      const tB = asNum(thresholds.B ?? thresholds.b, 60);
-      const tC = asNum(thresholds.C ?? thresholds.c, 50);
+      const cfg = rawCfg ? hydratePointsConfigRow(hydrateRow(rawCfg)) : null;
+      const thresholds = asObj(cfg?.grade_thresholds ?? cfg?.thresholds);
+      const tAPlus = asNum(thresholds.a_plus ?? thresholds['A+'], 80);
+      const tA = asNum(thresholds.a ?? thresholds.A, 70);
+      const tB = asNum(thresholds.b ?? thresholds.B, 60);
+      const tC = asNum(thresholds.c ?? thresholds.C, 50);
+      const brackets = asArr<Record<string, unknown>>(cfg?.point_brackets);
+      const defaultBracket = brackets.find((b) => b?.enabled !== false) ?? brackets[0];
+      const bracketPts = asArr<unknown>(defaultBracket?.points);
+      const gradeAPlusPts = asNum(bracketPts[0] ?? cfg?.grade_a_plus, 5);
+      const gradeAPts = asNum(bracketPts[1] ?? cfg?.grade_a, 3);
+      const gradeBPts = asNum(bracketPts[2] ?? cfg?.grade_b, 1);
+      const gradeCPts = asNum(bracketPts[3] ?? cfg?.grade_c, 0);
 
       const scored = rawEntries.map((entry) => {
         const rawMarks = asArr<{ total?: number; maximum?: number }>(entry.raw_marks);
@@ -849,36 +858,36 @@ export async function handleOperationsAndSuperRpc(
         let gradePts = 0;
         if (pct >= tAPlus) {
           grade = 'A+';
-          gradePts = asNum(cfg?.grade_a_plus, 5);
+          gradePts = gradeAPlusPts;
         } else if (pct >= tA) {
           grade = 'A';
-          gradePts = asNum(cfg?.grade_a, 3);
+          gradePts = gradeAPts;
         } else if (pct >= tB) {
           grade = 'B';
-          gradePts = asNum(cfg?.grade_b, 1);
+          gradePts = gradeBPts;
         } else if (pct >= tC) {
           grade = 'C';
-          gradePts = asNum(cfg?.grade_c, 0);
+          gradePts = gradeCPts;
         }
         return { registration_id: String(entry.registration_id || ''), total_score: total, pct, grade, gradePts };
       });
 
       const sorted = [...scored].sort((a, b) => b.total_score - a.total_score);
+      const r1 = asNum(cfg?.rank_1_points ?? cfg?.individual_first, 5);
+      const r2 = asNum(cfg?.rank_2_points ?? cfg?.individual_second, 3);
+      const r3 = asNum(cfg?.rank_3_points ?? cfg?.individual_third, 1);
+      const g1 = asNum(cfg?.group_first ?? cfg?.rank_1_points, r1);
+      const g2 = asNum(cfg?.group_second ?? cfg?.rank_2_points, r2);
+      const g3 = asNum(cfg?.group_third ?? cfg?.rank_3_points, r3);
       const rows = sorted.map((item, idx) => {
         const rank = item.total_score > 0 ? idx + 1 : null;
         const rankPts =
           rank === 1
-            ? isGroup
-              ? asNum(cfg?.group_first, 10)
-              : asNum(cfg?.individual_first, 5)
+            ? (isGroup ? g1 : r1)
             : rank === 2
-              ? isGroup
-                ? asNum(cfg?.group_second, 6)
-                : asNum(cfg?.individual_second, 3)
+              ? (isGroup ? g2 : r2)
               : rank === 3
-                ? isGroup
-                  ? asNum(cfg?.group_third, 3)
-                  : asNum(cfg?.individual_third, 1)
+                ? (isGroup ? g3 : r3)
                 : 0;
         return {
           registration_id: item.registration_id,

@@ -25,7 +25,18 @@ export const configurationNumber = (value: unknown): number => {
   return Number.isFinite(n) ? n : NaN;
 };
 export const displayConfigurationNumber = (value: number) => Number.isFinite(value) ? String(value) : '';
-const array = (value: unknown): any[] => Array.isArray(value) ? value : [];
+const array = (value: unknown): any[] => {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+};
 const gradePoints = (value: unknown): GradePoints =>
   [0, 1, 2, 3].map(index => configurationNumber(array(value)[index])) as GradePoints;
 const parseBrackets = (value: unknown): PointBracket[] => array(value).map(row => ({
@@ -47,8 +58,13 @@ const boostMap = (value: any): Record<string, GradePoints> => Object.fromEntries
     .map(([key, points]) => [key, gradePoints(points)]),
 );
 const keepDefaultPointMap = (value: any, key: string | undefined): Record<string, GradePoints> => {
+  if (!key) return {};
   const parsed = boostMap(value);
-  return key && Object.prototype.hasOwnProperty.call(parsed, key) ? { [key]: parsed[key] } : {};
+  if (Object.prototype.hasOwnProperty.call(parsed, key)) {
+    return { [key]: parsed[key] };
+  }
+  const fallbackEntry = Object.values(parsed).find(pts => pts.some(Number.isFinite));
+  return fallbackEntry ? { [key]: fallbackEntry } : {};
 };
 const parseJsonRecord = (raw: unknown): Record<string, any> | null => {
   if (!raw) return null;
@@ -64,7 +80,8 @@ const parseJsonRecord = (raw: unknown): Record<string, any> | null => {
 };
 
 export const unwrapPointsConfigRecord = (rawRecord?: any): Record<string, any> | null => {
-  const row = parseJsonRecord(rawRecord);
+  const candidate = Array.isArray(rawRecord) ? rawRecord[0] : rawRecord;
+  const row = parseJsonRecord(candidate);
   if (!row) return null;
   const nested = parseJsonRecord(row.config_json);
   const merged: Record<string, any> = { ...(nested ?? {}) };
@@ -136,13 +153,13 @@ export const normalizePointsConfig = (rawRecord?: any): FlexiblePointsConfig => 
   const storedGradeSections = array(record?.grade_boost_sections);
   const storedRankSections = array(record?.rank_boost_sections);
   const gradeBoostSections = storedGradeSections.length ? storedGradeSections.map((section: any) => ({
-    id: String(section.id ?? ''), itemIds: array(section.item_ids),
+    id: String(section.id ?? ''), itemIds: array(section.item_ids ?? section.itemIds),
     points: keepDefaultPointMap(section.points, participantKey),
-    groupPoints: keepDefaultPointMap(section.group_points, groupKey),
+    groupPoints: keepDefaultPointMap(section.group_points ?? section.groupPoints, groupKey),
   })) : [{ id: 'legacy-grade-section', itemIds: array(record?.grade_boost_item_ids),
     points: gradeBoostPoints, groupPoints: groupGradeBoostPoints }];
   const rankBoostSections = storedRankSections.length ? storedRankSections.map((section: any) => ({
-    id: String(section.id ?? ''), itemIds: array(section.item_ids),
+    id: String(section.id ?? ''), itemIds: array(section.item_ids ?? section.itemIds),
     points: [0, 1, 2].map(i => configurationNumber(section.points?.[i])) as [number, number, number],
   })) : [{ id: 'legacy-rank-section', itemIds: array(record?.rank_boost_item_ids),
     points: [0, 1, 2].map(i => configurationNumber(record?.rank_boost_points?.[i])) as [number, number, number] }];
@@ -170,7 +187,11 @@ export const normalizePointsConfig = (rawRecord?: any): FlexiblePointsConfig => 
     rankBoostPoints: [0, 1, 2].map(i => configurationNumber(record?.rank_boost_points?.[i])) as [number, number, number],
     gradeBoostItemIds: array(record?.grade_boost_item_ids), rankBoostItemIds: array(record?.rank_boost_item_ids),
     gradeBoostSections, rankBoostSections,
-    graceFields: array(record?.grace_fields).map(f => ({ id: String(f.id ?? ''), name: String(f.name ?? ''), maxMarks: configurationNumber(f.max_marks) })),
+    graceFields: array(record?.grace_fields).map(f => ({
+      id: String(f.id ?? ''),
+      name: String(f.name ?? ''),
+      maxMarks: configurationNumber(f.max_marks ?? f.maxMarks),
+    })),
   };
 };
 export const setDefaultGradePoint = (
@@ -215,11 +236,17 @@ export const serializePointsConfig = (c: FlexiblePointsConfig) => {
     rule12_min_teams: Number.isFinite(c.rule12MinTeams) ? c.rule12MinTeams : null, rule12_behavior: c.rule12Behavior ?? null,
     enable_grace_marks: c.enableGraceMarks,
     grade_boost_sections: gradeBoostSections.map(s => ({ id: s.id, item_ids: s.itemIds, points: s.points, group_points: s.groupPoints })),
-    rank_boost_sections: c.rankBoostSections.map(s => ({ id: s.id, item_ids: s.itemIds, points: s.points.every(Number.isFinite) ? s.points : [] })),
+    rank_boost_sections: c.rankBoostSections.map(s => ({
+      id: s.id,
+      item_ids: s.itemIds,
+      points: s.points.some(Number.isFinite) ? s.points.map(v => (Number.isFinite(v) ? v : null)) : [],
+    })),
     // Keep legacy columns as a compatibility projection; new scoring reads section arrays.
     grade_boost_points: Object.assign({}, ...gradeBoostSections.map(s => s.points)),
     group_grade_boost_points: Object.assign({}, ...gradeBoostSections.map(s => s.groupPoints)),
-    rank_boost_points: c.rankBoostSections[0]?.points.every(Number.isFinite) ? c.rankBoostSections[0].points : [],
+    rank_boost_points: c.rankBoostSections[0]?.points.some(Number.isFinite)
+      ? c.rankBoostSections[0].points.map(v => (Number.isFinite(v) ? v : null))
+      : [],
     grade_boost_item_ids: [...new Set(c.gradeBoostSections.flatMap(s => s.itemIds))],
     rank_boost_item_ids: [...new Set(c.rankBoostSections.flatMap(s => s.itemIds))],
     grace_fields: c.graceFields.map(f => ({ id: f.id, name: f.name.trim(), max_marks: f.maxMarks })),

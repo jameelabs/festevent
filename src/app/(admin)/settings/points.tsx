@@ -47,7 +47,6 @@ export default function PointsSettings() {
   );
   const update = useUpdatePoints();
   const [form, setForm] = useState<FlexiblePointsConfig>(() => normalizePointsConfig());
-  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [versions, setVersions] = useState<any[]>([]);
   const [search, setSearch] = useState('');
@@ -59,18 +58,33 @@ export default function PointsSettings() {
     sectionId?: string;
   } | null>(null);
   const [selectionPanelOrderIds, setSelectionPanelOrderIds] = useState<string[] | null>(null);
-  const currentRecordKey = festival?.id ? `${festival.id}:${record?.id ?? 'none'}:${record?.config_version ?? 0}` : null;
+  const [hydratedMeta, setHydratedMeta] = useState<{ festivalId: string; key: string; version: number } | null>(null);
+  const currentRecordVersion = Number(record?.config_version ?? 0) || 0;
+  const currentRecordKey = festival?.id ? `${festival.id}:${record?.id ?? 'none'}:${currentRecordVersion}` : null;
   useEffect(() => {
-    if (!festival?.id || !currentRecordKey || isLoading || isFetching || error || hydratedKey === currentRecordKey) return;
+    if (!festival?.id || !currentRecordKey || isLoading || isFetching || error) return;
+    if (hydratedMeta?.festivalId === festival.id) {
+      if (hydratedMeta.key === currentRecordKey) return;
+      // Never downgrade a newer saved configuration back to an older/empty read-replica response.
+      if (currentRecordVersion < hydratedMeta.version) return;
+    }
     setForm(normalizePointsConfig(record));
-    setHydratedKey(currentRecordKey);
-  }, [festival?.id, currentRecordKey, record, isLoading, isFetching, error, hydratedKey]);
+    setHydratedMeta({ festivalId: festival.id, key: currentRecordKey, version: currentRecordVersion });
+  }, [festival?.id, currentRecordKey, currentRecordVersion, record, isLoading, isFetching, error, hydratedMeta]);
   useEffect(() => {
     if (!festival?.id) return;
     let active = true;
     apiClient.from('points_config_versions').select('id,config_version,change_reason,created_at')
       .eq('festival_id', festival.id).order('config_version', { ascending: false }).limit(5)
-      .then(({ data }) => { if (active) setVersions(data ?? []); });
+      .then(({ data }) => {
+        if (!active || !Array.isArray(data)) return;
+        setVersions(current => {
+          if (data.length === 0 && current.length > 0 && current.some(v => Number(v.config_version ?? 0) >= form.version && form.version > 0)) {
+            return current;
+          }
+          return data;
+        });
+      });
     return () => { active = false; };
   }, [festival?.id, record?.config_version, form.version]);
   const errors = useMemo(() => validateFlexiblePointsConfig(form), [form]);
@@ -203,20 +217,36 @@ export default function PointsSettings() {
     setNotice('');
     setSaveError('');
     if (!festival || errors.length) return;
+    const submittedReason = reason.trim() || null;
     try {
-      const savedRecord = await update.mutateAsync({ ...serializePointsConfig(form), festival_id: festival.id, expected_version: form.version, change_reason: reason.trim() || null });
+      const savedRecord = await update.mutateAsync({ ...serializePointsConfig(form), festival_id: festival.id, expected_version: form.version, change_reason: submittedReason });
       const normalized = normalizePointsConfig(savedRecord);
-      setForm(normalized);
-      setHydratedKey(`${festival.id}:${(savedRecord as any)?.id ?? 'none'}:${(savedRecord as any)?.config_version ?? normalized.version}`);
+      const savedVersion = Number((savedRecord as any)?.config_version ?? normalized.version) || (form.version + 1);
+      const savedForm: FlexiblePointsConfig = { ...normalized, version: savedVersion };
+      setForm(savedForm);
+      setHydratedMeta({
+        festivalId: festival.id,
+        key: `${festival.id}:${(savedRecord as any)?.id ?? 'saved'}:${savedVersion}`,
+        version: savedVersion,
+      });
+      setVersions(current => {
+        const entry = {
+          id: (savedRecord as any)?.id ?? `local-v${savedVersion}`,
+          config_version: savedVersion,
+          change_reason: submittedReason,
+          created_at: (savedRecord as any)?.updated_at ?? new Date().toISOString(),
+        };
+        return [entry, ...current.filter(v => Number(v.config_version) !== savedVersion)].slice(0, 5);
+      });
       setReason('');
-      setNotice(`Points configuration saved (Version ${normalized.version || form.version + 1}). Published awards retain their recorded version.`);
+      setNotice(`Points configuration saved (Version ${savedVersion}). Published awards retain their recorded version.`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Please reload and try again.';
       setSaveError(`Could not save points configuration: ${msg}`);
       Alert.alert('Could not save', msg);
     }
   };
-  if (isFestivalLoading || isLoading || (!!festival?.id && !hydratedKey && !error))
+  if (isFestivalLoading || isLoading || (!!festival?.id && hydratedMeta?.festivalId !== festival.id && !error))
     return <View className="flex-1 items-center justify-center"><ActivityIndicator /></View>;
   if (role !== 'admin' && !is_superadmin) return <View className="p-5"><Text>Administrator access is required.</Text></View>;
   if (error) return <View className="p-5"><Text className="text-core-danger-red-700">Could not load points configuration.</Text><SsfButton label="Retry" onPress={() => refetch()} /></View>;
@@ -305,6 +335,8 @@ export default function PointsSettings() {
       <SsfButton size="sm" variant="ghost" label="Open Grace Marks entry" onPress={() => router.push('/(admin)/grace-marks' as any)} className="mt-3" />
     </SsfCard>
     {!!errors.length && <View className="mb-4">{errors.map(message => <Text key={message} className="font-poppins text-xs text-core-danger-red-700 mb-1">{message}</Text>)}</View>}
+    {!!saveError && <Text accessibilityRole="alert" className="font-poppins text-xs text-core-danger-red-700 mb-3">{saveError}</Text>}
+    {!!notice && <Text accessibilityRole="alert" className="font-poppins text-xs text-core-success-green-800 mb-3">{notice}</Text>}
     <SsfInput label="Change reason" value={reason} onChangeText={setReason} style={{ minHeight: 40, minWidth: 0, width: 0 }} />
     <View className="flex-row flex-wrap gap-3 mb-4"><SsfButton label="Save configuration" onPress={save} isLoading={update.isPending} disabled={!festival || !!errors.length || !!itemsError} />
       <SsfButton label="Cancel" variant="ghost" onPress={() => router.back()} /></View>

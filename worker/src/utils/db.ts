@@ -54,61 +54,6 @@ function instrumentStatement(
   return wrapped;
 }
 
-function isReadQuery(sql: string): boolean {
-  const withoutLeadingComments = sql.replace(/^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/g, '');
-  if (/^(?:SELECT|EXPLAIN)\b/i.test(withoutLeadingComments)) return true;
-  if (!/^WITH\b/i.test(withoutLeadingComments)) return false;
-
-  let depth = 0;
-  for (let index = 0; index < withoutLeadingComments.length; index += 1) {
-    const char = withoutLeadingComments[index];
-    const next = withoutLeadingComments[index + 1];
-    if (char === '-' && next === '-') {
-      index = withoutLeadingComments.indexOf('\n', index + 2);
-      if (index < 0) return false;
-      continue;
-    }
-    if (char === '/' && next === '*') {
-      const end = withoutLeadingComments.indexOf('*/', index + 2);
-      if (end < 0) return false;
-      index = end + 1;
-      continue;
-    }
-    if (char === "'" || char === '"' || char === '`' || char === '[') {
-      const closing = char === '[' ? ']' : char;
-      for (index += 1; index < withoutLeadingComments.length; index += 1) {
-        if (withoutLeadingComments[index] === closing) {
-          if (withoutLeadingComments[index + 1] === closing && closing !== ']') {
-            index += 1;
-            continue;
-          }
-          break;
-        }
-      }
-      continue;
-    }
-    if (char === '(') {
-      depth += 1;
-      continue;
-    }
-    if (char === ')') {
-      depth = Math.max(0, depth - 1);
-      continue;
-    }
-    if (depth !== 0 || !/[A-Za-z_]/.test(char)) continue;
-
-    let end = index + 1;
-    while (end < withoutLeadingComments.length && /[A-Za-z0-9_$]/.test(withoutLeadingComments[end])) {
-      end += 1;
-    }
-    const keyword = withoutLeadingComments.slice(index, end).toUpperCase();
-    if (keyword === 'SELECT') return true;
-    if (['INSERT', 'UPDATE', 'DELETE', 'REPLACE'].includes(keyword)) return false;
-    index = end - 1;
-  }
-  return false;
-}
-
 export function getDb(request: Request, env: WorkerEnv): D1DatabaseSession {
   const bookmark = request.headers.get('x-d1-bookmark') ?? 'first-unconstrained';
   return env.DB.withSession(bookmark);
@@ -122,13 +67,12 @@ export function createRequestDb(
   const session = getDb(request, env);
   const db: D1DatabaseConnection = {
     prepare(sql) {
-      const target = isReadQuery(sql) ? session : env.DB;
-      return instrumentStatement(target.prepare(sql), target, metrics);
+      return instrumentStatement(session.prepare(sql), session, metrics);
     },
     async batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
       const startedAt = performance.now();
       const sources = statements.map((statement) => wrappedStatements.get(statement));
-      const target = sources[0]?.target ?? env.DB;
+      const target = sources[0]?.target ?? session;
       if (sources.some((source) => source && source.target !== target)) {
         throw new Error('D1 batch statements must use the same database connection.');
       }

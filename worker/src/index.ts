@@ -137,7 +137,7 @@ export default {
       const response = await app.fetch(request, sessionEnv, ctx);
       const headers = new Headers(response.headers);
       applyCorsHeaders(headers, request, env);
-      headers.set('x-d1-bookmark', metrics.bookmark ?? session.getBookmark() ?? '');
+      headers.set('x-d1-bookmark', session.getBookmark() || metrics.bookmark || '');
       return new Response(response.body, {
         status: response.status,
         statusText: response.statusText,
@@ -147,7 +147,7 @@ export default {
       console.error('[festevent-api] Fatal fetch error:', err);
       const headers = new Headers({ 'Content-Type': 'application/json' });
       applyCorsHeaders(headers, request, env);
-      headers.set('x-d1-bookmark', metrics.bookmark ?? session.getBookmark() ?? '');
+      headers.set('x-d1-bookmark', session.getBookmark() || metrics.bookmark || '');
       return new Response(
         JSON.stringify({ error: 'INTERNAL_ERROR', message: err?.message || 'Internal server error' }),
         { status: 500, headers },

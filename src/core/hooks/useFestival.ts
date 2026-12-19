@@ -107,8 +107,14 @@ export const useFestival = () => {
       onSuccess: (data, variables) => {
         const fid = data?.festival_id || variables?.festival_id;
         if (fid) {
-          queryClient.setQueryData(['points-config', fid], data);
-          queryClient.invalidateQueries({ queryKey: ['points-config', fid] });
+          queryClient.setQueryData(['points-config', fid], (previous: PointsConfigRecord | null | undefined) => {
+            const prevVer = Number(previous?.config_version ?? 0);
+            const nextVer = Number(data?.config_version ?? 0);
+            if (previous && nextVer > 0 && prevVer > nextVer) {
+              return previous;
+            }
+            return data;
+          });
           queryClient.invalidateQueries({ queryKey: ['grace-workspace', fid] });
         }
       },

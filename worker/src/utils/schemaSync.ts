@@ -244,6 +244,30 @@ export const TABLE_COLUMN_MIGRATIONS: Record<string, ColumnMigrationSpec[]> = {
   file_metadata: [
     { name: 'asset_type', definition: 'TEXT' },
   ],
+  points_config: [
+    { name: 'config_version', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'individual_first', definition: 'REAL DEFAULT 5' },
+    { name: 'individual_second', definition: 'REAL DEFAULT 3' },
+    { name: 'individual_third', definition: 'REAL DEFAULT 1' },
+    { name: 'group_first', definition: 'REAL DEFAULT 10' },
+    { name: 'group_second', definition: 'REAL DEFAULT 6' },
+    { name: 'group_third', definition: 'REAL DEFAULT 3' },
+    { name: 'grade_a_plus', definition: 'REAL DEFAULT 5' },
+    { name: 'grade_a', definition: 'REAL DEFAULT 3' },
+    { name: 'grade_b', definition: 'REAL DEFAULT 1' },
+    { name: 'grade_c', definition: 'REAL DEFAULT 0' },
+    { name: 'thresholds', definition: `TEXT DEFAULT '{"A+":80,"A":70,"B":60,"C":50}'` },
+    { name: 'config_json', definition: `TEXT DEFAULT '{}'` },
+    { name: 'change_reason', definition: 'TEXT' },
+    { name: 'created_at', definition: `TEXT DEFAULT ''` },
+    { name: 'updated_at', definition: `TEXT DEFAULT ''` },
+  ],
+  points_config_versions: [
+    { name: 'config_snapshot', definition: `TEXT DEFAULT '{}'` },
+    { name: 'change_reason', definition: 'TEXT' },
+    { name: 'created_by', definition: 'TEXT' },
+    { name: 'created_at', definition: `TEXT DEFAULT ''` },
+  ],
 };
 
 export const TABLE_UNIQUE_INDEX_MIGRATIONS: Record<string, UniqueIndexSpec[]> = {

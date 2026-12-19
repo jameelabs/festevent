@@ -960,7 +960,12 @@ dbRoutes.post('/:table', async (c) => {
         throw batchErr;
       }
     }
-    const insertedRows = insertResults.flatMap((result) => (result.results ?? []).map(hydrateRow));
+    const insertedRows = insertResults.flatMap((result) =>
+      (result.results ?? []).map((raw) => {
+        const hydratedRow = hydrateRow(raw);
+        return table === 'points_config' ? hydratePointsConfigRow(hydratedRow) : hydratedRow;
+      }),
+    );
 
     const parsedSelect = parseSelectSpec(body.select || '*');
     let hydrated = insertedRows;
@@ -1049,7 +1054,10 @@ async function handleDbUpdate(c: Context<AppContext>) {
       await ensureTableSchema(c.env.DB, table, true);
       res = await c.env.DB.prepare(sql).bind(...bindings).all<Record<string, unknown>>();
     }
-    let rows = (res.results ?? []).map(hydrateRow);
+    let rows = (res.results ?? []).map((raw) => {
+      const hydratedRow = hydrateRow(raw);
+      return table === 'points_config' ? hydratePointsConfigRow(hydratedRow) : hydratedRow;
+    });
 
     const parsedSelect = parseSelectSpec(body.select || '*');
     if (parsedSelect.relations.length > 0) {
