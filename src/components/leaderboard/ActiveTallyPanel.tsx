@@ -29,6 +29,8 @@ import {
   buildPublishConfirmationSummary,
   computeMilestoneStandings,
   getMilestonePresets,
+  isPublishedStage,
+  isStagingStage,
   type ActiveTallyComputation,
   type FestivalTeamOption,
   type MilestoneExportFormat,
@@ -97,7 +99,7 @@ export function ActiveTallyPanel({
   const totalMilestoneAvailable = useMemo(
     () =>
       milestoneSource.filter(
-        (p) => p.workflow_stage === 'published' || p.workflow_stage === 'active_tally',
+        (p) => isPublishedStage(p.workflow_stage) || isStagingStage(p.workflow_stage),
       ).length,
     [milestoneSource],
   );
@@ -139,8 +141,8 @@ export function ActiveTallyPanel({
           </View>
           <Text style={styles.panelSubtitle}>
             {activePrograms.length > 0
-              ? `Previewing +${projected.total_added_points} new points from ${activePrograms.length} ${activePrograms.length === 1 ? 'program' : 'programs'} before publishing to the public.`
-              : 'Current public team points are shown below. Click "+ Add to Tally" on any saved program to preview point changes.'}
+              ? `Live preview of +${projected.total_added_points} staged points from ${activePrograms.length} ${activePrograms.length === 1 ? 'program' : 'programs'}. Publish staged results one by one, or click "Move back to Waiting List" to deduct points immediately.`
+              : 'Published team totals are shown below. Select programs from the Waiting List to move into Tally Staging and preview point changes.'}
           </Text>
         </View>
 
@@ -849,7 +851,7 @@ export function ActiveTallyPanel({
                       testID={`return-to-waiting-${program.id}`}
                     >
                       <ArrowLeft size={13} color="#475569" />
-                      <Text style={styles.removeBtnText}>Back to Waiting</Text>
+                      <Text style={styles.removeBtnText}>Move back to Waiting List</Text>
                     </TouchableOpacity>
                   </View>
 

@@ -17,10 +17,17 @@ import {
   getOrderedTalliedAndPublishedPrograms,
   groupFestivalResultsIntoDrafts,
   isPlaceholderTeamName,
+  isPublishedStage,
+  isStagingStage,
+  isWaitingStage,
+  mergeDbTallyTeamStandings,
   normalizeWinnerEntries,
+  normalizeWorkflowStage,
   parseBulkResultsInput,
   resolveStagedProgramsTeamNames,
+  selectProgramRangeIds,
   summarizeProgramEntries,
+  type DbTallyTeamStandingRow,
   type PublicBaselineTeam,
   type StagedProgramResult,
 } from '../resultTallyEngine';
@@ -789,3 +796,138 @@ test('buildMilestonePrintHtml renders grand_total vs detailed formats and escape
   assert.ok(detailedHtml.includes('&lt;img src=x onerror=alert(1)&gt;'));
   assert.equal(detailedHtml.includes('<script>alert(1)</script>'), false);
 });
+
+test('normalizeWorkflowStage and predicates map both canonical and legacy stages consistently', () => {
+  assert.equal(normalizeWorkflowStage('waiting_list'), 'waiting_list');
+  assert.equal(normalizeWorkflowStage('vault'), 'waiting_list');
+  assert.equal(normalizeWorkflowStage('tally_staging'), 'tally_staging');
+  assert.equal(normalizeWorkflowStage('active_tally'), 'tally_staging');
+  assert.equal(normalizeWorkflowStage('published'), 'published');
+
+  assert.equal(isWaitingStage('waiting_list'), true);
+  assert.equal(isWaitingStage('vault'), true);
+  assert.equal(isStagingStage('tally_staging'), true);
+  assert.equal(isStagingStage('active_tally'), true);
+  assert.equal(isPublishedStage('published'), true);
+  assert.equal(isStagingStage('waiting_list'), false);
+});
+
+test('selectProgramRangeIds slices 1-based inclusive ranges safely including reversed and out-of-bounds inputs', () => {
+  const progs = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => makeProgram({ id, workflow_stage: 'waiting_list' }));
+  assert.deepEqual(selectProgramRangeIds(progs, 1, 3), ['a', 'b', 'c']);
+  assert.deepEqual(selectProgramRangeIds(progs, 4, 2), ['b', 'c', 'd']);
+  assert.deepEqual(selectProgramRangeIds(progs, 5, 20), ['e', 'f']);
+  assert.deepEqual(selectProgramRangeIds([], 1, 5), []);
+});
+
+test('moving programs between waiting_list and tally_staging calculates and deducts points with zero drift', () => {
+  const baseline: PublicBaselineTeam[] = [
+    { organisation_id: 'org-1', organisation_name: 'Isfahan', total_points: 20 },
+    { organisation_id: 'org-2', organisation_name: 'Cordoba', total_points: 18 },
+  ];
+  const p1 = makeProgram({
+    id: 'p1',
+    workflow_stage: 'waiting_list',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: 'A', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'A+', points: 11 },
+      { id: 'e2', rank: 2, participant_name: 'B', organisation_id: 'org-1', organisation_name: 'Isfahan', grade: 'A', points: 7 },
+    ],
+  });
+  const p2 = makeProgram({
+    id: 'p2',
+    workflow_stage: 'waiting_list',
+    entries_json: [
+      { id: 'e3', rank: 1, participant_name: 'C', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'A+', points: 10 },
+    ],
+  });
+
+  // Step 1: waiting_list items do NOT affect totals
+  const initial = computeProjectedTeamStandings(baseline, [p1, p2]);
+  assert.equal(initial.rows[0].organisation_name, 'Isfahan');
+  assert.equal(initial.rows[0].projected_points, 20);
+  assert.equal(initial.rows[1].organisation_name, 'Cordoba');
+  assert.equal(initial.rows[1].projected_points, 18);
+
+  // Step 2: move both to tally_staging -> Cordoba overtakes Isfahan (18+21=39 vs 20+7=27)
+  const staged = computeProjectedTeamStandings(baseline, [
+    { ...p1, workflow_stage: 'tally_staging' },
+    { ...p2, workflow_stage: 'tally_staging' },
+  ]);
+  assert.equal(staged.rows[0].organisation_name, 'Cordoba');
+  assert.equal(staged.rows[0].projected_points, 39);
+  assert.equal(staged.rows[1].organisation_name, 'Isfahan');
+  assert.equal(staged.rows[1].projected_points, 27);
+
+  // Step 3: rollback p2 to waiting_list -> Cordoba immediately drops to 29 (zero drift)
+  const afterRollback = computeProjectedTeamStandings(baseline, [
+    { ...p1, workflow_stage: 'tally_staging' },
+    { ...p2, workflow_stage: 'waiting_list' },
+  ]);
+  assert.equal(afterRollback.rows[0].organisation_name, 'Cordoba');
+  assert.equal(afterRollback.rows[0].projected_points, 29);
+  assert.equal(afterRollback.rows[1].organisation_name, 'Isfahan');
+  assert.equal(afterRollback.rows[1].projected_points, 27);
+
+  // Rollback p1 as well -> exact original baseline totals restored
+  const allBack = computeProjectedTeamStandings(baseline, [p1, p2]);
+  assert.equal(allBack.rows[0].organisation_name, 'Isfahan');
+  assert.equal(allBack.rows[0].projected_points, 20);
+  assert.equal(allBack.rows[1].organisation_name, 'Cordoba');
+  assert.equal(allBack.rows[1].projected_points, 18);
+});
+
+test('mergeDbTallyTeamStandings uses authoritative SQL SUM points while preserving local contribution details', () => {
+  const baseline: PublicBaselineTeam[] = [
+    { organisation_id: 'org-1', organisation_name: 'Isfahan', total_points: 20 },
+    { organisation_id: 'org-2', organisation_name: 'Cordoba', total_points: 18 },
+  ];
+  const p1 = makeProgram({
+    id: 'p1',
+    workflow_stage: 'tally_staging',
+    item_name: 'Elocution',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: 'Nafih', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'A+', points: 11 },
+    ],
+  });
+  const local = computeProjectedTeamStandings(baseline, [p1]);
+  const dbRows: DbTallyTeamStandingRow[] = [
+    {
+      rank: 1,
+      organisation_id: 'org-2',
+      organisation_name: 'Cordoba',
+      published_points: 18,
+      staging_points: 11,
+      total_points: 29,
+      published_program_count: 2,
+      staging_program_count: 1,
+      first_count: 2,
+      second_count: 0,
+      third_count: 0,
+    },
+    {
+      rank: 2,
+      organisation_id: 'org-1',
+      organisation_name: 'Isfahan',
+      published_points: 20,
+      staging_points: 0,
+      total_points: 20,
+      published_program_count: 2,
+      staging_program_count: 0,
+      first_count: 1,
+      second_count: 1,
+      third_count: 0,
+    },
+  ];
+
+  const merged = mergeDbTallyTeamStandings(dbRows, local);
+  assert.equal(merged.rows[0].organisation_name, 'Cordoba');
+  assert.equal(merged.rows[0].projected_points, 29);
+  assert.equal(merged.rows[0].current_points, 18);
+  assert.equal(merged.rows[0].added_points, 11);
+  assert.equal(merged.rows[0].rank_delta, 1);
+  assert.equal(merged.rows[0].contributions.length, 1);
+  assert.equal(merged.leader_changed, true);
+  assert.equal(merged.rows[1].organisation_name, 'Isfahan');
+  assert.equal(merged.rows[1].projected_points, 20);
+});
+

@@ -813,7 +813,7 @@ export async function handleSaveProgramPaperResults(
       itemId,
       actor.id,
       now,
-      publish ? 'published' : 'vault',
+      publish ? 'published' : 'waiting_list',
     );
   } catch {
     // Best-effort auto-sync so saving program results never fails if tally sync encounters a transient issue

@@ -1,8 +1,60 @@
 import type { FestivalResult } from '../../services/resultVisibilityService';
 
-export type WorkflowStage = 'vault' | 'active_tally' | 'published';
+export type CanonicalWorkflowStage = 'waiting_list' | 'tally_staging' | 'published';
+export type WorkflowStage = CanonicalWorkflowStage | 'vault' | 'active_tally';
 export type ReconciliationStatus = 'pending' | 'verified' | 'flagged';
 export type SourceType = 'manual' | 'bulk_import' | 'festival_results';
+
+export function normalizeWorkflowStage(raw: unknown): CanonicalWorkflowStage {
+  const val = String(raw ?? '').trim().toLowerCase();
+  if (val === 'published') return 'published';
+  if (val === 'tally_staging' || val === 'active_tally') return 'tally_staging';
+  return 'waiting_list';
+}
+
+export function isWaitingStage(stage?: WorkflowStage | string | null): boolean {
+  return normalizeWorkflowStage(stage) === 'waiting_list';
+}
+
+export function isStagingStage(stage?: WorkflowStage | string | null): boolean {
+  return normalizeWorkflowStage(stage) === 'tally_staging';
+}
+
+export function isPublishedStage(stage?: WorkflowStage | string | null): boolean {
+  return normalizeWorkflowStage(stage) === 'published';
+}
+
+export interface DbTallyTeamStandingRow {
+  rank: number;
+  organisation_id: string | null;
+  organisation_name: string;
+  published_points: number;
+  staging_points: number;
+  total_points: number;
+  published_program_count: number;
+  staging_program_count: number;
+  first_count: number;
+  second_count: number;
+  third_count: number;
+}
+
+/**
+ * Selects a 1-based inclusive range of program IDs (e.g., programs 1 through 5)
+ * from a displayed Waiting List array for batch movement into Tally Staging.
+ */
+export function selectProgramRangeIds(
+  programs: Pick<StagedProgramResult, 'id'>[],
+  startOneBased: number,
+  endOneBased: number,
+): string[] {
+  if (!Array.isArray(programs) || programs.length === 0) return [];
+  const rawStart = Math.floor(sanitizeNumber(startOneBased, 1));
+  const rawEnd = Math.floor(sanitizeNumber(endOneBased, programs.length));
+  const lo = Math.max(1, Math.min(rawStart, rawEnd));
+  const hi = Math.min(programs.length, Math.max(rawStart, rawEnd));
+  if (lo > programs.length || hi < 1) return [];
+  return programs.slice(lo - 1, hi).map((p) => p.id).filter(Boolean);
+}
 
 export interface StagedWinnerEntry {
   id: string;
@@ -618,7 +670,7 @@ export function computeActiveTally(
   programs: StagedProgramResult[],
   allFestivalTeams?: FestivalTeamOption[],
 ): ActiveTallyComputation {
-  const activePrograms = programs.filter((p) => p.workflow_stage === 'active_tally');
+  const activePrograms = programs.filter((p) => isStagingStage(p.workflow_stage));
   const teamNameById = buildTeamNameById(allFestivalTeams);
   const unitMap = new Map<
     string,
@@ -784,7 +836,7 @@ export function computeProjectedTeamStandings(
   programs: StagedProgramResult[],
   allFestivalTeams?: FestivalTeamOption[],
 ): ProjectedScoreboardResult {
-  const activePrograms = programs.filter((p) => p.workflow_stage === 'active_tally');
+  const activePrograms = programs.filter((p) => isStagingStage(p.workflow_stage));
 
   // Pre-seed known real team names BEFORE reading baseline/active entries so placeholder names
   // like "Unassigned" never shadow real festival teams matching the same organisation_id.
@@ -1032,7 +1084,7 @@ export function buildPublishConfirmationSummary(
 
   const simulated = computeProjectedTeamStandings(
     baselineTeams,
-    programsToPublish.map((p) => ({ ...p, workflow_stage: 'active_tally' })),
+    programsToPublish.map((p) => ({ ...p, workflow_stage: 'tally_staging' })),
   );
 
   const label =
@@ -1062,7 +1114,9 @@ export function filterStagedPrograms(
 
   return programs
     .filter((program) => {
-      if (options.stage && program.workflow_stage !== options.stage) return false;
+      if (options.stage && normalizeWorkflowStage(program.workflow_stage) !== normalizeWorkflowStage(options.stage)) {
+        return false;
+      }
       if (category && category !== 'ALL' && program.category_name !== category) return false;
       if (status !== 'all' && program.reconciliation_status !== status) return false;
       if (search) {
@@ -1087,7 +1141,7 @@ export function filterStagedPrograms(
       return true;
     })
     .sort((a, b) => {
-      if (options.stage === 'active_tally') {
+      if (options.stage && isStagingStage(options.stage)) {
         if (a.tally_order !== b.tally_order) return a.tally_order - b.tally_order;
       }
       return String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at));
@@ -1780,7 +1834,7 @@ export function getOrderedTalliedAndPublishedPrograms(
   programs: StagedProgramResult[],
 ): StagedProgramResult[] {
   const published = (programs ?? [])
-    .filter((p) => p.workflow_stage === 'published')
+    .filter((p) => isPublishedStage(p.workflow_stage))
     .sort((a, b) => {
       const tA = toTimestampMs(a.reconciled_at || a.updated_at || a.created_at);
       const tB = toTimestampMs(b.reconciled_at || b.updated_at || b.created_at);
@@ -1791,7 +1845,7 @@ export function getOrderedTalliedAndPublishedPrograms(
     });
 
   const active = (programs ?? [])
-    .filter((p) => p.workflow_stage === 'active_tally')
+    .filter((p) => isStagingStage(p.workflow_stage))
     .sort((a, b) => {
       const oA = Number.isFinite(a.tally_order) && a.tally_order > 0 ? a.tally_order : Number.MAX_SAFE_INTEGER;
       const oB = Number.isFinite(b.tally_order) && b.tally_order > 0 ? b.tally_order : Number.MAX_SAFE_INTEGER;
@@ -1803,6 +1857,116 @@ export function getOrderedTalliedAndPublishedPrograms(
     });
 
   return [...published, ...active];
+}
+
+/**
+ * Reconciles database-derived (`SUM` of `published` + `tally_staging`) team
+ * standings into the `ProjectedScoreboardResult` shape while keeping local
+ * program contribution breakdowns for expandable rows.
+ */
+export function mergeDbTallyTeamStandings(
+  dbRows: DbTallyTeamStandingRow[] | null | undefined,
+  localProjected: ProjectedScoreboardResult,
+): ProjectedScoreboardResult {
+  if (!Array.isArray(dbRows) || dbRows.length === 0) {
+    return localProjected;
+  }
+
+  const localById = new Map<string, ProjectedTeamRow>();
+  const localByName = new Map<string, ProjectedTeamRow>();
+  for (const row of localProjected.rows) {
+    if (row.organisation_id) localById.set(row.organisation_id, row);
+    localByName.set(row.organisation_name.trim().toLowerCase(), row);
+  }
+
+  // Rank published baseline to compute accurate rank_delta
+  const baselineSorted = [...dbRows]
+    .filter((r) => r.published_points > 0)
+    .sort((a, b) => b.published_points - a.published_points || a.organisation_name.localeCompare(b.organisation_name));
+  const baselineRankByKey = new Map<string, number>();
+  let prevBasePts: number | null = null;
+  let baseRank = 0;
+  for (let i = 0; i < baselineSorted.length; i++) {
+    const r = baselineSorted[i];
+    if (prevBasePts === null || r.published_points !== prevBasePts) {
+      baseRank = i + 1;
+      prevBasePts = r.published_points;
+    }
+    const key = r.organisation_id || r.organisation_name.trim().toLowerCase();
+    baselineRankByKey.set(key, baseRank);
+  }
+
+  const sortedDb = [...dbRows].sort((a, b) => {
+    if (b.total_points !== a.total_points) return b.total_points - a.total_points;
+    if (b.first_count !== a.first_count) return b.first_count - a.first_count;
+    if (b.second_count !== a.second_count) return b.second_count - a.second_count;
+    if (b.third_count !== a.third_count) return b.third_count - a.third_count;
+    return a.organisation_name.localeCompare(b.organisation_name);
+  });
+
+  const rows: ProjectedTeamRow[] = [];
+  let prevTotal: number | null = null;
+  let projRank = 0;
+
+  for (let i = 0; i < sortedDb.length; i++) {
+    const dbRow = sortedDb[i];
+    const totalPoints = roundPoints(Math.max(0, sanitizeNumber(dbRow.total_points, 0)));
+    const currentPoints = roundPoints(Math.max(0, sanitizeNumber(dbRow.published_points, 0)));
+    const addedPoints = roundPoints(Math.max(0, sanitizeNumber(dbRow.staging_points, 0)));
+
+    if (prevTotal === null || totalPoints !== prevTotal) {
+      projRank = i + 1;
+      prevTotal = totalPoints;
+    }
+
+    const localMatch =
+      (dbRow.organisation_id ? localById.get(dbRow.organisation_id) : undefined) ||
+      localByName.get(dbRow.organisation_name.trim().toLowerCase());
+    const key = dbRow.organisation_id || dbRow.organisation_name.trim().toLowerCase();
+    const currentRank = baselineRankByKey.get(key) ?? null;
+    const rankDelta = currentRank !== null ? currentRank - projRank : 0;
+
+    rows.push({
+      organisation_id: dbRow.organisation_id ?? localMatch?.organisation_id ?? null,
+      organisation_name: dbRow.organisation_name,
+      current_points: currentPoints,
+      current_rank: currentRank,
+      added_points: addedPoints,
+      projected_points: totalPoints,
+      projected_rank: projRank,
+      rank_delta: rankDelta,
+      is_new_to_board: currentRank === null,
+      added_program_count: dbRow.staging_program_count || localMatch?.added_program_count || 0,
+      first_count: dbRow.first_count,
+      second_count: dbRow.second_count,
+      third_count: dbRow.third_count,
+      contributions: localMatch?.contributions ?? [],
+    });
+  }
+
+  const totalCurrentPoints = roundPoints(rows.reduce((sum, r) => sum + r.current_points, 0));
+  const totalAddedPoints = roundPoints(rows.reduce((sum, r) => sum + r.added_points, 0));
+  const totalProjectedPoints = roundPoints(rows.reduce((sum, r) => sum + r.projected_points, 0));
+  const currentLeader = rows.find((r) => r.current_rank === 1) ?? null;
+  const projectedLeader = rows[0] ?? null;
+  const leaderChanged = Boolean(
+    totalAddedPoints > 0 &&
+      currentLeader &&
+      projectedLeader &&
+      currentLeader.organisation_name.toLowerCase() !== projectedLeader.organisation_name.toLowerCase(),
+  );
+
+  return {
+    rows,
+    total_current_points: totalCurrentPoints,
+    total_added_points: totalAddedPoints,
+    total_projected_points: totalProjectedPoints,
+    programs_in_tally: localProjected.programs_in_tally,
+    teams_gaining_points: rows.filter((r) => r.added_points > 0).length,
+    leader_changed: leaderChanged,
+    current_leader: currentLeader,
+    projected_leader: projectedLeader,
+  };
 }
 
 /**

@@ -2,7 +2,250 @@ import type { AuthUser, D1DatabaseConnection } from '../types';
 import { bumpPublicSnapshotRevision, hydrateRow } from '../routes/db';
 import { generateUuid } from './crypto';
 import { ensureTableSchema } from './schemaSync';
+import { getVisibleOrganisations } from './organisations';
 import { RpcHttpError } from './programManagementRpcs';
+
+export type CanonicalTallyStage = 'waiting_list' | 'tally_staging' | 'published';
+
+export function normalizeTallyWorkflowStage(raw: unknown): CanonicalTallyStage {
+  const val = String(raw ?? '').trim().toLowerCase();
+  if (val === 'published') return 'published';
+  if (val === 'tally_staging' || val === 'active_tally') return 'tally_staging';
+  return 'waiting_list';
+}
+
+export interface DbTallyTeamStandingRow {
+  rank: number;
+  organisation_id: string | null;
+  organisation_name: string;
+  published_points: number;
+  staging_points: number;
+  total_points: number;
+  published_program_count: number;
+  staging_program_count: number;
+  first_count: number;
+  second_count: number;
+  third_count: number;
+}
+
+function roundPts(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
+/**
+ * Derives live team standings directly from the database via SQL `SUM(...)`
+ * across all `published` and `tally_staging` (plus legacy `active_tally`)
+ * program results—reconciled against published `results` rows not yet in
+ * `staged_program_results`—so rollbacks never drift from source records.
+ */
+export async function computeDbTallyTeamStandings(
+  db: D1DatabaseConnection,
+  tenantId: string,
+  festivalId: string,
+): Promise<DbTallyTeamStandingRow[]> {
+  await ensureTableSchema(db, 'staged_program_results');
+
+  const sql = `
+    WITH staged_entries AS (
+      SELECT
+        spr.id AS source_id,
+        spr.item_id AS item_id,
+        CASE
+          WHEN spr.workflow_stage = 'published' THEN 'published'
+          ELSE 'tally_staging'
+        END AS effective_stage,
+        NULLIF(TRIM(COALESCE(json_extract(je.value, '$.organisation_id'), '')), '') AS raw_org_id,
+        TRIM(COALESCE(json_extract(je.value, '$.organisation_name'), '')) AS raw_org_name,
+        COALESCE(CAST(json_extract(je.value, '$.rank') AS INTEGER), 0) AS rank_num,
+        CASE
+          WHEN COALESCE(CAST(json_extract(je.value, '$.points') AS REAL), 0.0) > 0
+          THEN COALESCE(CAST(json_extract(je.value, '$.points') AS REAL), 0.0)
+          ELSE 0.0
+        END AS pts
+      FROM staged_program_results spr,
+           json_each(CASE WHEN json_valid(spr.entries_json) THEN spr.entries_json ELSE '[]' END) je
+      WHERE spr.tenant_id = ?
+        AND spr.festival_id = ?
+        AND spr.workflow_stage IN ('published', 'tally_staging', 'active_tally')
+    ),
+    legacy_published_results AS (
+      SELECT
+        r.id AS source_id,
+        r.item_id AS item_id,
+        'published' AS effective_stage,
+        COALESCE(
+          NULLIF(TRIM(reg.organisation_id), ''),
+          NULLIF(TRIM(p.organisation_id), ''),
+          NULLIF(TRIM(lp.organisation_id), ''),
+          NULLIF(TRIM(gmp.organisation_id), '')
+        ) AS raw_org_id,
+        COALESCE(
+          NULLIF(TRIM(o.name), ''),
+          NULLIF(TRIM(p.org_name), ''),
+          NULLIF(TRIM(lp.org_name), ''),
+          NULLIF(TRIM(gmp.org_name), ''),
+          'Unassigned'
+        ) AS raw_org_name,
+        COALESCE(CAST(r.rank AS INTEGER), 0) AS rank_num,
+        CASE
+          WHEN COALESCE(CAST(r.points_awarded AS REAL), 0.0) > 0
+          THEN COALESCE(CAST(r.points_awarded AS REAL), 0.0)
+          ELSE 0.0
+        END AS pts
+      FROM results r
+      LEFT JOIN registrations reg ON reg.id = r.registration_id
+      LEFT JOIN participants p ON p.id = reg.participant_id
+      LEFT JOIN participants lp ON lp.id = reg.group_leader_participant_id
+      LEFT JOIN participants gmp ON gmp.id = (
+        SELECT gm.participant_id
+        FROM group_members gm
+        WHERE gm.registration_id = reg.id
+        ORDER BY gm.member_order ASC, gm.id ASC
+        LIMIT 1
+      )
+      LEFT JOIN organisations o ON o.id = COALESCE(
+        NULLIF(TRIM(reg.organisation_id), ''),
+        NULLIF(TRIM(p.organisation_id), ''),
+        NULLIF(TRIM(lp.organisation_id), ''),
+        NULLIF(TRIM(gmp.organisation_id), '')
+      )
+      WHERE r.festival_id = ?
+        AND r.published = 1
+        AND r.public_visible = 1
+        AND NOT EXISTS (
+          SELECT 1
+          FROM staged_program_results spr2
+          WHERE spr2.tenant_id = ?
+            AND spr2.festival_id = ?
+            AND spr2.item_id = r.item_id
+            AND spr2.workflow_stage IN ('published', 'tally_staging', 'active_tally')
+        )
+    ),
+    all_entries AS (
+      SELECT * FROM staged_entries
+      UNION ALL
+      SELECT * FROM legacy_published_results
+    ),
+    resolved_entries AS (
+      SELECT
+        ae.source_id,
+        ae.effective_stage,
+        COALESCE(
+          ae.raw_org_id,
+          (
+            SELECT o2.id
+            FROM organisations o2
+            WHERE o2.tenant_id = ?
+              AND LOWER(TRIM(o2.name)) = LOWER(TRIM(ae.raw_org_name))
+            LIMIT 1
+          )
+        ) AS organisation_id,
+        COALESCE(
+          NULLIF(TRIM(o_by_id.name), ''),
+          NULLIF(TRIM(ae.raw_org_name), ''),
+          'Unassigned'
+        ) AS organisation_name,
+        ae.rank_num,
+        ae.pts
+      FROM all_entries ae
+      LEFT JOIN organisations o_by_id ON o_by_id.id = ae.raw_org_id
+    )
+    SELECT
+      MAX(organisation_id) AS organisation_id,
+      MAX(organisation_name) AS organisation_name,
+      ROUND(SUM(CASE WHEN effective_stage = 'published' THEN pts ELSE 0 END), 2) AS published_points,
+      ROUND(SUM(CASE WHEN effective_stage = 'tally_staging' THEN pts ELSE 0 END), 2) AS staging_points,
+      ROUND(SUM(pts), 2) AS total_points,
+      COUNT(DISTINCT CASE WHEN effective_stage = 'published' THEN source_id END) AS published_program_count,
+      COUNT(DISTINCT CASE WHEN effective_stage = 'tally_staging' THEN source_id END) AS staging_program_count,
+      SUM(CASE WHEN rank_num = 1 THEN 1 ELSE 0 END) AS first_count,
+      SUM(CASE WHEN rank_num = 2 THEN 1 ELSE 0 END) AS second_count,
+      SUM(CASE WHEN rank_num = 3 THEN 1 ELSE 0 END) AS third_count
+    FROM resolved_entries
+    GROUP BY COALESCE(NULLIF(TRIM(organisation_id), ''), LOWER(TRIM(organisation_name)))
+    ORDER BY total_points DESC, first_count DESC, second_count DESC, third_count DESC, organisation_name ASC
+  `;
+
+  const res = await db
+    .prepare(sql)
+    .bind(tenantId, festivalId, festivalId, tenantId, festivalId, tenantId)
+    .all<{
+      organisation_id: string | null;
+      organisation_name: string | null;
+      published_points: number | null;
+      staging_points: number | null;
+      total_points: number | null;
+      published_program_count: number | null;
+      staging_program_count: number | null;
+      first_count: number | null;
+      second_count: number | null;
+      third_count: number | null;
+    }>();
+
+  const rows: DbTallyTeamStandingRow[] = (res.results ?? []).map((row) => ({
+    rank: 0,
+    organisation_id: asString(row.organisation_id),
+    organisation_name: asString(row.organisation_name) || 'Unassigned',
+    published_points: roundPts(Math.max(0, asNumber(row.published_points, 0))),
+    staging_points: roundPts(Math.max(0, asNumber(row.staging_points, 0))),
+    total_points: roundPts(Math.max(0, asNumber(row.total_points, 0))),
+    published_program_count: Math.max(0, Math.floor(asNumber(row.published_program_count, 0))),
+    staging_program_count: Math.max(0, Math.floor(asNumber(row.staging_program_count, 0))),
+    first_count: Math.max(0, Math.floor(asNumber(row.first_count, 0))),
+    second_count: Math.max(0, Math.floor(asNumber(row.second_count, 0))),
+    third_count: Math.max(0, Math.floor(asNumber(row.third_count, 0))),
+  }));
+
+  // Ensure every registered team for this festival appears in standings (even with 0 points)
+  try {
+    const visibleOrgs = await getVisibleOrganisations(db, tenantId, festivalId);
+    const seenIds = new Set(rows.map((r) => r.organisation_id).filter(Boolean) as string[]);
+    const seenNames = new Set(rows.map((r) => r.organisation_name.trim().toLowerCase()));
+    for (const org of visibleOrgs) {
+      const orgId = asString(org.id);
+      const orgName = asString(org.name);
+      if (!orgName) continue;
+      if ((orgId && seenIds.has(orgId)) || seenNames.has(orgName.toLowerCase())) continue;
+      rows.push({
+        rank: 0,
+        organisation_id: orgId,
+        organisation_name: orgName,
+        published_points: 0,
+        staging_points: 0,
+        total_points: 0,
+        published_program_count: 0,
+        staging_program_count: 0,
+        first_count: 0,
+        second_count: 0,
+        third_count: 0,
+      });
+      if (orgId) seenIds.add(orgId);
+      seenNames.add(orgName.toLowerCase());
+    }
+  } catch {
+    // Non-fatal: SQL SUM rows already contain all scoring teams
+  }
+
+  rows.sort((a, b) => {
+    if (b.total_points !== a.total_points) return b.total_points - a.total_points;
+    if (b.first_count !== a.first_count) return b.first_count - a.first_count;
+    if (b.second_count !== a.second_count) return b.second_count - a.second_count;
+    if (b.third_count !== a.third_count) return b.third_count - a.third_count;
+    return a.organisation_name.localeCompare(b.organisation_name);
+  });
+
+  let prevPts: number | null = null;
+  let currentRank = 0;
+  for (let i = 0; i < rows.length; i++) {
+    if (prevPts === null || rows[i].total_points !== prevPts) {
+      currentRank = i + 1;
+      prevPts = rows[i].total_points;
+    }
+    rows[i].rank = currentRank;
+  }
+
+  return rows;
+}
 
 function asString(val: unknown): string | null {
   if (val === null || val === undefined) return null;
@@ -218,7 +461,7 @@ export async function syncSingleItemResultsToTally(
   itemId: string,
   actorId: string | null,
   now: string,
-  forcedStage?: 'vault' | 'active_tally' | 'published',
+  forcedStage?: 'waiting_list' | 'tally_staging' | 'published' | 'vault' | 'active_tally',
 ): Promise<Record<string, unknown> | null> {
   await ensureTableSchema(db, 'staged_program_results');
 
@@ -248,16 +491,18 @@ export async function syncSingleItemResultsToTally(
     .bind(tenantId, festivalId, itemId)
     .first<Record<string, unknown>>();
 
+  const normalizedForced = forcedStage ? normalizeTallyWorkflowStage(forcedStage) : undefined;
+
   if (existing?.id) {
-    const existingStage = String(existing.workflow_stage || 'vault');
-    let nextStage = existingStage;
-    if (forcedStage) {
-      nextStage = forcedStage;
+    const existingStage = normalizeTallyWorkflowStage(existing.workflow_stage);
+    let nextStage: CanonicalTallyStage = existingStage;
+    if (normalizedForced) {
+      nextStage = normalizedForced;
     } else if (allPublic) {
       nextStage = 'published';
     } else if (existingStage === 'published') {
-      // Underlying results are no longer public; bring back to Waiting to Tally
-      nextStage = 'vault';
+      // Underlying results are no longer public; bring back to Waiting List
+      nextStage = 'waiting_list';
     }
 
     const updated = await db
@@ -296,7 +541,7 @@ export async function syncSingleItemResultsToTally(
     return updated ? hydrateRow(updated) : null;
   }
 
-  const initialStage = forcedStage ?? (allPublic ? 'published' : 'vault');
+  const initialStage: CanonicalTallyStage = normalizedForced ?? (allPublic ? 'published' : 'waiting_list');
   const inserted = await db
     .prepare(
       `INSERT INTO staged_program_results (
@@ -379,10 +624,191 @@ export async function handleSyncFestivalResultsToTally(
     .bind(tenantId, festivalId)
     .all<Record<string, unknown>>();
 
+  const teamStandings = await computeDbTallyTeamStandings(db, tenantId, festivalId);
+
   return {
     ok: true,
     synced_count: syncedCount,
     programs: (allRes.results ?? []).map(hydrateRow),
+    team_standings: teamStandings,
+  };
+}
+
+/**
+ * Returns live database-derived team standings (`SUM` of points where status is
+ * `published` or `tally_staging`) plus stage counts for the festival.
+ */
+export async function handleGetTallyLiveTeamStandings(
+  db: D1DatabaseConnection,
+  authUser: AuthUser | null,
+  params: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const actor = assertAdminUser(authUser, 'view live tally team standings');
+  const festivalId = asString(params.p_festival_id);
+  if (!festivalId) {
+    throw new RpcHttpError(400, 'INVALID_INPUT', 'Festival ID is required.');
+  }
+
+  const festival = await db
+    .prepare(`SELECT id, tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`)
+    .bind(festivalId)
+    .first<{ id: string; tenant_id: string | null }>();
+  if (!festival) {
+    throw new RpcHttpError(404, 'NOT_FOUND', 'Festival was not found.');
+  }
+
+  const tenantId = String(festival.tenant_id || actor.tenant_id || '');
+  assertTenantMatch(actor, tenantId, 'view tally standings for this festival');
+
+  const teamStandings = await computeDbTallyTeamStandings(db, tenantId, festivalId);
+  const countsRow = await db
+    .prepare(
+      `SELECT
+         SUM(CASE WHEN workflow_stage IN ('waiting_list', 'vault') THEN 1 ELSE 0 END) AS waiting_count,
+         SUM(CASE WHEN workflow_stage IN ('tally_staging', 'active_tally') THEN 1 ELSE 0 END) AS staging_count,
+         SUM(CASE WHEN workflow_stage = 'published' THEN 1 ELSE 0 END) AS published_count
+       FROM staged_program_results
+       WHERE tenant_id = ? AND festival_id = ?`,
+    )
+    .bind(tenantId, festivalId)
+    .first<{ waiting_count: number | null; staging_count: number | null; published_count: number | null }>();
+
+  return {
+    ok: true,
+    source: 'database_sum',
+    waiting_count: Math.max(0, Number(countsRow?.waiting_count ?? 0)),
+    staging_count: Math.max(0, Number(countsRow?.staging_count ?? 0)),
+    published_count: Math.max(0, Number(countsRow?.published_count ?? 0)),
+    team_standings: teamStandings,
+  };
+}
+
+/**
+ * Transitions one or more staged program results between `waiting_list` and
+ * `tally_staging` and returns the updated programs along with freshly
+ * database-derived (`SUM`) team standings so rollbacks and batch moves never drift.
+ */
+export async function handleTransitionTallyProgramStage(
+  db: D1DatabaseConnection,
+  authUser: AuthUser | null,
+  params: Record<string, unknown>,
+  now: string,
+): Promise<Record<string, unknown>> {
+  const actor = assertAdminUser(authUser, 'move program results between waiting list and tally staging');
+  const festivalId = asString(params.p_festival_id);
+  const stagedIds = parseJsonArray<string>(params.p_staged_ids)
+    .map((id) => String(id ?? '').trim())
+    .filter(Boolean);
+  const rawTarget = String(params.p_target_stage ?? '').trim().toLowerCase();
+
+  if (!festivalId) {
+    throw new RpcHttpError(400, 'INVALID_INPUT', 'Festival ID is required.');
+  }
+  if (stagedIds.length === 0) {
+    throw new RpcHttpError(400, 'INVALID_INPUT', 'Select at least one program to move.');
+  }
+
+  let targetStage: 'waiting_list' | 'tally_staging';
+  if (rawTarget === 'tally_staging' || rawTarget === 'active_tally') {
+    targetStage = 'tally_staging';
+  } else if (rawTarget === 'waiting_list' || rawTarget === 'vault') {
+    targetStage = 'waiting_list';
+  } else {
+    throw new RpcHttpError(
+      400,
+      'INVALID_INPUT',
+      'Target stage must be waiting_list or tally_staging.',
+    );
+  }
+
+  const festival = await db
+    .prepare(`SELECT id, tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`)
+    .bind(festivalId)
+    .first<{ id: string; tenant_id: string | null }>();
+  if (!festival) {
+    throw new RpcHttpError(404, 'NOT_FOUND', 'Festival was not found.');
+  }
+
+  const tenantId = String(festival.tenant_id || actor.tenant_id || '');
+  assertTenantMatch(actor, tenantId, 'update tally staging for this festival');
+
+  await ensureTableSchema(db, 'staged_program_results');
+
+  let nextTallyOrder = 0;
+  if (targetStage === 'tally_staging') {
+    const orderRow = await db
+      .prepare(
+        `SELECT COALESCE(MAX(tally_order), 0) AS max_order
+         FROM staged_program_results
+         WHERE tenant_id = ? AND festival_id = ? AND workflow_stage IN ('tally_staging', 'active_tally')`,
+      )
+      .bind(tenantId, festivalId)
+      .first<{ max_order: number | null }>();
+    nextTallyOrder = Math.max(0, Number(orderRow?.max_order ?? 0));
+  }
+
+  const updatedPrograms: Record<string, unknown>[] = [];
+  for (const stagedId of stagedIds) {
+    const existing = await db
+      .prepare(
+        `SELECT * FROM staged_program_results
+         WHERE id = ? AND tenant_id = ? AND festival_id = ?
+         LIMIT 1`,
+      )
+      .bind(stagedId, tenantId, festivalId)
+      .first<Record<string, unknown>>();
+
+    if (!existing) {
+      throw new RpcHttpError(404, 'NOT_FOUND', 'One of the selected programs could not be found.');
+    }
+    if (normalizeTallyWorkflowStage(existing.workflow_stage) === 'published') {
+      throw new RpcHttpError(
+        409,
+        'INVALID_STAGE_TRANSITION',
+        'Published programs must be unpublished before moving back to waiting list or staging.',
+      );
+    }
+
+    if (targetStage === 'tally_staging') {
+      nextTallyOrder += 1;
+      const updated = await db
+        .prepare(
+          `UPDATE staged_program_results
+           SET workflow_stage = 'tally_staging',
+               tally_order = ?,
+               moved_to_tally_at = ?,
+               updated_at = ?
+           WHERE id = ?
+           RETURNING *`,
+        )
+        .bind(nextTallyOrder, now, now, stagedId)
+        .first<Record<string, unknown>>();
+      if (updated) updatedPrograms.push(hydrateRow(updated));
+    } else {
+      const updated = await db
+        .prepare(
+          `UPDATE staged_program_results
+           SET workflow_stage = 'waiting_list',
+               tally_order = 0,
+               moved_to_tally_at = NULL,
+               updated_at = ?
+           WHERE id = ?
+           RETURNING *`,
+        )
+        .bind(now, stagedId)
+        .first<Record<string, unknown>>();
+      if (updated) updatedPrograms.push(hydrateRow(updated));
+    }
+  }
+
+  const teamStandings = await computeDbTallyTeamStandings(db, tenantId, festivalId);
+
+  return {
+    ok: true,
+    target_stage: targetStage,
+    updated_count: updatedPrograms.length,
+    programs: updatedPrograms,
+    team_standings: teamStandings,
   };
 }
 
@@ -502,6 +928,7 @@ export async function handlePublishTallyPrograms(
   }
 
   await bumpPublicSnapshotRevision(db, tenantId, festivalId, now);
+  const teamStandings = await computeDbTallyTeamStandings(db, tenantId, festivalId);
 
   return {
     ok: true,
@@ -509,6 +936,7 @@ export async function handlePublishTallyPrograms(
     published_results_count: publishedResultsRows,
     manual_only_count: manualOnlyCount,
     programs: updatedPrograms,
+    team_standings: teamStandings,
   };
 }
 
@@ -574,7 +1002,7 @@ export async function handleUnpublishTallyProgram(
   const updated = await db
     .prepare(
       `UPDATE staged_program_results
-       SET workflow_stage = 'active_tally',
+       SET workflow_stage = 'tally_staging',
            updated_at = ?
        WHERE id = ?
        RETURNING *`,
@@ -583,9 +1011,11 @@ export async function handleUnpublishTallyProgram(
     .first<Record<string, unknown>>();
 
   await bumpPublicSnapshotRevision(db, tenantId, festivalId, now);
+  const teamStandings = await computeDbTallyTeamStandings(db, tenantId, festivalId);
 
   return {
     ok: true,
     program: updated ? hydrateRow(updated) : null,
+    team_standings: teamStandings,
   };
 }

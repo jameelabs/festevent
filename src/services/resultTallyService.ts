@@ -1,7 +1,10 @@
 import { apiClient } from '../core/config/apiClient';
 import {
   normalizeWinnerEntries,
+  normalizeWorkflowStage,
   summarizeProgramEntries,
+  type CanonicalWorkflowStage,
+  type DbTallyTeamStandingRow,
   type ReconciliationStatus,
   type SourceType,
   type StagedProgramDraft,
@@ -25,12 +28,7 @@ function hydrateStagedProgram(raw: Record<string, any>): StagedProgramResult {
 
   const entries = normalizeWinnerEntries(rawEntries);
   const summary = summarizeProgramEntries(entries);
-  const stage: WorkflowStage =
-    raw.workflow_stage === 'active_tally'
-      ? 'active_tally'
-      : raw.workflow_stage === 'published'
-        ? 'published'
-        : 'vault';
+  const stage: CanonicalWorkflowStage = normalizeWorkflowStage(raw.workflow_stage);
   const status: ReconciliationStatus =
     raw.reconciliation_status === 'verified' || raw.reconciliation_status === 'flagged'
       ? raw.reconciliation_status
@@ -87,7 +85,11 @@ export const resultTallyService = {
   async syncFestivalResults(
     tenantId: string,
     festivalId: string,
-  ): Promise<{ synced_count: number; programs: StagedProgramResult[] }> {
+  ): Promise<{
+    synced_count: number;
+    programs: StagedProgramResult[];
+    team_standings?: DbTallyTeamStandingRow[];
+  }> {
     const { data, error } = await apiClient.rpc('sync_festival_results_to_tally', {
       p_festival_id: festivalId,
     });
@@ -99,10 +101,90 @@ export const resultTallyService = {
     }
 
     const rows = Array.isArray((data as any).programs) ? (data as any).programs : [];
+    const standings = Array.isArray((data as any).team_standings)
+      ? ((data as any).team_standings as DbTallyTeamStandingRow[])
+      : undefined;
     return {
       synced_count: Number((data as any).synced_count ?? 0),
       programs: rows.map((row: Record<string, any>) => hydrateStagedProgram(row)),
+      team_standings: standings,
     };
+  },
+
+  async getLiveTeamStandings(
+    festivalId: string,
+  ): Promise<{
+    team_standings: DbTallyTeamStandingRow[];
+    waiting_count: number;
+    staging_count: number;
+    published_count: number;
+  } | null> {
+    try {
+      const { data, error } = await apiClient.rpc('get_tally_live_team_standings', {
+        p_festival_id: festivalId,
+      });
+      if (error || !data || !Array.isArray((data as any).team_standings)) {
+        return null;
+      }
+      return {
+        team_standings: (data as any).team_standings as DbTallyTeamStandingRow[],
+        waiting_count: Number((data as any).waiting_count ?? 0),
+        staging_count: Number((data as any).staging_count ?? 0),
+        published_count: Number((data as any).published_count ?? 0),
+      };
+    } catch {
+      return null;
+    }
+  },
+
+  async transitionProgramsStage(
+    festivalId: string,
+    stagedIds: string[],
+    targetStage: 'waiting_list' | 'tally_staging',
+    nextTallyOrderStart = 1,
+  ): Promise<{
+    programs: StagedProgramResult[];
+    team_standings?: DbTallyTeamStandingRow[];
+  }> {
+    if (stagedIds.length === 0) {
+      return { programs: [] };
+    }
+
+    try {
+      const { data, error } = await apiClient.rpc('transition_tally_program_stage', {
+        p_festival_id: festivalId,
+        p_staged_ids: stagedIds,
+        p_target_stage: targetStage,
+      });
+
+      if (!error && data && Array.isArray((data as any).programs)) {
+        const rows = (data as any).programs as Record<string, any>[];
+        const standings = Array.isArray((data as any).team_standings)
+          ? ((data as any).team_standings as DbTallyTeamStandingRow[])
+          : undefined;
+        return {
+          programs: rows.map((row) => hydrateStagedProgram(row)),
+          team_standings: standings,
+        };
+      }
+    } catch {
+      // Fall back to direct table update if worker RPC is not yet deployed
+    }
+
+    // Direct table fallback (also keeps order deterministic)
+    const updated: StagedProgramResult[] = [];
+    let orderCursor = nextTallyOrderStart;
+    for (const id of stagedIds) {
+      if (targetStage === 'tally_staging') {
+        const row = await resultTallyService.moveToActiveTally(id, orderCursor);
+        orderCursor += 1;
+        updated.push(row);
+      } else {
+        const row = await resultTallyService.returnToVault(id);
+        updated.push(row);
+      }
+    }
+    return { programs: updated };
   },
 
   async publishPrograms(
@@ -113,6 +195,7 @@ export const resultTallyService = {
     published_results_count: number;
     manual_only_count: number;
     programs: StagedProgramResult[];
+    team_standings?: DbTallyTeamStandingRow[];
   }> {
     const { data, error } = await apiClient.rpc('publish_tally_programs', {
       p_festival_id: festivalId,
@@ -124,18 +207,25 @@ export const resultTallyService = {
     }
 
     const rows = Array.isArray((data as any).programs) ? (data as any).programs : [];
+    const standings = Array.isArray((data as any).team_standings)
+      ? ((data as any).team_standings as DbTallyTeamStandingRow[])
+      : undefined;
     return {
       published_count: Number((data as any).published_count ?? rows.length),
       published_results_count: Number((data as any).published_results_count ?? 0),
       manual_only_count: Number((data as any).manual_only_count ?? 0),
       programs: rows.map((row: Record<string, any>) => hydrateStagedProgram(row)),
+      team_standings: standings,
     };
   },
 
   async unpublishProgram(
     festivalId: string,
     stagedId: string,
-  ): Promise<StagedProgramResult | null> {
+  ): Promise<{
+    program: StagedProgramResult | null;
+    team_standings?: DbTallyTeamStandingRow[];
+  }> {
     const { data, error } = await apiClient.rpc('unpublish_tally_program', {
       p_festival_id: festivalId,
       p_staged_id: stagedId,
@@ -146,7 +236,13 @@ export const resultTallyService = {
     }
 
     const program = (data as any).program;
-    return program ? hydrateStagedProgram(program as Record<string, any>) : null;
+    const standings = Array.isArray((data as any).team_standings)
+      ? ((data as any).team_standings as DbTallyTeamStandingRow[])
+      : undefined;
+    return {
+      program: program ? hydrateStagedProgram(program as Record<string, any>) : null,
+      team_standings: standings,
+    };
   },
 
   async preSaveBatch(
@@ -173,7 +269,7 @@ export const resultTallyService = {
         entries_json: normalizedEntries,
         total_points: summary.total_points,
         winner_count: summary.winner_count,
-        workflow_stage: 'vault' as WorkflowStage,
+        workflow_stage: 'waiting_list' as WorkflowStage,
         tally_order: 0,
         reconciliation_status: 'pending' as ReconciliationStatus,
         reconciliation_notes: (draft.reconciliation_notes || '').trim(),
@@ -211,7 +307,7 @@ export const resultTallyService = {
     const { data, error } = await apiClient
       .from('staged_program_results')
       .update({
-        workflow_stage: 'active_tally',
+        workflow_stage: 'tally_staging',
         tally_order: nextTallyOrder,
         moved_to_tally_at: now,
         updated_at: now,
@@ -221,7 +317,7 @@ export const resultTallyService = {
       .single();
 
     if (error || !data) {
-      throw new Error(error?.message || 'Failed to move program result to Active Tally.');
+      throw new Error(error?.message || 'Failed to move program result to Tally Staging.');
     }
     return hydrateStagedProgram(data as Record<string, any>);
   },
@@ -231,7 +327,7 @@ export const resultTallyService = {
     const { data, error } = await apiClient
       .from('staged_program_results')
       .update({
-        workflow_stage: 'vault',
+        workflow_stage: 'waiting_list',
         tally_order: 0,
         moved_to_tally_at: null,
         updated_at: now,
@@ -241,7 +337,7 @@ export const resultTallyService = {
       .single();
 
     if (error || !data) {
-      throw new Error(error?.message || 'Failed to return program result to Pre-Saved Vault.');
+      throw new Error(error?.message || 'Failed to move program result back to Waiting List.');
     }
     return hydrateStagedProgram(data as Record<string, any>);
   },

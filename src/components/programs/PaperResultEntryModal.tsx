@@ -8,7 +8,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { Award, CheckCircle2, FileText, Search, X } from 'lucide-react-native';
+import { Award, FileText, Search, X } from 'lucide-react-native';
 import { Modal } from '@/components/ui/CoreModal';
 import { SsfButton } from '@/components/ui/SsfButton';
 import { apiClient } from '@/core/config/apiClient';
@@ -489,8 +489,8 @@ export function PaperResultEntryModal({
           {entries.length > 0 && (
             <View className="mb-2.5 rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2">
               <Text className="font-poppins text-[11px] text-slate-700">
-                <Text className="font-poppins-bold text-slate-900">Recommended: </Text>
-                Click <Text className="font-poppins-bold text-blue-700">Save to Tally</Text> to send this program to the Tally Area and preview live team points before publishing to the public.
+                <Text className="font-poppins-bold text-slate-900">Tally Workflow: </Text>
+                Click <Text className="font-poppins-bold text-blue-700">Save to Tally</Text> to place this program in the Tally Waiting List. Public scores and live tally totals are not affected until you move it into Tally Staging and publish.
               </Text>
             </View>
           )}
@@ -499,39 +499,21 @@ export function PaperResultEntryModal({
           <View className="flex-row flex-wrap items-center justify-end gap-2 border-t border-ui-border pt-3">
             <SsfButton label="Cancel" variant="outline" size="sm" onPress={onClose} disabled={saving} />
             {entries.length > 0 && (
-              <>
-                <TouchableOpacity
-                  onPress={() => void handleSave(false)}
-                  disabled={saving || filledCount === 0}
-                  accessibilityRole="button"
-                  accessibilityLabel="Save to Tally"
-                  testID="save-to-tally-area-btn"
-                  className={`h-9 flex-row items-center gap-1.5 rounded-lg px-4 ${
-                    saving || filledCount === 0 ? 'bg-button-primary/40' : 'bg-button-primary'
-                  }`}
-                >
-                  <FileText size={14} color={ui.colors.buttonForeground} />
-                  <Text className="font-poppins-bold text-xs text-button-foreground">
-                    {saving ? 'Saving…' : 'Save to Tally'}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => void handleSave(true)}
-                  disabled={saving || filledCount === 0}
-                  accessibilityRole="button"
-                  accessibilityLabel="Publish results immediately to public"
-                  className={`h-9 flex-row items-center gap-1.5 rounded-lg border px-3.5 ${
-                    saving || filledCount === 0
-                      ? 'border-emerald-200 bg-emerald-50/50'
-                      : 'border-emerald-600 bg-emerald-50'
-                  }`}
-                >
-                  <CheckCircle2 size={14} color="#00854D" />
-                  <Text className="font-poppins-bold text-xs text-emerald-800">
-                    {saving ? 'Publishing…' : 'Publish Immediately'}
-                  </Text>
-                </TouchableOpacity>
-              </>
+              <TouchableOpacity
+                onPress={() => void handleSave(false)}
+                disabled={saving || filledCount === 0}
+                accessibilityRole="button"
+                accessibilityLabel="Save to Tally"
+                testID="save-to-tally-area-btn"
+                className={`h-9 flex-row items-center gap-1.5 rounded-lg px-4 ${
+                  saving || filledCount === 0 ? 'bg-button-primary/40' : 'bg-button-primary'
+                }`}
+              >
+                <FileText size={14} color={ui.colors.buttonForeground} />
+                <Text className="font-poppins-bold text-xs text-button-foreground">
+                  {saving ? 'Saving…' : 'Save to Tally'}
+                </Text>
+              </TouchableOpacity>
             )}
           </View>
         </View>

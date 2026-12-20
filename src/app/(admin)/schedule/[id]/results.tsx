@@ -10,7 +10,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useGoBack } from '../../../../core/hooks/useGoBack';
 import {
-  ArrowLeft, CheckCircle2, ClipboardList, Globe, PenLine, Send,
+  ArrowLeft, CheckCircle2, ClipboardList, PenLine, Send,
 } from 'lucide-react-native';
 import { SsfCard } from '../../../../components/ui/SsfCard';
 import { SsfButton } from '../../../../components/ui/SsfButton';
@@ -1218,7 +1218,7 @@ export default function ResultsPage() {
         {published && forceRepublishConfirmed && (
           <View className="bg-core-danger-soft-red-50 border border-core-danger-soft-red-200 p-2 rounded-xl mb-2 flex-row items-center justify-center">
             <Text className="font-poppins-bold text-[11px] text-core-danger-red-600 text-center">
-              Republishing unlocked. Click Save to Tally or Publish Now to save updates.
+              Editing unlocked. Click Save to Tally to send updated results into the Tally Waiting List.
             </Text>
           </View>
         )}
@@ -1260,29 +1260,14 @@ export default function ResultsPage() {
             )}
           </TouchableOpacity>
 
-          <TouchableOpacity
-            accessibilityRole="button"
-            testID="publish-now-direct-btn"
-            onPress={() => setConfirmDirectPublish(true)}
-            disabled={saving || ((mode === 'direct' && !directEntryEnabled) || (mode === 'marks' && !judgePortalEnabled)) || (!hasAtLeastOneResult && !((mode === 'direct' || mode === 'marks') && registrations.length > 0))}
-            className="h-11 rounded-xl border border-emerald-300 bg-emerald-50 px-4 flex-row items-center justify-center gap-1.5"
-            style={{ opacity: saving ? 0.65 : 1 }}
-          >
-            {saving && pendingTargetStage === 'public' ? (
-              <ActivityIndicator size="small" color="#047857" />
-            ) : (
-              <>
-                {published && !forceRepublishConfirmed ? (
-                  <CheckCircle2 size={15} color="#047857" />
-                ) : (
-                  <Globe size={15} color="#047857" />
-                )}
-                <Text className="font-poppins-bold text-xs text-emerald-800">
-                  {published && !forceRepublishConfirmed ? 'Published Live' : 'Publish Now'}
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
+          {published && !forceRepublishConfirmed && (
+            <View className="h-11 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 flex-row items-center justify-center gap-1.5">
+              <CheckCircle2 size={15} color="#047857" />
+              <Text className="font-poppins-bold text-xs text-emerald-800">
+                Published Live
+              </Text>
+            </View>
+          )}
         </View>
       </View>
 

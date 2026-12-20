@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  CheckSquare,
   ChevronDown,
   ChevronUp,
   Download,
@@ -25,6 +26,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Square,
   Trash2,
   Trophy,
   X,
@@ -46,7 +48,12 @@ import {
   filterStagedPrograms,
   getOrderedTalliedAndPublishedPrograms,
   isPlaceholderTeamName,
+  isPublishedStage,
+  isWaitingStage,
+  mergeDbTallyTeamStandings,
   resolveStagedProgramsTeamNames,
+  selectProgramRangeIds,
+  type DbTallyTeamStandingRow,
   type MilestoneExportFormat,
   type MilestoneReport,
   type ParticipantDirectoryEntry,
@@ -91,6 +98,10 @@ export default function ResultTallyAndPublishScreen() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [pendingUnpublishId, setPendingUnpublishId] = useState<string | null>(null);
+  const [selectedWaitingIds, setSelectedWaitingIds] = useState<string[]>([]);
+  const [rangeStart, setRangeStart] = useState('1');
+  const [rangeEnd, setRangeEnd] = useState('5');
+  const [isStageMutating, setIsStageMutating] = useState(false);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [modalTab, setModalTab] = useState<PreSaveModalTab>('single');
@@ -106,6 +117,7 @@ export default function ResultTallyAndPublishScreen() {
   } | null>(null);
 
   const queryKey = ['staged-program-results', tenant_id, festivalId];
+  const liveStandingsQueryKey = ['tally-live-team-standings', tenant_id, festivalId];
 
   // Auto-sync uploaded/judged festival results into the Tally Area on load
   const stagedQuery = useQuery({
@@ -113,7 +125,23 @@ export default function ResultTallyAndPublishScreen() {
     enabled: Boolean(tenant_id && festivalId),
     queryFn: async () => {
       const synced = await resultTallyService.syncFestivalResults(tenant_id!, festivalId);
+      if (Array.isArray(synced.team_standings)) {
+        queryClient.setQueryData<DbTallyTeamStandingRow[]>(
+          liveStandingsQueryKey,
+          synced.team_standings,
+        );
+      }
       return synced.programs;
+    },
+  });
+
+  // Live database-derived (SQL SUM of published + tally_staging) team standings
+  const liveTeamStandingsQuery = useQuery({
+    queryKey: liveStandingsQueryKey,
+    enabled: Boolean(tenant_id && festivalId),
+    queryFn: async (): Promise<DbTallyTeamStandingRow[] | null> => {
+      const res = await resultTallyService.getLiveTeamStandings(festivalId);
+      return res?.team_standings ?? null;
     },
   });
 
@@ -259,22 +287,22 @@ export default function ResultTallyAndPublishScreen() {
   );
 
   const waitingProgramsAll = useMemo(
-    () => allPrograms.filter((p) => p.workflow_stage === 'vault'),
+    () => allPrograms.filter((p) => isWaitingStage(p.workflow_stage)),
     [allPrograms],
   );
 
   const activePrograms = useMemo(
     () =>
       filterStagedPrograms(allPrograms, {
-        stage: 'active_tally',
+        stage: 'tally_staging',
       }),
     [allPrograms],
   );
 
   const publishedProgramsAll = useMemo(
     () =>
-      getOrderedTalliedAndPublishedPrograms(allPrograms).filter(
-        (p) => p.workflow_stage === 'published',
+      getOrderedTalliedAndPublishedPrograms(allPrograms).filter((p) =>
+        isPublishedStage(p.workflow_stage),
       ),
     [allPrograms],
   );
@@ -290,11 +318,21 @@ export default function ResultTallyAndPublishScreen() {
   const filteredWaitingPrograms = useMemo(
     () =>
       filterStagedPrograms(allPrograms, {
-        stage: 'vault',
+        stage: 'waiting_list',
         search: searchQuery,
         category: selectedCategory,
       }),
     [allPrograms, searchQuery, selectedCategory],
+  );
+
+  const selectedWaitingIdSet = useMemo(() => {
+    const visibleIds = new Set(filteredWaitingPrograms.map((p) => p.id));
+    return new Set(selectedWaitingIds.filter((id) => visibleIds.has(id)));
+  }, [selectedWaitingIds, filteredWaitingPrograms]);
+
+  const selectedWaitingPrograms = useMemo(
+    () => filteredWaitingPrograms.filter((p) => selectedWaitingIdSet.has(p.id)),
+    [filteredWaitingPrograms, selectedWaitingIdSet],
   );
 
   const publishedCategories = useMemo(() => {
@@ -328,10 +366,19 @@ export default function ResultTallyAndPublishScreen() {
     [allPrograms, orgsQuery.data],
   );
 
-  const projectedScoreboard = useMemo(
+  const localProjectedScoreboard = useMemo(
     () => computeProjectedTeamStandings(baselineTeams, allPrograms, orgsQuery.data ?? []),
     [baselineTeams, allPrograms, orgsQuery.data],
   );
+
+  // Use authoritative DB SQL SUM standings when settled; fall back to instant optimistic local
+  // calculation while a stage transition is in flight so UI remains 100% reactive with zero drift.
+  const projectedScoreboard = useMemo(() => {
+    if (isStageMutating) {
+      return localProjectedScoreboard;
+    }
+    return mergeDbTallyTeamStandings(liveTeamStandingsQuery.data, localProjectedScoreboard);
+  }, [isStageMutating, liveTeamStandingsQuery.data, localProjectedScoreboard]);
 
   const publishedTeamStandings = useMemo(
     () => computePublishedTeamStandings(baselineTeams, publishedProgramsAll, orgsQuery.data ?? []),
@@ -355,6 +402,7 @@ export default function ResultTallyAndPublishScreen() {
   const invalidateAllResultCaches = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey }),
+      queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey }),
       queryClient.invalidateQueries({ queryKey: ['admin-leaderboard'] }),
       queryClient.invalidateQueries({ queryKey: ['public-leaderboard'] }),
       queryClient.invalidateQueries({ queryKey: ['leaderboard'] }),
@@ -362,6 +410,24 @@ export default function ResultTallyAndPublishScreen() {
       queryClient.invalidateQueries({ queryKey: ['results'] }),
       queryClient.invalidateQueries({ queryKey: ['schedules'] }),
     ]);
+  };
+
+  const toggleWaitingSelection = (id: string) => {
+    setSelectedWaitingIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const handleSelectAllWaiting = () => {
+    const visibleIds = filteredWaitingPrograms.map((p) => p.id);
+    if (visibleIds.length === 0) return;
+    const allSelected = visibleIds.every((id) => selectedWaitingIdSet.has(id));
+    setSelectedWaitingIds(allSelected ? [] : visibleIds);
+  };
+
+  const handleSelectWaitingRange = (startVal: number, endVal: number) => {
+    const ids = selectProgramRangeIds(filteredWaitingPrograms, startVal, endVal);
+    setSelectedWaitingIds(ids);
   };
 
   const handleSaveBatch = async (drafts: StagedProgramDraft[]) => {
@@ -379,7 +445,7 @@ export default function ResultTallyAndPublishScreen() {
       await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Saved ${inserted.length} ${inserted.length === 1 ? 'program result' : 'program results'} to Waiting List. Click "+ Add to Tally" to check team points.`,
+        message: `Saved ${inserted.length} ${inserted.length === 1 ? 'program result' : 'program results'} to Waiting List. Select programs and move them to Tally Staging to preview team points.`,
       });
     } finally {
       setSavingModal(false);
@@ -390,7 +456,10 @@ export default function ResultTallyAndPublishScreen() {
     setSavingModal(true);
     try {
       await resultTallyService.updateProgramResult(id, draft);
-      await queryClient.invalidateQueries({ queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey }),
+      ]);
       setFeedbackBanner({
         tone: 'success',
         message: `Updated "${draft.item_name}" and refreshed team points.`,
@@ -400,65 +469,112 @@ export default function ResultTallyAndPublishScreen() {
     }
   };
 
-  const handleAddToTally = async (program: StagedProgramResult) => {
+  const handleMoveProgramsToStaging = async (programsToMove: StagedProgramResult[]) => {
+    if (!festivalId || programsToMove.length === 0) return;
     const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
     const maxOrder = activePrograms.reduce((max, p) => Math.max(max, p.tally_order || 0), 0);
-    const nextOrder = maxOrder + 1;
-    // Optimistically update stage so team points and rankings update instantly
+    const idsToMove = programsToMove.map((p) => p.id);
+    const idSet = new Set(idsToMove);
+    const nowIso = new Date().toISOString();
+
+    let cursor = maxOrder;
+    // Optimistically move to tally_staging so Top Team Marks Widget updates immediately without reload
+    setIsStageMutating(true);
     queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
-      (old ?? []).map((p) =>
-        p.id === program.id
-          ? {
-              ...p,
-              workflow_stage: 'active_tally',
-              tally_order: nextOrder,
-              moved_to_tally_at: new Date().toISOString(),
-            }
-          : p,
-      ),
+      (old ?? []).map((p) => {
+        if (!idSet.has(p.id)) return p;
+        cursor += 1;
+        return {
+          ...p,
+          workflow_stage: 'tally_staging',
+          tally_order: cursor,
+          moved_to_tally_at: nowIso,
+        };
+      }),
     );
-    setBusyId(program.id);
+    setSelectedWaitingIds((prev) => prev.filter((id) => !idSet.has(id)));
+    setBusyId(programsToMove.length === 1 ? programsToMove[0].id : '__batch_move__');
+
     try {
-      await resultTallyService.moveToActiveTally(program.id, nextOrder);
+      const res = await resultTallyService.transitionProgramsStage(
+        festivalId,
+        idsToMove,
+        'tally_staging',
+        maxOrder + 1,
+      );
+      if (Array.isArray(res.team_standings)) {
+        queryClient.setQueryData<DbTallyTeamStandingRow[]>(
+          liveStandingsQueryKey,
+          res.team_standings,
+        );
+        setIsStageMutating(false);
+      } else {
+        await queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey });
+      }
       await queryClient.invalidateQueries({ queryKey });
+      const totalPts = Math.round(programsToMove.reduce((s, p) => s + p.total_points, 0) * 100) / 100;
+      const single = programsToMove.length === 1 ? programsToMove[0] : null;
       setFeedbackBanner({
         tone: 'success',
-        message: `Added "${program.item_name}" (+${program.total_points} pts) to Active Tally. Team standings updated.`,
-        undoProgramId: program.id,
-        undoAction: 'return_to_waiting',
+        message: single
+          ? `Moved "${single.item_name}" (+${single.total_points} pts) into Tally Staging. Team standings updated.`
+          : `Moved ${programsToMove.length} selected programs (+${totalPts} pts) into Tally Staging. Team standings updated.`,
+        undoProgramId: single?.id,
+        undoAction: single ? 'return_to_waiting' : undefined,
       });
     } catch (err: any) {
       if (previous) queryClient.setQueryData(queryKey, previous);
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not add program to tally.',
+        message: err?.message || 'Could not move selected programs to Tally Staging.',
       });
     } finally {
+      setIsStageMutating(false);
       setBusyId(null);
     }
   };
 
+  const handleAddToTally = async (program: StagedProgramResult) => {
+    await handleMoveProgramsToStaging([program]);
+  };
+
   const handleReturnToWaiting = async (program: StagedProgramResult) => {
+    if (!festivalId) return;
     const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
-    // Optimistically deduct program points immediately from active tally totals
+    // Optimistically deduct program points immediately from Top Team Marks Widget
+    setIsStageMutating(true);
     queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
       (old ?? []).map((p) =>
         p.id === program.id
           ? {
               ...p,
-              workflow_stage: 'vault',
+              workflow_stage: 'waiting_list',
               tally_order: 0,
+              moved_to_tally_at: null,
             }
           : p,
       ),
     );
     setBusyId(program.id);
     try {
-      await resultTallyService.returnToVault(program.id);
+      const res = await resultTallyService.transitionProgramsStage(
+        festivalId,
+        [program.id],
+        'waiting_list',
+      );
+      if (Array.isArray(res.team_standings)) {
+        queryClient.setQueryData<DbTallyTeamStandingRow[]>(
+          liveStandingsQueryKey,
+          res.team_standings,
+        );
+        setIsStageMutating(false);
+      } else {
+        await queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey });
+      }
       await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Moved "${program.item_name}" back to Waiting List (−${program.total_points} pts deducted from active tally).`,
+        message: `Moved "${program.item_name}" back to Waiting List (−${program.total_points} pts deducted from live tally).`,
         undoProgramId: program.id,
         undoAction: 'move_to_tally',
       });
@@ -469,34 +585,49 @@ export default function ResultTallyAndPublishScreen() {
         message: err?.message || 'Could not move program back to Waiting List.',
       });
     } finally {
+      setIsStageMutating(false);
       setBusyId(null);
     }
   };
 
   const handleReturnAllToWaiting = async () => {
-    if (activePrograms.length === 0) return;
+    if (!festivalId || activePrograms.length === 0) return;
     const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
-    const activeIds = new Set(activePrograms.map((p) => p.id));
+    const activeIdsList = activePrograms.map((p) => p.id);
+    const activeIds = new Set(activeIdsList);
+    setIsStageMutating(true);
     queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
       (old ?? []).map((p) =>
         activeIds.has(p.id)
           ? {
               ...p,
-              workflow_stage: 'vault',
+              workflow_stage: 'waiting_list',
               tally_order: 0,
+              moved_to_tally_at: null,
             }
           : p,
       ),
     );
     setBusyId('__all__');
     try {
-      for (const prog of activePrograms) {
-        await resultTallyService.returnToVault(prog.id);
+      const res = await resultTallyService.transitionProgramsStage(
+        festivalId,
+        activeIdsList,
+        'waiting_list',
+      );
+      if (Array.isArray(res.team_standings)) {
+        queryClient.setQueryData<DbTallyTeamStandingRow[]>(
+          liveStandingsQueryKey,
+          res.team_standings,
+        );
+        setIsStageMutating(false);
+      } else {
+        await queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey });
       }
       await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Moved all ${activePrograms.length} programs back to Waiting List.`,
+        message: `Moved all ${activePrograms.length} staged programs back to Waiting List.`,
       });
     } catch (err: any) {
       if (previous) queryClient.setQueryData(queryKey, previous);
@@ -505,16 +636,81 @@ export default function ResultTallyAndPublishScreen() {
         message: err?.message || 'Could not move programs back.',
       });
     } finally {
+      setIsStageMutating(false);
       setBusyId(null);
     }
   };
 
   const handlePublishPrograms = async (programs: StagedProgramResult[]) => {
     if (!festivalId || programs.length === 0) return;
+    const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
+    const previousLiveStandings = queryClient.getQueryData<DbTallyTeamStandingRow[]>(
+      liveStandingsQueryKey,
+    );
+    const ids = programs.map((p) => p.id);
+    const idSet = new Set(ids);
+    const nowIso = new Date().toISOString();
+
+    const deltaByOrgId = new Map<string, number>();
+    const deltaByOrgName = new Map<string, number>();
+    for (const prog of programs) {
+      for (const entry of prog.entries_json ?? []) {
+        const pts = Number(entry.points) || 0;
+        if (pts <= 0) continue;
+        if (entry.organisation_id) {
+          deltaByOrgId.set(
+            entry.organisation_id,
+            (deltaByOrgId.get(entry.organisation_id) ?? 0) + pts,
+          );
+        }
+        const nameKey = String(entry.organisation_name ?? '').trim().toLowerCase();
+        if (nameKey) {
+          deltaByOrgName.set(nameKey, (deltaByOrgName.get(nameKey) ?? 0) + pts);
+        }
+      }
+    }
+
     setPublishing(true);
+    queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
+      (old ?? []).map((p) =>
+        idSet.has(p.id)
+          ? {
+              ...p,
+              workflow_stage: 'published',
+              reconciliation_status: 'verified',
+              reconciled_at: nowIso,
+              updated_at: nowIso,
+            }
+          : p,
+      ),
+    );
+    if (Array.isArray(previousLiveStandings) && previousLiveStandings.length > 0) {
+      queryClient.setQueryData<DbTallyTeamStandingRow[]>(liveStandingsQueryKey, (old) =>
+        (old ?? []).map((row) => {
+          const delta =
+            (row.organisation_id ? deltaByOrgId.get(row.organisation_id) : undefined) ??
+            deltaByOrgName.get(row.organisation_name.trim().toLowerCase()) ??
+            0;
+          if (delta <= 0) return row;
+          const nextPublished = Math.round((row.published_points + delta) * 100) / 100;
+          const nextStaging = Math.max(0, Math.round((row.staging_points - delta) * 100) / 100);
+          return {
+            ...row,
+            published_points: nextPublished,
+            staging_points: nextStaging,
+            total_points: Math.round((nextPublished + nextStaging) * 100) / 100,
+          };
+        }),
+      );
+    }
     try {
-      const ids = programs.map((p) => p.id);
       const res = await resultTallyService.publishPrograms(festivalId, ids);
+      if (Array.isArray(res.team_standings)) {
+        queryClient.setQueryData<DbTallyTeamStandingRow[]>(
+          liveStandingsQueryKey,
+          res.team_standings,
+        );
+      }
       await invalidateAllResultCaches();
       const label =
         programs.length === 1
@@ -529,11 +725,16 @@ export default function ResultTallyAndPublishScreen() {
         message: `Published ${label} to the public!${extraNote}`,
       });
     } catch (err: any) {
+      if (previous) queryClient.setQueryData(queryKey, previous);
+      if (previousLiveStandings) {
+        queryClient.setQueryData(liveStandingsQueryKey, previousLiveStandings);
+      }
       setFeedbackBanner({
         tone: 'error',
         message: err?.message || 'Could not publish results. Please try again.',
       });
     } finally {
+      setIsStageMutating(false);
       setPublishing(false);
     }
   };
@@ -541,13 +742,20 @@ export default function ResultTallyAndPublishScreen() {
   const handleUnpublishProgram = async (program: StagedProgramResult) => {
     if (!festivalId) return;
     setBusyId(program.id);
+    setIsStageMutating(true);
     try {
-      await resultTallyService.unpublishProgram(festivalId, program.id);
+      const res = await resultTallyService.unpublishProgram(festivalId, program.id);
+      if (Array.isArray(res.team_standings)) {
+        queryClient.setQueryData<DbTallyTeamStandingRow[]>(
+          liveStandingsQueryKey,
+          res.team_standings,
+        );
+      }
       setPendingUnpublishId(null);
       await invalidateAllResultCaches();
       setFeedbackBanner({
         tone: 'success',
-        message: `Moved "${program.item_name}" back to private Tally. It is now hidden from the public leaderboard.`,
+        message: `Moved "${program.item_name}" back to Tally Staging. It is now hidden from the public leaderboard.`,
       });
     } catch (err: any) {
       setFeedbackBanner({
@@ -555,6 +763,7 @@ export default function ResultTallyAndPublishScreen() {
         message: err?.message || 'Could not move program back to tally.',
       });
     } finally {
+      setIsStageMutating(false);
       setBusyId(null);
     }
   };
@@ -805,6 +1014,126 @@ export default function ResultTallyAndPublishScreen() {
         </View>
       )}
 
+      {/* Batch & Range Selection Bar */}
+      {filteredWaitingPrograms.length > 0 && (
+        <View style={styles.batchBar} testID="waiting-batch-bar">
+          <View style={styles.batchBarTop}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Select or deselect all waiting programs"
+              onPress={handleSelectAllWaiting}
+              style={styles.batchSelectAllBtn}
+              testID="waiting-select-all-btn"
+            >
+              {selectedWaitingPrograms.length > 0 &&
+              selectedWaitingPrograms.length === filteredWaitingPrograms.length ? (
+                <CheckSquare size={15} color="#0073EA" />
+              ) : (
+                <Square size={15} color="#64748B" />
+              )}
+              <Text style={styles.batchSelectAllText}>
+                {selectedWaitingPrograms.length > 0
+                  ? `${selectedWaitingPrograms.length} of ${filteredWaitingPrograms.length} selected`
+                  : `Select All (${filteredWaitingPrograms.length})`}
+              </Text>
+            </TouchableOpacity>
+
+            <View style={styles.batchQuickRow}>
+              {filteredWaitingPrograms.length >= 2 && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => handleSelectWaitingRange(1, Math.min(5, filteredWaitingPrograms.length))}
+                  style={styles.rangePresetChip}
+                  testID="waiting-select-first-5"
+                >
+                  <Text style={styles.rangePresetText}>
+                    First {Math.min(5, filteredWaitingPrograms.length)}
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {filteredWaitingPrograms.length > 5 && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => handleSelectWaitingRange(1, Math.min(10, filteredWaitingPrograms.length))}
+                  style={styles.rangePresetChip}
+                  testID="waiting-select-first-10"
+                >
+                  <Text style={styles.rangePresetText}>
+                    First {Math.min(10, filteredWaitingPrograms.length)}
+                  </Text>
+                </TouchableOpacity>
+              )}
+              <View style={styles.rangeInputsWrap}>
+                <Text style={styles.rangeLabel}>#</Text>
+                <TextInput
+                  accessibilityLabel="Range start number"
+                  value={rangeStart}
+                  onChangeText={(t) => setRangeStart(t.replace(/[^0-9]/g, ''))}
+                  keyboardType="numeric"
+                  style={styles.rangeInput}
+                  testID="waiting-range-start"
+                />
+                <Text style={styles.rangeLabel}>–</Text>
+                <TextInput
+                  accessibilityLabel="Range end number"
+                  value={rangeEnd}
+                  onChangeText={(t) => setRangeEnd(t.replace(/[^0-9]/g, ''))}
+                  keyboardType="numeric"
+                  style={styles.rangeInput}
+                  testID="waiting-range-end"
+                />
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Apply range selection"
+                  onPress={() =>
+                    handleSelectWaitingRange(
+                      Number(rangeStart || '1'),
+                      Number(rangeEnd || String(filteredWaitingPrograms.length)),
+                    )
+                  }
+                  style={styles.rangeApplyBtn}
+                  testID="waiting-range-apply-btn"
+                >
+                  <Text style={styles.rangeApplyText}>Select Range</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+
+          {selectedWaitingPrograms.length > 0 && (
+            <View style={styles.batchActionRow}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Clear selection"
+                onPress={() => setSelectedWaitingIds([])}
+                style={styles.subtleBtn}
+              >
+                <Text style={styles.subtleBtnText}>Clear</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Move ${selectedWaitingPrograms.length} selected programs to Tally Staging`}
+                disabled={busyId !== null || publishing}
+                onPress={() => void handleMoveProgramsToStaging(selectedWaitingPrograms)}
+                style={styles.batchMoveBtn}
+                testID="move-selected-to-staging-btn"
+              >
+                {busyId === '__batch_move__' ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <ArrowRight size={14} color="#FFFFFF" />
+                    <Text style={styles.batchMoveBtnText}>
+                      Move Selected to Tally Staging ({selectedWaitingPrograms.length})
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      )}
+
       {/* Waiting Program List */}
       {stagedQuery.isLoading ? (
         <View style={styles.loadingState}>
@@ -863,19 +1192,36 @@ export default function ResultTallyAndPublishScreen() {
         </View>
       ) : (
         <View style={{ gap: 10 }}>
-          {filteredWaitingPrograms.map((program) => {
+          {filteredWaitingPrograms.map((program, idx) => {
             const isExpanded = expandedId === program.id;
             const isConfirmingDelete = pendingDeleteId === program.id;
-            const isBusy = busyId === program.id || publishing;
+            const isBusy = busyId === program.id || busyId === '__batch_move__' || publishing;
+            const isSelected = selectedWaitingIdSet.has(program.id);
 
             return (
               <View
                 key={program.id}
-                style={styles.programCard}
+                style={[styles.programCard, isSelected && styles.programCardSelected]}
                 testID={`vault-program-${program.id}`}
               >
                 <View style={styles.cardTop}>
-                  <View style={{ flex: 1, minWidth: 160 }}>
+                  <TouchableOpacity
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: isSelected }}
+                    accessibilityLabel={`Select ${program.item_name} for batch staging`}
+                    onPress={() => toggleWaitingSelection(program.id)}
+                    style={styles.checkboxHit}
+                    testID={`select-waiting-${program.id}`}
+                  >
+                    {isSelected ? (
+                      <CheckSquare size={18} color="#0073EA" />
+                    ) : (
+                      <Square size={18} color="#94A3B8" />
+                    )}
+                    <Text style={styles.waitingIndexTag}>#{idx + 1}</Text>
+                  </TouchableOpacity>
+
+                  <View style={{ flex: 1, minWidth: 150 }}>
                     <Text style={styles.programTitle} numberOfLines={2}>
                       {program.item_code ? `${program.item_code} · ` : ''}
                       {program.item_name}
@@ -890,7 +1236,7 @@ export default function ResultTallyAndPublishScreen() {
 
                   <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityLabel={`Add ${program.item_name} to Tally`}
+                    accessibilityLabel={`Add ${program.item_name} to Tally Staging`}
                     disabled={isBusy}
                     onPress={() => void handleAddToTally(program)}
                     style={styles.addToTallyBtn}
@@ -2184,5 +2530,131 @@ const styles = StyleSheet.create({
   publishedGridCardDesktop: {
     width: '49%',
     minWidth: 320,
+  },
+  batchBar: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 10,
+    gap: 8,
+  },
+  batchBarTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  batchSelectAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    borderRadius: 7,
+  },
+  batchSelectAllText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#1E2433',
+  },
+  batchQuickRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  rangePresetChip: {
+    height: 28,
+    paddingHorizontal: 9,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+  },
+  rangePresetText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#334155',
+  },
+  rangeInputsWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  rangeLabel: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#64748B',
+  },
+  rangeInput: {
+    width: 36,
+    height: 28,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+    textAlign: 'center',
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#1E2433',
+    paddingHorizontal: 4,
+  },
+  rangeApplyBtn: {
+    height: 28,
+    paddingHorizontal: 9,
+    borderRadius: 7,
+    backgroundColor: '#EEF2FF',
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    justifyContent: 'center',
+  },
+  rangeApplyText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#3730A3',
+  },
+  batchActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  batchMoveBtn: {
+    minHeight: 34,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 9,
+    backgroundColor: '#0073EA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  batchMoveBtnText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12.5,
+    color: '#FFFFFF',
+  },
+  programCardSelected: {
+    borderColor: '#0073EA',
+    backgroundColor: '#F4F9FF',
+  },
+  checkboxHit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingTop: 2,
+    paddingRight: 2,
+  },
+  waitingIndexTag: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11,
+    color: '#64748B',
   },
 });

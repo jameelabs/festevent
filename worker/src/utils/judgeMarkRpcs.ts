@@ -988,7 +988,7 @@ export async function handlePublishResultsClosingJudgeCodes(
         row.item_id,
         actor.id,
         now,
-        makePublic ? 'published' : 'vault',
+        makePublic ? 'published' : 'waiting_list',
       );
     }
     touchedFestivals.add(`${row.tenant_id}|${row.festival_id}`);
