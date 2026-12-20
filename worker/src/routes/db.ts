@@ -237,7 +237,7 @@ export async function bumpPublicSnapshotRevision(
   db: D1DatabaseConnection,
   tenantId: string,
   festivalId: string | null,
-  now: string,
+  now: string = new Date().toISOString(),
 ): Promise<void> {
   if (!tenantId) return;
   try {

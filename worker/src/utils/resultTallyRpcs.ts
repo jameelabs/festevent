@@ -232,13 +232,13 @@ export async function computeDbTallyTeamStandings(
 
   // Ensure every registered team for this festival appears in standings (even with 0 points)
   try {
-    const visibleOrgs = await getVisibleOrganisations(db, tenantId, festivalId);
+    const visibleOrgs = await getVisibleOrganisations(db, tenantId);
     const seenIds = new Set(rows.map((r) => r.organisation_id).filter(Boolean) as string[]);
     const seenNames = new Set(rows.map((r) => r.organisation_name.trim().toLowerCase()));
     for (const org of visibleOrgs) {
       const orgId = asString(org.id);
       const orgName = asString(org.name);
-      if (!orgName) continue;
+      if (!orgName || PLACEHOLDER_NAMES.has(orgName.toLowerCase())) continue;
       if ((orgId && seenIds.has(orgId)) || seenNames.has(orgName.toLowerCase())) continue;
       rows.push({
         rank: 0,

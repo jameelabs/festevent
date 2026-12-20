@@ -44,6 +44,7 @@ import {
 
 export interface LiveTeamScoreboardProps {
   activePrograms: StagedProgramResult[];
+  stagedPrograms?: StagedProgramResult[];
   allPrograms?: StagedProgramResult[];
   festivalTeams?: FestivalTeamOption[];
   projected: ProjectedScoreboardResult;
@@ -55,6 +56,7 @@ export interface LiveTeamScoreboardProps {
 
 export function LiveTeamScoreboard({
   activePrograms,
+  stagedPrograms = [],
   allPrograms,
   festivalTeams,
   projected,
@@ -194,7 +196,7 @@ export function LiveTeamScoreboard({
         <View style={styles.scoreboardHeader}>
           <View style={{ flex: 1, minWidth: 180, gap: 3 }}>
             <Text style={styles.scoreboardTitle}>
-              Assigned Teams Standings ({visibleRows.length})
+              Staged Scoreboard · Assigned Teams ({visibleRows.length})
             </Text>
             <Text style={styles.scoreboardMeta}>
               Published: {projected.total_current_points} pts
@@ -204,6 +206,28 @@ export function LiveTeamScoreboard({
             </Text>
           </View>
         </View>
+
+        {/* Staged Competitions included in this Live Scoreboard */}
+        {stagedPrograms.length > 0 && (
+          <View style={styles.liveStagedCompsBar} testID="live-staged-competitions">
+            <Text style={styles.liveStagedCompsLabel}>
+              Staged Competitions ({stagedPrograms.length}):
+            </Text>
+            <View style={styles.liveStagedCompsList}>
+              {stagedPrograms.map((prog) => (
+                <View key={prog.id} style={styles.liveStagedCompChip}>
+                  <Text style={styles.liveStagedCompName} numberOfLines={1}>
+                    {prog.item_code ? `${prog.item_code} · ` : ''}
+                    {prog.item_name}
+                  </Text>
+                  <Text style={[styles.liveStagedCompPts, styles.tabularNum]}>
+                    +{prog.total_points}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
 
         {/* Inline Milestone Printout / Download Drawer */}
         {showMilestonePanel && (
@@ -358,7 +382,7 @@ export function LiveTeamScoreboard({
             <Trophy size={22} color="#94A3B8" />
             <Text style={styles.emptyBoardTitle}>No assigned team scores yet</Text>
             <Text style={styles.emptyBoardSub}>
-              Click &ldquo;Stage&rdquo; on any program in the Waiting List to watch assigned team totals calculate and auto-sort live here.
+              Click &ldquo;Move to Tally&rdquo; on any program in Waiting to Tally, then click &ldquo;Stage&rdquo; in Programs to Tally to watch assigned team totals calculate and auto-sort live here.
             </Text>
           </View>
         ) : (
@@ -2058,5 +2082,47 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit_700Bold',
     fontSize: 13,
     color: '#334155',
+  },
+  liveStagedCompsBar: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: '#F0FDF9',
+    borderBottomWidth: 1,
+    borderBottomColor: '#D1FAE5',
+    gap: 6,
+  },
+  liveStagedCompsLabel: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#065F46',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  liveStagedCompsList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  liveStagedCompChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  liveStagedCompName: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12,
+    color: '#1E2433',
+    maxWidth: 200,
+  },
+  liveStagedCompPts: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#00854D',
   },
 });

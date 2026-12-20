@@ -3165,5 +3165,91 @@ export function computePublishedBatchSnapshots(
   return snapshots.reverse();
 }
 
+/**
+ * Exports a single finalized Published Snapshot (its cumulative Published Scoreboard
+ * + its Published Competitions & winner breakdowns) as an Excel-friendly CSV.
+ */
+export function buildPublishedSnapshotCsv(
+  snapshot: PublishedBatchSnapshot,
+  festivalName?: string,
+  exportedAt?: string,
+): string {
+  const lines: string[] = [];
+  const timestamp = exportedAt || snapshot.published_at || new Date().toISOString();
+
+  lines.push(['REPORT', `PUBLISHED SCOREBOARD SNAPSHOT - ${snapshot.heading.toUpperCase()}`].map(escapeCsvCell).join(','));
+  if (festivalName) {
+    lines.push(['Festival', festivalName].map(escapeCsvCell).join(','));
+  }
+  lines.push(['Snapshot', snapshot.heading].map(escapeCsvCell).join(','));
+  lines.push(['Published Competitions In Batch', snapshot.batch_program_count].map(escapeCsvCell).join(','));
+  lines.push(['Cumulative Programs Published', snapshot.cumulative_program_count].map(escapeCsvCell).join(','));
+  lines.push(['Total Published Points', snapshot.total_points].map(escapeCsvCell).join(','));
+  lines.push(['Published At', timestamp].map(escapeCsvCell).join(','));
+  lines.push('');
+
+  lines.push(['SECTION', 'PUBLISHED SCOREBOARD (HIGHEST TO LOWEST)'].map(escapeCsvCell).join(','));
+  lines.push(
+    ['Rank', 'Team / Unit', 'Batch Points Added', 'Total Points', '1st Places', '2nd Places', '3rd Places', 'Programs']
+      .map(escapeCsvCell)
+      .join(','),
+  );
+  for (const team of snapshot.scoreboard) {
+    lines.push(
+      [
+        team.rank,
+        team.organisation_name,
+        team.batch_points_added,
+        team.total_points,
+        team.first_count,
+        team.second_count,
+        team.third_count,
+        team.program_count,
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+  }
+
+  lines.push('');
+  lines.push(['SECTION', 'PUBLISHED COMPETITIONS IN THIS SNAPSHOT'].map(escapeCsvCell).join(','));
+  lines.push(
+    ['Program Code', 'Competition', 'Category', 'Rank', 'Participant', 'Chest No', 'Team / Unit', 'Grade', 'Points']
+      .map(escapeCsvCell)
+      .join(','),
+  );
+  for (const program of snapshot.included_programs) {
+    const sortedEntries = normalizeWinnerEntries(program.entries_json);
+    if (sortedEntries.length === 0) {
+      lines.push(
+        [program.item_code, program.item_name, program.category_name, '-', '', '', '', '-', 0]
+          .map(escapeCsvCell)
+          .join(','),
+      );
+      continue;
+    }
+    for (const entry of sortedEntries) {
+      lines.push(
+        [
+          program.item_code,
+          program.item_name,
+          program.category_name,
+          entry.rank > 0 ? entry.rank : '-',
+          entry.participant_name,
+          entry.chest_number || '',
+          isPlaceholderTeamName(entry.organisation_name) ? '' : entry.organisation_name,
+          entry.grade || '-',
+          entry.points,
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+      );
+    }
+  }
+
+  return `\uFEFF${lines.join('\r\n')}`;
+}
+
+
 
 

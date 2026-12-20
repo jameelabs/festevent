@@ -39,6 +39,7 @@ import { useAuthStore } from '@/core/store/authStore';
 import {
   buildMilestoneCsv,
   buildMilestonePrintHtml,
+  buildPublishedSnapshotCsv,
   buildPublishedTalliedResultsCsv,
   buildReconciliationCsv,
   computeActiveTally,
@@ -60,6 +61,7 @@ import {
   type ParticipantDirectoryEntry,
   type PublicBaselineTeam,
   type PublishedBatchRecord,
+  type PublishedBatchSnapshot,
   type StagedProgramDraft,
   type StagedProgramResult,
 } from '@/core/utils/resultTallyEngine';
@@ -411,6 +413,11 @@ export default function ResultTallyAndPublishScreen() {
     const activeIdSet = new Set(activePrograms.map((p) => p.id));
     return new Set(stagedForCountIds.filter((id) => activeIdSet.has(id)));
   }, [activePrograms, stagedForCountIds]);
+
+  const stagedProgramsList = useMemo(
+    () => activePrograms.filter((p) => stagedProgramIdSet.has(p.id)),
+    [activePrograms, stagedProgramIdSet],
+  );
 
   const activeTally = useMemo(
     () => computeActiveTally(allPrograms, orgsQuery.data ?? []),
@@ -901,6 +908,28 @@ export default function ResultTallyAndPublishScreen() {
       setFeedbackBanner({
         tone: 'success',
         message: `Downloaded ranked published results (${publishedTeamStandings.length} ${publishedTeamStandings.length === 1 ? 'team' : 'teams'}, ${publishedProgramsAll.length} published ${publishedProgramsAll.length === 1 ? 'program' : 'programs'}).`,
+      });
+    }
+  };
+
+  const handleDownloadPublishedSnapshot = (snapshot: PublishedBatchSnapshot) => {
+    const csv = buildPublishedSnapshotCsv(
+      snapshot,
+      activeFestival?.name || 'Festival Results',
+    );
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `published-scoreboard-after-${snapshot.cumulative_program_count}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setFeedbackBanner({
+        tone: 'success',
+        message: `Downloaded Published Scoreboard "${snapshot.heading}" (${snapshot.included_programs.length} ${snapshot.included_programs.length === 1 ? 'competition' : 'competitions'}).`,
       });
     }
   };
@@ -1613,9 +1642,21 @@ export default function ResultTallyAndPublishScreen() {
                     )}
                   </View>
 
-                  <View style={styles.liveBadge}>
-                    <View style={styles.liveDot} />
-                    <Text style={styles.liveBadgeText}>Finalized Snapshot</Text>
+                  <View style={styles.snapshotHeaderActions}>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Download ${snapshot.heading} Published Scoreboard CSV`}
+                      onPress={() => handleDownloadPublishedSnapshot(snapshot)}
+                      style={styles.snapshotDownloadBtn}
+                      testID={`download-published-snapshot-${snapshot.cumulative_program_count}`}
+                    >
+                      <Download size={13} color="#065F46" />
+                      <Text style={styles.snapshotDownloadBtnText}>Download</Text>
+                    </TouchableOpacity>
+                    <View style={styles.liveBadge}>
+                      <View style={styles.liveDot} />
+                      <Text style={styles.liveBadgeText}>Finalized Snapshot</Text>
+                    </View>
                   </View>
                 </View>
 
@@ -1626,7 +1667,7 @@ export default function ResultTallyAndPublishScreen() {
                 >
                   <View style={styles.snapshotSubheaderRow}>
                     <Text style={styles.snapshotSubheading}>
-                      Scoreboard ({snapshot.scoreboard.length}{' '}
+                      Published Scoreboard ({snapshot.scoreboard.length}{' '}
                       {snapshot.scoreboard.length === 1 ? 'team' : 'teams'})
                     </Text>
                     <Text style={styles.snapshotSubhint}>Finalized Rankings · Highest → Lowest</Text>
@@ -1692,13 +1733,13 @@ export default function ResultTallyAndPublishScreen() {
                   )}
                 </View>
 
-                {/* 2. Included Programs in this Published Batch */}
+                {/* 2. Included Competitions in this Published Batch */}
                 <View
                   style={styles.snapshotProgramsWrap}
                   testID={`snapshot-programs-${snapshot.cumulative_program_count}`}
                 >
                   <Text style={styles.snapshotSubheading}>
-                    Included Programs ({snapshot.included_programs.length})
+                    Published Competitions ({snapshot.included_programs.length})
                   </Text>
 
                   <View style={styles.publishedGrid}>
@@ -1909,7 +1950,8 @@ export default function ResultTallyAndPublishScreen() {
             <Text style={styles.stepTitle}>Published</Text>
             <Text style={styles.stepDesc}>
               {publishedBatchSnapshots.length}{' '}
-              {publishedBatchSnapshots.length === 1 ? 'snapshot' : 'snapshots'} ({publishedProgramsAll.length} programs)
+              {publishedBatchSnapshots.length === 1 ? 'snapshot' : 'snapshots'} ({publishedProgramsAll.length}{' '}
+              {publishedProgramsAll.length === 1 ? 'program' : 'programs'})
             </Text>
           </View>
         </View>
@@ -1960,6 +2002,7 @@ export default function ResultTallyAndPublishScreen() {
       {/* TALLYING WORKSPACE — A. LIVE SCOREBOARD (Always Visible at Top) */}
       <LiveTeamScoreboard
         activePrograms={activePrograms}
+        stagedPrograms={stagedProgramsList}
         allPrograms={allPrograms}
         festivalTeams={orgsQuery.data ?? []}
         projected={projectedScoreboard}
@@ -3234,5 +3277,27 @@ const styles = StyleSheet.create({
   snapshotProgramsWrap: {
     gap: 10,
     paddingTop: 6,
+  },
+  snapshotHeaderActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  snapshotDownloadBtn: {
+    height: 32,
+    paddingHorizontal: 11,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    backgroundColor: '#ECFDF5',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  snapshotDownloadBtnText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#065F46',
   },
 });

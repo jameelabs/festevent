@@ -1307,7 +1307,7 @@ test('computePublishedBatchSnapshots builds cumulative After N headings with fin
     snapshots[1].included_programs.map((p) => p.item_name),
     ['Arabic Speech', 'Essay Writing'],
   );
-  assert.deepEqual(
+    assert.deepEqual(
     snapshots[1].scoreboard.map((r) => [r.rank, r.organisation_name, r.total_points]),
     [
       [1, 'Isfahan', 15],
@@ -1316,5 +1316,33 @@ test('computePublishedBatchSnapshots builds cumulative After N headings with fin
     ],
   );
 });
+
+test('buildPublishedSnapshotCsv exports ranked published scoreboard and batch competitions cleanly', async () => {
+  const { buildPublishedSnapshotCsv } = await import('../resultTallyEngine');
+  const teams = [
+    { id: 'org-1', name: 'Isfahan' },
+    { id: 'org-2', name: 'Cordoba' },
+  ];
+  const prog = makeProgram({
+    id: 'pub-snap-1',
+    item_code: 'AR-12',
+    item_name: 'Arabic Speech',
+    workflow_stage: 'published',
+    reconciled_at: '2026-12-20T10:30:00.000Z',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: '=HACK()', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'A+', points: 18 },
+      { id: 'e2', rank: 2, participant_name: 'Guest', organisation_id: null, organisation_name: 'Unassigned', grade: 'A', points: 5 },
+    ],
+  });
+  const [snapshot] = computePublishedBatchSnapshots([prog], teams);
+  const csv = buildPublishedSnapshotCsv(snapshot, 'Fest 2026', '2026-12-20T10:31:00.000Z');
+  assert.ok(csv.startsWith('\uFEFF'));
+  assert.ok(csv.includes('PUBLISHED SCOREBOARD SNAPSHOT - AFTER 1'));
+  assert.ok(csv.includes('1,Cordoba,18,18,1,0,0,1'));
+  assert.ok(csv.includes('AR-12,Arabic Speech'));
+  assert.ok(csv.includes("'=HACK()"));
+  assert.equal(csv.toLowerCase().includes('unassigned'), false);
+});
+
 
 
