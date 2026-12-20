@@ -998,7 +998,7 @@ export async function handlePublishResultsClosingJudgeCodes(
   if (makePublic) {
     for (const pair of touchedFestivals) {
       const [tid, fid] = pair.split('|');
-      await bumpPublicSnapshotRevision(db, tid, fid);
+      await bumpPublicSnapshotRevision(db, tid, fid, now);
     }
   }
 

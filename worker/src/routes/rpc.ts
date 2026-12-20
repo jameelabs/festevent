@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { AppContext, D1DatabaseConnection } from '../types';
-import { hydrateRow } from './db';
+import { bumpPublicSnapshotRevision, hydrateRow } from './db';
 import { generateRandomHex, generateUuid, sha256Hex } from '../utils/crypto';
 import {
   deleteFestivalAppeal,
@@ -2071,7 +2071,7 @@ rpcRoutes.post('/:fn', async (c) => {
             )
             .bind(now, schedInfo.festival_id, schedInfo.item_id)
             .run();
-          await bumpPublicSnapshotRevision(db, schedInfo.tenant_id, schedInfo.festival_id);
+          await bumpPublicSnapshotRevision(db, schedInfo.tenant_id, schedInfo.festival_id, now);
         }
         data = { ok: true };
         break;
