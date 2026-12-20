@@ -77,6 +77,7 @@ export default function JudgeMarksPage() {
   const [activeRegIndex, setActiveRegIndex] = useState(0);
   const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'offline'>('synced');
   const [syncQueue, setSyncQueue] = useState<string[]>([]);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
 
   useEffect(() => {
     loadSession();
@@ -113,7 +114,7 @@ export default function JudgeMarksPage() {
       const scores = marks[regId] ?? {};
       const total = entryMode === 'total_only'
         ? Number(scores.total ?? 0)
-        : Object.values(scores).reduce((a, b) => a + b, 0);
+        : eventCriteria.reduce((sum, criterion) => sum + Number(scores[criterion.key] ?? 0), 0);
       const criteriaSnapshot = eventCriteria.map(c => ({
         key: c.key,
         label: c.label,
@@ -121,7 +122,10 @@ export default function JudgeMarksPage() {
       }));
 
       try {
-        if (!session) return;
+        if (!session || !regId) {
+          setSyncQueue(prev => prev.filter(id => id !== regId));
+          return;
+        }
         const res = await databaseProvider.submitJudgeMark({
           token: session.token,
           registrationId: regId,
@@ -133,7 +137,17 @@ export default function JudgeMarksPage() {
           criteriaSnapshot: entryMode === 'criteria' ? criteriaSnapshot : [],
         });
 
-        if (res.error) throw new Error(res.error.message);
+        if (res.error) {
+          const code = String(res.error.code ?? '');
+          const isPermanentClientError = ['INVALID_TOKEN', 'TOKEN_REVOKED', 'TOKEN_EXPIRED', 'INVALID_INPUT', 'INVALID_REGISTRATION'].includes(code);
+          if (isPermanentClientError) {
+            setSyncQueue(prev => prev.filter(id => id !== regId));
+            setSyncStatus('synced');
+            setFeedbackError(res.error.message || 'Could not save draft mark.');
+            return;
+          }
+          throw new Error(res.error.message);
+        }
 
         try {
           // Fire and forget log
@@ -151,6 +165,7 @@ export default function JudgeMarksPage() {
         } catch {}
 
         // Success! Remove from queue
+        setFeedbackError(null);
         setSyncQueue(prev => prev.filter(id => id !== regId));
         setSyncStatus('synced');
       } catch (err) {
@@ -287,21 +302,20 @@ export default function JudgeMarksPage() {
     const val = parseInt(numericText, 10);
     
     if (val > max) {
-      if (Platform.OS === 'web') {
-        window.alert(`Maximum mark for this criteria is ${max}`);
-      } else {
-        Alert.alert('Invalid Mark', `Maximum mark for this criteria is ${max}`);
-      }
+      const msg = `Maximum mark for this criteria is ${max}`;
+      setFeedbackError(msg);
+      if (Platform.OS !== 'web') Alert.alert('Invalid Mark', msg);
       return;
     }
-    
+
+    setFeedbackError(null);
     updateScore(regId, key, val);
   };
 
   const getTotal = (regId: string) =>
     entryMode === 'total_only'
       ? Number(marks[regId]?.total ?? 0)
-      : Object.values(marks[regId] ?? {}).reduce((a, b) => a + b, 0);
+      : eventCriteria.reduce((sum, criterion) => sum + Number(marks[regId]?.[criterion.key] ?? 0), 0);
 
   const isRegistrationComplete = (regId: string) => {
     if (entryMode === 'total_only') {
@@ -316,10 +330,12 @@ export default function JudgeMarksPage() {
       const message = syncStatus === 'offline'
         ? 'Draft marks are not synced yet. Reconnect and wait for them to save before final submission.'
         : 'Please wait for draft marks to finish saving before final submission.';
-      if (Platform.OS === 'web') window.alert(message); else Alert.alert('Marks still saving', message);
+      setFeedbackError(message);
+      if (Platform.OS !== 'web') Alert.alert('Marks still saving', message);
       return;
     }
 
+    setFeedbackError(null);
     setSubmitting(true);
     try {
       const criteriaSnapshot = eventCriteria.map(c => ({
@@ -327,17 +343,22 @@ export default function JudgeMarksPage() {
         label: c.label,
         max: c.max,
       }));
-      const entries = registrations.map((reg) => {
-        const scores = finalScores[reg.id] ?? {};
-        const totalMark = entryMode === 'total_only'
-          ? Number(scores.total ?? 0)
-          : eventCriteria.reduce((sum, criterion) => sum + Number(scores[criterion.key] ?? 0), 0);
-        return {
-          registrationId: reg.id,
-          criteriaScores: entryMode === 'total_only' ? {} : scores,
-          totalMark,
-        };
-      });
+      const entries = registrations
+        .filter((reg) => Boolean(reg?.id && String(reg.id).trim()))
+        .map((reg) => {
+          const scores = finalScores[reg.id] ?? {};
+          const totalMark = entryMode === 'total_only'
+            ? Number(scores.total ?? 0)
+            : eventCriteria.reduce((sum, criterion) => sum + Number(scores[criterion.key] ?? 0), 0);
+          return {
+            registrationId: String(reg.id),
+            criteriaScores: entryMode === 'total_only' ? {} : scores,
+            totalMark,
+          };
+        });
+      if (entries.length === 0) {
+        throw new Error('No valid participant registrations found for this schedule.');
+      }
       const result = await databaseProvider.submitJudgeMarks({
         token: session.token,
         entries,
@@ -355,7 +376,7 @@ export default function JudgeMarksPage() {
           token: session.token,
           actionType: 'MARKS_SUBMITTED',
           actionDetails: {
-            participantsCount: registrations.length,
+            participantsCount: entries.length,
             entryMode,
             scoringRuleId,
             maxMark: eventTotalMarks,
@@ -372,8 +393,9 @@ export default function JudgeMarksPage() {
       setPendingFinalScores(null);
       setSubmitted(true);
     } catch (e: any) {
-      if (Platform.OS === 'web') window.alert(e.message);
-      else Alert.alert('Error', e.message);
+      const message = e?.message || 'Could not submit marks. Please try again.';
+      setFeedbackError(message);
+      if (Platform.OS !== 'web') Alert.alert('Error', message);
     } finally {
       setSubmitting(false);
     }
@@ -384,9 +406,11 @@ export default function JudgeMarksPage() {
     if (!Number.isFinite(eventTotalMarks) || eventTotalMarks <= 0
       || (entryMode === 'criteria' && eventCriteria.length === 0)) {
       const message = 'Scoring configuration is incomplete. Ask an administrator to review this competition before submitting.';
-      if (Platform.OS === 'web') window.alert(message); else Alert.alert('Scoring configuration', message);
+      setFeedbackError(message);
+      if (Platform.OS !== 'web') Alert.alert('Scoring configuration', message);
       return;
     }
+    setFeedbackError(null);
 
     const finalScores: Record<string, Record<string, number>> = {};
     const blanks: { codeLetter: string; fields: string[] }[] = [];
@@ -448,6 +472,12 @@ export default function JudgeMarksPage() {
                 </View>
               ))}
             </ScrollView>
+          )}
+
+          {!!feedbackError && (
+            <View className="mx-5 mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5">
+              <Text className="font-poppins-bold text-xs text-rose-700">{feedbackError}</Text>
+            </View>
           )}
 
           <View className="flex-row gap-3 p-4 border-t border-slate-100">
@@ -653,6 +683,29 @@ export default function JudgeMarksPage() {
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* Inline Validation / Sync Error Banner (Mobile) */}
+        {!!feedbackError && (
+          <View
+            accessibilityRole="alert"
+            className="mx-4 mt-3 flex-row items-center justify-between gap-x-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5"
+          >
+            <View className="flex-row items-center gap-x-2 flex-1">
+              <AlertCircle size={15} color="#B91C1C" />
+              <Text className="font-poppins-medium text-xs text-red-700 flex-1">
+                {feedbackError}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setFeedbackError(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss error message"
+              className="p-1"
+            >
+              <X size={14} color="#B91C1C" />
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Participant Navigation Chips */}
         <View className="border-b border-slate-200 py-3 bg-white shadow-sm z-10">
@@ -955,6 +1008,28 @@ export default function JudgeMarksPage() {
           Participant names and photos are hidden. Chest numbers appear with codes to identify entries.
         </Text>
       </View>
+
+      {!!feedbackError && (
+        <View
+          accessibilityRole="alert"
+          className="mx-4 mt-2.5 flex-row items-center justify-between gap-x-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5"
+        >
+          <View className="flex-row items-center gap-x-2 flex-1">
+            <AlertCircle size={16} color="#B91C1C" />
+            <Text className="font-poppins-medium text-xs text-red-700 flex-1">
+              {feedbackError}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => setFeedbackError(null)}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss error message"
+            className="p-1"
+          >
+            <X size={14} color="#B91C1C" />
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Marks entry list */}
       <ScrollView

@@ -45,6 +45,15 @@ import {
   handleUpdateCompetitionItem,
   RpcHttpError,
 } from '../utils/programManagementRpcs';
+import {
+  handleAdminUpsertMark,
+  handleExpireJudgeToken,
+  handleLogJudgeActivity,
+  handlePublishResultsClosingJudgeCodes,
+  handleSubmitJudgeMarks,
+  handleUpsertJudgeMark,
+  resolveValidJudgeToken,
+} from '../utils/judgeMarkRpcs';
 
 export const rpcRoutes = new Hono<AppContext>();
 
@@ -1474,6 +1483,10 @@ rpcRoutes.post('/:fn', async (c) => {
         const tenantId = fest?.tenant_id || authUser?.tenant_id || 'fe-tenant-0001';
         const statements: D1PreparedStatement[] = [];
         for (const s of schedules) {
+          const itemId = asString(s?.item_id);
+          if (!itemId) {
+            throw new RpcHttpError(400, 'INVALID_INPUT', 'Each schedule entry requires a valid item_id.');
+          }
           const id = generateUuid();
           const statement = db
             .prepare(
@@ -1484,12 +1497,12 @@ rpcRoutes.post('/:fn', async (c) => {
               id,
               tenantId,
               festivalId,
-              String(s.item_id),
-              s.venue_id ? String(s.venue_id) : null,
-              String(s.start_time || now),
-              String(s.end_time || now),
-              String(s.status || 'scheduled'),
-              asNumber(s.expected_judge_count, 3),
+              itemId,
+              asString(s?.venue_id),
+              String(s?.start_time || now),
+              String(s?.end_time || now),
+              String(s?.status || 'scheduled'),
+              asNumber(s?.expected_judge_count, 3),
               now,
               now,
             );
@@ -1707,6 +1720,9 @@ rpcRoutes.post('/:fn', async (c) => {
       case 'stage_update_code_letter':
       case 'stage_edit_code_letter': {
         const regId = asString(params.p_registration_id);
+        if (!regId) {
+          throw new RpcHttpError(400, 'INVALID_INPUT', 'Registration ID is required to update code letter.');
+        }
         const letter = asString(params.p_code_letter);
         await db.prepare(`UPDATE registrations SET code_letter = ?, updated_at = ? WHERE id = ?`).bind(letter, now, regId).run();
         data = { ok: true, registration_id: regId, code_letter: letter };
@@ -1775,7 +1791,7 @@ rpcRoutes.post('/:fn', async (c) => {
         if (!scheduleId) {
           throw new RpcHttpError(400, 'INVALID_INPUT', 'Schedule ID is required.');
         }
-        const judgeIds = parseJsonArray<string>(params.p_judge_ids);
+        const judgeIds = [...new Set(parseJsonArray<string>(params.p_judge_ids).map((id) => asString(id)).filter((id): id is string => Boolean(id)))];
         const sched = await db.prepare(`SELECT tenant_id FROM schedules WHERE id = ? LIMIT 1`).bind(scheduleId).first<{ tenant_id: string | null }>();
         if (!sched) {
           throw new RpcHttpError(404, 'NOT_FOUND', 'Schedule was not found.');
@@ -1905,6 +1921,13 @@ rpcRoutes.post('/:fn', async (c) => {
         if (!row) {
           return c.json({ data: null, error: { code: 'INVALID_TOKEN', message: 'Invalid or expired judge token' } }, 401);
         }
+        if (row.expires_at) {
+          const expMs = Date.parse(String(row.expires_at));
+          const nowMs = Date.parse(now) || Date.now();
+          if (Number.isFinite(expMs) && expMs < nowMs) {
+            return c.json({ data: null, error: { code: 'TOKEN_EXPIRED', message: 'This judge access code has expired. Please request a new code.' } }, 401);
+          }
+        }
         const hydrated = hydrateRow(row);
         data = {
           ...hydrated,
@@ -1929,12 +1952,7 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'expire_judge_token': {
-        const tokenId = asString(params.p_token_id);
-        await db
-          .prepare(`UPDATE judge_tokens SET is_revoked = 1, revoked_at = ?, status = 'expired' WHERE id = ?`)
-          .bind(now, tokenId)
-          .run();
-        data = { ok: true };
+        data = await handleExpireJudgeToken(db, authUser, params, now);
         break;
       }
 
@@ -1944,12 +1962,18 @@ rpcRoutes.post('/:fn', async (c) => {
         let judgeId = asString(params.p_judge_id);
         if (token) {
           const jt = await db
-            .prepare(`SELECT schedule_id, judge_id FROM judge_tokens WHERE UPPER(token) = ? AND is_revoked = 0 LIMIT 1`)
+            .prepare(`SELECT schedule_id, judge_id, expires_at FROM judge_tokens WHERE UPPER(token) = ? AND is_revoked = 0 AND status IN ('active', 'approved', 'pending') LIMIT 1`)
             .bind(token)
-            .first<{ schedule_id: string; judge_id: string }>();
+            .first<{ schedule_id: string; judge_id: string; expires_at: string | null }>();
           if (!jt) {
-            data = [];
-            break;
+            throw new RpcHttpError(401, 'INVALID_TOKEN', 'Invalid or revoked judge access code.');
+          }
+          if (jt.expires_at) {
+            const expMs = Date.parse(jt.expires_at);
+            const nowMs = Date.parse(now) || Date.now();
+            if (Number.isFinite(expMs) && expMs < nowMs) {
+              throw new RpcHttpError(401, 'TOKEN_EXPIRED', 'This judge access code has expired.');
+            }
           }
           scheduleId = jt.schedule_id;
           judgeId = jt.judge_id;
@@ -1965,17 +1989,19 @@ rpcRoutes.post('/:fn', async (c) => {
         }
         const res = await db
           .prepare(
-            `SELECT r.id, r.code_letter, r.status, r.is_group_registration, r.entry_chest_number,
+            `SELECT r.id, r.tenant_id, r.item_id, r.code_letter, r.status, r.is_group_registration, r.entry_chest_number,
+                    p.name AS participant_name, p.photo_url,
                     COALESCE(p.chest_number, r.entry_chest_number) AS chest_number,
+                    p.category_code AS category_code,
                     p.category_code AS participant_category_code,
                     i.item_name_en, i.item_name_ml, i.item_code,
                     me.id AS mark_entry_id, me.criteria_scores, me.total_mark, me.is_draft, me.is_final,
-                    me.entry_mode_snapshot, me.max_mark_snapshot
+                    me.entry_mode_snapshot, me.max_mark_snapshot, me.criteria_snapshot
              FROM registrations r
              JOIN items i ON i.id = r.item_id
              LEFT JOIN participants p ON p.id = COALESCE(r.participant_id, r.group_leader_participant_id)
              LEFT JOIN mark_entries me ON me.registration_id = r.id AND me.schedule_id = ? AND me.judge_id = ?
-             WHERE r.festival_id = ? AND r.item_id = ? AND r.status != 'rejected'
+             WHERE r.festival_id = ? AND r.item_id = ? AND COALESCE(r.status, 'approved') != 'rejected'
              ORDER BY COALESCE(r.code_letter, p.chest_number, r.entry_chest_number, 'ZZZ') ASC`,
           )
           .bind(scheduleId, judgeId, sched.festival_id, sched.item_id)
@@ -1984,7 +2010,12 @@ rpcRoutes.post('/:fn', async (c) => {
           const hydrated = hydrateRow(r);
           return {
             ...hydrated,
-            participants: { chest_number: r.chest_number ?? null },
+            participants: {
+              name: r.participant_name ?? null,
+              chest_number: r.chest_number ?? null,
+              photo_url: r.photo_url ?? null,
+              category_code: r.category_code ?? null,
+            },
             existing_mark: r.mark_entry_id
               ? {
                   id: r.mark_entry_id,
@@ -1994,6 +2025,7 @@ rpcRoutes.post('/:fn', async (c) => {
                   is_final: Number(r.is_final ?? 0) === 1,
                   entry_mode_snapshot: r.entry_mode_snapshot || 'criteria',
                   max_mark_snapshot: Number(r.max_mark_snapshot ?? 100),
+                  criteria_snapshot: parseJsonArray(r.criteria_snapshot),
                 }
               : null,
           };
@@ -2001,49 +2033,18 @@ rpcRoutes.post('/:fn', async (c) => {
         break;
       }
 
-      case 'submit_judge_marks':
-      case 'upsert_judge_mark':
+      case 'submit_judge_marks': {
+        data = await handleSubmitJudgeMarks(db, params, now);
+        break;
+      }
+
+      case 'upsert_judge_mark': {
+        data = await handleUpsertJudgeMark(db, params, now);
+        break;
+      }
+
       case 'admin_upsert_mark': {
-        let scheduleId = asString(params.p_schedule_id);
-        let judgeId = asString(params.p_judge_id);
-        let tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
-        let tokenId: string | null = null;
-
-        if (params.p_token) {
-          const jt = await db
-            .prepare(`SELECT id, judge_id, schedule_id, tenant_id FROM judge_tokens WHERE token = ? LIMIT 1`)
-            .bind(String(params.p_token))
-            .first<{ id: string; judge_id: string; schedule_id: string; tenant_id: string }>();
-          if (jt) {
-            scheduleId = jt.schedule_id;
-            judgeId = jt.judge_id;
-            tenantId = jt.tenant_id;
-            tokenId = jt.id;
-          }
-        }
-
-        const registrationId = asString(params.p_registration_id);
-        const totalMark = asNumber(params.p_total_mark, 0);
-        const criteriaScores = JSON.stringify(params.p_criteria_scores || {});
-        const isFinal = params.p_status === 'final' || params.p_is_final === true || params.p_is_draft === false ? 1 : 0;
-        const isDraft = isFinal ? 0 : 1;
-
-        const row = await db
-          .prepare(
-            `INSERT INTO mark_entries (id, tenant_id, schedule_id, judge_id, registration_id, criteria_scores, total_mark, is_draft, is_final, submitted_at, token_id, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT(schedule_id, judge_id, registration_id) DO UPDATE SET
-               criteria_scores = excluded.criteria_scores,
-               total_mark = excluded.total_mark,
-               is_draft = excluded.is_draft,
-               is_final = excluded.is_final,
-               submitted_at = excluded.submitted_at,
-               updated_at = excluded.updated_at
-             RETURNING *`,
-          )
-          .bind(generateUuid(), tenantId, scheduleId, judgeId, registrationId, criteriaScores, totalMark, isDraft, isFinal, isFinal ? now : null, tokenId, now)
-          .first<Record<string, unknown>>();
-        data = row ? hydrateRow(row) : null;
+        data = await handleAdminUpsertMark(db, authUser, params, now);
         break;
       }
 
@@ -2067,54 +2068,48 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'unlock_judge_marks': {
+        if (!authUser) {
+          throw new RpcHttpError(401, 'UNAUTHORIZED', 'Authentication is required to unlock judge marks.');
+        }
+        const normalizedRole = String(authUser.role ?? '').trim().toLowerCase();
+        if (!authUser.is_superadmin && normalizedRole !== 'admin' && normalizedRole !== 'superadmin' && normalizedRole !== 'tenant_admin') {
+          throw new RpcHttpError(403, 'FORBIDDEN', 'Administrator access is required to unlock judge marks.');
+        }
+        const scheduleId = asString(params.p_schedule_id);
+        const judgeId = asString(params.p_judge_id);
+        if (!scheduleId || !judgeId) {
+          throw new RpcHttpError(400, 'INVALID_INPUT', 'Schedule ID and Judge ID are required.');
+        }
         await db
           .prepare(`UPDATE mark_entries SET is_draft = 1, is_final = 0, updated_at = ? WHERE schedule_id = ? AND judge_id = ?`)
-          .bind(now, asString(params.p_schedule_id), asString(params.p_judge_id))
+          .bind(now, scheduleId, judgeId)
           .run();
         data = { ok: true };
         break;
       }
 
       case 'unlock_schedule_marks': {
+        if (!authUser) {
+          throw new RpcHttpError(401, 'UNAUTHORIZED', 'Authentication is required to unlock schedule marks.');
+        }
+        const normalizedRole = String(authUser.role ?? '').trim().toLowerCase();
+        if (!authUser.is_superadmin && normalizedRole !== 'admin' && normalizedRole !== 'superadmin' && normalizedRole !== 'tenant_admin') {
+          throw new RpcHttpError(403, 'FORBIDDEN', 'Administrator access is required to unlock schedule marks.');
+        }
+        const scheduleId = asString(params.p_schedule_id);
+        if (!scheduleId) {
+          throw new RpcHttpError(400, 'INVALID_INPUT', 'Schedule ID is required.');
+        }
         await db
           .prepare(`UPDATE mark_entries SET is_draft = 1, is_final = 0, updated_at = ? WHERE schedule_id = ?`)
-          .bind(now, asString(params.p_schedule_id))
+          .bind(now, scheduleId)
           .run();
         data = { ok: true };
         break;
       }
 
       case 'publish_results_closing_judge_codes': {
-        const scheduleId = asString(params.p_schedule_id);
-        const rows = parseJsonArray<Record<string, unknown>>(params.p_results);
-        for (const r of rows) {
-          const id = generateUuid();
-          await db
-            .prepare(
-              `INSERT INTO results (id, tenant_id, festival_id, item_id, registration_id, schedule_id, total_score, rank, grade, points_awarded, published, published_at, result_status, public_visible, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'published', 1, ?)`,
-            )
-            .bind(
-              id,
-              String(r.tenant_id || authUser?.tenant_id || 'fe-tenant-0001'),
-              String(r.festival_id || 'fe-fest-2026'),
-              String(r.item_id),
-              String(r.registration_id),
-              scheduleId || (r.schedule_id ? String(r.schedule_id) : null),
-              asNumber(r.total_score, 0),
-              r.rank !== null && r.rank !== undefined ? Number(r.rank) : null,
-              r.grade ? String(r.grade) : null,
-              asNumber(r.points_awarded, 0),
-              now,
-              now,
-            )
-            .run();
-        }
-        if (scheduleId) {
-          await db.prepare(`UPDATE judge_tokens SET is_revoked = 1, status = 'closed', revoked_at = ? WHERE schedule_id = ?`).bind(now, scheduleId).run();
-          await db.prepare(`UPDATE schedules SET status = 'completed', updated_at = ? WHERE id = ?`).bind(now, scheduleId).run();
-        }
-        data = { ok: true, published_count: rows.length };
+        data = await handlePublishResultsClosingJudgeCodes(db, authUser, params, now);
         break;
       }
 
@@ -3762,19 +3757,7 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'get_judge_scoring_context': {
-        const token = (asString(params.p_token) || '').toUpperCase().trim();
-        const jt = await db
-          .prepare(
-            `SELECT jt.id AS token_id, jt.token, jt.judge_id, jt.schedule_id, jt.tenant_id,
-                    s.festival_id, s.item_id
-             FROM judge_tokens jt
-             JOIN schedules s ON s.id = jt.schedule_id
-             WHERE UPPER(jt.token) = ? AND jt.is_revoked = 0
-             LIMIT 1`,
-          )
-          .bind(token)
-          .first<Record<string, unknown>>();
-        if (!jt) throw new Error('Judge scoring session not found');
+        const jt = await resolveValidJudgeToken(db, asString(params.p_token), now);
         const pc = await db
           .prepare(
             `SELECT thresholds, config_json FROM points_config
@@ -3788,7 +3771,7 @@ rpcRoutes.post('/:fn', async (c) => {
         const cfgGt = parseJsonObject(parsedCfg.grade_thresholds);
         data = {
           token: jt.token,
-          token_id: jt.token_id,
+          token_id: jt.id,
           schedule_id: jt.schedule_id,
           festival_id: jt.festival_id,
           item_id: jt.item_id,
@@ -4301,20 +4284,7 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'log_judge_activity': {
-        await db
-          .prepare(`INSERT INTO judge_activity_logs (id, tenant_id, judge_id, schedule_id, token_id, action, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(
-            generateUuid(),
-            asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001',
-            asString(params.p_judge_id),
-            asString(params.p_schedule_id),
-            asString(params.p_token_id),
-            String(params.p_action || 'activity'),
-            JSON.stringify(params.p_details || {}),
-            now,
-          )
-          .run();
-        data = { ok: true };
+        data = await handleLogJudgeActivity(db, authUser, params, now);
         break;
       }
 
