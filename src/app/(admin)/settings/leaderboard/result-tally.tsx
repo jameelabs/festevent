@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -44,6 +44,7 @@ import {
   computeActiveTally,
   computeLiveScoreboardStandings,
   computeProgramTeamScoreSummary,
+  computePublishedBatchSnapshots,
   computePublishedTeamStandings,
   computeStageTeamTotals,
   filterStagedPrograms,
@@ -51,7 +52,6 @@ import {
   isPlaceholderTeamName,
   isPublishedStage,
   isWaitingStage,
-  mergeDbTallyTeamStandings,
   resolveStagedProgramsTeamNames,
   selectProgramRangeIds,
   type DbTallyTeamStandingRow,
@@ -59,6 +59,7 @@ import {
   type MilestoneReport,
   type ParticipantDirectoryEntry,
   type PublicBaselineTeam,
+  type PublishedBatchRecord,
   type StagedProgramDraft,
   type StagedProgramResult,
 } from '@/core/utils/resultTallyEngine';
@@ -99,6 +100,8 @@ export default function ResultTallyAndPublishScreen() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [selectedWaitingIds, setSelectedWaitingIds] = useState<string[]>([]);
+  const [stagedForCountIds, setStagedForCountIds] = useState<string[]>([]);
+  const [publishedBatchRecords, setPublishedBatchRecords] = useState<PublishedBatchRecord[]>([]);
   const [rangeStart, setRangeStart] = useState('1');
   const [rangeEnd, setRangeEnd] = useState('5');
   const [isStageMutating, setIsStageMutating] = useState(false);
@@ -121,6 +124,57 @@ export default function ResultTallyAndPublishScreen() {
   const queryKey = ['staged-program-results', tenant_id, festivalId];
   const liveStandingsQueryKey = ['tally-live-team-standings', tenant_id, festivalId];
 
+  // Hydrate per-festival Stage/Staged toggle selections & explicit publish batch log on web
+  useEffect(() => {
+    if (!festivalId || Platform.OS !== 'web' || typeof window === 'undefined') {
+      setStagedForCountIds([]);
+      setPublishedBatchRecords([]);
+      return;
+    }
+    try {
+      const savedStaged = window.localStorage.getItem(`tally_staged_ids:${festivalId}`);
+      if (savedStaged) {
+        const parsed = JSON.parse(savedStaged);
+        setStagedForCountIds(Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : []);
+      } else {
+        setStagedForCountIds([]);
+      }
+    } catch {
+      setStagedForCountIds([]);
+    }
+    try {
+      const savedBatches = window.localStorage.getItem(`tally_publish_batches:${festivalId}`);
+      if (savedBatches) {
+        const parsed = JSON.parse(savedBatches);
+        setPublishedBatchRecords(Array.isArray(parsed) ? (parsed as PublishedBatchRecord[]) : []);
+      } else {
+        setPublishedBatchRecords([]);
+      }
+    } catch {
+      setPublishedBatchRecords([]);
+    }
+  }, [festivalId]);
+
+  const persistStagedIds = (nextIds: string[]) => {
+    setStagedForCountIds(nextIds);
+    if (!festivalId || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(`tally_staged_ids:${festivalId}`, JSON.stringify(nextIds));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const persistPublishedBatches = (nextBatches: PublishedBatchRecord[]) => {
+    setPublishedBatchRecords(nextBatches);
+    if (!festivalId || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(`tally_publish_batches:${festivalId}`, JSON.stringify(nextBatches));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
   // Auto-sync uploaded/judged festival results into the Tally Area on load
   const stagedQuery = useQuery({
     queryKey,
@@ -134,16 +188,6 @@ export default function ResultTallyAndPublishScreen() {
         );
       }
       return synced.programs;
-    },
-  });
-
-  // Live database-derived (SQL SUM of published + tally_staging) team standings
-  const liveTeamStandingsQuery = useQuery({
-    queryKey: liveStandingsQueryKey,
-    enabled: Boolean(tenant_id && festivalId),
-    queryFn: async (): Promise<DbTallyTeamStandingRow[] | null> => {
-      const res = await resultTallyService.getLiveTeamStandings(festivalId);
-      return res?.team_standings ?? null;
     },
   });
 
@@ -363,37 +407,58 @@ export default function ResultTallyAndPublishScreen() {
     });
   }, [publishedProgramsAll, publishedSearch, publishedCategory]);
 
+  const stagedProgramIdSet = useMemo(() => {
+    const activeIdSet = new Set(activePrograms.map((p) => p.id));
+    return new Set(stagedForCountIds.filter((id) => activeIdSet.has(id)));
+  }, [activePrograms, stagedForCountIds]);
+
   const activeTally = useMemo(
     () => computeActiveTally(allPrograms, orgsQuery.data ?? []),
     [allPrograms, orgsQuery.data],
   );
 
-  const localProjectedScoreboard = useMemo(
-    () => computeLiveScoreboardStandings(allPrograms, orgsQuery.data ?? [], baselineTeams),
-    [allPrograms, orgsQuery.data, baselineTeams],
+  // Dynamically calculate Live Scoreboard as SUM(published + currently toggled Staged programs),
+  // automatically re-sorting Highest -> Lowest on every Stage / Staged toggle.
+  const projectedScoreboard = useMemo(
+    () =>
+      computeLiveScoreboardStandings(
+        allPrograms,
+        orgsQuery.data ?? [],
+        baselineTeams,
+        stagedProgramIdSet,
+      ),
+    [allPrograms, orgsQuery.data, baselineTeams, stagedProgramIdSet],
   );
-
-  // Use authoritative DB SQL SUM standings when settled; fall back to instant optimistic local
-  // calculation while a stage transition is in flight so UI remains 100% reactive with zero drift.
-  const projectedScoreboard = useMemo(() => {
-    if (isStageMutating) {
-      return localProjectedScoreboard;
-    }
-    return mergeDbTallyTeamStandings(liveTeamStandingsQuery.data, localProjectedScoreboard);
-  }, [isStageMutating, liveTeamStandingsQuery.data, localProjectedScoreboard]);
 
   const publishedTeamStandings = useMemo(
     () => computePublishedTeamStandings(baselineTeams, publishedProgramsAll, orgsQuery.data ?? []),
     [baselineTeams, publishedProgramsAll, orgsQuery.data],
   );
 
-  const waitingTeamTotals = useMemo(
-    () => computeStageTeamTotals(allPrograms, 'waiting_list', orgsQuery.data ?? []),
-    [allPrograms, orgsQuery.data],
+  const publishedBatchSnapshots = useMemo(
+    () =>
+      computePublishedBatchSnapshots(
+        publishedProgramsAll,
+        orgsQuery.data ?? [],
+        publishedBatchRecords,
+      ),
+    [publishedProgramsAll, orgsQuery.data, publishedBatchRecords],
   );
 
-  const publishedTeamTotals = useMemo(
-    () => computeStageTeamTotals(allPrograms, 'published', orgsQuery.data ?? []),
+  const filteredPublishedSnapshots = useMemo(() => {
+    const hasFilter = publishedCategory !== 'ALL' || publishedSearch.trim().length > 0;
+    if (!hasFilter) return publishedBatchSnapshots;
+    const allowedIds = new Set(filteredPublishedPrograms.map((p) => p.id));
+    return publishedBatchSnapshots
+      .map((snap) => ({
+        ...snap,
+        included_programs: snap.included_programs.filter((p) => allowedIds.has(p.id)),
+      }))
+      .filter((snap) => snap.included_programs.length > 0);
+  }, [publishedBatchSnapshots, filteredPublishedPrograms, publishedCategory, publishedSearch]);
+
+  const waitingTeamTotals = useMemo(
+    () => computeStageTeamTotals(allPrograms, 'waiting_list', orgsQuery.data ?? []),
     [allPrograms, orgsQuery.data],
   );
 
@@ -403,7 +468,7 @@ export default function ResultTallyAndPublishScreen() {
   );
 
   const activeStep: 1 | 2 | 3 =
-    activePrograms.length > 0 ? 3 : waitingProgramsAll.length > 0 ? 1 : 2;
+    stagedProgramIdSet.size > 0 ? 3 : activePrograms.length > 0 ? 2 : 1;
 
   const openModal = (tab: PreSaveModalTab, editTarget: StagedProgramResult | null = null) => {
     setEditingProgram(editTarget);
@@ -481,6 +546,21 @@ export default function ResultTallyAndPublishScreen() {
     }
   };
 
+  const handleToggleStageProgram = (program: StagedProgramResult) => {
+    if (mutationLockRef.current || isActionInProgress) return;
+    const currentlyStaged = stagedProgramIdSet.has(program.id);
+    const nextIds = currentlyStaged
+      ? stagedForCountIds.filter((id) => id !== program.id)
+      : [...stagedForCountIds.filter((id) => id !== program.id), program.id];
+    persistStagedIds(nextIds);
+    setFeedbackBanner({
+      tone: 'success',
+      message: currentlyStaged
+        ? `Unstaged "${program.item_name}" (−${program.total_points} pts deducted from Live Scoreboard).`
+        : `Staged "${program.item_name}" (+${program.total_points} pts added to Live Scoreboard). Rankings updated live.`,
+    });
+  };
+
   const handleMoveProgramsToStaging = async (programsToMove: StagedProgramResult[]) => {
     if (!festivalId || programsToMove.length === 0 || mutationLockRef.current) return;
     mutationLockRef.current = true;
@@ -491,7 +571,7 @@ export default function ResultTallyAndPublishScreen() {
     const nowIso = new Date().toISOString();
 
     let cursor = maxOrder;
-    // Optimistically move to tally_staging so Live Team Scoreboard recalculates and auto-sorts immediately
+    // Move into Tallying Workspace (Programs to Tally) in default unstaged state ("Stage")
     setIsStageMutating(true);
     queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
       (old ?? []).map((p) => {
@@ -525,13 +605,12 @@ export default function ResultTallyAndPublishScreen() {
         await queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey });
       }
       await queryClient.invalidateQueries({ queryKey });
-      const totalPts = Math.round(programsToMove.reduce((s, p) => s + p.total_points, 0) * 100) / 100;
       const single = programsToMove.length === 1 ? programsToMove[0] : null;
       setFeedbackBanner({
         tone: 'success',
         message: single
-          ? `Staged "${single.item_name}" (+${single.total_points} pts). Live Team Scoreboard recalculated and re-sorted.`
-          : `Staged ${programsToMove.length} selected programs (+${totalPts} pts). Live Team Scoreboard recalculated and re-sorted.`,
+          ? `Moved "${single.item_name}" into Programs to Tally. Click "Stage" to add its points to the Live Scoreboard.`
+          : `Moved ${programsToMove.length} programs into Programs to Tally. Click "Stage" on each program to count its points.`,
         undoProgramId: single?.id,
         undoAction: single ? 'return_to_waiting' : undefined,
       });
@@ -539,7 +618,7 @@ export default function ResultTallyAndPublishScreen() {
       if (previous) queryClient.setQueryData(queryKey, previous);
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not move selected programs to Staging Area.',
+        message: err?.message || 'Could not move selected programs to Tallying Workspace.',
       });
     } finally {
       mutationLockRef.current = false;
@@ -556,7 +635,10 @@ export default function ResultTallyAndPublishScreen() {
     if (!festivalId || mutationLockRef.current) return;
     mutationLockRef.current = true;
     const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
-    // Optimistically move back to waiting_list so Live Team Scoreboard recalculates and auto-sorts immediately
+    // Ensure removed from staged count if present and move back to Waiting to Tally
+    if (stagedForCountIds.includes(program.id)) {
+      persistStagedIds(stagedForCountIds.filter((id) => id !== program.id));
+    }
     setIsStageMutating(true);
     queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
       (old ?? []).map((p) =>
@@ -589,7 +671,7 @@ export default function ResultTallyAndPublishScreen() {
       await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Unstaged "${program.item_name}" back to Waiting List (−${program.total_points} pts deducted from Live Team Scoreboard).`,
+        message: `Moved "${program.item_name}" back to Waiting to Tally.`,
         undoProgramId: program.id,
         undoAction: 'move_to_tally',
       });
@@ -597,7 +679,7 @@ export default function ResultTallyAndPublishScreen() {
       if (previous) queryClient.setQueryData(queryKey, previous);
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not unstage program back to Waiting List.',
+        message: err?.message || 'Could not move program back to Waiting to Tally.',
       });
     } finally {
       mutationLockRef.current = false;
@@ -612,6 +694,7 @@ export default function ResultTallyAndPublishScreen() {
     const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
     const activeIdsList = activePrograms.map((p) => p.id);
     const activeIds = new Set(activeIdsList);
+    persistStagedIds([]);
     setIsStageMutating(true);
     queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
       (old ?? []).map((p) =>
@@ -644,13 +727,13 @@ export default function ResultTallyAndPublishScreen() {
       await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Unstaged all ${activeIdsList.length} programs back to Waiting List.`,
+        message: `Moved all ${activeIdsList.length} programs back to Waiting to Tally.`,
       });
     } catch (err: any) {
       if (previous) queryClient.setQueryData(queryKey, previous);
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not unstage programs back to Waiting List.',
+        message: err?.message || 'Could not move programs back to Waiting to Tally.',
       });
     } finally {
       mutationLockRef.current = false;
@@ -666,14 +749,22 @@ export default function ResultTallyAndPublishScreen() {
     const previousLiveStandings = queryClient.getQueryData<DbTallyTeamStandingRow[] | null>(
       liveStandingsQueryKey,
     );
+    const previousStagedIds = [...stagedForCountIds];
+    const previousBatchRecords = [...publishedBatchRecords];
     const ids = programs.map((p) => p.id);
     const idSet = new Set(ids);
     const nowIso = new Date().toISOString();
+    const newBatchRecord: PublishedBatchRecord = {
+      id: `pub-batch-${Date.now()}`,
+      published_at: nowIso,
+      program_ids: ids,
+    };
 
-    // Atomically move all staged programs to `published`; Live Team Scoreboard dynamically
-    // recalculates SUM(published + tally_staging) from scratch with zero manual point deltas.
+    // Atomically move the staged programs to `published` and record the publish batch snapshot
     setIsStageMutating(true);
     setPublishing(true);
+    persistStagedIds(stagedForCountIds.filter((id) => !idSet.has(id)));
+    persistPublishedBatches([...publishedBatchRecords, newBatchRecord]);
     queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
       (old ?? []).map((p) =>
         idSet.has(p.id)
@@ -698,23 +789,26 @@ export default function ResultTallyAndPublishScreen() {
         queryClient.setQueryData(liveStandingsQueryKey, null);
       }
       await invalidateAllResultCaches();
+      const nextCumulativeCount = publishedProgramsAll.length + programs.length;
       const label =
         programs.length === 1
           ? `"${programs[0].item_name}"`
           : `${res.published_count} programs`;
       const extraNote =
         res.manual_only_count > 0 && res.published_results_count === 0
-          ? ' (Marked published in Tally history; enter results in Programs to also display individual certificates.)'
-          : ' Public Leaderboard and Public Results are now updated live.';
+          ? ' (Saved as Published snapshot; enter results in Programs to also display individual certificates.)'
+          : ` Created Published snapshot "After ${nextCumulativeCount}" and updated the Public Leaderboard.`;
       setFeedbackBanner({
         tone: 'success',
-        message: `Published ${label} to the public!${extraNote}`,
+        message: `Published ${label}!${extraNote}`,
       });
     } catch (err: any) {
       if (previous) queryClient.setQueryData(queryKey, previous);
       if (previousLiveStandings !== undefined) {
         queryClient.setQueryData(liveStandingsQueryKey, previousLiveStandings);
       }
+      persistStagedIds(previousStagedIds);
+      persistPublishedBatches(previousBatchRecords);
       setFeedbackBanner({
         tone: 'error',
         message: err?.message || 'Could not publish scoreboard. Please try again.',
@@ -904,9 +998,9 @@ export default function ResultTallyAndPublishScreen() {
       {/* Header */}
       <View style={styles.leftHeader}>
         <View style={{ flex: 1, minWidth: 200 }}>
-          <Text style={styles.leftTitle}>Waiting List ({waitingProgramsAll.length})</Text>
+          <Text style={styles.leftTitle}>Waiting to Tally ({waitingProgramsAll.length})</Text>
           <Text style={styles.leftSubtitle}>
-            Saved &amp; uploaded results waiting to be added into the Active Tally.
+            Holding queue for completed &amp; saved programs before their points are counted.
           </Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -1071,7 +1165,7 @@ export default function ResultTallyAndPublishScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel={`Move ${selectedWaitingPrograms.length} selected programs to Tally Staging`}
+                accessibilityLabel={`Move ${selectedWaitingPrograms.length} selected programs to Tally`}
                 disabled={isActionInProgress}
                 onPress={() => void handleMoveProgramsToStaging(selectedWaitingPrograms)}
                 style={[styles.batchMoveBtn, isActionInProgress && styles.disabledBtn]}
@@ -1083,7 +1177,7 @@ export default function ResultTallyAndPublishScreen() {
                   <>
                     <ArrowRight size={14} color="#FFFFFF" />
                     <Text style={styles.batchMoveBtnText}>
-                      Stage Selected ({selectedWaitingPrograms.length})
+                      Move Selected to Tally ({selectedWaitingPrograms.length})
                     </Text>
                   </>
                 )}
@@ -1221,7 +1315,7 @@ export default function ResultTallyAndPublishScreen() {
 
                   <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityLabel={`Stage ${program.item_name} to Tally Staging`}
+                    accessibilityLabel={`Move ${program.item_name} to Tally`}
                     disabled={isActionInProgress}
                     onPress={() => void handleAddToTally(program)}
                     style={[styles.addToTallyBtn, isActionInProgress && styles.disabledBtn]}
@@ -1231,7 +1325,7 @@ export default function ResultTallyAndPublishScreen() {
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
                       <>
-                        <Text style={styles.addToTallyText}>Stage</Text>
+                        <Text style={styles.addToTallyText}>Move to Tally</Text>
                         <ArrowRight size={14} color="#FFFFFF" />
                       </>
                     )}
@@ -1463,182 +1557,306 @@ export default function ResultTallyAndPublishScreen() {
         </View>
       )}
 
-      {publishedProgramsAll.length > 0 && publishedTeamTotals.length > 0 && (
-        <View style={styles.stageScoresStripPublished} testID="published-stage-team-scores">
-          <View style={styles.stageScoresHead}>
-            <Text style={styles.stageScoresTitlePublished}>Published Stage Team Scores</Text>
-            <Text style={styles.stageScoresHintPublished}>Highest → Lowest</Text>
-          </View>
-          <View style={styles.stageScoresList}>
-            {publishedTeamTotals.map((t) => (
-              <View key={t.organisation_name} style={styles.stageScoreChipPublished}>
-                <Text style={styles.stageScoreRankPublished}>#{t.rank}</Text>
-                <Text style={styles.stageScoreTeam} numberOfLines={1}>
-                  {t.organisation_name}
-                </Text>
-                <Text style={[styles.stageScorePtsPublished, styles.tabularNum]}>
-                  {t.points} pts
-                </Text>
-              </View>
-            ))}
-          </View>
-        </View>
-      )}
-
       {publishedProgramsAll.length === 0 ? (
         <View style={styles.emptyCard}>
           <Globe size={24} color="#00854D" />
-          <Text style={styles.emptyTitle}>No programs published yet</Text>
+          <Text style={styles.emptyTitle}>No published scoreboard snapshots yet</Text>
           <Text style={styles.emptySub}>
-            Stage programs from the Waiting List into Tally Staging above, verify team totals, and click &ldquo;Publish Scoreboard&rdquo; to display them here.
+            Move programs from Waiting to Tally into the Tallying Workspace, click &ldquo;Stage&rdquo; to verify live team totals, and click &ldquo;Publish&rdquo; to create your first snapshot here.
           </Text>
         </View>
-      ) : filteredPublishedPrograms.length === 0 ? (
+      ) : filteredPublishedSnapshots.length === 0 ? (
         <View style={styles.emptyCard}>
           <Globe size={22} color="#64748B" />
           <Text style={styles.emptyTitle}>No published programs match your filter</Text>
           <Text style={styles.emptySub}>
-            Clear your search or choose All Categories to view all published programs.
+            Clear your search or choose All Categories to view all published snapshots.
           </Text>
         </View>
       ) : (
-        <View style={styles.publishedGrid}>
-          {filteredPublishedPrograms.map((program) => {
-            const publishOrder = publishedProgramsAll.findIndex((p) => p.id === program.id) + 1;
-            const isExpanded = expandedId === program.id;
+        <View style={styles.publishedSnapshotsList} testID="published-snapshots-list">
+          {filteredPublishedSnapshots.map((snapshot) => {
+            const publishedTimeLabel = snapshot.published_at
+              ? new Date(snapshot.published_at).toLocaleString(undefined, {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: 'numeric',
+                  minute: '2-digit',
+                })
+              : null;
 
             return (
               <View
-                key={program.id}
-                style={[
-                  styles.programCard,
-                  styles.programCardPublished,
-                  isSplitDesktop && styles.publishedGridCardDesktop,
-                ]}
-                testID={`published-program-${program.id}`}
+                key={snapshot.batch_id}
+                style={styles.publishedSnapshotCard}
+                testID={`published-snapshot-${snapshot.cumulative_program_count}`}
               >
-                <View style={styles.cardTop}>
-                  <View style={{ flex: 1, minWidth: 150 }}>
-                    <Text style={styles.programTitle} numberOfLines={2}>
-                      #{publishOrder} · {program.item_code ? `${program.item_code} · ` : ''}
-                      {program.item_name}
-                    </Text>
-                    <Text style={styles.programMeta}>
-                      {program.category_name} · {program.winner_count}{' '}
-                      {program.winner_count === 1 ? 'winner' : 'winners'} ·{' '}
-                      <Text style={styles.metaPtsStrong}>{program.total_points} pts</Text>
-                    </Text>
+                {/* Dynamic Cumulative Heading (e.g. "After 20", "After 25") */}
+                <View style={styles.snapshotHeader}>
+                  <View style={{ flex: 1, minWidth: 200 }}>
+                    <View style={styles.snapshotHeadingRow}>
+                      <View style={styles.snapshotHeadingPill}>
+                        <Trophy size={14} color="#FFFFFF" />
+                        <Text style={styles.snapshotHeadingText}>{snapshot.heading}</Text>
+                      </View>
+                      <Text style={styles.snapshotMetaText}>
+                        +{snapshot.batch_program_count}{' '}
+                        {snapshot.batch_program_count === 1 ? 'program' : 'programs'} in this batch
+                        {' · '}
+                        {snapshot.total_points} total pts
+                      </Text>
+                    </View>
+                    {publishedTimeLabel && (
+                      <Text style={styles.snapshotTimestamp}>
+                        Published {publishedTimeLabel}
+                      </Text>
+                    )}
                   </View>
 
                   <View style={styles.liveBadge}>
                     <View style={styles.liveDot} />
-                    <Text style={styles.liveBadgeText}>Live · Locked</Text>
+                    <Text style={styles.liveBadgeText}>Finalized Snapshot</Text>
                   </View>
                 </View>
 
-                {(() => {
-                  const teamScores = computeProgramTeamScoreSummary(program, orgsQuery.data ?? []);
-                  if (teamScores.length === 0) return null;
-                  return (
-                    <View style={styles.cardTeamScoresRow} testID={`published-team-scores-${program.id}`}>
-                      {teamScores.map((ts) => (
-                        <View key={ts.organisation_name} style={styles.cardTeamScorePill}>
-                          <Text style={styles.cardTeamScoreName} numberOfLines={1}>
-                            {ts.organisation_name}
+                {/* 1. Complete Team Scoreboard as of this Publish Event */}
+                <View
+                  style={styles.snapshotScoreboardWrap}
+                  testID={`snapshot-scoreboard-${snapshot.cumulative_program_count}`}
+                >
+                  <View style={styles.snapshotSubheaderRow}>
+                    <Text style={styles.snapshotSubheading}>
+                      Scoreboard ({snapshot.scoreboard.length}{' '}
+                      {snapshot.scoreboard.length === 1 ? 'team' : 'teams'})
+                    </Text>
+                    <Text style={styles.snapshotSubhint}>Finalized Rankings · Highest → Lowest</Text>
+                  </View>
+
+                  {snapshot.scoreboard.length === 0 ? (
+                    <Text style={styles.snapshotEmptyText}>
+                      No assigned team scores recorded in this snapshot.
+                    </Text>
+                  ) : (
+                    <View style={styles.snapshotTable}>
+                      <View style={styles.snapshotTableHead}>
+                        <Text style={[styles.snapshotTh, { width: 52 }]}>Rank</Text>
+                        <Text style={[styles.snapshotTh, { flex: 1 }]}>Team</Text>
+                        <Text style={[styles.snapshotTh, styles.tabularNum, { width: 84, textAlign: 'right' }]}>
+                          Batch +
+                        </Text>
+                        <Text style={[styles.snapshotTh, styles.tabularNum, { width: 92, textAlign: 'right' }]}>
+                          Total Pts
+                        </Text>
+                      </View>
+                      {snapshot.scoreboard.map((team) => (
+                        <View
+                          key={`${snapshot.batch_id}-${team.organisation_name}`}
+                          style={[
+                            styles.snapshotTableRow,
+                            team.rank === 1 && styles.snapshotTableRowFirst,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.snapshotRankCell,
+                              { width: 52 },
+                              team.rank === 1 && styles.snapshotRankFirst,
+                            ]}
+                          >
+                            #{team.rank}
                           </Text>
-                          <Text style={[styles.cardTeamScorePtsPublished, styles.tabularNum]}>
-                            +{ts.points}
+                          <Text style={[styles.snapshotTeamCell, { flex: 1 }]} numberOfLines={1}>
+                            {team.organisation_name}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.snapshotBatchGainCell,
+                              styles.tabularNum,
+                              { width: 84, textAlign: 'right' },
+                            ]}
+                          >
+                            {team.batch_points_added > 0 ? `+${team.batch_points_added}` : '—'}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.snapshotTotalCell,
+                              styles.tabularNum,
+                              { width: 92, textAlign: 'right' },
+                            ]}
+                          >
+                            {team.total_points}
                           </Text>
                         </View>
                       ))}
                     </View>
-                  );
-                })()}
-
-                <View style={styles.winnerLines}>
-                  {program.entries_json.slice(0, 3).map((e) => {
-                    const hasTeam = Boolean(e.organisation_name && !isPlaceholderTeamName(e.organisation_name));
-                    const displayParticipant =
-                      e.participant_name && !isPlaceholderTeamName(e.participant_name)
-                        ? e.participant_name
-                        : hasTeam
-                        ? e.organisation_name
-                        : 'Winner';
-                    return (
-                      <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
-                        <Text style={styles.winnerRank}>
-                          {e.rank > 0 ? `#${e.rank}` : '•'}
-                        </Text>{' '}
-                        {displayParticipant}
-                        {hasTeam && displayParticipant !== e.organisation_name
-                          ? ` (${e.organisation_name})`
-                          : ''}{' '}
-                        · <Text style={styles.winnerPts}>{e.points} pts</Text>
-                      </Text>
-                    );
-                  })}
-                  {program.entries_json.length > 3 && (
-                    <Text style={styles.moreText}>
-                      +{program.entries_json.length - 3} more winners
-                    </Text>
                   )}
                 </View>
 
-                <View style={styles.cardFooter}>
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={`View winners for ${program.item_name}`}
-                    onPress={() => setExpandedId(isExpanded ? null : program.id)}
-                    style={styles.subtleBtn}
-                  >
-                    <Text style={styles.subtleBtnText}>
-                      {isExpanded ? 'Hide Winners' : `View Winners (${program.winner_count})`}
-                    </Text>
-                    {isExpanded ? (
-                      <ChevronUp size={13} color="#475569" />
-                    ) : (
-                      <ChevronDown size={13} color="#475569" />
-                    )}
-                  </TouchableOpacity>
+                {/* 2. Included Programs in this Published Batch */}
+                <View
+                  style={styles.snapshotProgramsWrap}
+                  testID={`snapshot-programs-${snapshot.cumulative_program_count}`}
+                >
+                  <Text style={styles.snapshotSubheading}>
+                    Included Programs ({snapshot.included_programs.length})
+                  </Text>
 
-                  <View style={styles.lockedFooterBadge}>
-                    <CheckCircle2 size={13} color="#00854D" />
-                    <Text style={styles.lockedFooterText}>Locked on Public Leaderboard</Text>
+                  <View style={styles.publishedGrid}>
+                    {snapshot.included_programs.map((program) => {
+                      const publishOrder =
+                        publishedProgramsAll.findIndex((p) => p.id === program.id) + 1;
+                      const isExpanded = expandedId === program.id;
+
+                      return (
+                        <View
+                          key={program.id}
+                          style={[
+                            styles.programCard,
+                            styles.programCardPublished,
+                            isSplitDesktop && styles.publishedGridCardDesktop,
+                          ]}
+                          testID={`published-program-${program.id}`}
+                        >
+                          <View style={styles.cardTop}>
+                            <View style={{ flex: 1, minWidth: 150 }}>
+                              <Text style={styles.programTitle} numberOfLines={2}>
+                                #{publishOrder} · {program.item_code ? `${program.item_code} · ` : ''}
+                                {program.item_name}
+                              </Text>
+                              <Text style={styles.programMeta}>
+                                {program.category_name} · {program.winner_count}{' '}
+                                {program.winner_count === 1 ? 'winner' : 'winners'} ·{' '}
+                                <Text style={styles.metaPtsStrong}>{program.total_points} pts</Text>
+                              </Text>
+                            </View>
+
+                            <View style={styles.liveBadge}>
+                              <View style={styles.liveDot} />
+                              <Text style={styles.liveBadgeText}>Published</Text>
+                            </View>
+                          </View>
+
+                          {(() => {
+                            const teamScores = computeProgramTeamScoreSummary(
+                              program,
+                              orgsQuery.data ?? [],
+                            );
+                            if (teamScores.length === 0) return null;
+                            return (
+                              <View
+                                style={styles.cardTeamScoresRow}
+                                testID={`published-team-scores-${program.id}`}
+                              >
+                                {teamScores.map((ts) => (
+                                  <View key={ts.organisation_name} style={styles.cardTeamScorePill}>
+                                    <Text style={styles.cardTeamScoreName} numberOfLines={1}>
+                                      {ts.organisation_name}
+                                    </Text>
+                                    <Text style={[styles.cardTeamScorePtsPublished, styles.tabularNum]}>
+                                      +{ts.points}
+                                    </Text>
+                                  </View>
+                                ))}
+                              </View>
+                            );
+                          })()}
+
+                          <View style={styles.winnerLines}>
+                            {program.entries_json.slice(0, 3).map((e) => {
+                              const hasTeam = Boolean(
+                                e.organisation_name && !isPlaceholderTeamName(e.organisation_name),
+                              );
+                              const displayParticipant =
+                                e.participant_name && !isPlaceholderTeamName(e.participant_name)
+                                  ? e.participant_name
+                                  : hasTeam
+                                  ? e.organisation_name
+                                  : 'Winner';
+                              return (
+                                <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
+                                  <Text style={styles.winnerRank}>
+                                    {e.rank > 0 ? `#${e.rank}` : '•'}
+                                  </Text>{' '}
+                                  {displayParticipant}
+                                  {hasTeam && displayParticipant !== e.organisation_name
+                                    ? ` (${e.organisation_name})`
+                                    : ''}{' '}
+                                  · <Text style={styles.winnerPts}>{e.points} pts</Text>
+                                </Text>
+                              );
+                            })}
+                            {program.entries_json.length > 3 && (
+                              <Text style={styles.moreText}>
+                                +{program.entries_json.length - 3} more winners
+                              </Text>
+                            )}
+                          </View>
+
+                          <View style={styles.cardFooter}>
+                            <TouchableOpacity
+                              accessibilityRole="button"
+                              accessibilityLabel={`View winners for ${program.item_name}`}
+                              onPress={() => setExpandedId(isExpanded ? null : program.id)}
+                              style={styles.subtleBtn}
+                            >
+                              <Text style={styles.subtleBtnText}>
+                                {isExpanded
+                                  ? 'Hide Winners'
+                                  : `View Winners (${program.winner_count})`}
+                              </Text>
+                              {isExpanded ? (
+                                <ChevronUp size={13} color="#475569" />
+                              ) : (
+                                <ChevronDown size={13} color="#475569" />
+                              )}
+                            </TouchableOpacity>
+
+                            <View style={styles.lockedFooterBadge}>
+                              <CheckCircle2 size={13} color="#00854D" />
+                              <Text style={styles.lockedFooterText}>Locked</Text>
+                            </View>
+                          </View>
+
+                          {isExpanded && (
+                            <View style={styles.expandedTable}>
+                              {program.entries_json.map((e) => (
+                                <View key={e.id} style={styles.detailRow}>
+                                  <Text
+                                    style={[styles.vtd, { width: 38, fontFamily: 'Outfit_700Bold' }]}
+                                  >
+                                    {e.rank > 0 ? `#${e.rank}` : '—'}
+                                  </Text>
+                                  <Text style={[styles.vtd, { flex: 1.3 }]}>
+                                    {e.participant_name || '—'}
+                                    {e.chest_number ? ` (#${e.chest_number})` : ''}
+                                  </Text>
+                                  <Text style={[styles.vtd, { flex: 1 }]}>
+                                    {e.organisation_name &&
+                                    !isPlaceholderTeamName(e.organisation_name)
+                                      ? e.organisation_name
+                                      : '—'}
+                                  </Text>
+                                  <Text style={[styles.vtd, { width: 40, textAlign: 'center' }]}>
+                                    {e.grade || '—'}
+                                  </Text>
+                                  <Text
+                                    style={[
+                                      styles.vtd,
+                                      styles.tabularNum,
+                                      { width: 54, textAlign: 'right', fontFamily: 'Outfit_700Bold' },
+                                    ]}
+                                  >
+                                    {e.points} pts
+                                  </Text>
+                                </View>
+                              ))}
+                            </View>
+                          )}
+                        </View>
+                      );
+                    })}
                   </View>
                 </View>
-
-                {isExpanded && (
-                  <View style={styles.expandedTable}>
-                    {program.entries_json.map((e) => (
-                      <View key={e.id} style={styles.detailRow}>
-                        <Text style={[styles.vtd, { width: 38, fontFamily: 'Outfit_700Bold' }]}>
-                          {e.rank > 0 ? `#${e.rank}` : '—'}
-                        </Text>
-                        <Text style={[styles.vtd, { flex: 1.3 }]}>
-                          {e.participant_name || '—'}
-                          {e.chest_number ? ` (#${e.chest_number})` : ''}
-                        </Text>
-                        <Text style={[styles.vtd, { flex: 1 }]}>
-                          {e.organisation_name && !isPlaceholderTeamName(e.organisation_name)
-                            ? e.organisation_name
-                            : '—'}
-                        </Text>
-                        <Text style={[styles.vtd, { width: 40, textAlign: 'center' }]}>
-                          {e.grade || '—'}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.vtd,
-                            styles.tabularNum,
-                            { width: 54, textAlign: 'right', fontFamily: 'Outfit_700Bold' },
-                          ]}
-                        >
-                          {e.points} pts
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
               </View>
             );
           })}
@@ -1649,16 +1867,16 @@ export default function ResultTallyAndPublishScreen() {
 
   return (
     <View style={styles.page}>
-      {/* Clear 3-Step Coordinator Guide */}
+      {/* Clear 3-Stage Workflow Guide */}
       <View style={styles.stepsCard} testID="tally-steps-guide">
         <View style={styles.stepItem}>
           <View style={[styles.stepNum, activeStep === 1 && styles.stepNumActive]}>
             <Text style={[styles.stepNumText, activeStep === 1 && styles.stepNumTextActive]}>1</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.stepTitle}>Pick from Waiting List</Text>
+            <Text style={styles.stepTitle}>Waiting to Tally</Text>
             <Text style={styles.stepDesc}>
-              {waitingProgramsAll.length} waiting from Programs
+              {waitingProgramsAll.length} in holding queue
             </Text>
           </View>
         </View>
@@ -1672,11 +1890,11 @@ export default function ResultTallyAndPublishScreen() {
             </Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.stepTitle}>Check Live Team Points</Text>
+            <Text style={styles.stepTitle}>Tallying Workspace</Text>
             <Text style={styles.stepDesc}>
-              {activePrograms.length > 0
-                ? `+${projectedScoreboard.total_added_points} pts across ${projectedScoreboard.teams_gaining_points} teams`
-                : 'Updates live & supports rollback'}
+              {stagedProgramIdSet.size > 0
+                ? `${stagedProgramIdSet.size} staged (+${projectedScoreboard.total_added_points} pts live)`
+                : `${activePrograms.length} queued · click Stage to count`}
             </Text>
           </View>
         </View>
@@ -1688,9 +1906,10 @@ export default function ResultTallyAndPublishScreen() {
             <Text style={[styles.stepNumText, activeStep === 3 && styles.stepNumTextActive]}>3</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.stepTitle}>Publish to Published Area</Text>
+            <Text style={styles.stepTitle}>Published</Text>
             <Text style={styles.stepDesc}>
-              {publishedProgramsAll.length} already live on leaderboard
+              {publishedBatchSnapshots.length}{' '}
+              {publishedBatchSnapshots.length === 1 ? 'snapshot' : 'snapshots'} ({publishedProgramsAll.length} programs)
             </Text>
           </View>
         </View>
@@ -1738,7 +1957,7 @@ export default function ResultTallyAndPublishScreen() {
         </View>
       )}
 
-      {/* LIVE TEAM SCOREBOARD (Always Visible at Top: SUM(published + tally_staging), auto-sorted Highest -> Lowest) */}
+      {/* TALLYING WORKSPACE — A. LIVE SCOREBOARD (Always Visible at Top) */}
       <LiveTeamScoreboard
         activePrograms={activePrograms}
         allPrograms={allPrograms}
@@ -1750,26 +1969,26 @@ export default function ResultTallyAndPublishScreen() {
         onDownloadMilestoneCsv={handleDownloadMilestoneCsv}
       />
 
-      {/* AREA 1: Staging & Publishing Area (Waiting List + Staging Area) */}
+      {/* SECTION 1 (Waiting to Tally) + SECTION 2B/2C (Programs to Tally & Footer Publish) */}
       <View style={styles.sectionShellStaging} testID="staging-publishing-area">
         <View style={styles.sectionBanner}>
           <View style={{ flex: 1, minWidth: 220 }}>
             <View style={styles.sectionBadgeRow}>
               <View style={styles.sectionBadgeStaging}>
                 <Trophy size={12} color="#3730A3" />
-                <Text style={styles.sectionBadgeStagingText}>Staging &amp; Publishing Area</Text>
+                <Text style={styles.sectionBadgeStagingText}>Tallying Workspace</Text>
               </View>
               <Text style={styles.sectionCountText}>
-                {waitingProgramsAll.length} waiting · {activePrograms.length} staged
+                {waitingProgramsAll.length} waiting · {activePrograms.length} to tally ({stagedProgramIdSet.size} staged)
               </Text>
             </View>
             <Text style={styles.sectionSubtitle}>
-              Stage programs from the Waiting List into the Staging Area to preview live team standings, then click &ldquo;Publish Scoreboard&rdquo; to lock them in.
+              Move programs from Waiting to Tally into Programs to Tally, toggle &ldquo;Stage&rdquo; to preview live standings above, then click &ldquo;Publish&rdquo; at the bottom.
             </Text>
           </View>
         </View>
 
-        {/* Mobile / Narrow Pane Switcher inside Staging Area */}
+        {/* Mobile / Narrow Pane Switcher */}
         {!isSplitDesktop && (
           <View style={styles.mobileSwitchRow}>
             <TouchableOpacity
@@ -1785,7 +2004,7 @@ export default function ResultTallyAndPublishScreen() {
                   mobilePane === 'saved' && styles.mobileSwitchTextActive,
                 ]}
               >
-                Waiting List ({waitingProgramsAll.length})
+                Waiting to Tally ({waitingProgramsAll.length})
               </Text>
             </TouchableOpacity>
 
@@ -1805,19 +2024,20 @@ export default function ResultTallyAndPublishScreen() {
                   mobilePane === 'tally' && styles.mobileSwitchTextActive,
                 ]}
               >
-                Staging Area ({activePrograms.length})
+                Programs to Tally ({activePrograms.length})
               </Text>
             </TouchableOpacity>
           </View>
         )}
 
-        {/* Asymmetric Split Workspace (~42% Waiting List / ~58% Staging Area) */}
+        {/* Asymmetric Split Workspace (~42% Waiting to Tally / ~58% Programs to Tally) */}
         {isSplitDesktop ? (
           <View style={styles.splitWorkspace}>
             <View style={styles.leftPane}>{renderWaitingPane()}</View>
             <View style={styles.rightPane}>
               <ActiveTallyPanel
                 activePrograms={activePrograms}
+                stagedProgramIds={stagedProgramIdSet}
                 festivalTeams={orgsQuery.data ?? []}
                 tally={activeTally}
                 projected={projectedScoreboard}
@@ -1825,6 +2045,7 @@ export default function ResultTallyAndPublishScreen() {
                 busyId={busyId}
                 publishing={publishing}
                 isMutationBusy={isActionInProgress}
+                onToggleStageProgram={handleToggleStageProgram}
                 onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
                 onPublishPrograms={(list) => void handlePublishPrograms(list)}
                 onEditProgram={(p) => openModal('single', p)}
@@ -1838,6 +2059,7 @@ export default function ResultTallyAndPublishScreen() {
         ) : (
           <ActiveTallyPanel
             activePrograms={activePrograms}
+            stagedProgramIds={stagedProgramIdSet}
             festivalTeams={orgsQuery.data ?? []}
             tally={activeTally}
             projected={projectedScoreboard}
@@ -1845,6 +2067,7 @@ export default function ResultTallyAndPublishScreen() {
             busyId={busyId}
             publishing={publishing}
             isMutationBusy={isActionInProgress}
+            onToggleStageProgram={handleToggleStageProgram}
             onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
             onPublishPrograms={(list) => void handlePublishPrograms(list)}
             onEditProgram={(p) => openModal('single', p)}
@@ -2871,5 +3094,145 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit_600SemiBold',
     fontSize: 11.5,
     color: '#065F46',
+  },
+  publishedSnapshotsList: {
+    gap: 16,
+  },
+  publishedSnapshotCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    padding: 16,
+    gap: 14,
+  },
+  snapshotHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  snapshotHeadingRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 10,
+  },
+  snapshotHeadingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#00854D',
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  snapshotHeadingText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 15,
+    color: '#FFFFFF',
+  },
+  snapshotMetaText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12.5,
+    color: '#475569',
+  },
+  snapshotTimestamp: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 4,
+  },
+  snapshotScoreboardWrap: {
+    gap: 8,
+  },
+  snapshotSubheaderRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  snapshotSubheading: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: '#1E2433',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  snapshotSubhint: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 11.5,
+    color: '#065F46',
+  },
+  snapshotEmptyText: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12.5,
+    color: '#64748B',
+  },
+  snapshotTable: {
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  snapshotTableHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  snapshotTh: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11,
+    color: '#64748B',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  snapshotTableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+  },
+  snapshotTableRowFirst: {
+    backgroundColor: '#F0FDF9',
+  },
+  snapshotRankCell: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: '#475569',
+  },
+  snapshotRankFirst: {
+    color: '#B45309',
+  },
+  snapshotTeamCell: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 13,
+    color: '#1E2433',
+  },
+  snapshotBatchGainCell: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12.5,
+    color: '#00854D',
+  },
+  snapshotTotalCell: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13.5,
+    color: '#1E2433',
+  },
+  snapshotProgramsWrap: {
+    gap: 10,
+    paddingTop: 6,
   },
 });

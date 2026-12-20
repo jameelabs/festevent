@@ -13,6 +13,7 @@ import {
   computeMilestoneStandings,
   computeProgramTeamScoreSummary,
   computeProjectedTeamStandings,
+  computePublishedBatchSnapshots,
   computePublishedTeamStandings,
   computeStageTeamTotals,
   filterStagedPrograms,
@@ -1188,6 +1189,130 @@ test('computeLiveScoreboardStandings dynamically sums published + tally_staging,
       [1, 'Cordoba', 27, 0, 27],
       [2, 'Isfahan', 20, 0, 20],
       [3, 'Baghdad', 0, 0, 0],
+    ],
+  );
+});
+
+test('computeLiveScoreboardStandings respects activeStagedIds so unstaged tally programs wait until toggled Staged', () => {
+  const teams = [
+    { id: 'org-1', name: 'Isfahan' },
+    { id: 'org-2', name: 'Cordoba' },
+  ];
+  const pub = makeProgram({
+    id: 'p-pub',
+    item_id: 'i-pub',
+    workflow_stage: 'published',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: 'Ameen', organisation_id: 'org-1', organisation_name: 'Isfahan', grade: 'A+', points: 10 },
+    ],
+  });
+  const inTallyUnstaged = makeProgram({
+    id: 'p-tally-1',
+    item_id: 'i-t1',
+    workflow_stage: 'tally_staging',
+    entries_json: [
+      { id: 'e2', rank: 1, participant_name: 'Nafih', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'A+', points: 25 },
+    ],
+  });
+
+  // Moved to Tallying workspace, NOT toggled Staged yet -> points NOT counted
+  const beforeToggle = computeLiveScoreboardStandings([pub, inTallyUnstaged], teams, [], new Set());
+  assert.deepEqual(
+    beforeToggle.rows.map((r) => [r.projected_rank, r.organisation_name, r.projected_points]),
+    [
+      [1, 'Isfahan', 10],
+      [2, 'Cordoba', 0],
+    ],
+  );
+
+  // Toggled Stage -> Staged -> Cordoba climbs to #1 immediately
+  const afterToggle = computeLiveScoreboardStandings(
+    [pub, inTallyUnstaged],
+    teams,
+    [],
+    new Set(['p-tally-1']),
+  );
+  assert.deepEqual(
+    afterToggle.rows.map((r) => [r.projected_rank, r.organisation_name, r.projected_points]),
+    [
+      [1, 'Cordoba', 25],
+      [2, 'Isfahan', 10],
+    ],
+  );
+});
+
+test('computePublishedBatchSnapshots builds cumulative After N headings with finalized scoreboards and included batch programs', () => {
+  const teams = [
+    { id: 'org-1', name: 'Isfahan' },
+    { id: 'org-2', name: 'Cordoba' },
+    { id: 'org-3', name: 'Baghdad' },
+  ];
+
+  // Batch 1: 2 programs published at 10:00:00Z
+  const b1p1 = makeProgram({
+    id: 'b1-p1',
+    item_name: 'Arabic Speech',
+    workflow_stage: 'published',
+    reconciled_at: '2026-12-20T10:00:00.000Z',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: 'Ameen', organisation_id: 'org-1', organisation_name: 'Isfahan', grade: 'A+', points: 15 },
+    ],
+  });
+  const b1p2 = makeProgram({
+    id: 'b1-p2',
+    item_name: 'Essay Writing',
+    workflow_stage: 'published',
+    reconciled_at: '2026-12-20T10:00:00.000Z',
+    entries_json: [
+      { id: 'e2', rank: 1, participant_name: 'Nafih', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'A+', points: 10 },
+    ],
+  });
+
+  // Batch 2: 1 program published at 10:15:00Z (Cordoba overtakes Isfahan!)
+  const b2p1 = makeProgram({
+    id: 'b2-p1',
+    item_name: 'Group Song',
+    workflow_stage: 'published',
+    reconciled_at: '2026-12-20T10:15:00.000Z',
+    entries_json: [
+      { id: 'e3', rank: 1, participant_name: 'Cordoba Choir', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'A+', points: 20 },
+    ],
+  });
+
+  const snapshots = computePublishedBatchSnapshots([b1p1, b1p2, b2p1], teams);
+  assert.equal(snapshots.length, 2);
+
+  // Newest first: "After 3"
+  assert.equal(snapshots[0].heading, 'After 3');
+  assert.equal(snapshots[0].cumulative_program_count, 3);
+  assert.equal(snapshots[0].batch_program_count, 1);
+  assert.deepEqual(
+    snapshots[0].included_programs.map((p) => p.item_name),
+    ['Group Song'],
+  );
+  assert.deepEqual(
+    snapshots[0].scoreboard.map((r) => [r.rank, r.organisation_name, r.total_points, r.batch_points_added]),
+    [
+      [1, 'Cordoba', 30, 20],
+      [2, 'Isfahan', 15, 0],
+      [3, 'Baghdad', 0, 0],
+    ],
+  );
+
+  // Earlier snapshot: "After 2"
+  assert.equal(snapshots[1].heading, 'After 2');
+  assert.equal(snapshots[1].cumulative_program_count, 2);
+  assert.equal(snapshots[1].batch_program_count, 2);
+  assert.deepEqual(
+    snapshots[1].included_programs.map((p) => p.item_name),
+    ['Arabic Speech', 'Essay Writing'],
+  );
+  assert.deepEqual(
+    snapshots[1].scoreboard.map((r) => [r.rank, r.organisation_name, r.total_points]),
+    [
+      [1, 'Isfahan', 15],
+      [2, 'Cordoba', 10],
+      [3, 'Baghdad', 0],
     ],
   );
 });

@@ -123,15 +123,15 @@ export function LiveTeamScoreboard({
         <View style={{ flex: 1, minWidth: 220 }}>
           <View style={styles.titleRow}>
             <Trophy size={18} color="#00854D" />
-            <Text style={styles.panelTitle}>Live Team Scoreboard</Text>
+            <Text style={styles.panelTitle}>Live Scoreboard</Text>
             <View style={styles.sortOrderBadge}>
               <Text style={styles.sortOrderBadgeText}>Highest → Lowest</Text>
             </View>
           </View>
           <Text style={styles.panelSubtitle}>
-            {activePrograms.length > 0
-              ? `Live sum of Published (${projected.total_current_points} pts) + Staged (+${projected.total_added_points} pts from ${activePrograms.length} ${activePrograms.length === 1 ? 'program' : 'programs'}) = ${projected.total_projected_points} total pts.`
-              : `Live sum of Published + Staged results (${projected.total_current_points} published pts). Stage programs from the Waiting List to preview live rank changes.`}
+            {projected.programs_in_tally > 0
+              ? `Published (${projected.total_current_points} pts) + Staged (+${projected.total_added_points} pts from ${projected.programs_in_tally} ${projected.programs_in_tally === 1 ? 'program' : 'programs'}) = ${projected.total_projected_points} total pts.`
+              : `Published: ${projected.total_current_points} pts. Click "Stage" on any program in Programs to Tally below to add its points and re-sort rankings live.`}
           </Text>
         </View>
 
@@ -588,6 +588,7 @@ export function LiveTeamScoreboard({
 
 interface ActiveTallyPanelProps {
   activePrograms: StagedProgramResult[];
+  stagedProgramIds: ReadonlySet<string>;
   festivalTeams?: FestivalTeamOption[];
   tally: ActiveTallyComputation;
   projected: ProjectedScoreboardResult;
@@ -595,6 +596,7 @@ interface ActiveTallyPanelProps {
   busyId: string | null;
   publishing: boolean;
   isMutationBusy?: boolean;
+  onToggleStageProgram: (program: StagedProgramResult) => void;
   onReturnToWaiting: (program: StagedProgramResult) => void;
   onPublishPrograms: (programs: StagedProgramResult[]) => void;
   onEditProgram: (program: StagedProgramResult) => void;
@@ -604,6 +606,7 @@ interface ActiveTallyPanelProps {
 
 export function ActiveTallyPanel({
   activePrograms,
+  stagedProgramIds,
   festivalTeams,
   tally,
   projected,
@@ -611,6 +614,7 @@ export function ActiveTallyPanel({
   busyId,
   publishing,
   isMutationBusy = false,
+  onToggleStageProgram,
   onReturnToWaiting,
   onPublishPrograms,
   onEditProgram,
@@ -621,193 +625,106 @@ export function ActiveTallyPanel({
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
 
+  const stagedPrograms = useMemo(
+    () => activePrograms.filter((p) => stagedProgramIds.has(p.id)),
+    [activePrograms, stagedProgramIds],
+  );
+  const unstagedProgramsCount = activePrograms.length - stagedPrograms.length;
+
   const anyRequestInProgress = isMutationBusy || publishing || busyId !== null;
-  const isPublishDisabled = activePrograms.length === 0 || anyRequestInProgress;
+  const isPublishDisabled = stagedPrograms.length === 0 || anyRequestInProgress;
 
   const confirmSummary = useMemo(
     () =>
-      confirmPublishOpen && activePrograms.length > 0
-        ? buildPublishConfirmationSummary(activePrograms, baselineTeams)
+      confirmPublishOpen && stagedPrograms.length > 0
+        ? buildPublishConfirmationSummary(stagedPrograms, baselineTeams)
         : '',
-    [confirmPublishOpen, activePrograms, baselineTeams],
+    [confirmPublishOpen, stagedPrograms, baselineTeams],
   );
 
   return (
     <View style={styles.container} testID="active-tally-section">
-      {/* Staging Area Header Bar with Single Publish Scoreboard Button */}
+      {/* Programs to Tally Header */}
       <View style={styles.panelHeader}>
         <View style={{ flex: 1, minWidth: 200 }}>
           <View style={styles.titleRow}>
-            <Trophy size={18} color="#00854D" />
-            <Text style={styles.panelTitle}>Staging Area ({activePrograms.length})</Text>
+            <Trophy size={18} color="#0073EA" />
+            <Text style={styles.panelTitle}>Programs to Tally ({activePrograms.length})</Text>
+            {stagedPrograms.length > 0 && (
+              <View style={styles.stagedCountPill}>
+                <Text style={styles.stagedCountPillText}>
+                  {stagedPrograms.length} Staged
+                </Text>
+              </View>
+            )}
           </View>
           <Text style={styles.panelSubtitle}>
             {activePrograms.length > 0
-              ? `${activePrograms.length} ${activePrograms.length === 1 ? 'program' : 'programs'} staged (+${projected.total_added_points} pts). Unstage any row to deduct its points, or click "Publish Scoreboard" to lock all staged results live.`
-              : 'No programs staged yet. Click "Stage" on Waiting List rows to preview live team totals above before publishing.'}
+              ? `${stagedPrograms.length} of ${activePrograms.length} staged (+${projected.total_added_points} pts in Live Scoreboard). Toggle "Stage" / "Staged" to test standings, or return unstaged programs to Waiting to Tally.`
+              : 'Click "Move to Tally" on programs in Waiting to Tally to queue them here, then click "Stage" to count their points in the Live Scoreboard.'}
           </Text>
         </View>
 
-        <View style={styles.headerActions}>
+        {activePrograms.length > 0 && unstagedProgramsCount > 0 && !confirmClearAll && (
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel={
-              activePrograms.length > 0
-                ? `Publish Scoreboard (${activePrograms.length} Staged)`
-                : 'Publish Scoreboard (no staged programs)'
-            }
-            accessibilityState={{ disabled: isPublishDisabled }}
-            disabled={isPublishDisabled}
+            accessibilityLabel="Move all unstaged programs back to Waiting to Tally"
+            disabled={anyRequestInProgress}
             onPress={() => {
-              if (isPublishDisabled) return;
-              setConfirmClearAll(false);
-              setConfirmPublishOpen(true);
+              setConfirmPublishOpen(false);
+              setConfirmClearAll(true);
             }}
-            style={[styles.publishAllBtn, isPublishDisabled && styles.disabledBtn]}
-            testID="publish-all-tally-btn"
+            style={[styles.quietBtn, anyRequestInProgress && styles.disabledBtn]}
           >
-            {publishing ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <>
-                <Globe size={15} color="#FFFFFF" />
-                <Text style={styles.publishAllBtnText}>
-                  {activePrograms.length > 0
-                    ? `Publish Scoreboard (${activePrograms.length})`
-                    : 'Publish Scoreboard'}
-                </Text>
-              </>
-            )}
+            <RotateCcw size={13} color="#475569" />
+            <Text style={styles.quietBtnText}>Return All to Waiting</Text>
           </TouchableOpacity>
-        </View>
+        )}
       </View>
 
-      {/* Inline Atomic Publish Confirmation Panel */}
-      {confirmPublishOpen && activePrograms.length > 0 && (
-        <View style={styles.publishConfirmCard} testID="publish-confirm-box">
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
-            <View style={styles.publishConfirmIcon}>
-              <Globe size={17} color="#00854D" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.publishConfirmTitle}>
-                Publish all {activePrograms.length} staged{' '}
-                {activePrograms.length === 1 ? 'program' : 'programs'} to the public leaderboard?
-              </Text>
-              <Text style={styles.publishConfirmText}>{confirmSummary}</Text>
-            </View>
-          </View>
-          <View style={styles.publishConfirmActions}>
+      {confirmClearAll && activePrograms.length > 0 && (
+        <View style={styles.confirmStrip}>
+          <Text style={styles.confirmText}>
+            Move all {activePrograms.length} programs in this workspace back to Waiting to Tally? Your saved marks will not be deleted.
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Cancel publish"
               disabled={anyRequestInProgress}
-              onPress={() => setConfirmPublishOpen(false)}
-              style={[styles.cancelBtn, anyRequestInProgress && styles.disabledBtn]}
+              onPress={() => setConfirmClearAll(false)}
+              style={styles.cancelBtn}
             >
-              <Text style={styles.cancelBtnText}>Not Yet</Text>
+              <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Confirm and Publish Scoreboard"
-              disabled={isPublishDisabled}
+              disabled={anyRequestInProgress}
               onPress={() => {
-                if (isPublishDisabled) return;
-                setConfirmPublishOpen(false);
-                onPublishPrograms(activePrograms);
+                if (anyRequestInProgress) return;
+                setConfirmClearAll(false);
+                onReturnAllToWaiting();
               }}
-              style={[styles.confirmPublishBtn, isPublishDisabled && styles.disabledBtn]}
-              testID="confirm-publish-live-btn"
+              style={[styles.warnProceedBtn, anyRequestInProgress && styles.disabledBtn]}
             >
-              {publishing ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <>
-                  <CheckCircle2 size={14} color="#FFFFFF" />
-                  <Text style={styles.confirmPublishBtnText}>Confirm &amp; Publish Scoreboard</Text>
-                </>
-              )}
+              <Text style={styles.warnProceedText}>Move All Back</Text>
             </TouchableOpacity>
           </View>
         </View>
       )}
 
-      {/* Staged Programs List (`tally_staging`) */}
+      {/* Programs to Tally List */}
       <View style={styles.programsSection}>
-        <View style={styles.programsHeader}>
-          <Text style={styles.sectionHeading}>
-            Staged Programs ({activePrograms.length})
-          </Text>
-          {activePrograms.length > 0 && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Download Tally Sheet CSV"
-                onPress={onExportCsv}
-                style={styles.quietBtn}
-              >
-                <Download size={13} color="#475569" />
-                <Text style={styles.quietBtnText}>Download Sheet</Text>
-              </TouchableOpacity>
-              {!confirmClearAll && (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel="Unstage all programs back to Waiting List"
-                  disabled={anyRequestInProgress}
-                  onPress={() => {
-                    setConfirmPublishOpen(false);
-                    setConfirmClearAll(true);
-                  }}
-                  style={[styles.quietBtn, anyRequestInProgress && styles.disabledBtn]}
-                >
-                  <RotateCcw size={13} color="#475569" />
-                  <Text style={styles.quietBtnText}>Unstage All</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
-        </View>
-
-        {confirmClearAll && activePrograms.length > 0 && (
-          <View style={styles.confirmStrip}>
-            <Text style={styles.confirmText}>
-              Unstage all {activePrograms.length} programs back to Waiting List? Your saved results will not be deleted.
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TouchableOpacity
-                accessibilityRole="button"
-                disabled={anyRequestInProgress}
-                onPress={() => setConfirmClearAll(false)}
-                style={styles.cancelBtn}
-              >
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                accessibilityRole="button"
-                disabled={anyRequestInProgress}
-                onPress={() => {
-                  if (anyRequestInProgress) return;
-                  setConfirmClearAll(false);
-                  onReturnAllToWaiting();
-                }}
-                style={[styles.warnProceedBtn, anyRequestInProgress && styles.disabledBtn]}
-              >
-                <Text style={styles.warnProceedText}>Unstage All</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-
         {activePrograms.length === 0 ? (
           <View style={styles.emptyTallyHint}>
             <Text style={styles.emptyTallyHintText}>
-              Click <Text style={{ fontFamily: 'Outfit_700Bold', color: '#0073EA' }}>Stage →</Text> on any program in the Waiting List to move it here. Watch the Live Team Scoreboard recalculate and re-sort above, then click <Text style={{ fontFamily: 'Outfit_700Bold', color: '#00854D' }}>Publish Scoreboard</Text> when satisfied.
+              Click <Text style={{ fontFamily: 'Outfit_700Bold', color: '#0073EA' }}>Move to Tally →</Text> on any program in <Text style={{ fontFamily: 'Outfit_700Bold' }}>Waiting to Tally</Text>. Then click <Text style={{ fontFamily: 'Outfit_700Bold', color: '#0073EA' }}>Stage</Text> to add its points to the Live Scoreboard and <Text style={{ fontFamily: 'Outfit_700Bold', color: '#00854D' }}>Publish</Text> at the bottom when ready.
             </Text>
           </View>
         ) : (
           <View style={{ gap: 10 }}>
             {activePrograms.map((program) => {
               const isExpanded = expandedProgramId === program.id;
+              const isStaged = stagedProgramIds.has(program.id);
               const issues = (tally.issuesByProgramId[program.id] ?? []).filter(
                 (i) => i.code !== 'FLAGGED',
               );
@@ -816,14 +733,20 @@ export function ActiveTallyPanel({
               return (
                 <View
                   key={program.id}
-                  style={styles.programCard}
+                  style={[styles.programCard, isStaged && styles.programCardStaged]}
                   testID={`active-program-${program.id}`}
                 >
                   <View style={styles.programTop}>
                     <View style={{ flex: 1, minWidth: 160 }}>
                       <View style={styles.programTitleBadgeRow}>
-                        <View style={styles.stagedBadge}>
-                          <Text style={styles.stagedBadgeText}>Staged</Text>
+                        <View style={isStaged ? styles.stagedBadgeActive : styles.readyToStageBadge}>
+                          <Text
+                            style={
+                              isStaged ? styles.stagedBadgeActiveText : styles.readyToStageBadgeText
+                            }
+                          >
+                            {isStaged ? 'Staged' : 'Unstaged'}
+                          </Text>
                         </View>
                         <Text style={[styles.programName, { flex: 1 }]} numberOfLines={2}>
                           {program.item_code ? `${program.item_code} · ` : ''}
@@ -839,26 +762,34 @@ export function ActiveTallyPanel({
                       </Text>
                     </View>
 
+                    {/* Primary Stage / Staged Toggle Button */}
                     <TouchableOpacity
                       accessibilityRole="button"
-                      accessibilityLabel={`Unstage ${program.item_name} back to Waiting List`}
-                      accessibilityState={{ disabled: anyRequestInProgress }}
+                      accessibilityLabel={
+                        isStaged
+                          ? `Staged — click to unstage ${program.item_name}`
+                          : `Stage ${program.item_name} into Live Scoreboard`
+                      }
+                      accessibilityState={{ selected: isStaged, disabled: anyRequestInProgress }}
                       disabled={anyRequestInProgress}
                       onPress={() => {
                         if (anyRequestInProgress) return;
                         setConfirmPublishOpen(false);
-                        onReturnToWaiting(program);
+                        onToggleStageProgram(program);
                       }}
-                      style={[styles.removeBtn, anyRequestInProgress && styles.disabledBtn]}
-                      testID={`return-to-waiting-${program.id}`}
+                      style={[
+                        isStaged ? styles.stagedToggleBtn : styles.stageToggleBtn,
+                        anyRequestInProgress && styles.disabledBtn,
+                      ]}
+                      testID={`toggle-stage-${program.id}`}
                     >
-                      {isRowSpinning ? (
-                        <ActivityIndicator size="small" color="#475569" />
-                      ) : (
+                      {isStaged ? (
                         <>
-                          <ArrowLeft size={13} color="#475569" />
-                          <Text style={styles.removeBtnText}>Unstage</Text>
+                          <CheckCircle2 size={14} color="#FFFFFF" />
+                          <Text style={styles.stagedToggleText}>Staged</Text>
                         </>
+                      ) : (
+                        <Text style={styles.stageToggleText}>Stage</Text>
                       )}
                     </TouchableOpacity>
                   </View>
@@ -929,9 +860,9 @@ export function ActiveTallyPanel({
                     )}
                   </View>
 
-                  {/* Bottom Action Strip */}
+                  {/* Bottom Action Strip (Revert to Waiting to Tally available on unstaged programs) */}
                   <View style={styles.cardFooter}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <TouchableOpacity
                         accessibilityRole="button"
                         accessibilityLabel={`View winners for ${program.item_name}`}
@@ -959,6 +890,31 @@ export function ActiveTallyPanel({
                         <Text style={styles.quietBtnText}>Edit</Text>
                       </TouchableOpacity>
                     </View>
+
+                    {!isStaged && (
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Move ${program.item_name} back to Waiting to Tally`}
+                        accessibilityState={{ disabled: anyRequestInProgress }}
+                        disabled={anyRequestInProgress}
+                        onPress={() => {
+                          if (anyRequestInProgress) return;
+                          setConfirmPublishOpen(false);
+                          onReturnToWaiting(program);
+                        }}
+                        style={[styles.removeBtn, anyRequestInProgress && styles.disabledBtn]}
+                        testID={`return-to-waiting-${program.id}`}
+                      >
+                        {isRowSpinning ? (
+                          <ActivityIndicator size="small" color="#475569" />
+                        ) : (
+                          <>
+                            <ArrowLeft size={13} color="#475569" />
+                            <Text style={styles.removeBtnText}>Move back to Waiting to Tally</Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    )}
                   </View>
 
                   {/* Expanded Full Winner Table */}
@@ -1008,6 +964,116 @@ export function ActiveTallyPanel({
             })}
           </View>
         )}
+      </View>
+
+      {/* Inline Atomic Publish Confirmation Panel */}
+      {confirmPublishOpen && stagedPrograms.length > 0 && (
+        <View style={styles.publishConfirmCard} testID="publish-confirm-box">
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+            <View style={styles.publishConfirmIcon}>
+              <Globe size={17} color="#00854D" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.publishConfirmTitle}>
+                Publish {stagedPrograms.length} staged{' '}
+                {stagedPrograms.length === 1 ? 'program' : 'programs'} to the official leaderboard?
+              </Text>
+              <Text style={styles.publishConfirmText}>{confirmSummary}</Text>
+            </View>
+          </View>
+          <View style={styles.publishConfirmActions}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Cancel publish"
+              disabled={anyRequestInProgress}
+              onPress={() => setConfirmPublishOpen(false)}
+              style={[styles.cancelBtn, anyRequestInProgress && styles.disabledBtn]}
+            >
+              <Text style={styles.cancelBtnText}>Not Yet</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Confirm and Publish"
+              disabled={isPublishDisabled}
+              onPress={() => {
+                if (isPublishDisabled) return;
+                setConfirmPublishOpen(false);
+                onPublishPrograms(stagedPrograms);
+              }}
+              style={[styles.confirmPublishBtn, isPublishDisabled && styles.disabledBtn]}
+              testID="confirm-publish-live-btn"
+            >
+              {publishing ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <CheckCircle2 size={14} color="#FFFFFF" />
+                  <Text style={styles.confirmPublishBtnText}>Confirm &amp; Publish</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {/* Publishing Action Footer */}
+      <View style={styles.publishFooterBar} testID="tally-publish-footer">
+        <View style={{ flex: 1, minWidth: 180 }}>
+          <Text style={styles.publishFooterTitle}>
+            {stagedPrograms.length > 0
+              ? `${stagedPrograms.length} staged ${stagedPrograms.length === 1 ? 'program' : 'programs'} ready to publish`
+              : 'No programs staged yet'}
+          </Text>
+          <Text style={styles.publishFooterSub}>
+            {stagedPrograms.length > 0
+              ? `+${projected.total_added_points} pts will be finalized into a new Published scoreboard snapshot.`
+              : 'Click "Stage" on verified programs above to count them and enable Publish.'}
+          </Text>
+        </View>
+
+        <View style={styles.publishFooterActions}>
+          {activePrograms.length > 0 && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Download List CSV"
+              onPress={onExportCsv}
+              style={styles.downloadListBtn}
+              testID="download-tally-list-btn"
+            >
+              <Download size={14} color="#334155" />
+              <Text style={styles.downloadListBtnText}>Download List</Text>
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={
+              stagedPrograms.length > 0
+                ? `Publish ${stagedPrograms.length} staged programs`
+                : 'Publish (no staged programs)'
+            }
+            accessibilityState={{ disabled: isPublishDisabled }}
+            disabled={isPublishDisabled}
+            onPress={() => {
+              if (isPublishDisabled) return;
+              setConfirmClearAll(false);
+              setConfirmPublishOpen(true);
+            }}
+            style={[styles.publishAllBtn, isPublishDisabled && styles.disabledBtn]}
+            testID="publish-all-tally-btn"
+          >
+            {publishing ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <Globe size={15} color="#FFFFFF" />
+                <Text style={styles.publishAllBtnText}>
+                  {stagedPrograms.length > 0 ? `Publish (${stagedPrograms.length})` : 'Publish'}
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -1873,5 +1939,124 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit_700Bold',
     fontSize: 11.5,
     color: '#00854D',
+  },
+  stagedCountPill: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 2,
+  },
+  stagedCountPillText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#065F46',
+  },
+  programCardStaged: {
+    borderColor: '#6EE7B7',
+    backgroundColor: '#F0FDF9',
+  },
+  readyToStageBadge: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  readyToStageBadgeText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 10.5,
+    color: '#475569',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  stagedBadgeActive: {
+    backgroundColor: '#DCFCE7',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  stagedBadgeActiveText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 10.5,
+    color: '#065F46',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  stageToggleBtn: {
+    height: 36,
+    minWidth: 88,
+    paddingHorizontal: 14,
+    borderRadius: 9,
+    backgroundColor: '#0073EA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  stageToggleText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: '#FFFFFF',
+  },
+  stagedToggleBtn: {
+    height: 36,
+    minWidth: 96,
+    paddingHorizontal: 14,
+    borderRadius: 9,
+    backgroundColor: '#00854D',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  stagedToggleText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: '#FFFFFF',
+  },
+  publishFooterBar: {
+    marginTop: 4,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#E6E9EF',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  publishFooterTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13.5,
+    color: '#1E2433',
+  },
+  publishFooterSub: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12,
+    color: '#5C667A',
+    marginTop: 2,
+  },
+  publishFooterActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  downloadListBtn: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  downloadListBtnText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: '#334155',
   },
 });

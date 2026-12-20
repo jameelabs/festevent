@@ -2680,10 +2680,15 @@ export function computeLiveScoreboardStandings(
   programs: StagedProgramResult[],
   allFestivalTeams?: FestivalTeamOption[],
   fallbackBaselineTeams?: PublicBaselineTeam[],
+  activeStagedIds?: ReadonlySet<string>,
 ): ProjectedScoreboardResult {
   const safePrograms = Array.isArray(programs) ? programs : [];
   const publishedPrograms = safePrograms.filter((p) => isPublishedStage(p.workflow_stage));
-  const stagingPrograms = safePrograms.filter((p) => isStagingStage(p.workflow_stage));
+  const stagingPrograms = safePrograms.filter(
+    (p) =>
+      isStagingStage(p.workflow_stage) &&
+      (activeStagedIds === undefined || activeStagedIds.has(p.id)),
+  );
 
   const teamNameById = buildTeamNameById(allFestivalTeams, fallbackBaselineTeams);
 
@@ -2897,6 +2902,267 @@ export function computeLiveScoreboardStandings(
     current_leader: currentLeader,
     projected_leader: projectedLeader,
   };
+}
+
+export interface PublishedBatchRecord {
+  id: string;
+  published_at: string;
+  program_ids: string[];
+}
+
+export interface PublishedBatchTeamRow {
+  rank: number;
+  organisation_id: string | null;
+  organisation_name: string;
+  total_points: number;
+  batch_points_added: number;
+  first_count: number;
+  second_count: number;
+  third_count: number;
+  program_count: number;
+}
+
+export interface PublishedBatchSnapshot {
+  batch_id: string;
+  batch_index: number;
+  heading: string;
+  cumulative_program_count: number;
+  batch_program_count: number;
+  published_at: string;
+  total_points: number;
+  batch_points_added: number;
+  scoreboard: PublishedBatchTeamRow[];
+  included_programs: StagedProgramResult[];
+}
+
+function parseIsoTimestampMs(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * Groups finalized `published` programs into chronological publish batches and builds
+ * cumulative scoreboard snapshots with dynamic headings like "After 20", "After 25".
+ * Returns snapshots ordered newest-first so the latest publish event appears at the top.
+ */
+export function computePublishedBatchSnapshots(
+  programs: StagedProgramResult[],
+  allFestivalTeams?: FestivalTeamOption[],
+  explicitBatches?: PublishedBatchRecord[],
+): PublishedBatchSnapshot[] {
+  const publishedOnly = (Array.isArray(programs) ? programs : []).filter((p) =>
+    isPublishedStage(p.workflow_stage),
+  );
+  if (publishedOnly.length === 0) return [];
+
+  const chronological = [...publishedOnly].sort((a, b) => {
+    const aTime = String(a.reconciled_at || a.updated_at || a.created_at || '');
+    const bTime = String(b.reconciled_at || b.updated_at || b.created_at || '');
+    if (aTime !== bTime) return aTime.localeCompare(bTime);
+    if (a.tally_order !== b.tally_order) return a.tally_order - b.tally_order;
+    return a.item_name.localeCompare(b.item_name);
+  });
+
+  // Map program ID -> explicit batch metadata when tracked locally
+  const explicitByProgId = new Map<string, PublishedBatchRecord>();
+  for (const rec of explicitBatches ?? []) {
+    if (!rec?.id || !Array.isArray(rec.program_ids)) continue;
+    for (const pid of rec.program_ids) {
+      if (pid) explicitByProgId.set(pid, rec);
+    }
+  }
+
+  interface RawBatchGroup {
+    id: string;
+    published_at: string;
+    anchor_ms: number | null;
+    explicit_id: string | null;
+    programs: StagedProgramResult[];
+  }
+
+  const BATCH_WINDOW_MS = 5000;
+  const groups: RawBatchGroup[] = [];
+  const explicitGroupIndex = new Map<string, number>();
+
+  for (const prog of chronological) {
+    const explicit = explicitByProgId.get(prog.id) ?? null;
+    if (explicit) {
+      const existingIdx = explicitGroupIndex.get(explicit.id);
+      if (existingIdx !== undefined) {
+        groups[existingIdx].programs.push(prog);
+        continue;
+      }
+      const ts = explicit.published_at || prog.reconciled_at || prog.updated_at || prog.created_at || '';
+      explicitGroupIndex.set(explicit.id, groups.length);
+      groups.push({
+        id: explicit.id,
+        published_at: ts,
+        anchor_ms: parseIsoTimestampMs(ts),
+        explicit_id: explicit.id,
+        programs: [prog],
+      });
+      continue;
+    }
+
+    const ts = prog.reconciled_at || prog.updated_at || prog.created_at || '';
+    const tsMs = parseIsoTimestampMs(ts);
+    const last = groups[groups.length - 1];
+
+    const canMergeWithLast =
+      Boolean(last) &&
+      !last.explicit_id &&
+      ((ts && ts === last.published_at) ||
+        (tsMs !== null &&
+          last.anchor_ms !== null &&
+          Math.abs(tsMs - last.anchor_ms) <= BATCH_WINDOW_MS) ||
+        (!ts && !last.published_at));
+
+    if (canMergeWithLast) {
+      last.programs.push(prog);
+    } else {
+      groups.push({
+        id: `batch-${groups.length + 1}-${ts || prog.id}`,
+        published_at: ts,
+        anchor_ms: tsMs,
+        explicit_id: null,
+        programs: [prog],
+      });
+    }
+  }
+
+  const teamNameById = buildTeamNameById(allFestivalTeams);
+  const cumulativePrograms: StagedProgramResult[] = [];
+  const snapshots: PublishedBatchSnapshot[] = [];
+
+  for (let idx = 0; idx < groups.length; idx++) {
+    const group = groups[idx];
+    cumulativePrograms.push(...group.programs);
+    const cumulativeCount = cumulativePrograms.length;
+
+    interface WorkingBatchTeam {
+      organisation_id: string | null;
+      organisation_name: string;
+      total_points: number;
+      batch_points_added: number;
+      first_count: number;
+      second_count: number;
+      third_count: number;
+      programIds: Set<string>;
+    }
+
+    const byKey = new Map<string, WorkingBatchTeam>();
+    const idToKey = new Map<string, string>();
+
+    const getOrCreate = (
+      orgIdRaw?: string | null,
+      rawName?: string | null,
+    ): WorkingBatchTeam | null => {
+      const orgId = orgIdRaw ? String(orgIdRaw).trim() || null : null;
+      const trimmedRaw = String(rawName ?? '').trim();
+      const resolvedName =
+        (!isPlaceholderTeamName(trimmedRaw) ? trimmedRaw : '') ||
+        (orgId ? teamNameById.get(orgId) || '' : '');
+      if (!resolvedName || isPlaceholderTeamName(resolvedName)) {
+        return null;
+      }
+      if (orgId && !teamNameById.has(orgId)) {
+        teamNameById.set(orgId, resolvedName);
+      }
+      const existingKey = (orgId && idToKey.get(orgId)) || resolvedName.toLowerCase();
+      let bucket = byKey.get(existingKey);
+      if (!bucket) {
+        bucket = {
+          organisation_id: orgId,
+          organisation_name: resolvedName,
+          total_points: 0,
+          batch_points_added: 0,
+          first_count: 0,
+          second_count: 0,
+          third_count: 0,
+          programIds: new Set<string>(),
+        };
+        byKey.set(existingKey, bucket);
+        if (orgId) idToKey.set(orgId, existingKey);
+      } else if (!bucket.organisation_id && orgId) {
+        bucket.organisation_id = orgId;
+        idToKey.set(orgId, existingKey);
+      }
+      return bucket;
+    };
+
+    for (const team of allFestivalTeams ?? []) {
+      getOrCreate(team?.id, team?.name);
+    }
+
+    const currentBatchIds = new Set(group.programs.map((p) => p.id));
+    let totalPointsAll = 0;
+    let batchPointsAll = 0;
+
+    for (const program of cumulativePrograms) {
+      const isInThisBatch = currentBatchIds.has(program.id);
+      for (const entry of program.entries_json ?? []) {
+        const bucket = getOrCreate(entry.organisation_id, entry.organisation_name);
+        if (!bucket) continue;
+        const pts = roundPoints(Math.max(0, sanitizeNumber(entry.points, 0)));
+        bucket.total_points = roundPoints(bucket.total_points + pts);
+        totalPointsAll = roundPoints(totalPointsAll + pts);
+        if (isInThisBatch) {
+          bucket.batch_points_added = roundPoints(bucket.batch_points_added + pts);
+          batchPointsAll = roundPoints(batchPointsAll + pts);
+        }
+        bucket.programIds.add(program.id);
+        if (entry.rank === 1) bucket.first_count += 1;
+        else if (entry.rank === 2) bucket.second_count += 1;
+        else if (entry.rank === 3) bucket.third_count += 1;
+      }
+    }
+
+    const sortedTeams = Array.from(byKey.values()).sort((a, b) => {
+      if (b.total_points !== a.total_points) return b.total_points - a.total_points;
+      if (b.first_count !== a.first_count) return b.first_count - a.first_count;
+      if (b.second_count !== a.second_count) return b.second_count - a.second_count;
+      if (b.third_count !== a.third_count) return b.third_count - a.third_count;
+      return a.organisation_name.localeCompare(b.organisation_name);
+    });
+
+    const scoreboard: PublishedBatchTeamRow[] = [];
+    let prevPts: number | null = null;
+    let rank = 0;
+    for (let i = 0; i < sortedTeams.length; i++) {
+      const t = sortedTeams[i];
+      if (prevPts === null || t.total_points !== prevPts) {
+        rank = i + 1;
+        prevPts = t.total_points;
+      }
+      scoreboard.push({
+        rank,
+        organisation_id: t.organisation_id,
+        organisation_name: t.organisation_name,
+        total_points: t.total_points,
+        batch_points_added: t.batch_points_added,
+        first_count: t.first_count,
+        second_count: t.second_count,
+        third_count: t.third_count,
+        program_count: t.programIds.size,
+      });
+    }
+
+    snapshots.push({
+      batch_id: group.id,
+      batch_index: idx + 1,
+      heading: `After ${cumulativeCount}`,
+      cumulative_program_count: cumulativeCount,
+      batch_program_count: group.programs.length,
+      published_at: group.published_at,
+      total_points: totalPointsAll,
+      batch_points_added: batchPointsAll,
+      scoreboard,
+      included_programs: [...group.programs],
+    });
+  }
+
+  return snapshots.reverse();
 }
 
 
