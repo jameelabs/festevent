@@ -6,6 +6,7 @@ export type SourceType = 'manual' | 'bulk_import' | 'festival_results';
 
 export interface StagedWinnerEntry {
   id: string;
+  registration_id?: string | null;
   rank: number;
   participant_name: string;
   chest_number?: string;
@@ -123,6 +124,21 @@ export interface PublicBaselineTeam {
 export interface FestivalTeamOption {
   id?: string | null;
   name: string;
+}
+
+export interface ParticipantDirectoryEntry {
+  id?: string | null;
+  name?: string | null;
+  chest_number?: string | null;
+  organisation_id?: string | null;
+  org_name?: string | null;
+}
+
+export interface TeamResolutionDirectory {
+  organisations?: FestivalTeamOption[];
+  baselineTeams?: PublicBaselineTeam[];
+  festivalResults?: FestivalResult[];
+  participants?: ParticipantDirectoryEntry[];
 }
 
 export interface PublishedTeamStandingRow {
@@ -304,7 +320,7 @@ export function auditStagedProgram(program: Pick<StagedProgramResult, 'entries_j
   let zeroPointRankedCount = 0;
 
   for (const entry of entries) {
-    if (!entry.organisation_name || !entry.organisation_name.trim()) {
+    if (isPlaceholderTeamName(entry.organisation_name)) {
       missingUnitCount += 1;
     }
     if (!program.is_group && (!entry.participant_name || !entry.participant_name.trim())) {
@@ -363,8 +379,247 @@ export function auditStagedProgram(program: Pick<StagedProgramResult, 'entries_j
   return issues;
 }
 
-export function computeActiveTally(programs: StagedProgramResult[]): ActiveTallyComputation {
+const PLACEHOLDER_TEAM_NAMES = new Set([
+  '',
+  'unassigned',
+  'unassigned team',
+  'unassigned unit',
+  'unknown',
+  'unknown team',
+  'unknown unit',
+  'n/a',
+  'none',
+  '-',
+]);
+
+export function isPlaceholderTeamName(name?: string | null): boolean {
+  return PLACEHOLDER_TEAM_NAMES.has(String(name ?? '').trim().toLowerCase());
+}
+
+function normalizeLookupKey(value?: string | null): string {
+  return String(value ?? '').trim().toLowerCase();
+}
+
+function buildTeamNameById(
+  allFestivalTeams?: FestivalTeamOption[],
+  baselineTeams?: PublicBaselineTeam[],
+): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const team of allFestivalTeams ?? []) {
+    const id = String(team?.id ?? '').trim();
+    const name = String(team?.name ?? '').trim();
+    if (id && name && !isPlaceholderTeamName(name)) {
+      map.set(id, name);
+    }
+  }
+  for (const team of baselineTeams ?? []) {
+    const id = String(team?.organisation_id ?? '').trim();
+    const name = String(team?.organisation_name ?? '').trim();
+    if (id && name && !isPlaceholderTeamName(name) && !map.has(id)) {
+      map.set(id, name);
+    }
+  }
+  return map;
+}
+
+/**
+ * Heals staged program entries whose `organisation_name` is missing or a placeholder
+ * (such as `"Unassigned"`) by cross-referencing visible festival teams, baseline standings,
+ * festival results, and participant records (including `org_name`).
+ */
+export function resolveStagedProgramsTeamNames(
+  programs: StagedProgramResult[],
+  directory: TeamResolutionDirectory,
+): StagedProgramResult[] {
+  if (!Array.isArray(programs) || programs.length === 0) return programs;
+
+  const teamNameById = new Map<string, string>();
+  const teamIdByName = new Map<string, string>();
+
+  const registerTeam = (idRaw?: string | null, nameRaw?: string | null) => {
+    const id = String(idRaw ?? '').trim();
+    const name = String(nameRaw ?? '').trim();
+    if (id && name && !isPlaceholderTeamName(name)) {
+      if (!teamNameById.has(id)) teamNameById.set(id, name);
+      const lower = name.toLowerCase();
+      if (!teamIdByName.has(lower)) teamIdByName.set(lower, id);
+    }
+  };
+
+  for (const org of directory.organisations ?? []) {
+    registerTeam(org.id, org.name);
+  }
+  for (const base of directory.baselineTeams ?? []) {
+    registerTeam(base.organisation_id, base.organisation_name);
+  }
+  for (const res of directory.festivalResults ?? []) {
+    registerTeam(res.organisation_id, res.organisation_name);
+  }
+  for (const part of directory.participants ?? []) {
+    registerTeam(part.organisation_id, part.org_name);
+  }
+
+  interface TeamCandidate {
+    organisation_id: string | null;
+    organisation_name: string | null;
+  }
+
+  const byResultId = new Map<string, TeamCandidate>();
+  const byRegId = new Map<string, TeamCandidate>();
+  const byItemChest = new Map<string, TeamCandidate>();
+  const byChest = new Map<string, TeamCandidate>();
+  const byItemName = new Map<string, TeamCandidate>();
+  const byName = new Map<string, TeamCandidate>();
+
+  const toCandidate = (idRaw?: string | null, nameRaw?: string | null): TeamCandidate | null => {
+    const id = String(idRaw ?? '').trim() || null;
+    const rawName = String(nameRaw ?? '').trim();
+    const resolvedName = (id && teamNameById.get(id)) || (!isPlaceholderTeamName(rawName) ? rawName : '');
+    if (!id && !resolvedName) return null;
+    return { organisation_id: id, organisation_name: resolvedName || null };
+  };
+
+  const setCandidate = (map: Map<string, TeamCandidate>, key: string, cand: TeamCandidate | null) => {
+    if (!key || !cand) return;
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, cand);
+      return;
+    }
+    const existingHasName = Boolean(existing.organisation_name && !isPlaceholderTeamName(existing.organisation_name));
+    const candHasName = Boolean(cand.organisation_name && !isPlaceholderTeamName(cand.organisation_name));
+    if (!existingHasName && candHasName) {
+      map.set(key, {
+        organisation_id: cand.organisation_id || existing.organisation_id,
+        organisation_name: cand.organisation_name,
+      });
+    } else if (!existing.organisation_id && cand.organisation_id) {
+      map.set(key, {
+        organisation_id: cand.organisation_id,
+        organisation_name: existing.organisation_name || cand.organisation_name,
+      });
+    }
+  };
+
+  for (const res of directory.festivalResults ?? []) {
+    const cand = toCandidate(res.organisation_id, res.organisation_name);
+    if (!cand) continue;
+    const resultId = String(res.result_id ?? '').trim();
+    const regId = String(res.registration_id ?? '').trim();
+    const itemId = String(res.item_id ?? '').trim();
+    const chestKey = normalizeLookupKey(res.chest_number);
+    const nameKey = normalizeLookupKey(res.participant_name);
+
+    if (resultId) setCandidate(byResultId, resultId, cand);
+    if (regId) setCandidate(byRegId, regId, cand);
+    if (itemId && chestKey) setCandidate(byItemChest, `${itemId}::${chestKey}`, cand);
+    if (chestKey) setCandidate(byChest, chestKey, cand);
+    if (itemId && nameKey && !isPlaceholderTeamName(res.participant_name)) {
+      setCandidate(byItemName, `${itemId}::${nameKey}`, cand);
+    }
+    if (nameKey && !isPlaceholderTeamName(res.participant_name)) {
+      setCandidate(byName, nameKey, cand);
+    }
+  }
+
+  for (const part of directory.participants ?? []) {
+    const cand = toCandidate(part.organisation_id, part.org_name);
+    if (!cand) continue;
+    const chestKey = normalizeLookupKey(part.chest_number);
+    const nameKey = normalizeLookupKey(part.name);
+    if (chestKey) setCandidate(byChest, chestKey, cand);
+    if (nameKey && !isPlaceholderTeamName(part.name)) {
+      setCandidate(byName, nameKey, cand);
+    }
+  }
+
+  const pickBestName = (cand?: TeamCandidate | null): { id: string | null; name: string } | null => {
+    if (!cand) return null;
+    const id = cand.organisation_id ? String(cand.organisation_id).trim() || null : null;
+    const mapped = id ? teamNameById.get(id) : undefined;
+    const direct = cand.organisation_name && !isPlaceholderTeamName(cand.organisation_name)
+      ? cand.organisation_name.trim()
+      : '';
+    const bestName = mapped || direct;
+    if (!bestName) return null;
+    return { id: id || teamIdByName.get(bestName.toLowerCase()) || null, name: bestName };
+  };
+
+  let anyProgramChanged = false;
+  const resolvedPrograms = programs.map((program) => {
+    const entries = Array.isArray(program.entries_json) ? program.entries_json : [];
+    if (entries.length === 0) return program;
+
+    const itemId = String(program.item_id ?? '').trim();
+    let anyEntryChanged = false;
+
+    const nextEntries = entries.map((entry) => {
+      const currentOrgId = entry.organisation_id ? String(entry.organisation_id).trim() || null : null;
+      const currentOrgName = String(entry.organisation_name ?? '').trim();
+      const needsName = isPlaceholderTeamName(currentOrgName);
+
+      if (!needsName) {
+        if (!currentOrgId) {
+          const matchedId = teamIdByName.get(currentOrgName.toLowerCase()) ?? null;
+          if (matchedId) {
+            anyEntryChanged = true;
+            return { ...entry, organisation_id: matchedId };
+          }
+        }
+        return entry;
+      }
+
+      const chestKey = normalizeLookupKey(entry.chest_number);
+      const nameKey = normalizeLookupKey(entry.participant_name);
+      const regId = entry.registration_id ? String(entry.registration_id).trim() : '';
+      const entryId = entry.id ? String(entry.id).trim() : '';
+
+      const resolved =
+        (currentOrgId && teamNameById.get(currentOrgId)
+          ? { id: currentOrgId, name: teamNameById.get(currentOrgId)! }
+          : null) ||
+        pickBestName(entryId ? byResultId.get(entryId) : null) ||
+        pickBestName(regId ? byRegId.get(regId) : null) ||
+        pickBestName(itemId && chestKey ? byItemChest.get(`${itemId}::${chestKey}`) : null) ||
+        pickBestName(chestKey ? byChest.get(chestKey) : null) ||
+        pickBestName(itemId && nameKey ? byItemName.get(`${itemId}::${nameKey}`) : null) ||
+        pickBestName(nameKey ? byName.get(nameKey) : null);
+
+      if (!resolved) return entry;
+
+      anyEntryChanged = true;
+      const nextParticipantName =
+        program.is_group &&
+        (isPlaceholderTeamName(entry.participant_name) ||
+          entry.participant_name?.trim().toLowerCase() === 'group team')
+          ? resolved.name
+          : entry.participant_name;
+
+      return {
+        ...entry,
+        organisation_id: currentOrgId || resolved.id,
+        organisation_name: resolved.name,
+        participant_name: nextParticipantName,
+      };
+    });
+
+    if (!anyEntryChanged) return program;
+    anyProgramChanged = true;
+    return {
+      ...program,
+      entries_json: nextEntries,
+    };
+  });
+
+  return anyProgramChanged ? resolvedPrograms : programs;
+}
+
+export function computeActiveTally(
+  programs: StagedProgramResult[],
+  allFestivalTeams?: FestivalTeamOption[],
+): ActiveTallyComputation {
   const activePrograms = programs.filter((p) => p.workflow_stage === 'active_tally');
+  const teamNameById = buildTeamNameById(allFestivalTeams);
   const unitMap = new Map<
     string,
     {
@@ -380,6 +635,7 @@ export function computeActiveTally(programs: StagedProgramResult[]): ActiveTally
       contributions: UnitContributionItem[];
     }
   >();
+  const idToKey = new Map<string, string>();
 
   const issuesByProgramId: Record<string, ProgramAuditIssue[]> = {};
   let verifiedPrograms = 0;
@@ -404,12 +660,20 @@ export function computeActiveTally(programs: StagedProgramResult[]): ActiveTally
       totalPoints += pts;
       totalWinners += 1;
 
-      const unitLabel = entry.organisation_name?.trim() || 'Unassigned Unit';
-      const key = unitLabel.toLowerCase();
-      let bucket = unitMap.get(key);
+      const orgId = entry.organisation_id ? String(entry.organisation_id).trim() || null : null;
+      const rawLabel = String(entry.organisation_name ?? '').trim();
+      const unitLabel =
+        (!isPlaceholderTeamName(rawLabel) ? rawLabel : '') ||
+        (orgId ? teamNameById.get(orgId) || '' : '') ||
+        'Unassigned';
+      if (orgId && !isPlaceholderTeamName(unitLabel) && !teamNameById.has(orgId)) {
+        teamNameById.set(orgId, unitLabel);
+      }
+      const existingKey = (orgId && idToKey.get(orgId)) || unitLabel.toLowerCase();
+      let bucket = unitMap.get(existingKey);
       if (!bucket) {
         bucket = {
-          organisation_id: entry.organisation_id ?? null,
+          organisation_id: orgId,
           organisation_name: unitLabel,
           total_points: 0,
           programIds: new Set<string>(),
@@ -420,7 +684,15 @@ export function computeActiveTally(programs: StagedProgramResult[]): ActiveTally
           grade_counts: {},
           contributions: [],
         };
-        unitMap.set(key, bucket);
+        unitMap.set(existingKey, bucket);
+        if (orgId) idToKey.set(orgId, existingKey);
+      } else if (isPlaceholderTeamName(bucket.organisation_name) && !isPlaceholderTeamName(unitLabel)) {
+        const nextKey = unitLabel.toLowerCase();
+        unitMap.delete(existingKey);
+        bucket.organisation_name = unitLabel;
+        if (!bucket.organisation_id && orgId) bucket.organisation_id = orgId;
+        unitMap.set(nextKey, bucket);
+        if (bucket.organisation_id) idToKey.set(bucket.organisation_id, nextKey);
       }
 
       bucket.total_points = Math.round((bucket.total_points + pts) * 100) / 100;
@@ -441,7 +713,7 @@ export function computeActiveTally(programs: StagedProgramResult[]): ActiveTally
         item_name: program.item_name,
         category_name: program.category_name || 'General',
         rank: entry.rank,
-        participant_name: entry.participant_name || unitLabel,
+        participant_name: entry.participant_name || bucket.organisation_name,
         grade: grade || '-',
         points: pts,
         reconciliation_status: program.reconciliation_status,
@@ -514,17 +786,30 @@ export function computeProjectedTeamStandings(
 ): ProjectedScoreboardResult {
   const activePrograms = programs.filter((p) => p.workflow_stage === 'active_tally');
 
+  // Pre-seed known real team names BEFORE reading baseline/active entries so placeholder names
+  // like "Unassigned" never shadow real festival teams matching the same organisation_id.
+  const teamNameById = buildTeamNameById(allFestivalTeams, baselineTeams);
+
   // 1. Normalize & rank baseline published teams
   const normalizedBaseline = (baselineTeams ?? [])
-    .filter((t) => String(t?.organisation_name ?? '').trim().length > 0)
-    .map((t) => ({
-      organisation_id: t.organisation_id ? String(t.organisation_id) : null,
-      organisation_name: String(t.organisation_name).trim(),
-      current_points: roundPoints(Math.max(0, sanitizeNumber(t.total_points, 0))),
-      first_count: Math.max(0, Math.floor(sanitizeNumber(t.first_place_count, 0))),
-      second_count: Math.max(0, Math.floor(sanitizeNumber(t.second_place_count, 0))),
-      third_count: Math.max(0, Math.floor(sanitizeNumber(t.third_place_count, 0))),
-    }))
+    .filter((t) => String(t?.organisation_name ?? '').trim().length > 0 || String(t?.organisation_id ?? '').trim().length > 0)
+    .map((t) => {
+      const orgId = t.organisation_id ? String(t.organisation_id).trim() || null : null;
+      const rawName = String(t.organisation_name ?? '').trim();
+      const resolvedName =
+        (!isPlaceholderTeamName(rawName) ? rawName : '') ||
+        (orgId ? teamNameById.get(orgId) || '' : '') ||
+        rawName ||
+        'Unassigned';
+      return {
+        organisation_id: orgId,
+        organisation_name: resolvedName,
+        current_points: roundPoints(Math.max(0, sanitizeNumber(t.total_points, 0))),
+        first_count: Math.max(0, Math.floor(sanitizeNumber(t.first_place_count, 0))),
+        second_count: Math.max(0, Math.floor(sanitizeNumber(t.second_place_count, 0))),
+        third_count: Math.max(0, Math.floor(sanitizeNumber(t.third_place_count, 0))),
+      };
+    })
     .sort((a, b) => {
       if (b.current_points !== a.current_points) return b.current_points - a.current_points;
       if (b.first_count !== a.first_count) return b.first_count - a.first_count;
@@ -582,8 +867,15 @@ export function computeProjectedTeamStandings(
     const entries = Array.isArray(program.entries_json) ? program.entries_json : [];
     for (const entry of entries) {
       const pts = roundPoints(Math.max(0, sanitizeNumber(entry.points, 0)));
-      const orgName = String(entry.organisation_name ?? '').trim() || 'Unassigned Team';
-      const orgId = entry.organisation_id ? String(entry.organisation_id) : null;
+      const orgId = entry.organisation_id ? String(entry.organisation_id).trim() || null : null;
+      const rawOrgName = String(entry.organisation_name ?? '').trim();
+      const orgName =
+        (!isPlaceholderTeamName(rawOrgName) ? rawOrgName : '') ||
+        (orgId ? teamNameById.get(orgId) || '' : '') ||
+        'Unassigned';
+      if (orgId && !isPlaceholderTeamName(orgName) && !teamNameById.has(orgId)) {
+        teamNameById.set(orgId, orgName);
+      }
       const existingKey = (orgId && idToKey.get(orgId)) || orgName.toLowerCase();
 
       let bucket = byKey.get(existingKey);
@@ -602,6 +894,13 @@ export function computeProjectedTeamStandings(
         };
         byKey.set(existingKey, bucket);
         if (orgId) idToKey.set(orgId, existingKey);
+      } else if (isPlaceholderTeamName(bucket.organisation_name) && !isPlaceholderTeamName(orgName)) {
+        const nextKey = orgName.toLowerCase();
+        byKey.delete(existingKey);
+        bucket.organisation_name = orgName;
+        if (!bucket.organisation_id && orgId) bucket.organisation_id = orgId;
+        byKey.set(nextKey, bucket);
+        if (bucket.organisation_id) idToKey.set(bucket.organisation_id, nextKey);
       }
 
       bucket.added_points = roundPoints(bucket.added_points + pts);
@@ -617,7 +916,7 @@ export function computeProjectedTeamStandings(
         item_name: program.item_name,
         category_name: program.category_name || 'General',
         rank: entry.rank,
-        participant_name: entry.participant_name || orgName,
+        participant_name: entry.participant_name || bucket.organisation_name,
         grade: entry.grade?.trim().toUpperCase() || '-',
         points: pts,
         reconciliation_status: program.reconciliation_status,
@@ -1187,6 +1486,7 @@ export function computePublishedTeamStandings(
       result_count: number;
     }
   >();
+  const teamNameById = buildTeamNameById(allFestivalTeams, baselineTeams);
   const idToKey = new Map<string, string>();
 
   const hasBaselinePoints = (baselineTeams ?? []).some(
@@ -1194,9 +1494,13 @@ export function computePublishedTeamStandings(
   );
 
   for (const t of baselineTeams ?? []) {
-    const name = String(t?.organisation_name ?? '').trim();
+    const orgId = t.organisation_id ? String(t.organisation_id).trim() || null : null;
+    const rawName = String(t?.organisation_name ?? '').trim();
+    const name =
+      (!isPlaceholderTeamName(rawName) ? rawName : '') ||
+      (orgId ? teamNameById.get(orgId) || '' : '') ||
+      rawName;
     if (!name) continue;
-    const orgId = t.organisation_id ? String(t.organisation_id) : null;
     const key = name.toLowerCase();
     byKey.set(key, {
       organisation_id: orgId,
@@ -1215,8 +1519,15 @@ export function computePublishedTeamStandings(
   for (const program of publishedOnly) {
     if (hasBaselinePoints && program.item_id) continue;
     for (const entry of program.entries_json ?? []) {
-      const orgName = String(entry.organisation_name ?? '').trim() || 'Unassigned Team';
-      const orgId = entry.organisation_id ? String(entry.organisation_id) : null;
+      const orgId = entry.organisation_id ? String(entry.organisation_id).trim() || null : null;
+      const rawOrgName = String(entry.organisation_name ?? '').trim();
+      const orgName =
+        (!isPlaceholderTeamName(rawOrgName) ? rawOrgName : '') ||
+        (orgId ? teamNameById.get(orgId) || '' : '') ||
+        'Unassigned';
+      if (orgId && !isPlaceholderTeamName(orgName) && !teamNameById.has(orgId)) {
+        teamNameById.set(orgId, orgName);
+      }
       const key = (orgId && idToKey.get(orgId)) || orgName.toLowerCase();
       let bucket = byKey.get(key);
       if (!bucket) {
@@ -1231,6 +1542,13 @@ export function computePublishedTeamStandings(
         };
         byKey.set(key, bucket);
         if (orgId) idToKey.set(orgId, key);
+      } else if (isPlaceholderTeamName(bucket.organisation_name) && !isPlaceholderTeamName(orgName)) {
+        const nextKey = orgName.toLowerCase();
+        byKey.delete(key);
+        bucket.organisation_name = orgName;
+        if (!bucket.organisation_id && orgId) bucket.organisation_id = orgId;
+        byKey.set(nextKey, bucket);
+        if (bucket.organisation_id) idToKey.set(bucket.organisation_id, nextKey);
       }
       bucket.total_points = roundPoints(bucket.total_points + Math.max(0, sanitizeNumber(entry.points, 0)));
       bucket.result_count += 1;

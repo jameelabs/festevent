@@ -42,6 +42,9 @@ import {
   computeProjectedTeamStandings,
   computePublishedTeamStandings,
   filterStagedPrograms,
+  isPlaceholderTeamName,
+  resolveStagedProgramsTeamNames,
+  type ParticipantDirectoryEntry,
   type PublicBaselineTeam,
   type StagedProgramDraft,
   type StagedProgramResult,
@@ -141,20 +144,83 @@ export default function ResultTallyAndPublishScreen() {
     },
   });
 
-  // Load festival teams/organisations for quick-pick chips in manual modal
+  // Load visible festival teams/organisations (handles multi-level/hosted child teams)
   const orgsQuery = useQuery({
     queryKey: ['result-tally-orgs', tenant_id, festivalId],
     enabled: Boolean(tenant_id && festivalId),
     queryFn: async (): Promise<OrganisationOption[]> => {
-      const { data } = await apiClient
-        .from('organisations')
-        .select('id, name')
-        .eq('tenant_id', tenant_id!)
-        .order('name', { ascending: true });
-      const rows = Array.isArray(data) ? data : [];
-      return rows
-        .map((o: any) => ({ id: String(o.id), name: String(o.name || '') }))
-        .filter((o) => o.name);
+      const byId = new Map<string, OrganisationOption>();
+      const addTeam = (idRaw: unknown, nameRaw: unknown) => {
+        const id = String(idRaw ?? '').trim();
+        const name = String(nameRaw ?? '').trim();
+        if (!id || !name || isPlaceholderTeamName(name)) return;
+        if (!byId.has(id)) {
+          byId.set(id, { id, name });
+        }
+      };
+
+      const [visibleRes, festivalTeamsRes] = await Promise.all([
+        (async () => {
+          try {
+            return await apiClient.rpc('get_visible_organisations', { p_tenant_id: tenant_id! });
+          } catch {
+            return { data: null, error: null };
+          }
+        })(),
+        (async () => {
+          try {
+            return await apiClient
+              .from('festival_teams')
+              .select('organisation_id, organisations(id, name)')
+              .eq('festival_id', festivalId)
+              .eq('is_active', true);
+          } catch {
+            return { data: null, error: null };
+          }
+        })(),
+      ]);
+
+      const visibleRows = Array.isArray(visibleRes?.data) ? visibleRes.data : [];
+      for (const row of visibleRows) {
+        addTeam(row?.id, row?.name);
+      }
+
+      const ftRows = Array.isArray(festivalTeamsRes?.data) ? festivalTeamsRes.data : [];
+      for (const row of ftRows) {
+        const org = Array.isArray(row?.organisations) ? row.organisations[0] : row?.organisations;
+        addTeam(org?.id ?? row?.organisation_id, org?.name);
+      }
+
+      if (byId.size === 0) {
+        const { data } = await apiClient
+          .from('organisations')
+          .select('id, name')
+          .eq('tenant_id', tenant_id!)
+          .order('name', { ascending: true });
+        const rows = Array.isArray(data) ? data : [];
+        for (const o of rows) {
+          addTeam((o as any)?.id, (o as any)?.name);
+        }
+      }
+
+      return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
+    },
+  });
+
+  // Load festival participants directory (including org_name) to heal any stale "Unassigned" entries
+  const participantsDirQuery = useQuery({
+    queryKey: ['result-tally-participants-dir', tenant_id, festivalId],
+    enabled: Boolean(tenant_id && festivalId),
+    queryFn: async (): Promise<ParticipantDirectoryEntry[]> => {
+      try {
+        const { data } = await apiClient
+          .from('participants')
+          .select('id, name, chest_number, organisation_id, org_name')
+          .eq('festival_id', festivalId);
+        return Array.isArray(data) ? (data as ParticipantDirectoryEntry[]) : [];
+      } catch {
+        return [];
+      }
     },
   });
 
@@ -163,7 +229,29 @@ export default function ResultTallyAndPublishScreen() {
     festivalId || undefined,
   );
 
-  const allPrograms = stagedQuery.data ?? [];
+  const baselineTeams = useMemo<PublicBaselineTeam[]>(() => {
+    const rows = adminLeaderboardQuery.data ?? [];
+    return rows.map((row) => ({
+      organisation_id: row.organisation_id ?? null,
+      organisation_name: row.organisation_name,
+      total_points: row.total_points,
+      first_place_count: row.first_place_count,
+      second_place_count: row.second_place_count,
+      third_place_count: row.third_place_count,
+      result_count: row.result_count,
+    }));
+  }, [adminLeaderboardQuery.data]);
+
+  const allPrograms = useMemo(
+    () =>
+      resolveStagedProgramsTeamNames(stagedQuery.data ?? [], {
+        organisations: orgsQuery.data ?? [],
+        baselineTeams,
+        festivalResults,
+        participants: participantsDirQuery.data ?? [],
+      }),
+    [stagedQuery.data, orgsQuery.data, baselineTeams, festivalResults, participantsDirQuery.data],
+  );
 
   const waitingProgramsAll = useMemo(
     () => allPrograms.filter((p) => p.workflow_stage === 'vault'),
@@ -203,20 +291,10 @@ export default function ResultTallyAndPublishScreen() {
     [allPrograms, leftTab, searchQuery, selectedCategory],
   );
 
-  const baselineTeams = useMemo<PublicBaselineTeam[]>(() => {
-    const rows = adminLeaderboardQuery.data ?? [];
-    return rows.map((row) => ({
-      organisation_id: row.organisation_id ?? null,
-      organisation_name: row.organisation_name,
-      total_points: row.total_points,
-      first_place_count: row.first_place_count,
-      second_place_count: row.second_place_count,
-      third_place_count: row.third_place_count,
-      result_count: row.result_count,
-    }));
-  }, [adminLeaderboardQuery.data]);
-
-  const activeTally = useMemo(() => computeActiveTally(allPrograms), [allPrograms]);
+  const activeTally = useMemo(
+    () => computeActiveTally(allPrograms, orgsQuery.data ?? []),
+    [allPrograms, orgsQuery.data],
+  );
 
   const projectedScoreboard = useMemo(
     () => computeProjectedTeamStandings(baselineTeams, allPrograms, orgsQuery.data ?? []),

@@ -109,7 +109,7 @@ function buildEntriesFromResultRows(rows: EnrichedResultRow[]) {
         rank: r.rank != null && Number.isFinite(Number(r.rank)) ? Math.max(0, Math.floor(Number(r.rank))) : 0,
         participant_name: participantName,
         chest_number: String(r.chest_number ?? '').trim(),
-        organisation_id: r.organisation_id ? String(r.organisation_id) : null,
+        organisation_id: r.organisation_id ? String(r.organisation_id).trim() || null : null,
         organisation_name: orgName,
         grade: String(r.grade ?? '').trim().toUpperCase(),
         points: Math.max(0, Math.round(asNumber(r.points_awarded, 0) * 100) / 100),
@@ -130,6 +130,12 @@ async function fetchGroupedFestivalResults(
   festivalId: string,
   itemId?: string | null,
 ): Promise<Map<string, EnrichedResultRow[]>> {
+  const resolvedOrgIdExpr = `COALESCE(
+    NULLIF(TRIM(reg.organisation_id), ''),
+    NULLIF(TRIM(p.organisation_id), ''),
+    NULLIF(TRIM(lp.organisation_id), ''),
+    NULLIF(TRIM(gmp.organisation_id), '')
+  )`;
   const baseSql = `
     SELECT
       r.id AS result_id,
@@ -149,16 +155,37 @@ async function fetchGroupedFestivalResults(
       r.result_status,
       r.updated_at,
       reg.is_group_registration,
-      COALESCE(reg.entry_chest_number, p.chest_number) AS chest_number,
-      COALESCE(p.name, lp.name) AS participant_name,
-      COALESCE(reg.organisation_id, p.organisation_id, lp.organisation_id) AS organisation_id,
-      o.name AS organisation_name
+      COALESCE(
+        NULLIF(TRIM(reg.entry_chest_number), ''),
+        NULLIF(TRIM(p.chest_number), ''),
+        NULLIF(TRIM(lp.chest_number), ''),
+        NULLIF(TRIM(gmp.chest_number), '')
+      ) AS chest_number,
+      COALESCE(
+        NULLIF(TRIM(p.name), ''),
+        NULLIF(TRIM(lp.name), ''),
+        NULLIF(TRIM(gmp.name), '')
+      ) AS participant_name,
+      ${resolvedOrgIdExpr} AS organisation_id,
+      COALESCE(
+        NULLIF(TRIM(o.name), ''),
+        NULLIF(TRIM(p.org_name), ''),
+        NULLIF(TRIM(lp.org_name), ''),
+        NULLIF(TRIM(gmp.org_name), '')
+      ) AS organisation_name
     FROM results r
     JOIN items i ON i.id = r.item_id
     LEFT JOIN registrations reg ON reg.id = r.registration_id
     LEFT JOIN participants p ON p.id = reg.participant_id
     LEFT JOIN participants lp ON lp.id = reg.group_leader_participant_id
-    LEFT JOIN organisations o ON o.id = COALESCE(reg.organisation_id, p.organisation_id, lp.organisation_id)
+    LEFT JOIN participants gmp ON gmp.id = (
+      SELECT gm.participant_id
+      FROM group_members gm
+      WHERE gm.registration_id = reg.id
+      ORDER BY gm.member_order ASC, gm.id ASC
+      LIMIT 1
+    )
+    LEFT JOIN organisations o ON o.id = ${resolvedOrgIdExpr}
     WHERE r.festival_id = ?
       ${itemId ? 'AND r.item_id = ?' : ''}
     ORDER BY i.item_code ASC, COALESCE(r.rank, 999) ASC, r.points_awarded DESC

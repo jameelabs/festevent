@@ -325,10 +325,23 @@ export async function computeLeaderboardStandings(
   }
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const resolvedOrgIdExpr = `COALESCE(
+    NULLIF(TRIM(reg.organisation_id), ''),
+    NULLIF(TRIM(p.organisation_id), ''),
+    NULLIF(TRIM(lp.organisation_id), ''),
+    NULLIF(TRIM(gmp.organisation_id), '')
+  )`;
+  const resolvedOrgNameExpr = `COALESCE(
+    NULLIF(TRIM(o.name), ''),
+    NULLIF(TRIM(p.org_name), ''),
+    NULLIF(TRIM(lp.org_name), ''),
+    NULLIF(TRIM(gmp.org_name), ''),
+    'Independent'
+  )`;
   const sql = `
     SELECT
-      COALESCE(reg.organisation_id, p.organisation_id) AS organisation_id,
-      COALESCE(o.name, p.org_name, 'Independent') AS organisation_name,
+      ${resolvedOrgIdExpr} AS organisation_id,
+      ${resolvedOrgNameExpr} AS organisation_name,
       o.org_type AS organisation_type,
       o.parent_id AS parent_id,
       SUM(COALESCE(r.points_awarded, 0)) AS total_points,
@@ -344,10 +357,18 @@ export async function computeLeaderboardStandings(
       0 AS grace_marks_awarded
     FROM results r
     JOIN registrations reg ON reg.id = r.registration_id
-    LEFT JOIN participants p ON p.id = COALESCE(reg.participant_id, reg.group_leader_participant_id)
-    LEFT JOIN organisations o ON o.id = COALESCE(reg.organisation_id, p.organisation_id)
+    LEFT JOIN participants p ON p.id = reg.participant_id
+    LEFT JOIN participants lp ON lp.id = reg.group_leader_participant_id
+    LEFT JOIN participants gmp ON gmp.id = (
+      SELECT gm.participant_id
+      FROM group_members gm
+      WHERE gm.registration_id = reg.id
+      ORDER BY gm.member_order ASC, gm.id ASC
+      LIMIT 1
+    )
+    LEFT JOIN organisations o ON o.id = ${resolvedOrgIdExpr}
     ${whereSql}
-    GROUP BY COALESCE(reg.organisation_id, p.organisation_id), COALESCE(o.name, p.org_name, 'Independent'), o.org_type, o.parent_id
+    GROUP BY ${resolvedOrgIdExpr}, ${resolvedOrgNameExpr}, o.org_type, o.parent_id
     ORDER BY total_points DESC, first_place_count DESC, second_place_count DESC, organisation_name ASC
   `;
 
@@ -405,6 +426,19 @@ export async function fetchEnrichedFestivalResults(
   }
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const resolvedOrgIdExpr = `COALESCE(
+    NULLIF(TRIM(reg.organisation_id), ''),
+    NULLIF(TRIM(p.organisation_id), ''),
+    NULLIF(TRIM(lp.organisation_id), ''),
+    NULLIF(TRIM(gmp.organisation_id), '')
+  )`;
+  const resolvedOrgNameExpr = `COALESCE(
+    NULLIF(TRIM(o.name), ''),
+    NULLIF(TRIM(p.org_name), ''),
+    NULLIF(TRIM(lp.org_name), ''),
+    NULLIF(TRIM(gmp.org_name), ''),
+    'Independent'
+  )`;
   const sql = `
     SELECT
       r.id AS result_id,
@@ -418,14 +452,14 @@ export async function fetchEnrichedFestivalResults(
       i.item_code,
       CASE WHEN i.participation_type = 'group' OR reg.is_group_registration = 1 THEN 1 ELSE 0 END AS is_group,
       i.category_codes AS item_category_codes,
-      COALESCE(reg.organisation_id, p.organisation_id) AS organisation_id,
-      COALESCE(o.name, p.org_name, 'Independent') AS organisation_name,
+      ${resolvedOrgIdExpr} AS organisation_id,
+      ${resolvedOrgNameExpr} AS organisation_name,
       o.org_type AS organisation_type,
-      p.id AS participant_id,
-      COALESCE(p.name, o.name, 'Team Entry') AS participant_name,
-      p.profile_slug AS participant_profile_slug,
-      COALESCE(p.chest_number, reg.entry_chest_number, '') AS chest_number,
-      p.category_code AS participant_category_code,
+      COALESCE(p.id, lp.id, gmp.id) AS participant_id,
+      COALESCE(NULLIF(TRIM(p.name), ''), NULLIF(TRIM(lp.name), ''), NULLIF(TRIM(gmp.name), ''), ${resolvedOrgNameExpr}, 'Team Entry') AS participant_name,
+      COALESCE(p.profile_slug, lp.profile_slug, gmp.profile_slug) AS participant_profile_slug,
+      COALESCE(NULLIF(TRIM(p.chest_number), ''), NULLIF(TRIM(reg.entry_chest_number), ''), NULLIF(TRIM(lp.chest_number), ''), NULLIF(TRIM(gmp.chest_number), ''), '') AS chest_number,
+      COALESCE(p.category_code, lp.category_code, gmp.category_code) AS participant_category_code,
       r.rank,
       r.grade,
       r.points_awarded,
@@ -439,8 +473,16 @@ export async function fetchEnrichedFestivalResults(
     FROM results r
     JOIN registrations reg ON reg.id = r.registration_id
     JOIN items i ON i.id = r.item_id
-    LEFT JOIN participants p ON p.id = COALESCE(reg.participant_id, reg.group_leader_participant_id)
-    LEFT JOIN organisations o ON o.id = COALESCE(reg.organisation_id, p.organisation_id)
+    LEFT JOIN participants p ON p.id = reg.participant_id
+    LEFT JOIN participants lp ON lp.id = reg.group_leader_participant_id
+    LEFT JOIN participants gmp ON gmp.id = (
+      SELECT gm.participant_id
+      FROM group_members gm
+      WHERE gm.registration_id = reg.id
+      ORDER BY gm.member_order ASC, gm.id ASC
+      LIMIT 1
+    )
+    LEFT JOIN organisations o ON o.id = ${resolvedOrgIdExpr}
     LEFT JOIN festival_calendar fc ON fc.id = r.festival_id
     ${whereSql}
     ORDER BY

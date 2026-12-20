@@ -11,8 +11,10 @@ import {
   computePublishedTeamStandings,
   filterStagedPrograms,
   groupFestivalResultsIntoDrafts,
+  isPlaceholderTeamName,
   normalizeWinnerEntries,
   parseBulkResultsInput,
+  resolveStagedProgramsTeamNames,
   summarizeProgramEntries,
   type PublicBaselineTeam,
   type StagedProgramResult,
@@ -461,5 +463,150 @@ test('computePublishedTeamStandings and buildPublishedTalliedResultsCsv export s
   // Rank 1 team (Isfahan) must appear before Rank 2 team (Tibreez)
   assert.ok(csv.indexOf('1,Isfahan,60') < csv.indexOf('2,Tibreez,45'));
 });
+
+test('isPlaceholderTeamName identifies placeholder strings without flagging real team names', () => {
+  assert.equal(isPlaceholderTeamName(''), true);
+  assert.equal(isPlaceholderTeamName('  Unassigned  '), true);
+  assert.equal(isPlaceholderTeamName('Unassigned Team'), true);
+  assert.equal(isPlaceholderTeamName('Unassigned Unit'), true);
+  assert.equal(isPlaceholderTeamName('Unknown'), true);
+  assert.equal(isPlaceholderTeamName('-'), true);
+  assert.equal(isPlaceholderTeamName('Isfahan'), false);
+  assert.equal(isPlaceholderTeamName('Tibreez'), false);
+  assert.equal(isPlaceholderTeamName('Independent'), false);
+});
+
+test('resolveStagedProgramsTeamNames heals stale Unassigned entries via org id, registration id, chest number, and participant org_name', () => {
+  const programs: StagedProgramResult[] = [
+    makeProgram({
+      id: 'p-heal-1',
+      item_id: 'item-10',
+      is_group: false,
+      entries_json: [
+        // 1. Has real organisation_id, placeholder organisation_name
+        { id: 'r1', rank: 1, participant_name: 'Ameen', chest_number: '101', organisation_id: 'org-1', organisation_name: 'Unassigned', grade: 'A+', points: 11 },
+        // 2. Missing org_id and placeholder name, matched via registration_id in festivalResults
+        { id: 'r2', registration_id: 'reg-202', rank: 2, participant_name: 'Salman', chest_number: '202', organisation_id: null, organisation_name: 'Unassigned', grade: 'A', points: 7 },
+        // 3. Missing org_id and placeholder name, matched via chest_number in participants.org_name
+        { id: 'r3', rank: 3, participant_name: 'Fayas', chest_number: '303', organisation_id: null, organisation_name: 'Unassigned', grade: 'B', points: 3 },
+      ],
+    }),
+    makeProgram({
+      id: 'p-heal-group',
+      item_id: 'item-20',
+      is_group: true,
+      entries_json: [
+        { id: 'r4', rank: 1, participant_name: 'Unassigned', chest_number: '404', organisation_id: 'org-4', organisation_name: 'Unassigned', grade: 'A+', points: 15 },
+      ],
+    }),
+  ];
+
+  const festivalResults: FestivalResult[] = [
+    {
+      result_id: 'other-id',
+      registration_id: 'reg-202',
+      schedule_id: null,
+      item_id: 'item-10',
+      item_name: 'Essay Writing',
+      item_name_ml: '',
+      is_group: false,
+      organisation_id: 'org-2',
+      organisation_name: 'Tibreez',
+      participant_id: 'pt-2',
+      participant_name: 'Salman',
+      chest_number: '202',
+      rank: 2,
+      grade: 'A',
+      points_awarded: 7,
+      total_score: 82,
+      published: false,
+      result_status: 'ready',
+      public_visible: false,
+      collection_method: 'manual',
+      published_at: null,
+      festival_id: 'fest-1',
+      tenant_id: 'tenant-1',
+    },
+  ];
+
+  const healed = resolveStagedProgramsTeamNames(programs, {
+    organisations: [
+      { id: 'org-1', name: 'Isfahan' },
+      { id: 'org-4', name: 'Cordoba' },
+    ],
+    festivalResults,
+    participants: [
+      { id: 'pt-3', name: 'Fayas', chest_number: '303', organisation_id: 'org-3', org_name: 'Baghdad' },
+    ],
+  });
+
+  assert.deepEqual(
+    healed[0].entries_json.map((e) => [e.participant_name, e.organisation_id, e.organisation_name]),
+    [
+      ['Ameen', 'org-1', 'Isfahan'],
+      ['Salman', 'org-2', 'Tibreez'],
+      ['Fayas', 'org-3', 'Baghdad'],
+    ],
+  );
+  assert.equal(healed[1].entries_json[0].organisation_name, 'Cordoba');
+  assert.equal(healed[1].entries_json[0].participant_name, 'Cordoba');
+  assert.equal(auditStagedProgram(healed[0]).some((i) => i.code === 'MISSING_UNIT'), false);
+});
+
+test('computeProjectedTeamStandings, computePublishedTeamStandings, and computeActiveTally resolve placeholder names using allFestivalTeams', () => {
+  const allFestivalTeams = [
+    { id: 'org-1', name: 'Isfahan' },
+    { id: 'org-2', name: 'Tibreez' },
+    { id: 'org-3', name: 'Baghdad' },
+  ];
+
+  const activeProg = makeProgram({
+    id: 'p-unassigned-active',
+    workflow_stage: 'active_tally',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: 'Sinan', organisation_id: 'org-2', organisation_name: 'Unassigned', grade: 'A+', points: 25 },
+      { id: 'e2', rank: 2, participant_name: 'Ameen', organisation_id: 'org-1', organisation_name: 'Unassigned', grade: 'A', points: 11 },
+    ],
+  });
+
+  const projected = computeProjectedTeamStandings([], [activeProg], allFestivalTeams);
+  assert.equal(projected.rows.some((r) => r.organisation_name.toLowerCase().includes('unassigned')), false);
+  assert.deepEqual(
+    projected.rows.map((r) => [r.projected_rank, r.organisation_name, r.projected_points]),
+    [
+      [1, 'Tibreez', 25],
+      [2, 'Isfahan', 11],
+      [3, 'Baghdad', 0],
+    ],
+  );
+
+  const active = computeActiveTally([activeProg], allFestivalTeams);
+  assert.deepEqual(
+    active.unitStandings.map((u) => [u.organisation_name, u.total_points]),
+    [
+      ['Tibreez', 25],
+      ['Isfahan', 11],
+    ],
+  );
+
+  const publishedProg = makeProgram({
+    id: 'p-unassigned-pub',
+    workflow_stage: 'published',
+    entries_json: [
+      { id: 'ep1', rank: 1, participant_name: 'Sinan', organisation_id: 'org-2', organisation_name: 'Unassigned', grade: 'A+', points: 25 },
+    ],
+  });
+  const pubStandings = computePublishedTeamStandings([], [publishedProg], allFestivalTeams);
+  assert.equal(pubStandings.some((r) => r.organisation_name.toLowerCase().includes('unassigned')), false);
+  assert.deepEqual(
+    pubStandings.map((r) => [r.rank, r.organisation_name, r.total_points]),
+    [
+      [1, 'Tibreez', 25],
+      [2, 'Baghdad', 0],
+      [2, 'Isfahan', 0],
+    ],
+  );
+});
+
 
 
