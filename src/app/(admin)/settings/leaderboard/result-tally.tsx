@@ -56,7 +56,6 @@ import {
   computeProgramTeamScoreSummary,
   computePublishedBatchSnapshots,
   computePublishedTeamStandings,
-  computeStageTeamTotals,
   filterStagedPrograms,
   getOrderedTalliedAndPublishedPrograms,
   isPlaceholderTeamName,
@@ -83,7 +82,7 @@ import {
   type OrganisationOption,
   type PreSaveModalTab,
 } from '@/components/leaderboard/PreSaveResultsModal';
-import { ActiveTallyPanel, LiveTeamScoreboard } from '@/components/leaderboard/ActiveTallyPanel';
+import { ActiveTallyPanel } from '@/components/leaderboard/ActiveTallyPanel';
 
 type TallySectionTab = 'waiting' | 'team_marks' | 'published';
 
@@ -430,11 +429,6 @@ export default function ResultTallyAndPublishScreen() {
     return new Set(stagedForCountIds.filter((id) => activeIdSet.has(id)));
   }, [activePrograms, stagedForCountIds]);
 
-  const stagedProgramsList = useMemo(
-    () => activePrograms.filter((p) => stagedProgramIdSet.has(p.id)),
-    [activePrograms, stagedProgramIdSet],
-  );
-
   const activeTally = useMemo(
     () => computeActiveTally(allPrograms, orgsQuery.data ?? []),
     [allPrograms, orgsQuery.data],
@@ -527,11 +521,6 @@ export default function ResultTallyAndPublishScreen() {
     publishedSearch,
     publishedListBatchFilter,
   ]);
-
-  const waitingTeamTotals = useMemo(
-    () => computeStageTeamTotals(allPrograms, 'waiting_list', orgsQuery.data ?? []),
-    [allPrograms, orgsQuery.data],
-  );
 
   const existingItemNames = useMemo(
     () => new Set(allPrograms.map((p) => p.item_name.trim().toLowerCase())),
@@ -1605,27 +1594,6 @@ export default function ResultTallyAndPublishScreen() {
               </TouchableOpacity>
             </View>
           )}
-        </View>
-      )}
-
-      {/* Waiting Stage Team Scores (Sorted Highest -> Lowest, Unassigned omitted) */}
-      {waitingProgramsAll.length > 0 && waitingTeamTotals.length > 0 && (
-        <View style={styles.stageScoresStrip} testID="waiting-stage-team-scores">
-          <View style={styles.stageScoresHead}>
-            <Text style={styles.stageScoresTitle}>Waiting Stage Team Scores</Text>
-            <Text style={styles.stageScoresHint}>Highest → Lowest</Text>
-          </View>
-          <View style={styles.stageScoresList}>
-            {waitingTeamTotals.map((t) => (
-              <View key={t.organisation_name} style={styles.stageScoreChip}>
-                <Text style={styles.stageScoreRank}>#{t.rank}</Text>
-                <Text style={styles.stageScoreTeam} numberOfLines={1}>
-                  {t.organisation_name}
-                </Text>
-                <Text style={[styles.stageScorePts, styles.tabularNum]}>{t.points} pts</Text>
-              </View>
-            ))}
-          </View>
         </View>
       )}
 
@@ -2902,28 +2870,18 @@ export default function ResultTallyAndPublishScreen() {
       {/* TAB 1: Waiting to Tally */}
       {activeTab === 'waiting' && renderWaitingPane()}
 
-      {/* TAB 2: Team Marks (Live Scoreboard Top Widget + Unpublished Programs Below) */}
+      {/* TAB 2: Team Marks (Programs to Tally with Live Team Standings at Top) */}
       {activeTab === 'team_marks' && (
-        <View style={{ gap: 14 }} testID="team-marks-section">
-          <LiveTeamScoreboard
-            activePrograms={activePrograms}
-            stagedPrograms={stagedProgramsList}
-            allPrograms={allPrograms}
-            festivalTeams={orgsQuery.data ?? []}
-            projected={projectedScoreboard}
-            publishedCount={publishedProgramsAll.length}
-            onDownloadPublished={handleDownloadPublishedResults}
-            onPrintMilestone={handlePrintMilestone}
-            onDownloadMilestoneCsv={handleDownloadMilestoneCsv}
-          />
-
+        <View testID="team-marks-section">
           <ActiveTallyPanel
             activePrograms={activePrograms}
             stagedProgramIds={stagedProgramIdSet}
+            allPrograms={allPrograms}
             festivalTeams={orgsQuery.data ?? []}
             tally={activeTally}
             projected={projectedScoreboard}
             baselineTeams={baselineTeams}
+            publishedCount={publishedProgramsAll.length}
             busyId={busyId}
             publishing={publishing}
             isMutationBusy={isActionInProgress}
@@ -2933,6 +2891,9 @@ export default function ResultTallyAndPublishScreen() {
             onEditProgram={(p) => openModal('single', p)}
             onExportCsv={handleExportTallyCsv}
             onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
+            onDownloadPublished={handleDownloadPublishedResults}
+            onPrintMilestone={handlePrintMilestone}
+            onDownloadMilestoneCsv={handleDownloadMilestoneCsv}
           />
         </View>
       )}
