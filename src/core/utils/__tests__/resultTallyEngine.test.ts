@@ -10,8 +10,10 @@ import {
   buildReconciliationCsv,
   computeActiveTally,
   computeMilestoneStandings,
+  computeProgramTeamScoreSummary,
   computeProjectedTeamStandings,
   computePublishedTeamStandings,
+  computeStageTeamTotals,
   filterStagedPrograms,
   getMilestonePresets,
   getOrderedTalliedAndPublishedPrograms,
@@ -930,4 +932,178 @@ test('mergeDbTallyTeamStandings uses authoritative SQL SUM points while preservi
   assert.equal(merged.rows[1].organisation_name, 'Isfahan');
   assert.equal(merged.rows[1].projected_points, 20);
 });
+
+test('computeProgramTeamScoreSummary aggregates per-program team points highest to lowest and excludes Unassigned', () => {
+  const allFestivalTeams = [
+    { id: 'org-1', name: 'Isfahan' },
+    { id: 'org-2', name: 'Cordoba' },
+  ];
+  const prog = makeProgram({
+    id: 'p-prog-summary',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: 'Nafih', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'A+', points: 15 },
+      { id: 'e2', rank: 2, participant_name: 'Ameen', organisation_id: 'org-1', organisation_name: 'Unassigned', grade: 'A', points: 10 },
+      { id: 'e3', rank: 3, participant_name: 'Salman', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'B', points: 5 },
+      { id: 'e4', rank: 3, participant_name: 'Guest', organisation_id: null, organisation_name: 'Unassigned', grade: 'C', points: 4 },
+    ],
+  });
+
+  const summary = computeProgramTeamScoreSummary(prog, allFestivalTeams);
+  assert.deepEqual(
+    summary.map((s) => [s.organisation_name, s.points]),
+    [
+      ['Cordoba', 20],
+      ['Isfahan', 10],
+    ],
+  );
+  assert.equal(summary.some((s) => s.organisation_name.toLowerCase().includes('unassigned')), false);
+});
+
+test('computeStageTeamTotals computes ranked totals per stage and rearranges order as programs move', () => {
+  const allFestivalTeams = [
+    { id: 'org-1', name: 'Isfahan' },
+    { id: 'org-2', name: 'Cordoba' },
+    { id: 'org-3', name: 'Baghdad' },
+  ];
+
+  const p1 = makeProgram({
+    id: 'p1',
+    workflow_stage: 'waiting_list',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: 'Ameen', organisation_id: 'org-1', organisation_name: 'Isfahan', grade: 'A+', points: 12 },
+    ],
+  });
+  const p2 = makeProgram({
+    id: 'p2',
+    workflow_stage: 'tally_staging',
+    entries_json: [
+      { id: 'e2', rank: 1, participant_name: 'Nafih', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'A+', points: 18 },
+      { id: 'e3', rank: 2, participant_name: 'Guest', organisation_id: null, organisation_name: 'Unassigned', grade: 'A', points: 9 },
+    ],
+  });
+  const p3 = makeProgram({
+    id: 'p3',
+    workflow_stage: 'published',
+    entries_json: [
+      { id: 'e4', rank: 1, participant_name: 'Fayas', organisation_id: 'org-3', organisation_name: 'Baghdad', grade: 'A+', points: 30 },
+    ],
+  });
+
+  const waitingBefore = computeStageTeamTotals([p1, p2, p3], 'waiting_list', allFestivalTeams);
+  assert.deepEqual(
+    waitingBefore.map((r) => [r.rank, r.organisation_name, r.points]),
+    [
+      [1, 'Isfahan', 12],
+      [2, 'Baghdad', 0],
+      [2, 'Cordoba', 0],
+    ],
+  );
+
+  const stagingBefore = computeStageTeamTotals([p1, p2, p3], 'tally_staging', allFestivalTeams);
+  assert.deepEqual(
+    stagingBefore.map((r) => [r.rank, r.organisation_name, r.points]),
+    [
+      [1, 'Cordoba', 18],
+      [2, 'Baghdad', 0],
+      [2, 'Isfahan', 0],
+    ],
+  );
+  assert.equal(stagingBefore.some((r) => r.organisation_name.toLowerCase().includes('unassigned')), false);
+
+  // Move p1 to tally_staging -> Cordoba (18) #1, Isfahan (12) #2, Baghdad (0) #3
+  const p1Staged = { ...p1, workflow_stage: 'tally_staging' as const };
+  const stagingAfter = computeStageTeamTotals([p1Staged, p2, p3], 'tally_staging', allFestivalTeams);
+  assert.deepEqual(
+    stagingAfter.map((r) => [r.rank, r.organisation_name, r.points]),
+    [
+      [1, 'Cordoba', 18],
+      [2, 'Isfahan', 12],
+      [3, 'Baghdad', 0],
+    ],
+  );
+
+  const publishedTotals = computeStageTeamTotals([p1Staged, p2, p3], 'published', allFestivalTeams);
+  assert.deepEqual(
+    publishedTotals.map((r) => [r.rank, r.organisation_name, r.points]),
+    [
+      [1, 'Baghdad', 30],
+      [2, 'Cordoba', 0],
+      [2, 'Isfahan', 0],
+    ],
+  );
+});
+
+test('unresolved Unassigned entries never create Unassigned rows across standings, milestones, CSV, or DB merge', () => {
+  const prog = makeProgram({
+    id: 'p-unresolved',
+    workflow_stage: 'tally_staging',
+    entries_json: [
+      { id: 'u1', rank: 1, participant_name: 'Solo', organisation_id: null, organisation_name: 'Unassigned', grade: 'A+', points: 25 },
+      { id: 'r1', rank: 2, participant_name: 'Ameen', organisation_id: 'org-1', organisation_name: 'Isfahan', grade: 'A', points: 10 },
+    ],
+  });
+
+  const active = computeActiveTally([prog]);
+  assert.deepEqual(
+    active.unitStandings.map((u) => [u.organisation_name, u.total_points]),
+    [['Isfahan', 10]],
+  );
+
+  const projected = computeProjectedTeamStandings([], [prog]);
+  assert.deepEqual(
+    projected.rows.map((r) => [r.organisation_name, r.projected_points]),
+    [['Isfahan', 10]],
+  );
+
+  const milestone = computeMilestoneStandings([prog], 5);
+  assert.deepEqual(
+    milestone.standings.map((s) => [s.organisation_name, s.total_points]),
+    [['Isfahan', 10]],
+  );
+
+  const merged = mergeDbTallyTeamStandings(
+    [
+      {
+        rank: 1,
+        organisation_id: null,
+        organisation_name: 'Unassigned',
+        published_points: 0,
+        staging_points: 25,
+        total_points: 25,
+        published_program_count: 0,
+        staging_program_count: 1,
+        first_count: 1,
+        second_count: 0,
+        third_count: 0,
+      },
+      {
+        rank: 2,
+        organisation_id: 'org-1',
+        organisation_name: 'Isfahan',
+        published_points: 0,
+        staging_points: 10,
+        total_points: 10,
+        published_program_count: 0,
+        staging_program_count: 1,
+        first_count: 0,
+        second_count: 1,
+        third_count: 0,
+      },
+    ],
+    projected,
+  );
+  assert.deepEqual(
+    merged.rows.map((r) => [r.organisation_name, r.projected_points]),
+    [['Isfahan', 10]],
+  );
+
+  const pubProg = { ...prog, workflow_stage: 'published' as const };
+  const pubStandings = computePublishedTeamStandings([], [pubProg]);
+  const csv = buildPublishedTalliedResultsCsv({
+    publishedPrograms: [pubProg],
+    teamStandings: pubStandings,
+  });
+  assert.equal(csv.toLowerCase().includes('unassigned'), false);
+});
+
 

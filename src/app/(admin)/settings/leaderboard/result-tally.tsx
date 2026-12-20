@@ -43,8 +43,10 @@ import {
   buildPublishedTalliedResultsCsv,
   buildReconciliationCsv,
   computeActiveTally,
+  computeProgramTeamScoreSummary,
   computeProjectedTeamStandings,
   computePublishedTeamStandings,
+  computeStageTeamTotals,
   filterStagedPrograms,
   getOrderedTalliedAndPublishedPrograms,
   isPlaceholderTeamName,
@@ -383,6 +385,16 @@ export default function ResultTallyAndPublishScreen() {
   const publishedTeamStandings = useMemo(
     () => computePublishedTeamStandings(baselineTeams, publishedProgramsAll, orgsQuery.data ?? []),
     [baselineTeams, publishedProgramsAll, orgsQuery.data],
+  );
+
+  const waitingTeamTotals = useMemo(
+    () => computeStageTeamTotals(allPrograms, 'waiting_list', orgsQuery.data ?? []),
+    [allPrograms, orgsQuery.data],
+  );
+
+  const publishedTeamTotals = useMemo(
+    () => computeStageTeamTotals(allPrograms, 'published', orgsQuery.data ?? []),
+    [allPrograms, orgsQuery.data],
   );
 
   const existingItemNames = useMemo(
@@ -1124,13 +1136,34 @@ export default function ResultTallyAndPublishScreen() {
                   <>
                     <ArrowRight size={14} color="#FFFFFF" />
                     <Text style={styles.batchMoveBtnText}>
-                      Move Selected to Tally Staging ({selectedWaitingPrograms.length})
+                      Stage Selected ({selectedWaitingPrograms.length})
                     </Text>
                   </>
                 )}
               </TouchableOpacity>
             </View>
           )}
+        </View>
+      )}
+
+      {/* Waiting Stage Team Scores (Sorted Highest -> Lowest, Unassigned omitted) */}
+      {waitingProgramsAll.length > 0 && waitingTeamTotals.length > 0 && (
+        <View style={styles.stageScoresStrip} testID="waiting-stage-team-scores">
+          <View style={styles.stageScoresHead}>
+            <Text style={styles.stageScoresTitle}>Waiting Stage Team Scores</Text>
+            <Text style={styles.stageScoresHint}>Highest → Lowest</Text>
+          </View>
+          <View style={styles.stageScoresList}>
+            {waitingTeamTotals.map((t) => (
+              <View key={t.organisation_name} style={styles.stageScoreChip}>
+                <Text style={styles.stageScoreRank}>#{t.rank}</Text>
+                <Text style={styles.stageScoreTeam} numberOfLines={1}>
+                  {t.organisation_name}
+                </Text>
+                <Text style={[styles.stageScorePts, styles.tabularNum]}>{t.points} pts</Text>
+              </View>
+            ))}
+          </View>
         </View>
       )}
 
@@ -1222,10 +1255,15 @@ export default function ResultTallyAndPublishScreen() {
                   </TouchableOpacity>
 
                   <View style={{ flex: 1, minWidth: 150 }}>
-                    <Text style={styles.programTitle} numberOfLines={2}>
-                      {program.item_code ? `${program.item_code} · ` : ''}
-                      {program.item_name}
-                    </Text>
+                    <View style={styles.stageTitleRow}>
+                      <View style={styles.waitingStageBadge}>
+                        <Text style={styles.waitingStageBadgeText}>Waiting</Text>
+                      </View>
+                      <Text style={[styles.programTitle, { flex: 1 }]} numberOfLines={2}>
+                        {program.item_code ? `${program.item_code} · ` : ''}
+                        {program.item_name}
+                      </Text>
+                    </View>
                     <Text style={styles.programMeta}>
                       {program.category_name} · {program.winner_count}{' '}
                       {program.winner_count === 1 ? 'winner' : 'winners'} ·{' '}
@@ -1236,7 +1274,7 @@ export default function ResultTallyAndPublishScreen() {
 
                   <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityLabel={`Add ${program.item_name} to Tally Staging`}
+                    accessibilityLabel={`Stage ${program.item_name} to Tally Staging`}
                     disabled={isBusy}
                     onPress={() => void handleAddToTally(program)}
                     style={styles.addToTallyBtn}
@@ -1246,24 +1284,54 @@ export default function ResultTallyAndPublishScreen() {
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
                       <>
-                        <Plus size={14} color="#FFFFFF" />
-                        <Text style={styles.addToTallyText}>Add to Tally</Text>
+                        <Text style={styles.addToTallyText}>Stage</Text>
+                        <ArrowRight size={14} color="#FFFFFF" />
                       </>
                     )}
                   </TouchableOpacity>
                 </View>
 
+                {(() => {
+                  const teamScores = computeProgramTeamScoreSummary(program, orgsQuery.data ?? []);
+                  if (teamScores.length === 0) return null;
+                  return (
+                    <View style={styles.cardTeamScoresRow} testID={`waiting-team-scores-${program.id}`}>
+                      {teamScores.map((ts) => (
+                        <View key={ts.organisation_name} style={styles.cardTeamScorePill}>
+                          <Text style={styles.cardTeamScoreName} numberOfLines={1}>
+                            {ts.organisation_name}
+                          </Text>
+                          <Text style={[styles.cardTeamScorePts, styles.tabularNum]}>
+                            +{ts.points}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  );
+                })()}
+
                 <View style={styles.winnerLines}>
-                  {program.entries_json.slice(0, 3).map((e) => (
-                    <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
-                      <Text style={styles.winnerRank}>
-                        {e.rank > 0 ? `#${e.rank}` : '•'}
-                      </Text>{' '}
-                      {e.participant_name || e.organisation_name}
-                      {e.organisation_name ? ` (${e.organisation_name})` : ''} ·{' '}
-                      <Text style={styles.winnerPts}>{e.points} pts</Text>
-                    </Text>
-                  ))}
+                  {program.entries_json.slice(0, 3).map((e) => {
+                    const hasTeam = Boolean(e.organisation_name && !isPlaceholderTeamName(e.organisation_name));
+                    const displayParticipant =
+                      e.participant_name && !isPlaceholderTeamName(e.participant_name)
+                        ? e.participant_name
+                        : hasTeam
+                        ? e.organisation_name
+                        : 'Winner';
+                    return (
+                      <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
+                        <Text style={styles.winnerRank}>
+                          {e.rank > 0 ? `#${e.rank}` : '•'}
+                        </Text>{' '}
+                        {displayParticipant}
+                        {hasTeam && displayParticipant !== e.organisation_name
+                          ? ` (${e.organisation_name})`
+                          : ''}{' '}
+                        · <Text style={styles.winnerPts}>{e.points} pts</Text>
+                      </Text>
+                    );
+                  })}
                   {program.entries_json.length > 3 && (
                     <Text style={styles.moreText}>
                       +{program.entries_json.length - 3} more winners
@@ -1342,7 +1410,9 @@ export default function ResultTallyAndPublishScreen() {
                           {e.chest_number ? ` (#${e.chest_number})` : ''}
                         </Text>
                         <Text style={[styles.vtd, { flex: 1 }]}>
-                          {e.organisation_name || 'Unassigned'}
+                          {e.organisation_name && !isPlaceholderTeamName(e.organisation_name)
+                            ? e.organisation_name
+                            : '—'}
                         </Text>
                         <Text style={[styles.vtd, { width: 40, textAlign: 'center' }]}>
                           {e.grade || '—'}
@@ -1446,12 +1516,34 @@ export default function ResultTallyAndPublishScreen() {
         </View>
       )}
 
+      {publishedProgramsAll.length > 0 && publishedTeamTotals.length > 0 && (
+        <View style={styles.stageScoresStripPublished} testID="published-stage-team-scores">
+          <View style={styles.stageScoresHead}>
+            <Text style={styles.stageScoresTitlePublished}>Published Stage Team Scores</Text>
+            <Text style={styles.stageScoresHintPublished}>Highest → Lowest</Text>
+          </View>
+          <View style={styles.stageScoresList}>
+            {publishedTeamTotals.map((t) => (
+              <View key={t.organisation_name} style={styles.stageScoreChipPublished}>
+                <Text style={styles.stageScoreRankPublished}>#{t.rank}</Text>
+                <Text style={styles.stageScoreTeam} numberOfLines={1}>
+                  {t.organisation_name}
+                </Text>
+                <Text style={[styles.stageScorePtsPublished, styles.tabularNum]}>
+                  {t.points} pts
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
+
       {publishedProgramsAll.length === 0 ? (
         <View style={styles.emptyCard}>
           <Globe size={24} color="#00854D" />
           <Text style={styles.emptyTitle}>No programs published yet</Text>
           <Text style={styles.emptySub}>
-            Move programs from the Waiting List into the Active Tally above, verify team totals, and click &ldquo;Publish All to Public&rdquo; to display them here.
+            Stage programs from the Waiting List into Tally Staging above, verify team totals, and click &ldquo;Publish Scoreboard&rdquo; to display them here.
           </Text>
         </View>
       ) : filteredPublishedPrograms.length === 0 ? (
@@ -1499,17 +1591,47 @@ export default function ResultTallyAndPublishScreen() {
                   </View>
                 </View>
 
+                {(() => {
+                  const teamScores = computeProgramTeamScoreSummary(program, orgsQuery.data ?? []);
+                  if (teamScores.length === 0) return null;
+                  return (
+                    <View style={styles.cardTeamScoresRow} testID={`published-team-scores-${program.id}`}>
+                      {teamScores.map((ts) => (
+                        <View key={ts.organisation_name} style={styles.cardTeamScorePill}>
+                          <Text style={styles.cardTeamScoreName} numberOfLines={1}>
+                            {ts.organisation_name}
+                          </Text>
+                          <Text style={[styles.cardTeamScorePtsPublished, styles.tabularNum]}>
+                            +{ts.points}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  );
+                })()}
+
                 <View style={styles.winnerLines}>
-                  {program.entries_json.slice(0, 3).map((e) => (
-                    <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
-                      <Text style={styles.winnerRank}>
-                        {e.rank > 0 ? `#${e.rank}` : '•'}
-                      </Text>{' '}
-                      {e.participant_name || e.organisation_name}
-                      {e.organisation_name ? ` (${e.organisation_name})` : ''} ·{' '}
-                      <Text style={styles.winnerPts}>{e.points} pts</Text>
-                    </Text>
-                  ))}
+                  {program.entries_json.slice(0, 3).map((e) => {
+                    const hasTeam = Boolean(e.organisation_name && !isPlaceholderTeamName(e.organisation_name));
+                    const displayParticipant =
+                      e.participant_name && !isPlaceholderTeamName(e.participant_name)
+                        ? e.participant_name
+                        : hasTeam
+                        ? e.organisation_name
+                        : 'Winner';
+                    return (
+                      <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
+                        <Text style={styles.winnerRank}>
+                          {e.rank > 0 ? `#${e.rank}` : '•'}
+                        </Text>{' '}
+                        {displayParticipant}
+                        {hasTeam && displayParticipant !== e.organisation_name
+                          ? ` (${e.organisation_name})`
+                          : ''}{' '}
+                        · <Text style={styles.winnerPts}>{e.points} pts</Text>
+                      </Text>
+                    );
+                  })}
                   {program.entries_json.length > 3 && (
                     <Text style={styles.moreText}>
                       +{program.entries_json.length - 3} more winners
@@ -1584,7 +1706,9 @@ export default function ResultTallyAndPublishScreen() {
                           {e.chest_number ? ` (#${e.chest_number})` : ''}
                         </Text>
                         <Text style={[styles.vtd, { flex: 1 }]}>
-                          {e.organisation_name || 'Unassigned'}
+                          {e.organisation_name && !isPlaceholderTeamName(e.organisation_name)
+                            ? e.organisation_name
+                            : '—'}
                         </Text>
                         <Text style={[styles.vtd, { width: 40, textAlign: 'center' }]}>
                           {e.grade || '—'}
@@ -2656,5 +2780,159 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit_700Bold',
     fontSize: 11,
     color: '#64748B',
+  },
+  stageTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  waitingStageBadge: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  waitingStageBadgeText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 10,
+    color: '#1D4ED8',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  stageScoresStrip: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 11,
+    padding: 10,
+    gap: 7,
+  },
+  stageScoresStripPublished: {
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 11,
+    padding: 10,
+    gap: 7,
+  },
+  stageScoresHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  stageScoresTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#1E2433',
+  },
+  stageScoresTitlePublished: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#065F46',
+  },
+  stageScoresHint: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 11,
+    color: '#64748B',
+  },
+  stageScoresHintPublished: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 11,
+    color: '#047857',
+  },
+  stageScoresList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  stageScoreChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  stageScoreChipPublished: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  stageScoreRank: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11,
+    color: '#0073EA',
+  },
+  stageScoreRankPublished: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11,
+    color: '#00854D',
+  },
+  stageScoreTeam: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12,
+    color: '#1E2433',
+    maxWidth: 140,
+  },
+  stageScorePts: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#1E2433',
+  },
+  stageScorePtsPublished: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#00854D',
+  },
+  cardTeamScoresRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  cardTeamScorePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  cardTeamScoreName: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 11.5,
+    color: '#1E2433',
+    maxWidth: 130,
+  },
+  cardTeamScorePts: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#0073EA',
+  },
+  cardTeamScorePtsPublished: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#00854D',
   },
 });

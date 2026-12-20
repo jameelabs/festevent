@@ -28,7 +28,9 @@ import { ui } from '@/constants/designSystem';
 import {
   buildPublishConfirmationSummary,
   computeMilestoneStandings,
+  computeProgramTeamScoreSummary,
   getMilestonePresets,
+  isPlaceholderTeamName,
   isPublishedStage,
   isStagingStage,
   type ActiveTallyComputation,
@@ -165,7 +167,7 @@ export function ActiveTallyPanel({
             {activePrograms.length > 0 && (
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel={`Publish All ${activePrograms.length} Tallied Programs to Public`}
+                accessibilityLabel={`Publish Scoreboard with ${activePrograms.length} Staged Programs`}
                 disabled={publishing || busyId !== null}
                 onPress={() => {
                   setConfirmClearAll(false);
@@ -180,7 +182,7 @@ export function ActiveTallyPanel({
                   <>
                     <Globe size={15} color="#FFFFFF" />
                     <Text style={styles.publishAllBtnText}>
-                      Publish All to Public ({activePrograms.length})
+                      Publish Scoreboard ({activePrograms.length} Staged)
                     </Text>
                   </>
                 )}
@@ -457,7 +459,7 @@ export function ActiveTallyPanel({
                   Published
                 </Text>
                 <Text style={[styles.th, styles.tabularNum, { width: colAddW, textAlign: 'right' }]}>
-                  In Tally
+                  Staged
                 </Text>
                 <Text style={[styles.th, styles.tabularNum, { width: colTotalW, textAlign: 'right' }]}>
                   Total Marks
@@ -669,11 +671,11 @@ export function ActiveTallyPanel({
         )}
       </View>
 
-      {/* Programs Currently in Tally */}
+      {/* Staged Programs in Tally Staging */}
       <View style={styles.programsSection}>
         <View style={styles.programsHeader}>
           <Text style={styles.sectionHeading}>
-            Programs Being Tallied ({activePrograms.length})
+            Staged Programs ({activePrograms.length})
           </Text>
           {activePrograms.length > 0 && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -731,7 +733,7 @@ export function ActiveTallyPanel({
         {activePrograms.length === 0 ? (
           <View style={styles.emptyTallyHint}>
             <Text style={styles.emptyTallyHintText}>
-              Pick any saved program on the left using <Text style={{ fontFamily: 'Outfit_700Bold', color: '#0073EA' }}>+ Add to Tally</Text>. You can add one or several programs, check how the team points change above, and publish when ready.
+              Pick any saved program on the left using <Text style={{ fontFamily: 'Outfit_700Bold', color: '#0073EA' }}>Stage →</Text>. You can stage one or several programs, check how team scores rearrange above, and click Publish Scoreboard when ready.
             </Text>
           </View>
         ) : (
@@ -751,10 +753,15 @@ export function ActiveTallyPanel({
                 >
                   <View style={styles.programTop}>
                     <View style={{ flex: 1, minWidth: 160 }}>
-                      <Text style={styles.programName} numberOfLines={2}>
-                        {program.item_code ? `${program.item_code} · ` : ''}
-                        {program.item_name}
-                      </Text>
+                      <View style={styles.programTitleBadgeRow}>
+                        <View style={styles.stagedBadge}>
+                          <Text style={styles.stagedBadgeText}>Staged</Text>
+                        </View>
+                        <Text style={[styles.programName, { flex: 1 }]} numberOfLines={2}>
+                          {program.item_code ? `${program.item_code} · ` : ''}
+                          {program.item_name}
+                        </Text>
+                      </View>
                       <Text style={styles.programMeta}>
                         {program.category_name} · {program.winner_count}{' '}
                         {program.winner_count === 1 ? 'winner' : 'winners'} ·{' '}
@@ -780,31 +787,65 @@ export function ActiveTallyPanel({
                     </TouchableOpacity>
                   </View>
 
+                  {/* Per-Program Team Scores (Sorted Highest -> Lowest, Unassigned omitted) */}
+                  {(() => {
+                    const teamScores = computeProgramTeamScoreSummary(program, festivalTeams);
+                    if (teamScores.length === 0) return null;
+                    return (
+                      <View style={styles.programTeamScoresRow} testID={`staged-team-scores-${program.id}`}>
+                        {teamScores.map((ts) => (
+                          <View key={ts.organisation_name} style={styles.programTeamScoreItem}>
+                            <Text style={styles.programTeamScoreName} numberOfLines={1}>
+                              {ts.organisation_name}
+                            </Text>
+                            <Text style={[styles.programTeamScorePts, styles.tabularNum]}>
+                              +{ts.points}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    );
+                  })()}
+
                   {/* Gentle Check Note if Missing Team or 0 pts */}
-                  {issues.length > 0 && (
+                  {issues.filter((i) => i.code !== 'MISSING_UNIT').length > 0 && (
                     <View style={styles.checkAlert}>
                       <AlertTriangle size={14} color="#B45309" />
                       <Text style={styles.checkAlertText}>
-                        {issues.map((i) => i.message).join(' · ')}
+                        {issues
+                          .filter((i) => i.code !== 'MISSING_UNIT')
+                          .map((i) => i.message)
+                          .join(' · ')}
                       </Text>
                     </View>
                   )}
 
-                  {/* Clean Winner Summary (zero clutter pills) */}
+                  {/* Clean Winner Summary (zero clutter, no Unassigned) */}
                   <View style={styles.winnerListCompact}>
-                    {program.entries_json.slice(0, 3).map((e) => (
-                      <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
-                        <Text style={styles.winnerRankStrong}>
-                          {e.rank > 0 ? `#${e.rank}` : '•'}
-                        </Text>{' '}
-                        {e.participant_name || e.organisation_name}
-                        {e.organisation_name ? ` (${e.organisation_name})` : ''}
-                        {e.grade ? ` · ${e.grade}` : ''} ·{' '}
-                        <Text style={[styles.winnerPtsStrong, styles.tabularNum]}>
-                          {e.points} pts
+                    {program.entries_json.slice(0, 3).map((e) => {
+                      const hasTeam = Boolean(e.organisation_name && !isPlaceholderTeamName(e.organisation_name));
+                      const displayParticipant =
+                        e.participant_name && !isPlaceholderTeamName(e.participant_name)
+                          ? e.participant_name
+                          : hasTeam
+                          ? e.organisation_name
+                          : 'Winner';
+                      return (
+                        <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
+                          <Text style={styles.winnerRankStrong}>
+                            {e.rank > 0 ? `#${e.rank}` : '•'}
+                          </Text>{' '}
+                          {displayParticipant}
+                          {hasTeam && displayParticipant !== e.organisation_name
+                            ? ` (${e.organisation_name})`
+                            : ''}
+                          {e.grade ? ` · ${e.grade}` : ''} ·{' '}
+                          <Text style={[styles.winnerPtsStrong, styles.tabularNum]}>
+                            {e.points} pts
+                          </Text>
                         </Text>
-                      </Text>
-                    ))}
+                      );
+                    })}
                     {program.entries_json.length > 3 && (
                       <Text style={styles.moreLine}>
                         +{program.entries_json.length - 3} more winners
@@ -877,7 +918,9 @@ export function ActiveTallyPanel({
                             {e.chest_number ? ` (#${e.chest_number})` : ''}
                           </Text>
                           <Text style={[styles.dtd, { flex: 1 }]}>
-                            {e.organisation_name || 'Unassigned'}
+                            {e.organisation_name && !isPlaceholderTeamName(e.organisation_name)
+                              ? e.organisation_name
+                              : '—'}
                           </Text>
                           <Text style={[styles.dtd, { width: 48, textAlign: 'center' }]}>
                             {e.grade || '—'}
@@ -1713,5 +1756,57 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit_700Bold',
     fontSize: 12.5,
     color: '#3730A3',
+  },
+  programTitleBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    flexWrap: 'wrap',
+  },
+  stagedBadge: {
+    backgroundColor: '#DBEAFE',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  stagedBadgeText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 10.5,
+    color: '#1D4ED8',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  programTeamScoresRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+  },
+  programTeamScoreItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  programTeamScoreName: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 11.5,
+    color: '#1E2433',
+    maxWidth: 130,
+  },
+  programTeamScorePts: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#00854D',
   },
 });

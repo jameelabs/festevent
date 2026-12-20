@@ -162,6 +162,20 @@ export async function computeDbTallyTeamStandings(
       SUM(CASE WHEN rank_num = 2 THEN 1 ELSE 0 END) AS second_count,
       SUM(CASE WHEN rank_num = 3 THEN 1 ELSE 0 END) AS third_count
     FROM resolved_entries
+    WHERE TRIM(COALESCE(organisation_name, '')) != ''
+      AND LOWER(TRIM(organisation_name)) NOT IN (
+        'unassigned',
+        'unassigned team',
+        'unassigned unit',
+        'no unit',
+        'no team',
+        'unknown',
+        'n/a',
+        'na',
+        'none',
+        'null',
+        '-'
+      )
     GROUP BY COALESCE(NULLIF(TRIM(organisation_id), ''), LOWER(TRIM(organisation_name)))
     ORDER BY total_points DESC, first_count DESC, second_count DESC, third_count DESC, organisation_name ASC
   `;
@@ -182,19 +196,39 @@ export async function computeDbTallyTeamStandings(
       third_count: number | null;
     }>();
 
-  const rows: DbTallyTeamStandingRow[] = (res.results ?? []).map((row) => ({
-    rank: 0,
-    organisation_id: asString(row.organisation_id),
-    organisation_name: asString(row.organisation_name) || 'Unassigned',
-    published_points: roundPts(Math.max(0, asNumber(row.published_points, 0))),
-    staging_points: roundPts(Math.max(0, asNumber(row.staging_points, 0))),
-    total_points: roundPts(Math.max(0, asNumber(row.total_points, 0))),
-    published_program_count: Math.max(0, Math.floor(asNumber(row.published_program_count, 0))),
-    staging_program_count: Math.max(0, Math.floor(asNumber(row.staging_program_count, 0))),
-    first_count: Math.max(0, Math.floor(asNumber(row.first_count, 0))),
-    second_count: Math.max(0, Math.floor(asNumber(row.second_count, 0))),
-    third_count: Math.max(0, Math.floor(asNumber(row.third_count, 0))),
-  }));
+  const PLACEHOLDER_NAMES = new Set([
+    '',
+    'unassigned',
+    'unassigned team',
+    'unassigned unit',
+    'no unit',
+    'no team',
+    'unknown',
+    'n/a',
+    'na',
+    'none',
+    'null',
+    '-',
+  ]);
+
+  const rows: DbTallyTeamStandingRow[] = (res.results ?? [])
+    .filter((row) => {
+      const name = (asString(row.organisation_name) ?? '').trim().toLowerCase();
+      return name.length > 0 && !PLACEHOLDER_NAMES.has(name);
+    })
+    .map((row) => ({
+      rank: 0,
+      organisation_id: asString(row.organisation_id),
+      organisation_name: asString(row.organisation_name) as string,
+      published_points: roundPts(Math.max(0, asNumber(row.published_points, 0))),
+      staging_points: roundPts(Math.max(0, asNumber(row.staging_points, 0))),
+      total_points: roundPts(Math.max(0, asNumber(row.total_points, 0))),
+      published_program_count: Math.max(0, Math.floor(asNumber(row.published_program_count, 0))),
+      staging_program_count: Math.max(0, Math.floor(asNumber(row.staging_program_count, 0))),
+      first_count: Math.max(0, Math.floor(asNumber(row.first_count, 0))),
+      second_count: Math.max(0, Math.floor(asNumber(row.second_count, 0))),
+      third_count: Math.max(0, Math.floor(asNumber(row.third_count, 0))),
+    }));
 
   // Ensure every registered team for this festival appears in standings (even with 0 points)
   try {
