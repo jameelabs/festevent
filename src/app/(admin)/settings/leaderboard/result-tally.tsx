@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Platform,
@@ -24,7 +24,6 @@ import {
   Globe,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
   Square,
   Trash2,
@@ -43,8 +42,8 @@ import {
   buildPublishedTalliedResultsCsv,
   buildReconciliationCsv,
   computeActiveTally,
+  computeLiveScoreboardStandings,
   computeProgramTeamScoreSummary,
-  computeProjectedTeamStandings,
   computePublishedTeamStandings,
   computeStageTeamTotals,
   filterStagedPrograms,
@@ -70,7 +69,7 @@ import {
   type OrganisationOption,
   type PreSaveModalTab,
 } from '@/components/leaderboard/PreSaveResultsModal';
-import { ActiveTallyPanel } from '@/components/leaderboard/ActiveTallyPanel';
+import { ActiveTallyPanel, LiveTeamScoreboard } from '@/components/leaderboard/ActiveTallyPanel';
 
 type MobilePane = 'saved' | 'tally';
 
@@ -99,7 +98,6 @@ export default function ResultTallyAndPublishScreen() {
   const [publishedCategory, setPublishedCategory] = useState('ALL');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
-  const [pendingUnpublishId, setPendingUnpublishId] = useState<string | null>(null);
   const [selectedWaitingIds, setSelectedWaitingIds] = useState<string[]>([]);
   const [rangeStart, setRangeStart] = useState('1');
   const [rangeEnd, setRangeEnd] = useState('5');
@@ -111,6 +109,8 @@ export default function ResultTallyAndPublishScreen() {
   const [savingModal, setSavingModal] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
+  const mutationLockRef = useRef(false);
+  const isActionInProgress = isStageMutating || busyId !== null || publishing;
   const [feedbackBanner, setFeedbackBanner] = useState<{
     tone: 'success' | 'error';
     message: string;
@@ -369,8 +369,8 @@ export default function ResultTallyAndPublishScreen() {
   );
 
   const localProjectedScoreboard = useMemo(
-    () => computeProjectedTeamStandings(baselineTeams, allPrograms, orgsQuery.data ?? []),
-    [baselineTeams, allPrograms, orgsQuery.data],
+    () => computeLiveScoreboardStandings(allPrograms, orgsQuery.data ?? [], baselineTeams),
+    [allPrograms, orgsQuery.data, baselineTeams],
   );
 
   // Use authoritative DB SQL SUM standings when settled; fall back to instant optimistic local
@@ -482,7 +482,8 @@ export default function ResultTallyAndPublishScreen() {
   };
 
   const handleMoveProgramsToStaging = async (programsToMove: StagedProgramResult[]) => {
-    if (!festivalId || programsToMove.length === 0) return;
+    if (!festivalId || programsToMove.length === 0 || mutationLockRef.current) return;
+    mutationLockRef.current = true;
     const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
     const maxOrder = activePrograms.reduce((max, p) => Math.max(max, p.tally_order || 0), 0);
     const idsToMove = programsToMove.map((p) => p.id);
@@ -490,7 +491,7 @@ export default function ResultTallyAndPublishScreen() {
     const nowIso = new Date().toISOString();
 
     let cursor = maxOrder;
-    // Optimistically move to tally_staging so Top Team Marks Widget updates immediately without reload
+    // Optimistically move to tally_staging so Live Team Scoreboard recalculates and auto-sorts immediately
     setIsStageMutating(true);
     queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
       (old ?? []).map((p) => {
@@ -519,8 +520,8 @@ export default function ResultTallyAndPublishScreen() {
           liveStandingsQueryKey,
           res.team_standings,
         );
-        setIsStageMutating(false);
       } else {
+        queryClient.setQueryData(liveStandingsQueryKey, null);
         await queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey });
       }
       await queryClient.invalidateQueries({ queryKey });
@@ -529,8 +530,8 @@ export default function ResultTallyAndPublishScreen() {
       setFeedbackBanner({
         tone: 'success',
         message: single
-          ? `Moved "${single.item_name}" (+${single.total_points} pts) into Tally Staging. Team standings updated.`
-          : `Moved ${programsToMove.length} selected programs (+${totalPts} pts) into Tally Staging. Team standings updated.`,
+          ? `Staged "${single.item_name}" (+${single.total_points} pts). Live Team Scoreboard recalculated and re-sorted.`
+          : `Staged ${programsToMove.length} selected programs (+${totalPts} pts). Live Team Scoreboard recalculated and re-sorted.`,
         undoProgramId: single?.id,
         undoAction: single ? 'return_to_waiting' : undefined,
       });
@@ -538,9 +539,10 @@ export default function ResultTallyAndPublishScreen() {
       if (previous) queryClient.setQueryData(queryKey, previous);
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not move selected programs to Tally Staging.',
+        message: err?.message || 'Could not move selected programs to Staging Area.',
       });
     } finally {
+      mutationLockRef.current = false;
       setIsStageMutating(false);
       setBusyId(null);
     }
@@ -551,9 +553,10 @@ export default function ResultTallyAndPublishScreen() {
   };
 
   const handleReturnToWaiting = async (program: StagedProgramResult) => {
-    if (!festivalId) return;
+    if (!festivalId || mutationLockRef.current) return;
+    mutationLockRef.current = true;
     const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
-    // Optimistically deduct program points immediately from Top Team Marks Widget
+    // Optimistically move back to waiting_list so Live Team Scoreboard recalculates and auto-sorts immediately
     setIsStageMutating(true);
     queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
       (old ?? []).map((p) =>
@@ -579,14 +582,14 @@ export default function ResultTallyAndPublishScreen() {
           liveStandingsQueryKey,
           res.team_standings,
         );
-        setIsStageMutating(false);
       } else {
+        queryClient.setQueryData(liveStandingsQueryKey, null);
         await queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey });
       }
       await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Moved "${program.item_name}" back to Waiting List (−${program.total_points} pts deducted from live tally).`,
+        message: `Unstaged "${program.item_name}" back to Waiting List (−${program.total_points} pts deducted from Live Team Scoreboard).`,
         undoProgramId: program.id,
         undoAction: 'move_to_tally',
       });
@@ -594,16 +597,18 @@ export default function ResultTallyAndPublishScreen() {
       if (previous) queryClient.setQueryData(queryKey, previous);
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not move program back to Waiting List.',
+        message: err?.message || 'Could not unstage program back to Waiting List.',
       });
     } finally {
+      mutationLockRef.current = false;
       setIsStageMutating(false);
       setBusyId(null);
     }
   };
 
   const handleReturnAllToWaiting = async () => {
-    if (!festivalId || activePrograms.length === 0) return;
+    if (!festivalId || activePrograms.length === 0 || mutationLockRef.current) return;
+    mutationLockRef.current = true;
     const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
     const activeIdsList = activePrograms.map((p) => p.id);
     const activeIds = new Set(activeIdsList);
@@ -632,56 +637,42 @@ export default function ResultTallyAndPublishScreen() {
           liveStandingsQueryKey,
           res.team_standings,
         );
-        setIsStageMutating(false);
       } else {
+        queryClient.setQueryData(liveStandingsQueryKey, null);
         await queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey });
       }
       await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Moved all ${activePrograms.length} staged programs back to Waiting List.`,
+        message: `Unstaged all ${activeIdsList.length} programs back to Waiting List.`,
       });
     } catch (err: any) {
       if (previous) queryClient.setQueryData(queryKey, previous);
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not move programs back.',
+        message: err?.message || 'Could not unstage programs back to Waiting List.',
       });
     } finally {
+      mutationLockRef.current = false;
       setIsStageMutating(false);
       setBusyId(null);
     }
   };
 
   const handlePublishPrograms = async (programs: StagedProgramResult[]) => {
-    if (!festivalId || programs.length === 0) return;
+    if (!festivalId || programs.length === 0 || mutationLockRef.current) return;
+    mutationLockRef.current = true;
     const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
-    const previousLiveStandings = queryClient.getQueryData<DbTallyTeamStandingRow[]>(
+    const previousLiveStandings = queryClient.getQueryData<DbTallyTeamStandingRow[] | null>(
       liveStandingsQueryKey,
     );
     const ids = programs.map((p) => p.id);
     const idSet = new Set(ids);
     const nowIso = new Date().toISOString();
 
-    const deltaByOrgId = new Map<string, number>();
-    const deltaByOrgName = new Map<string, number>();
-    for (const prog of programs) {
-      for (const entry of prog.entries_json ?? []) {
-        const pts = Number(entry.points) || 0;
-        if (pts <= 0) continue;
-        if (entry.organisation_id) {
-          deltaByOrgId.set(
-            entry.organisation_id,
-            (deltaByOrgId.get(entry.organisation_id) ?? 0) + pts,
-          );
-        }
-        const nameKey = String(entry.organisation_name ?? '').trim().toLowerCase();
-        if (nameKey) {
-          deltaByOrgName.set(nameKey, (deltaByOrgName.get(nameKey) ?? 0) + pts);
-        }
-      }
-    }
-
+    // Atomically move all staged programs to `published`; Live Team Scoreboard dynamically
+    // recalculates SUM(published + tally_staging) from scratch with zero manual point deltas.
+    setIsStageMutating(true);
     setPublishing(true);
     queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
       (old ?? []).map((p) =>
@@ -696,25 +687,6 @@ export default function ResultTallyAndPublishScreen() {
           : p,
       ),
     );
-    if (Array.isArray(previousLiveStandings) && previousLiveStandings.length > 0) {
-      queryClient.setQueryData<DbTallyTeamStandingRow[]>(liveStandingsQueryKey, (old) =>
-        (old ?? []).map((row) => {
-          const delta =
-            (row.organisation_id ? deltaByOrgId.get(row.organisation_id) : undefined) ??
-            deltaByOrgName.get(row.organisation_name.trim().toLowerCase()) ??
-            0;
-          if (delta <= 0) return row;
-          const nextPublished = Math.round((row.published_points + delta) * 100) / 100;
-          const nextStaging = Math.max(0, Math.round((row.staging_points - delta) * 100) / 100);
-          return {
-            ...row,
-            published_points: nextPublished,
-            staging_points: nextStaging,
-            total_points: Math.round((nextPublished + nextStaging) * 100) / 100,
-          };
-        }),
-      );
-    }
     try {
       const res = await resultTallyService.publishPrograms(festivalId, ids);
       if (Array.isArray(res.team_standings)) {
@@ -722,6 +694,8 @@ export default function ResultTallyAndPublishScreen() {
           liveStandingsQueryKey,
           res.team_standings,
         );
+      } else {
+        queryClient.setQueryData(liveStandingsQueryKey, null);
       }
       await invalidateAllResultCaches();
       const label =
@@ -738,45 +712,17 @@ export default function ResultTallyAndPublishScreen() {
       });
     } catch (err: any) {
       if (previous) queryClient.setQueryData(queryKey, previous);
-      if (previousLiveStandings) {
+      if (previousLiveStandings !== undefined) {
         queryClient.setQueryData(liveStandingsQueryKey, previousLiveStandings);
       }
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not publish results. Please try again.',
+        message: err?.message || 'Could not publish scoreboard. Please try again.',
       });
     } finally {
+      mutationLockRef.current = false;
       setIsStageMutating(false);
       setPublishing(false);
-    }
-  };
-
-  const handleUnpublishProgram = async (program: StagedProgramResult) => {
-    if (!festivalId) return;
-    setBusyId(program.id);
-    setIsStageMutating(true);
-    try {
-      const res = await resultTallyService.unpublishProgram(festivalId, program.id);
-      if (Array.isArray(res.team_standings)) {
-        queryClient.setQueryData<DbTallyTeamStandingRow[]>(
-          liveStandingsQueryKey,
-          res.team_standings,
-        );
-      }
-      setPendingUnpublishId(null);
-      await invalidateAllResultCaches();
-      setFeedbackBanner({
-        tone: 'success',
-        message: `Moved "${program.item_name}" back to Tally Staging. It is now hidden from the public leaderboard.`,
-      });
-    } catch (err: any) {
-      setFeedbackBanner({
-        tone: 'error',
-        message: err?.message || 'Could not move program back to tally.',
-      });
-    } finally {
-      setIsStageMutating(false);
-      setBusyId(null);
     }
   };
 
@@ -801,6 +747,7 @@ export default function ResultTallyAndPublishScreen() {
   };
 
   const handleUndoBanner = async () => {
+    if (mutationLockRef.current || isActionInProgress) return;
     if (!feedbackBanner?.undoProgramId || !feedbackBanner.undoAction) return;
     const target = allPrograms.find((p) => p.id === feedbackBanner.undoProgramId);
     if (!target) {
@@ -1125,9 +1072,9 @@ export default function ResultTallyAndPublishScreen() {
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel={`Move ${selectedWaitingPrograms.length} selected programs to Tally Staging`}
-                disabled={busyId !== null || publishing}
+                disabled={isActionInProgress}
                 onPress={() => void handleMoveProgramsToStaging(selectedWaitingPrograms)}
-                style={styles.batchMoveBtn}
+                style={[styles.batchMoveBtn, isActionInProgress && styles.disabledBtn]}
                 testID="move-selected-to-staging-btn"
               >
                 {busyId === '__batch_move__' ? (
@@ -1228,7 +1175,7 @@ export default function ResultTallyAndPublishScreen() {
           {filteredWaitingPrograms.map((program, idx) => {
             const isExpanded = expandedId === program.id;
             const isConfirmingDelete = pendingDeleteId === program.id;
-            const isBusy = busyId === program.id || busyId === '__batch_move__' || publishing;
+            const isRowBusy = busyId === program.id || busyId === '__batch_move__';
             const isSelected = selectedWaitingIdSet.has(program.id);
 
             return (
@@ -1275,12 +1222,12 @@ export default function ResultTallyAndPublishScreen() {
                   <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel={`Stage ${program.item_name} to Tally Staging`}
-                    disabled={isBusy}
+                    disabled={isActionInProgress}
                     onPress={() => void handleAddToTally(program)}
-                    style={styles.addToTallyBtn}
+                    style={[styles.addToTallyBtn, isActionInProgress && styles.disabledBtn]}
                     testID={`add-to-tally-${program.id}`}
                   >
-                    {isBusy ? (
+                    {isRowBusy ? (
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
                       <>
@@ -1559,8 +1506,6 @@ export default function ResultTallyAndPublishScreen() {
           {filteredPublishedPrograms.map((program) => {
             const publishOrder = publishedProgramsAll.findIndex((p) => p.id === program.id) + 1;
             const isExpanded = expandedId === program.id;
-            const isConfirmingUnpublish = pendingUnpublishId === program.id;
-            const isBusy = busyId === program.id || publishing;
 
             return (
               <View
@@ -1587,7 +1532,7 @@ export default function ResultTallyAndPublishScreen() {
 
                   <View style={styles.liveBadge}>
                     <View style={styles.liveDot} />
-                    <Text style={styles.liveBadgeText}>Live</Text>
+                    <Text style={styles.liveBadgeText}>Live · Locked</Text>
                   </View>
                 </View>
 
@@ -1639,30 +1584,6 @@ export default function ResultTallyAndPublishScreen() {
                   )}
                 </View>
 
-                {isConfirmingUnpublish && (
-                  <View style={styles.inlineConfirm}>
-                    <Text style={styles.inlineConfirmText}>
-                      Hide &ldquo;{program.item_name}&rdquo; from the Public Leaderboard and move it back to private Tally?
-                    </Text>
-                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        onPress={() => setPendingUnpublishId(null)}
-                        style={styles.subtleBtn}
-                      >
-                        <Text style={styles.subtleBtnText}>Cancel</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        onPress={() => void handleUnpublishProgram(program)}
-                        style={styles.warnBtn}
-                      >
-                        <Text style={styles.warnBtnText}>Move Back to Tally</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                )}
-
                 <View style={styles.cardFooter}>
                   <TouchableOpacity
                     accessibilityRole="button"
@@ -1680,18 +1601,10 @@ export default function ResultTallyAndPublishScreen() {
                     )}
                   </TouchableOpacity>
 
-                  {!isConfirmingUnpublish && (
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel={`Move ${program.item_name} back to Tally`}
-                      disabled={isBusy}
-                      onPress={() => setPendingUnpublishId(program.id)}
-                      style={styles.subtleBtn}
-                    >
-                      <RotateCcw size={13} color="#475569" />
-                      <Text style={styles.subtleBtnText}>Move Back to Tally</Text>
-                    </TouchableOpacity>
-                  )}
+                  <View style={styles.lockedFooterBadge}>
+                    <CheckCircle2 size={13} color="#00854D" />
+                    <Text style={styles.lockedFooterText}>Locked on Public Leaderboard</Text>
+                  </View>
                 </View>
 
                 {isExpanded && (
@@ -1808,8 +1721,9 @@ export default function ResultTallyAndPublishScreen() {
           {feedbackBanner.undoProgramId && (
             <TouchableOpacity
               accessibilityRole="button"
+              disabled={isActionInProgress}
               onPress={() => void handleUndoBanner()}
-              style={styles.undoBtn}
+              style={[styles.undoBtn, isActionInProgress && styles.disabledBtn]}
             >
               <Text style={styles.undoBtnText}>Undo</Text>
             </TouchableOpacity>
@@ -1824,7 +1738,19 @@ export default function ResultTallyAndPublishScreen() {
         </View>
       )}
 
-      {/* AREA 1: Staging & Publishing Area (Waiting List + Active Tally & Publishing Controls) */}
+      {/* LIVE TEAM SCOREBOARD (Always Visible at Top: SUM(published + tally_staging), auto-sorted Highest -> Lowest) */}
+      <LiveTeamScoreboard
+        activePrograms={activePrograms}
+        allPrograms={allPrograms}
+        festivalTeams={orgsQuery.data ?? []}
+        projected={projectedScoreboard}
+        publishedCount={publishedProgramsAll.length}
+        onDownloadPublished={handleDownloadPublishedResults}
+        onPrintMilestone={handlePrintMilestone}
+        onDownloadMilestoneCsv={handleDownloadMilestoneCsv}
+      />
+
+      {/* AREA 1: Staging & Publishing Area (Waiting List + Staging Area) */}
       <View style={styles.sectionShellStaging} testID="staging-publishing-area">
         <View style={styles.sectionBanner}>
           <View style={{ flex: 1, minWidth: 220 }}>
@@ -1834,11 +1760,11 @@ export default function ResultTallyAndPublishScreen() {
                 <Text style={styles.sectionBadgeStagingText}>Staging &amp; Publishing Area</Text>
               </View>
               <Text style={styles.sectionCountText}>
-                {waitingProgramsAll.length} waiting · {activePrograms.length} in active tally
+                {waitingProgramsAll.length} waiting · {activePrograms.length} staged
               </Text>
             </View>
             <Text style={styles.sectionSubtitle}>
-              Move programs between the Waiting List and Active Tally to verify live team totals before publishing.
+              Stage programs from the Waiting List into the Staging Area to preview live team standings, then click &ldquo;Publish Scoreboard&rdquo; to lock them in.
             </Text>
           </View>
         </View>
@@ -1879,34 +1805,30 @@ export default function ResultTallyAndPublishScreen() {
                   mobilePane === 'tally' && styles.mobileSwitchTextActive,
                 ]}
               >
-                Active Tally ({activePrograms.length})
+                Staging Area ({activePrograms.length})
               </Text>
             </TouchableOpacity>
           </View>
         )}
 
-        {/* Asymmetric Split Workspace (~42% Waiting List / ~58% Active Tally & Publishing) */}
+        {/* Asymmetric Split Workspace (~42% Waiting List / ~58% Staging Area) */}
         {isSplitDesktop ? (
           <View style={styles.splitWorkspace}>
             <View style={styles.leftPane}>{renderWaitingPane()}</View>
             <View style={styles.rightPane}>
               <ActiveTallyPanel
                 activePrograms={activePrograms}
-                allPrograms={allPrograms}
                 festivalTeams={orgsQuery.data ?? []}
                 tally={activeTally}
                 projected={projectedScoreboard}
                 baselineTeams={baselineTeams}
-                publishedCount={publishedProgramsAll.length}
                 busyId={busyId}
                 publishing={publishing}
+                isMutationBusy={isActionInProgress}
                 onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
                 onPublishPrograms={(list) => void handlePublishPrograms(list)}
                 onEditProgram={(p) => openModal('single', p)}
                 onExportCsv={handleExportTallyCsv}
-                onDownloadPublished={handleDownloadPublishedResults}
-                onPrintMilestone={handlePrintMilestone}
-                onDownloadMilestoneCsv={handleDownloadMilestoneCsv}
                 onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
               />
             </View>
@@ -1916,21 +1838,17 @@ export default function ResultTallyAndPublishScreen() {
         ) : (
           <ActiveTallyPanel
             activePrograms={activePrograms}
-            allPrograms={allPrograms}
             festivalTeams={orgsQuery.data ?? []}
             tally={activeTally}
             projected={projectedScoreboard}
             baselineTeams={baselineTeams}
-            publishedCount={publishedProgramsAll.length}
             busyId={busyId}
             publishing={publishing}
+            isMutationBusy={isActionInProgress}
             onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
             onPublishPrograms={(list) => void handlePublishPrograms(list)}
             onEditProgram={(p) => openModal('single', p)}
             onExportCsv={handleExportTallyCsv}
-            onDownloadPublished={handleDownloadPublishedResults}
-            onPrintMilestone={handlePrintMilestone}
-            onDownloadMilestoneCsv={handleDownloadMilestoneCsv}
             onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
           />
         )}
@@ -2934,5 +2852,24 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit_700Bold',
     fontSize: 11.5,
     color: '#00854D',
+  },
+  disabledBtn: {
+    opacity: 0.5,
+  },
+  lockedFooterBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 7,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  lockedFooterText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 11.5,
+    color: '#065F46',
   },
 });

@@ -9,6 +9,7 @@ import {
   buildPublishedTalliedResultsCsv,
   buildReconciliationCsv,
   computeActiveTally,
+  computeLiveScoreboardStandings,
   computeMilestoneStandings,
   computeProgramTeamScoreSummary,
   computeProjectedTeamStandings,
@@ -1104,6 +1105,91 @@ test('unresolved Unassigned entries never create Unassigned rows across standing
     teamStandings: pubStandings,
   });
   assert.equal(csv.toLowerCase().includes('unassigned'), false);
+});
+
+test('computeLiveScoreboardStandings dynamically sums published + tally_staging, auto-sorts on stage/unstage/publish, and excludes null/empty/Unassigned', () => {
+  const teams = [
+    { id: 'org-1', name: 'Isfahan' },
+    { id: 'org-2', name: 'Cordoba' },
+    { id: 'org-3', name: 'Baghdad' },
+    { id: 'org-bad', name: 'Unassigned' },
+    { id: 'org-empty', name: '   ' },
+  ];
+
+  const publishedProg = makeProgram({
+    id: 'p-pub',
+    item_id: 'item-pub',
+    workflow_stage: 'published',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: 'Ameen', organisation_id: 'org-1', organisation_name: 'Isfahan', grade: 'A+', points: 20 },
+      { id: 'e2', rank: 2, participant_name: 'Nafih', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'A', points: 15 },
+      { id: 'e-null', rank: 3, participant_name: 'Ghost', organisation_id: null, organisation_name: '', grade: 'B', points: 50 },
+    ],
+  });
+
+  const waitingProg = makeProgram({
+    id: 'p-wait',
+    item_id: 'item-wait',
+    workflow_stage: 'waiting_list',
+    entries_json: [
+      { id: 'e3', rank: 1, participant_name: 'Salman', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'A+', points: 12 },
+      { id: 'e4', rank: 2, participant_name: 'Guest', organisation_id: null, organisation_name: 'Unassigned', grade: 'A', points: 99 },
+    ],
+  });
+
+  // 1. Initial: only publishedProg counted; waitingProg ignored; Unassigned/empty excluded
+  const step1 = computeLiveScoreboardStandings([publishedProg, waitingProg], teams);
+  assert.deepEqual(
+    step1.rows.map((r) => [r.projected_rank, r.organisation_name, r.current_points, r.added_points, r.projected_points]),
+    [
+      [1, 'Isfahan', 20, 0, 20],
+      [2, 'Cordoba', 15, 0, 15],
+      [3, 'Baghdad', 0, 0, 0],
+    ],
+  );
+  assert.equal(step1.rows.some((r) => isPlaceholderTeamName(r.organisation_name)), false);
+
+  // 2. Stage waitingProg -> Cordoba becomes 15 + 12 = 27 and immediately overtakes Isfahan (20)
+  const step2 = computeLiveScoreboardStandings(
+    [publishedProg, { ...waitingProg, workflow_stage: 'tally_staging' }],
+    teams,
+  );
+  assert.equal(step2.leader_changed, true);
+  assert.deepEqual(
+    step2.rows.map((r) => [r.projected_rank, r.organisation_name, r.current_points, r.added_points, r.projected_points]),
+    [
+      [1, 'Cordoba', 15, 12, 27],
+      [2, 'Isfahan', 20, 0, 20],
+      [3, 'Baghdad', 0, 0, 0],
+    ],
+  );
+
+  // 3. Unstage back to waiting_list -> Cordoba drops back to 15 and Isfahan returns to #1
+  const step3 = computeLiveScoreboardStandings([publishedProg, waitingProg], teams);
+  assert.deepEqual(
+    step3.rows.map((r) => [r.projected_rank, r.organisation_name, r.projected_points]),
+    [
+      [1, 'Isfahan', 20],
+      [2, 'Cordoba', 15],
+      [3, 'Baghdad', 0],
+    ],
+  );
+
+  // 4. Atomic Publish Scoreboard (tally_staging -> published) -> points move cleanly from staged to published with exact totals
+  const step4 = computeLiveScoreboardStandings(
+    [publishedProg, { ...waitingProg, workflow_stage: 'published' }],
+    teams,
+  );
+  assert.equal(step4.programs_in_tally, 0);
+  assert.equal(step4.total_added_points, 0);
+  assert.deepEqual(
+    step4.rows.map((r) => [r.projected_rank, r.organisation_name, r.current_points, r.added_points, r.projected_points]),
+    [
+      [1, 'Cordoba', 27, 0, 27],
+      [2, 'Isfahan', 20, 0, 20],
+      [3, 'Baghdad', 0, 0, 0],
+    ],
+  );
 });
 
 
