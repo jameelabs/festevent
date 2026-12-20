@@ -8,6 +8,8 @@ import type {
   PublicIndividualRankingRow,
 } from '../utils/publicIndividualRankings';
 import { readFreshPublicSnapshot } from '../utils/publicSnapshotFreshness';
+import { getApiBaseUrl } from '../config/apiClient';
+import { normalizePublicSnapshotPayload } from '../utils/resultEntryHelpers';
 
 export type PublicSnapshot = {
   tenant_id: string;
@@ -42,7 +44,7 @@ function readCachedBrowserSnapshot(tenantId?: string | null): PublicSnapshot | u
       ?? window.sessionStorage.getItem(`festevent_pub_snap_v2:${tenantId}:active`);
     if (!raw) return undefined;
     const parsed = JSON.parse(raw) as { data?: PublicSnapshot };
-    const snap = parsed?.data;
+    const snap = normalizePublicSnapshotPayload(parsed?.data as any, tenantId) as PublicSnapshot | null;
     if (!snap || snap.tenant_id?.toLowerCase() !== tenantId.toLowerCase() || !snap.features) return undefined;
     return snap;
   } catch {
@@ -61,47 +63,99 @@ function writeCachedBrowserSnapshot(tenantId: string, snapshot: PublicSnapshot) 
   }
 }
 
-async function fetchPublicVersion(tenantId: string, signal?: AbortSignal): Promise<PublicVersion> {
-  const response = await fetch(`/api/public-version?tenant_id=${encodeURIComponent(tenantId)}`, {
-    cache: 'no-store', credentials: 'omit', headers: { Accept: 'application/json' }, signal,
-  });
-  if (!response.ok) throw new Error(`Public version returned ${response.status}`);
-  const data = await response.json();
-  const checkedAt = Date.parse(data.checked_at);
-  const confirmedAt = Date.now();
-  if (data.tenant_id !== tenantId ||
-      !(data.revision === null || (typeof data.revision === 'string' && /^(0|[1-9][0-9]*)$/.test(data.revision))) ||
-      !Number.isFinite(checkedAt)) {
-    throw new Error('Invalid public version');
-  }
-  return { tenant_id: tenantId, revision: data.revision, confirmed_at: confirmedAt };
+function normalizeRevisionValue(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  const str = String(value).trim();
+  return /^(0|[1-9][0-9]*)$/.test(str) ? str : null;
 }
 
-async function fetchPublicSnapshot(tenantId: string, expectedRevision: string | null | undefined, signal?: AbortSignal): Promise<PublicSnapshot> {
-  const response = await fetch(`/api/public-snapshot?tenant_id=${encodeURIComponent(tenantId)}`, {
-    cache: 'no-store', credentials: 'omit', headers: { Accept: 'application/json' }, signal,
-  });
-  if (!response.ok) throw new Error(`Public snapshot returned ${response.status}`);
-  const snapshot = await response.json() as PublicSnapshot;
-  const receivedAt = Date.now();
-  if ((expectedRevision !== undefined && snapshot.revision !== expectedRevision)
-      || !readFreshPublicSnapshot(snapshot, tenantId, receivedAt, receivedAt)) {
-    throw new Error('Public snapshot version is stale or invalid');
+async function fetchJsonWithFallback(urls: string[], signal?: AbortSignal): Promise<Record<string, any>> {
+  let lastError: Error | null = null;
+  for (const url of urls) {
+    try {
+      const response = await fetch(url, {
+        cache: 'no-store',
+        credentials: 'omit',
+        headers: { Accept: 'application/json' },
+        signal,
+      });
+      if (!response.ok) {
+        lastError = new Error(`Public endpoint returned ${response.status}`);
+        continue;
+      }
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('json')) {
+        lastError = new Error('Non-JSON response from public endpoint');
+        continue;
+      }
+      return (await response.json()) as Record<string, any>;
+    } catch (err: any) {
+      if (err?.name === 'AbortError') throw err;
+      lastError = err instanceof Error ? err : new Error(String(err));
+    }
   }
-  writeCachedBrowserSnapshot(tenantId, snapshot);
-  return snapshot;
+  throw lastError ?? new Error('Public endpoint unavailable');
+}
+
+async function fetchPublicVersion(tenantId?: string | null, signal?: AbortSignal): Promise<PublicVersion> {
+  const qs = tenantId ? `?tenant_id=${encodeURIComponent(tenantId)}` : '';
+  const workerQs = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
+  const apiBase = getApiBaseUrl();
+  const data = await fetchJsonWithFallback(
+    [`/api/public-version${qs}`, `${apiBase}/api/public/version${workerQs}`],
+    signal,
+  );
+  const confirmedAt = Date.now();
+  const resolvedTenantId = String(data.tenant_id || data.tenantId || tenantId || '').trim();
+  const revision = normalizeRevisionValue(data.revision);
+  if (!resolvedTenantId) {
+    throw new Error('Invalid public version');
+  }
+  return { tenant_id: resolvedTenantId, revision, confirmed_at: confirmedAt };
+}
+
+async function fetchPublicSnapshot(
+  tenantId?: string | null,
+  expectedRevision?: string | null,
+  signal?: AbortSignal,
+): Promise<PublicSnapshot> {
+  const qs = tenantId ? `?tenant_id=${encodeURIComponent(tenantId)}` : '';
+  const workerQs = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
+  const apiBase = getApiBaseUrl();
+  const raw = await fetchJsonWithFallback(
+    [`/api/public-snapshot${qs}`, `${apiBase}/api/public/snapshot${workerQs}`],
+    signal,
+  );
+  const normalized = normalizePublicSnapshotPayload(raw, tenantId) as PublicSnapshot | null;
+  if (!normalized) {
+    throw new Error('Public snapshot payload is invalid');
+  }
+  const receivedAt = Date.now();
+  if (expectedRevision !== undefined && expectedRevision !== null && normalized.revision !== null && normalized.revision !== expectedRevision) {
+    // Allow newer revision without throwing an error
+    const normalizedRevNum = Number(normalized.revision);
+    const expectedRevNum = Number(expectedRevision);
+    if (Number.isFinite(normalizedRevNum) && Number.isFinite(expectedRevNum) && normalizedRevNum < expectedRevNum) {
+      throw new Error('Public snapshot version is stale');
+    }
+  }
+  const fresh = readFreshPublicSnapshot(normalized, normalized.tenant_id, receivedAt, receivedAt);
+  const finalSnap = fresh ?? normalized;
+  writeCachedBrowserSnapshot(finalSnap.tenant_id, finalSnap);
+  return finalSnap;
 }
 
 export function usePublicSnapshot(tenantId?: string | null, enabled = true) {
-  const active = Platform.OS === 'web' && enabled && !!tenantId;
+  const active = Platform.OS === 'web' && enabled;
+  const scopeKey = tenantId || 'default';
   const cachedSnap = useMemo(() => (active ? readCachedBrowserSnapshot(tenantId) : undefined), [active, tenantId]);
   const [expiryTick, setExpiryTick] = useState(0);
   const version = useQuery({
-    queryKey: ['public-snapshot-version', tenantId],
-    queryFn: ({ signal }) => fetchPublicVersion(tenantId!, signal),
+    queryKey: ['public-snapshot-version', scopeKey],
+    queryFn: ({ signal }) => fetchPublicVersion(tenantId, signal),
     enabled: active,
     initialData: cachedSnap
-      ? { tenant_id: tenantId!, revision: cachedSnap.revision ?? null, confirmed_at: Date.now() }
+      ? { tenant_id: cachedSnap.tenant_id, revision: cachedSnap.revision ?? null, confirmed_at: Date.now() }
       : undefined,
     initialDataUpdatedAt: 0,
     staleTime: VERSION_STALE_TIME_MS,
@@ -110,12 +164,13 @@ export function usePublicSnapshot(tenantId?: string | null, enabled = true) {
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    retry: 2,
+    retry: 1,
   });
   const targetRevision = version.data?.revision;
+  const resolvedTenantForFetch = tenantId || version.data?.tenant_id || null;
   const query = useQuery({
-    queryKey: ['public-snapshot', tenantId, targetRevision ?? 'boot'],
-    queryFn: ({ signal }) => fetchPublicSnapshot(tenantId!, targetRevision, signal),
+    queryKey: ['public-snapshot', resolvedTenantForFetch || 'default', targetRevision ?? 'boot'],
+    queryFn: ({ signal }) => fetchPublicSnapshot(resolvedTenantForFetch, targetRevision, signal),
     enabled: active,
     initialData: cachedSnap && (targetRevision === undefined || cachedSnap.revision === targetRevision)
       ? cachedSnap
@@ -149,30 +204,26 @@ export function usePublicSnapshot(tenantId?: string | null, enabled = true) {
   }, [version.data, query.dataUpdatedAt, version]);
 
   void expiryTick;
-  const matching = !version.data || query.data?.revision === version.data?.revision;
+  const effectiveTenantId = resolvedTenantForFetch || query.data?.tenant_id || null;
+  const matching = !version.data || !query.data?.revision || query.data?.revision === version.data?.revision;
   const effectiveConfirmedAt = version.data?.confirmed_at ?? (query.dataUpdatedAt || undefined);
   const hasLiveConfirmation = version.dataUpdatedAt > 0 || query.dataUpdatedAt > 0;
-  // Keep the visible rows mounted during a changed-version fetch or while a
-  // live-confirmed session refreshes in the background instead of blanking out
-  // after 60s of tab inactivity.
-  const freshData = readFreshPublicSnapshot(query.data, tenantId, Date.now(), effectiveConfirmedAt);
+  const freshData = readFreshPublicSnapshot(query.data, effectiveTenantId, Date.now(), effectiveConfirmedAt);
   const data = matching || query.isFetching
-    ? (freshData ?? (hasLiveConfirmation && matching && query.data?.tenant_id?.toLowerCase() === tenantId?.toLowerCase()
-      ? query.data
-      : undefined))
-    : undefined;
-  const hasError = query.isError || (version.isError && !query.data);
+    ? (freshData ?? (hasLiveConfirmation && query.data ? query.data : undefined))
+    : query.data;
+  const hasError = query.isError && !query.data;
   return {
     ...query,
     data,
-    isLoading: active && !hasError && (!data || query.isLoading),
+    isLoading: active && !hasError && (!data && query.isLoading),
     isError: hasError,
     error: query.error ?? version.error,
     isRefetching: version.isFetching || query.isFetching,
     refetch: async () => {
       const ver = await version.refetch();
       if (ver.data) return query.refetch();
-      return ver;
+      return query.refetch();
     },
   };
 }

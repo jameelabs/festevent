@@ -889,16 +889,16 @@ export default function AdminDashboardContent() {
                 paddingBottom: Math.max(16, toolsGridSpec.heroPaddingY - 2),
                 marginBottom: isPhone ? 16 : 22,
                 borderWidth: 1,
-                borderColor: isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.07)',
-                backgroundColor: isDark ? '#182234' : '#F3F7FF',
+                borderColor: isDark ? 'rgba(255, 255, 255, 0.10)' : '#E2E6F3',
+                backgroundColor: isDark ? '#182234' : '#EEF2FF',
                 ...(Platform.OS === 'web'
                   ? ({
                       backgroundImage: isDark
                         ? 'linear-gradient(135deg, #162238 0%, #231A3A 52%, #132A29 100%)'
-                        : 'linear-gradient(135deg, #EAF3FF 0%, #F4EEFF 52%, #E9FAF4 100%)',
+                        : 'linear-gradient(135deg, #EEF2FF 0%, #F5F3FF 52%, #ECFDF5 100%)',
                       boxShadow: isDark
                         ? '0 10px 30px rgba(0, 0, 0, 0.30)'
-                        : '0 6px 24px rgba(15, 23, 42, 0.05)',
+                        : '0 6px 24px rgba(79, 70, 229, 0.06)',
                     } as any)
                   : {}),
               }}
@@ -1109,6 +1109,164 @@ export default function AdminDashboardContent() {
                   })}
                 </ScrollView>
               )}
+            </View>
+
+            {/* Bright Studio Publishing Pipeline Strip */}
+            <View
+              testID="canva-publishing-pipeline"
+              style={{
+                backgroundColor: dashboardColors.surface,
+                borderWidth: 1,
+                borderColor: isDark ? 'rgba(255,255,255,0.10)' : '#E6E9F0',
+                borderRadius: 18,
+                padding: isPhone ? 14 : 18,
+                marginBottom: isPhone ? 16 : 20,
+                gap: 12,
+              }}
+            >
+              <View style={{ flexDirection: isPhone ? 'column' : 'row', alignItems: isPhone ? 'flex-start' : 'center', justifyContent: 'space-between', gap: 10 }}>
+                <View>
+                  <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 15, color: dashboardColors.text }}>
+                    Festival Result &amp; Publishing Flow
+                  </Text>
+                  <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12.5, color: dashboardColors.textMuted, marginTop: 2 }}>
+                    Follow these 4 studio steps from judge scoring to the live public page.
+                  </Text>
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    onPress={() => router.push('/(admin)/settings/leaderboard/poster-studio' as any)}
+                    style={{
+                      height: 36,
+                      paddingHorizontal: 13,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: '#C7D2FE',
+                      backgroundColor: '#EEF2FF',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    <Image size={14} color="#4F46E5" />
+                    <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12.5, color: '#4F46E5' }}>
+                      Poster Studio
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="home-open-public-page-btn"
+                    accessibilityRole="button"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/(public)/leaderboard',
+                        params: { tenant_id: tenantId ?? '' },
+                      } as any)
+                    }
+                    style={{
+                      height: 36,
+                      paddingHorizontal: 14,
+                      borderRadius: 10,
+                      backgroundColor: '#4F46E5',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    <Globe2 size={14} color="#FFFFFF" />
+                    <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12.5, color: '#FFFFFF' }}>
+                      Open Live Public Page
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View
+                style={
+                  Platform.OS === 'web'
+                    ? ({
+                        display: 'grid',
+                        gridTemplateColumns: isPhone ? '1fr' : 'repeat(4, minmax(0, 1fr))',
+                        gap: 10,
+                      } as any)
+                    : { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }
+                }
+              >
+                {[
+                  {
+                    step: '1',
+                    title: 'Schedule & Judges',
+                    desc: `${stats.schedules} scheduled events`,
+                    accent: '#4F46E5',
+                    softBg: '#EEF2FF',
+                    route: '/(admin)/schedule',
+                  },
+                  {
+                    step: '2',
+                    title: 'Confirm Judge Marks',
+                    desc: 'Open Results on any event',
+                    accent: '#7C3AED',
+                    softBg: '#F5F3FF',
+                    route: '/(admin)/schedule',
+                  },
+                  {
+                    step: '3',
+                    title: 'Tally & Publish Area',
+                    desc: 'Preview points & go live',
+                    accent: '#059669',
+                    softBg: '#ECFDF5',
+                    route: '/(admin)/settings/leaderboard/result-tally',
+                  },
+                  {
+                    step: '4',
+                    title: 'Live Public Standings',
+                    desc: 'Check published rankings',
+                    accent: '#0EA5E9',
+                    softBg: '#F0F9FF',
+                    route: '/(admin)/settings/leaderboard/controls',
+                  },
+                ].map((item) => (
+                  <TouchableOpacity
+                    key={item.step}
+                    accessibilityRole="button"
+                    onPress={() => router.push(item.route as any)}
+                    style={{
+                      backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#F8FAFC',
+                      borderWidth: 1,
+                      borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E6E9F0',
+                      borderRadius: 13,
+                      padding: 12,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 9,
+                        backgroundColor: item.softBg,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 12.5, color: item.accent }}>
+                        {item.step}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text numberOfLines={1} style={{ fontFamily: 'Outfit_700Bold', fontSize: 13, color: dashboardColors.text }}>
+                        {item.title}
+                      </Text>
+                      <Text numberOfLines={1} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11.5, color: dashboardColors.textMuted }}>
+                        {item.desc}
+                      </Text>
+                    </View>
+                    <ArrowRight size={14} color={item.accent} />
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
 
             {/* Live KPI Pulse Strip */}

@@ -1987,16 +1987,23 @@ rpcRoutes.post('/:fn', async (c) => {
         const scheduleId = asString(params.p_schedule_id);
         const res = await db
           .prepare(
-            `SELECT sja.judge_id, j.name AS judge_name,
+            `WITH schedule_judges AS (
+               SELECT judge_id FROM schedule_judge_assignments WHERE schedule_id = ? AND status = 'active'
+               UNION
+               SELECT judge_id FROM judge_tokens WHERE schedule_id = ? AND judge_id IS NOT NULL AND COALESCE(is_revoked, 0) = 0
+               UNION
+               SELECT judge_id FROM mark_entries WHERE schedule_id = ? AND judge_id IS NOT NULL
+             )
+             SELECT sj.judge_id,
+                    COALESCE(j.name, 'Judge') AS judge_name,
                     COUNT(me.id) AS total_entries,
                     SUM(CASE WHEN me.is_final = 1 THEN 1 ELSE 0 END) AS final_entries
-             FROM schedule_judge_assignments sja
-             JOIN judges j ON j.id = sja.judge_id
-             LEFT JOIN mark_entries me ON me.schedule_id = sja.schedule_id AND me.judge_id = sja.judge_id
-             WHERE sja.schedule_id = ? AND sja.status = 'active'
-             GROUP BY sja.judge_id, j.name`,
+             FROM schedule_judges sj
+             LEFT JOIN judges j ON j.id = sj.judge_id
+             LEFT JOIN mark_entries me ON me.schedule_id = ? AND me.judge_id = sj.judge_id
+             GROUP BY sj.judge_id, j.name`,
           )
-          .bind(scheduleId)
+          .bind(scheduleId, scheduleId, scheduleId, scheduleId)
           .all<Record<string, unknown>>();
         data = res.results ?? [];
         break;
@@ -2039,6 +2046,21 @@ rpcRoutes.post('/:fn', async (c) => {
           .prepare(`UPDATE mark_entries SET is_draft = 1, is_final = 0, updated_at = ? WHERE schedule_id = ?`)
           .bind(now, scheduleId)
           .run();
+        const schedInfo = await db
+          .prepare(`SELECT tenant_id, festival_id, item_id FROM schedules WHERE id = ? LIMIT 1`)
+          .bind(scheduleId)
+          .first<{ tenant_id: string; festival_id: string; item_id: string }>();
+        if (schedInfo) {
+          await db
+            .prepare(
+              `UPDATE results
+               SET published = 0, public_visible = 0, result_status = 'draft', updated_at = ?
+               WHERE festival_id = ? AND item_id = ?`,
+            )
+            .bind(now, schedInfo.festival_id, schedInfo.item_id)
+            .run();
+          await bumpPublicSnapshotRevision(db, schedInfo.tenant_id, schedInfo.festival_id);
+        }
         data = { ok: true };
         break;
       }

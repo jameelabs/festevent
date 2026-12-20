@@ -43,17 +43,18 @@ import { useAuthStore } from '../../../../core/store/authStore';
 import { LeaderboardRow } from '../../../../services/leaderboardService';
 
 const colors = {
-  navy: '#292F4C',
-  blue: '#0073EA',
-  cyan: '#579BFC',
-  teal: '#0073EA',
-  green: '#00C875',
+  navy: '#1E1B4B',
+  blue: '#4F46E5',
+  cyan: '#6366F1',
+  teal: '#4F46E5',
+  green: '#00854D',
+  amber: '#D97706',
   bg: '#F6F7FB',
   card: '#FFFFFF',
-  border: '#E6E9EF',
-  text: '#181B34',
-  muted: '#676879',
-  soft: '#E5F1FD',
+  border: '#E6E9F0',
+  text: '#111827',
+  muted: '#6B7280',
+  soft: '#EEF2FF',
 };
 
 const formatNumber = (value: number) => new Intl.NumberFormat('en-IN').format(value);
@@ -323,36 +324,85 @@ export default function LeaderboardLayout() {
             <View style={styles.header}>
             <View style={styles.headerTitleWrap}>
               <TouchableOpacity onPress={() => router.push('/(admin)')} style={styles.menuButton}>
-                <ArrowLeft size={21} color={coreColor(colors.navy, 'primaryText')} />
+                <ArrowLeft size={21} color={colors.text} />
               </TouchableOpacity>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.eyebrow}>Festevent</Text>
+                <Text style={styles.eyebrow}>Leaderboard Studio</Text>
                 <Text style={styles.pageTitle} numberOfLines={1}>{pageTitle}</Text>
               </View>
             </View>
             <View style={styles.headerActions}>
-              <View style={styles.livePill}>
-                <View style={styles.liveDot} />
-                <Text style={styles.liveText}>Live</Text>
-              </View>
               {!isMobile && (
                 <Text style={styles.updatedText}>Updated {formatDateTime(latestUpdate)}</Text>
               )}
               <TouchableOpacity
+                testID="leaderboard-open-public-btn"
+                accessibilityRole="button"
                 onPress={() => router.push({
                   pathname: '/(public)/leaderboard',
                   params: { tenant_id: tenant_id ?? '' },
                 } as any)}
                 style={styles.previewButton}
               >
-                <Eye size={17} color={ui.colors.onPrimary} />
-                {!isMobile && <Text style={styles.previewButtonText}>Preview</Text>}
+                <Eye size={16} color="#FFFFFF" />
+                <Text style={styles.previewButtonText}>{isMobile ? 'Public' : 'Open Live Public Page'}</Text>
               </TouchableOpacity>
             </View>
           </View>
 
+          {/* Persistent Public Page Health & Studio Navigation Strip */}
+          <View style={styles.studioHealthBar}>
+            <View style={styles.healthStatusRow}>
+              <View style={[styles.healthDot, { backgroundColor: isPublicVisible ? colors.green : colors.amber }]} />
+              <Text style={[styles.healthStatusText, { color: isPublicVisible ? colors.green : colors.amber }]}>
+                {isPublicVisible ? 'Public Page LIVE' : 'Public Page PAUSED'}
+              </Text>
+              <Text style={styles.healthMetaDivider}>·</Text>
+              <Text style={styles.healthMetaText}>
+                {formatNumber(publicItemsCount)} {publicItemsCount === 1 ? 'program' : 'programs'} visible to the public
+              </Text>
+            </View>
+            {!isPublicVisible && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => router.push('/(admin)/settings/leaderboard/controls' as any)}
+                style={styles.healthFixLink}
+              >
+                <Text style={styles.healthFixLinkText}>Turn on Public Visibility in Controls →</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Canva-Style Quick Studio Tabs (Desktop & Mobile) */}
+          <View style={{ marginBottom: 16 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 16 }}>
+              {[
+                { key: 'result-tally', label: 'Result Tally & Publish', path: '/(admin)/settings/leaderboard/result-tally' },
+                { key: 'unit', label: 'Unit Rankings', path: '/(admin)/settings/leaderboard/unit-rankings' },
+                { key: 'item', label: 'Item Results', path: '/(admin)/settings/leaderboard/item-results' },
+                { key: 'poster', label: 'Poster Studio', path: '/(admin)/settings/leaderboard/poster-studio' },
+                { key: 'controls', label: 'Controls', path: '/(admin)/settings/leaderboard/controls' },
+                { key: 'individual', label: 'Individual Rankings', path: '/(admin)/settings/leaderboard/individual-rankings' },
+                { key: 'media-center', label: 'Media Center', path: '/(admin)/settings/leaderboard/media-center' },
+              ].map((tab) => {
+                const isActive = activeItem === tab.key;
+                return (
+                  <TouchableOpacity
+                    key={tab.key}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isActive }}
+                    onPress={() => router.push(tab.path as any)}
+                    style={[styles.studioTab, isActive && styles.studioTabActive]}
+                  >
+                    <Text style={[styles.studioTabText, isActive && styles.studioTabTextActive]}>{tab.label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+
           {isMobile && (
-            <Text style={[styles.updatedText, { marginTop: -10, marginBottom: 16 }]}>
+            <Text style={[styles.updatedText, { marginTop: -8, marginBottom: 14 }]}>
               Updated {formatDateTime(latestUpdate)}
             </Text>
           )}
@@ -405,27 +455,7 @@ export default function LeaderboardLayout() {
             />
           </ScrollView>}
 
-          {isMobile && (
-            <View style={{ marginBottom: 20 }}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 20 }}>
-                <TouchableOpacity onPress={() => router.push('/(admin)/settings/leaderboard/unit-rankings')} style={[styles.mobileNavTab, activeItem === 'unit' && styles.mobileNavTabActive]}>
-                  <Text style={[styles.mobileNavText, activeItem === 'unit' && styles.mobileNavTextActive]}>Unit Rankings</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => router.push('/(admin)/settings/leaderboard/controls')} style={[styles.mobileNavTab, activeItem === 'controls' && styles.mobileNavTabActive]}>
-                  <Text style={[styles.mobileNavText, activeItem === 'controls' && styles.mobileNavTextActive]}>Controls</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => router.push('/(admin)/settings/leaderboard/item-results')} style={[styles.mobileNavTab, activeItem === 'item' && styles.mobileNavTabActive]}>
-                  <Text style={[styles.mobileNavText, activeItem === 'item' && styles.mobileNavTextActive]}>Item Results</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => router.push('/(admin)/settings/leaderboard/result-tally')} style={[styles.mobileNavTab, activeItem === 'result-tally' && styles.mobileNavTabActive]}>
-                  <Text style={[styles.mobileNavText, activeItem === 'result-tally' && styles.mobileNavTextActive]}>Result Tally &amp; Publish</Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => router.push('/(admin)/settings/leaderboard/individual-rankings')} style={[styles.mobileNavTab, activeItem === 'individual' && styles.mobileNavTabActive]}>
-                  <Text style={[styles.mobileNavText, activeItem === 'individual' && styles.mobileNavTextActive]}>Individual Rankings</Text>
-                </TouchableOpacity>
-              </ScrollView>
-            </View>
-          )}
+          {/* Mobile nav tabs consolidated into responsive studio tabs above */}
 
             {/* Renders unit-rankings, item-results, individual-rankings */}
             <ItemResultsViewContext.Provider value={{ view: itemResultsView, setView: setItemResultsView }}>
@@ -636,26 +666,95 @@ const styles = StyleSheet.create({
   },
   previewButton: {
     height: 40,
-    borderRadius: ui.radius.xl,
-    backgroundColor: ui.colors.primary,
+    borderRadius: 12,
+    backgroundColor: '#4F46E5',
     paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    shadowColor: colors.navy,
-    shadowOpacity: 0.16,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
   },
   previewButtonText: {
-    color: ui.colors.onPrimary,
+    color: '#FFFFFF',
     fontFamily: "Outfit_700Bold",
+    fontSize: 12.5,
+  },
+  studioHealthBar: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E6E9F0',
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    marginBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  healthStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  healthDot: {
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+  },
+  healthStatusText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+  },
+  healthMetaDivider: {
+    color: '#9CA3AF',
+    fontFamily: 'Outfit_600SemiBold',
+  },
+  healthMetaText: {
+    color: '#4B5563',
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 12.5,
+  },
+  healthFixLink: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+  },
+  healthFixLinkText: {
+    color: '#B45309',
+    fontFamily: 'Outfit_700Bold',
     fontSize: 12,
+  },
+  studioTab: {
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E6E9F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  studioTabActive: {
+    backgroundColor: '#4F46E5',
+    borderColor: '#4F46E5',
+  },
+  studioTabText: {
+    color: '#374151',
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12.5,
+  },
+  studioTabTextActive: {
+    color: '#FFFFFF',
   },
   metricsGrid: {
     flexDirection: 'row',
-    gap: 8,
-    marginBottom: 14,
+    gap: 10,
+    marginBottom: 16,
   },
   metricsGridWrap: {
     flexWrap: 'wrap',
@@ -668,15 +767,11 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     minWidth: 180,
     backgroundColor: colors.card,
-    borderRadius: ui.radius.xl,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    shadowColor: ui.shadow.shadowColor,
-    shadowOpacity: 0.025,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
+    paddingHorizontal: 14,
+    paddingVertical: 11,
   },
   metricTop: {
     flexDirection: 'row',
@@ -713,14 +808,14 @@ const styles = StyleSheet.create({
   mobileNavTab: {
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 20,
+    borderRadius: 12,
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
   },
   mobileNavTabActive: {
-    backgroundColor: colors.teal,
-    borderColor: colors.teal,
+    backgroundColor: '#4F46E5',
+    borderColor: '#4F46E5',
   },
   mobileNavText: {
     color: colors.muted,
@@ -728,6 +823,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   mobileNavTextActive: {
-    color: ui.colors.onPrimary,
+    color: '#FFFFFF',
   },
 });

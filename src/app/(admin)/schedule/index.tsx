@@ -216,6 +216,7 @@ export default function ScheduleDashboard() {
   const [pendingDeleteSchedule, setPendingDeleteSchedule] = React.useState<{ id: string; itemName: string } | null>(null);
   const [isDeletingSchedule, setIsDeletingSchedule] = React.useState(false);
   const [deleteScheduleError, setDeleteScheduleError] = React.useState<string | null>(null);
+  const [scheduleInlineNotice, setScheduleInlineNotice] = React.useState<string | null>(null);
   const scheduleTimezone = React.useMemo(() => {
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'; }
     catch { return 'Asia/Kolkata'; }
@@ -949,35 +950,56 @@ export default function ScheduleDashboard() {
             onPress={() => action.path === 'judges'
               ? openJudgePanel(schedule)
               : router.push(`/(admin)/schedule/${schedule.id}/${action.path}` as any)}
-            className={`h-8 px-3 rounded-full border items-center justify-center ${action.path === 'results' ? 'bg-button-primary border-button-border' : 'bg-core-surface-white border-ui-border'}`}
+            style={action.path === 'results' ? { backgroundColor: '#4F46E5', borderColor: '#4F46E5' } : undefined}
+            className={`h-8 px-3 rounded-lg border items-center justify-center ${action.path === 'results' ? '' : 'bg-core-surface-white border-ui-border'}`}
           >
-            <Text className={`font-poppins-bold text-[10.5px] ${action.path === 'results' ? 'text-button-foreground' : 'text-ui-text'}`}>{action.label}</Text>
+            <Text style={action.path === 'results' ? { color: '#FFFFFF' } : undefined} className={`font-poppins-bold text-[10.5px] ${action.path === 'results' ? '' : 'text-ui-text'}`}>{action.label}</Text>
           </TouchableOpacity>
         ))}
         <TouchableOpacity
           accessibilityRole="button"
+          accessibilityLabel={schedule.is_public_visible !== false ? `Hide ${schedule.items?.item_name_en || 'event'} from public schedule` : `Show ${schedule.items?.item_name_en || 'event'} on public schedule`}
+          disabled={updatingVisibilityId === schedule.id}
+          onPress={() => { void togglePublicVisibility(schedule); }}
+          style={{
+            height: 32,
+            paddingHorizontal: 10,
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: schedule.is_public_visible !== false ? '#A7F3D0' : '#E6E9F0',
+            backgroundColor: schedule.is_public_visible !== false ? '#ECFDF5' : '#F8FAFC',
+            alignItems: 'center',
+            justifyContent: 'center',
+            opacity: updatingVisibilityId === schedule.id ? 0.6 : 1,
+          }}
+        >
+          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 10.5, color: schedule.is_public_visible !== false ? '#047857' : '#64748B' }}>
+            {schedule.is_public_visible !== false ? 'Public' : 'Hidden'}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          accessibilityRole="button"
           accessibilityLabel={`Share stage details for ${schedule.items?.item_name_en || 'event'}`}
           onPress={() => void openScheduleShare(schedule)}
-          className="h-8 w-8 rounded-full border border-ui-border bg-core-surface-white items-center justify-center"
+          className="h-8 w-8 rounded-lg border border-ui-border bg-core-surface-white items-center justify-center"
         >
-          <Share2 size={14} color="#007AFF" />
+          <Share2 size={14} color="#4F46E5" />
         </TouchableOpacity>
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={`Configure topic draw for ${schedule.items?.item_name_en || 'event'}`}
           onPress={() => { void openScheduleTopics(schedule); }}
           disabled={!!topicActionLoadingId}
-          className={`h-8 flex-row items-center gap-1 rounded-full border border-ui-border bg-core-surface-white px-2.5 ${topicActionLoadingId ? 'opacity-50' : ''}`}
+          className={`h-8 flex-row items-center gap-1 rounded-lg border border-ui-border bg-core-surface-white px-2.5 ${topicActionLoadingId ? 'opacity-50' : ''}`}
         >
-          <ListChecks size={13} color="#007AFF" />
+          <ListChecks size={13} color="#4F46E5" />
           <Text className="font-poppins-bold text-[10.5px] text-ui-text">{topicActionLoadingId === schedule.id ? 'Loading…' : 'Topics'}</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          className={`h-8 w-8 rounded-full border border-ui-border bg-core-surface-white items-center justify-center ${schedule.is_shuffle_locked ? 'opacity-50' : ''}`}
+          className={`h-8 w-8 rounded-lg border border-ui-border bg-core-surface-white items-center justify-center ${schedule.is_shuffle_locked ? 'opacity-50' : ''}`}
           onPress={() => {
             if (schedule.is_shuffle_locked) {
-              if (Platform.OS === 'web') window.alert('Cannot edit schedule after event is locked.');
-              else Alert.alert('Locked', 'Cannot edit schedule after event is locked.');
+              setScheduleInlineNotice('Cannot edit this schedule while stage shuffle is locked.');
               return;
             }
             router.push(`/(admin)/schedule/${schedule.id}/edit` as any);
@@ -1038,13 +1060,23 @@ export default function ScheduleDashboard() {
           secondaryActions={
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
               <TouchableOpacity
+                testID="schedule-tally-shortcut-btn"
+                onPress={() => router.push('/(admin)/settings/leaderboard/result-tally' as any)}
+                accessibilityRole="button"
+                accessibilityLabel="Open Result Tally and Publish"
+                style={{ height: 34, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: '#C7D2FE', backgroundColor: '#EEF2FF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
+              >
+                <Trophy size={14} color="#4F46E5" />
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#4F46E5' }}>Tally &amp; Publish</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
                 testID="schedule-venues-btn"
                 onPress={() => router.push('/(admin)/schedule/venues')}
                 accessibilityRole="button"
                 accessibilityLabel="Manage venues"
-                style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
+                style={{ height: 34, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: '#E6E9F0', backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', gap: 5 }}
               >
-                <MapPin size={14} color="#007AFF" />
+                <MapPin size={14} color="#4F46E5" />
                 <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 12, color: '#1D1D1F' }}>Venues</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -1164,6 +1196,14 @@ export default function ScheduleDashboard() {
         />
 
       <View style={{ paddingHorizontal: width < 640 ? 12 : 24, paddingTop: 20, maxWidth: 1580, width: '100%', alignSelf: 'center' }}>
+      {scheduleInlineNotice && (
+        <View style={{ marginBottom: 12, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#FDE68A', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <Text style={{ flex: 1, fontFamily: 'Outfit_500Medium', fontSize: 12.5, color: '#92400E' }}>{scheduleInlineNotice}</Text>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Dismiss notice" onPress={() => setScheduleInlineNotice(null)}>
+            <X size={15} color="#92400E" />
+          </TouchableOpacity>
+        </View>
+      )}
       {isErrorSchedules && <View className="mb-2"><Text className="font-poppins text-xs text-core-danger-red-700">Schedules could not be loaded.</Text><SsfButton label="Retry schedules" size="sm" variant="outline" onPress={()=>{void refetchSchedules();}} /></View>}
       {availableDatesQuery.isError && <View className="mb-2"><Text className="font-poppins text-xs text-core-danger-red-700">Available schedule dates could not be loaded.</Text><SsfButton label="Retry dates" size="sm" variant="outline" onPress={()=>{void availableDatesQuery.refetch();}} /></View>}
 

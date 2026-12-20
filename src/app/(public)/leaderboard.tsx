@@ -48,6 +48,10 @@ import { isLegacyGeneralCategoryCode } from '../../core/utils/generalCategory';
 import { useTenantFeatures } from '../../core/hooks/useTenantFeatures';
 import { PublicUnavailableScreen } from '../../components/publicLanding/PublicUnavailableScreen';
 import { CategoryTrophyBoard } from '../../components/leaderboard/CategoryTrophyBoard';
+import {
+  filterPublicSchedulesByQuery,
+  resolveEffectivePublicTenantId,
+} from '../../core/utils/resultEntryHelpers';
 
 type ActiveTab = 'organisations' | 'individuals';
 type Breakpoint = 'desktop' | 'tablet' | 'mobile';
@@ -298,11 +302,12 @@ const toItemSections = (results: PublicPublishedResultRow[]): ItemResultSection[
       existing.rows.push(resultRow);
       return;
     }
+    const safeItemCodes = Array.isArray(result.item_category_codes) ? result.item_category_codes : [];
     grouped.set(id, {
       id,
       name: result.item_name_ml || result.item_name || 'Published item',
-      categoryLabel: result.item_category_codes.length > 0
-        ? result.item_category_codes.join(' / ')
+      categoryLabel: safeItemCodes.length > 0
+        ? safeItemCodes.join(' / ')
         : result.participant_category_code || 'General',
       isGroup: result.is_group,
       latestPublishedAt: result.published_at,
@@ -327,7 +332,11 @@ const toItemSections = (results: PublicPublishedResultRow[]): ItemResultSection[
 
 export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?: PublicLeaderboardPage }) {
   const router = useRouter();
-  const { tenant_id: queryTenantId } = useLocalSearchParams<{ tenant_id?: string }>();
+  const { tenant_id: queryTenantIdSnake, tenantId: queryTenantIdCamel } = useLocalSearchParams<{
+    tenant_id?: string;
+    tenantId?: string;
+  }>();
+  const queryTenantId = queryTenantIdSnake ?? queryTenantIdCamel;
   const { width } = useWindowDimensions();
   const viewportWidth = width || 1024;
   const breakpoint: Breakpoint = viewportWidth >= 1120 ? 'desktop' : viewportWidth >= 760 ? 'tablet' : 'mobile';
@@ -369,12 +378,17 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
     schedule: PAGE_SIZE,
   });
 
-  const tenantId = (Array.isArray(queryTenantId) ? queryTenantId[0] : queryTenantId) || authTenantId || null;
+  const initialTenantId = resolveEffectivePublicTenantId(queryTenantId, null, authTenantId);
+  const settingsQuery = useGetPublicLeaderboardSettings(initialTenantId);
+  const tenantId = resolveEffectivePublicTenantId(
+    queryTenantId,
+    settingsQuery.data?.tenant_id,
+    authTenantId,
+  );
   const { settings: publicFeatures } = useTenantFeatures(tenantId, true);
   const showPublicResults = publicFeatures.sections.public_page.results;
   const showPublicBoard = publicFeatures.modules.public_leaderboard && showPublicResults;
   const showPublicSchedule = publicFeatures.sections.public_page.schedule;
-  const settingsQuery = useGetPublicLeaderboardSettings(tenantId);
   const showCompetitionPointsGrades =
     settingsQuery.data?.show_competition_points === true ||
     settingsQuery.data?.show_competition_grades === true ||
@@ -397,7 +411,7 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
   const categoryOptions = useMemo(() => {
     const codes = new Set<string>();
     publishedResults.forEach((result) => {
-      result.item_category_codes.forEach((code) => codes.add(isLegacyGeneralCategoryCode(code) ? 'GENERAL' : code));
+      (Array.isArray(result.item_category_codes) ? result.item_category_codes : []).forEach((code) => codes.add(isLegacyGeneralCategoryCode(code) ? 'GENERAL' : code));
       if (result.participant_category_code) {
         codes.add(isLegacyGeneralCategoryCode(result.participant_category_code) ? 'GENERAL' : result.participant_category_code);
       }
@@ -430,11 +444,12 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
 
   const categoryMatches = useCallback((result: PublicPublishedResultRow) => {
     if (categoryFilter === 'All') return true;
+    const itemCodes = Array.isArray(result.item_category_codes) ? result.item_category_codes : [];
     if (isLegacyGeneralCategoryCode(categoryFilter)) {
       return isLegacyGeneralCategoryCode(result.participant_category_code)
-        || result.item_category_codes.some(isLegacyGeneralCategoryCode);
+        || itemCodes.some(isLegacyGeneralCategoryCode);
     }
-    return result.participant_category_code === categoryFilter || result.item_category_codes.includes(categoryFilter);
+    return result.participant_category_code === categoryFilter || itemCodes.includes(categoryFilter);
   }, [categoryFilter]);
 
   const categoryFilteredResults = useMemo(() => {
@@ -486,28 +501,10 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
     return rows;
   }, [organisationRows]);
 
-  const filteredSchedules = useMemo(() => {
-    return schedules.filter((s: any) => {
-      if (!s.start_time || Number.isNaN(Date.parse(s.start_time))) return false;
-      const localDay = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
-      }).format(new Date(s.start_time));
-      if (localDay !== '2026-11-28' && localDay !== '2026-11-29') return false;
-      const itemName = s.items?.item_name_ml || s.items?.item_name_en || s.items?.item_code || 'Scheduled Event';
-      const venueName = s.venues?.name || 'Stage';
-      const matchesSearch = searchQuery ? (
-        itemName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.items?.item_code?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        venueName.toLowerCase().includes(searchQuery.toLowerCase())
-      ) : true;
-
-      const matchesCategory = categoryFilter === 'All' ? true : isLegacyGeneralCategoryCode(categoryFilter)
-        ? (s.items?.category_codes ?? []).some(isLegacyGeneralCategoryCode)
-        : (s.items?.category_codes?.includes(categoryFilter) || false);
-
-      return matchesSearch && matchesCategory;
-    });
-  }, [schedules, searchQuery, categoryFilter]);
+  const filteredSchedules = useMemo(
+    () => filterPublicSchedulesByQuery(schedules, searchQuery, categoryFilter),
+    [schedules, searchQuery, categoryFilter],
+  );
 
   const groupedSchedules = useMemo(() => {
     const groups: Record<string, any[]> = {};
@@ -562,14 +559,10 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
   }, [page, activeRows.length, itemSections.length, filteredSchedules.length, visibleCounts]);
 
   const refreshAll = () => {
-    if (Platform.OS === 'web') {
-      void settingsQuery.refetch();
-      return;
-    }
-    organisationQuery.refetch();
-    publishedResultsQuery.refetch();
-    settingsQuery.refetch();
-    scheduleQuery.refetch();
+    void settingsQuery.refetch();
+    void organisationQuery.refetch();
+    void publishedResultsQuery.refetch();
+    void scheduleQuery.refetch();
   };
 
   const openCandidateProfile = (profileSlug?: string | null) => {
@@ -1277,12 +1270,29 @@ class CustomRendererErrorBoundary extends Component<{ children: React.ReactNode,
 }
 
 export function PublicLeaderboardExperience({ page = 'landing' }: { page?: PublicLeaderboardPage }) {
-  const { tenant_id: queryTenantId, bypass_html } = useLocalSearchParams<{ tenant_id?: string, bypass_html?: string }>();
+  const { tenant_id: queryTenantIdSnake, tenantId: queryTenantIdCamel } = useLocalSearchParams<{
+    tenant_id?: string;
+    tenantId?: string;
+    bypass_html?: string;
+  }>();
+  const queryTenantId = queryTenantIdSnake ?? queryTenantIdCamel;
   const { tenant_id: authTenantId } = useAuthStore();
-  const tenantId = (Array.isArray(queryTenantId) ? queryTenantId[0] : queryTenantId) || authTenantId || '45a0c1a0-bda0-4806-8477-f3fd3d6dfbbe';
+  const initialTenantId = resolveEffectivePublicTenantId(queryTenantId, null, authTenantId);
+  const settingsQuery = useGetPublicLeaderboardSettings(initialTenantId);
+  const tenantId = resolveEffectivePublicTenantId(
+    queryTenantId,
+    settingsQuery.data?.tenant_id,
+    authTenantId,
+  );
   const { settings: publicFeatures, isLoading: publicFeaturesLoading } = useTenantFeatures(tenantId, true);
 
-  if (publicFeaturesLoading) return <View style={{ flex: 1, backgroundColor: '#FDF8F2', alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator size="large" color="#1B1A19" /></View>;
+  if (publicFeaturesLoading && !settingsQuery.data) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#FDF8F2', alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color="#1B1A19" />
+      </View>
+    );
+  }
 
   if (!publicFeatures.modules.public_page) {
     return <PublicUnavailableScreen title="Public page unavailable." message="The festival administrator has disabled the public page." />;
@@ -1292,23 +1302,6 @@ export function PublicLeaderboardExperience({ page = 'landing' }: { page?: Publi
     || (page === 'units' && (!publicFeatures.modules.public_leaderboard || !publicFeatures.sections.public_page.results))) {
     const title = page === 'schedule' ? 'Public schedule unavailable.' : page === 'units' ? 'Public leaderboard unavailable.' : 'Public results unavailable.';
     return <PublicUnavailableScreen title={title} message="The festival administrator has disabled this public section." />;
-  }
-
-  const TARGET_TENANT_ID = '45a0c1a0-bda0-4806-8477-f3fd3d6dfbbe';
-
-  if (Platform.OS === 'web') {
-    if (tenantId === TARGET_TENANT_ID && page === 'landing' && bypass_html !== 'true') {
-      if (typeof window !== 'undefined') {
-        window.location.replace('/explore');
-      }
-      return <View style={{ flex: 1, backgroundColor: '#FDF8F2' }} />;
-    }
-
-    return (
-      <CustomRendererErrorBoundary fallback={<DefaultPublicLeaderboardExperience page={page} />}>
-        <SahithyolsavLandingPage page={page as any} />
-      </CustomRendererErrorBoundary>
-    );
   }
 
   return <DefaultPublicLeaderboardExperience page={page} />;

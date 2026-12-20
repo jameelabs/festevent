@@ -24,6 +24,7 @@ import VersionHistory from './Templates/VersionHistory';
 import PublishApproval from './Templates/PublishApproval';
 import PublishedResultsPanel from './Results/PublishedResultsPanel';
 import ControlDock from './ControlDock/ControlDock';
+import GuidedPosterWizard, { GuidedPosterStepBar, type GuidedStep } from './GuidedPosterWizard';
 import StudioContextMenu from './ContextMenu/StudioContextMenu';
 import { useContextMenu } from './Hooks/useContextMenu';
 
@@ -164,6 +165,9 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
   const [isRefreshingSource, setIsRefreshingSource] = useState(false);
   const [activeDockPanel, setActiveDockPanel] = useState<DockPanelType>('layers');
   const [isDockOpen, setIsDockOpen] = useState(false);
+  const [studioMode, setStudioMode] = useState<'guided' | 'pro'>('guided');
+  const [guidedStep, setGuidedStep] = useState<GuidedStep>(1);
+  const prevResultIdRef = useRef<string | null>(null);
   const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const viewMenuRef = useRef<HTMLDivElement>(null);
@@ -218,6 +222,15 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
       useTemplateStore.getState().loadDraftOnStart(currentTemplateId);
     }
   }, [currentTemplateId, editRouteKey]);
+
+  // Auto-advance Guided Step 1 -> Step 2 when the user picks a new published program
+  useEffect(() => {
+    const prev = prevResultIdRef.current;
+    prevResultIdRef.current = currentResultId ?? null;
+    if (studioMode === 'guided' && guidedStep === 1 && currentResultId && currentResultId !== prev) {
+      setGuidedStep(2);
+    }
+  }, [currentResultId, studioMode, guidedStep]);
 
   useEffect(() => {
     if (!editRouteKey) {
@@ -901,6 +914,36 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
     useLayerStore.getState().setLayers(newLayers);
   };
 
+  const handleQuickDownloadCanvas = useCallback(() => {
+    try {
+      const canvas = (
+        document.querySelector('[data-testid="studio-canvas-stage"] canvas')
+        || document.querySelector('.konvajs-content canvas')
+      ) as HTMLCanvasElement | null;
+      if (!canvas) {
+        setStudioNotice({ type: 'err', text: 'Canvas is still loading. Wait a moment and try downloading again.' });
+        return;
+      }
+      const dataUrl = canvas.toDataURL('image/png');
+      const rawName = String((safeVariables as any)?.item_name || (safeVariables as any)?.event_name || activeTemplate?.name || 'festival-poster');
+      const safeFile = rawName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'festival-poster';
+      const anchor = document.createElement('a');
+      anchor.href = dataUrl;
+      anchor.download = `${safeFile}-${canvasW}x${canvasH}.png`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      setStudioNotice({ type: 'ok', text: `Downloaded "${safeFile}-${canvasW}x${canvasH}.png".` });
+    } catch (error) {
+      setStudioNotice({
+        type: 'err',
+        text: error instanceof Error
+          ? `Could not download PNG directly: ${error.message}`
+          : 'Could not download PNG directly. Try Generate & Publish instead.',
+      });
+    }
+  }, [activeTemplate?.name, canvasH, canvasW, safeVariables]);
+
   const beginSingleGeneration = useCallback(() => {
     try {
       const current = useTemplateStore.getState();
@@ -914,7 +957,14 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
         throw new Error('Sign in to the selected tenant before generating a poster.');
       }
       if (!template.id || template.isLocal || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(template.id)) {
-        throw new Error('Save this template to the database before generating a poster.');
+        setSaveAsTemplateName(
+          template?.name && template.name !== 'Starter Template'
+            ? template.name
+            : 'Royal Result Poster',
+        );
+        setShowSaveAsModal(true);
+        setStudioNotice({ type: 'err', text: 'Save this template once first, then click Generate & Publish.' });
+        return;
       }
       const scope = { userId, tenantId, festivalId };
       const operationId = createPosterOperationId();
@@ -933,7 +983,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
       setGenerationContext({ operationId, scope, snapshot, backgroundUrl: template.background_url });
       setIsGenerating(true);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Poster generation could not start.');
+      setStudioNotice({ type: 'err', text: error instanceof Error ? error.message : 'Poster generation could not start.' });
     }
   }, [festivalId, tenantId, posterCustomFontReferences]);
 
@@ -1543,10 +1593,59 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
 
       </div>
 
+      {/* ---- GUIDED 3-STEP CANVA BAR ---- */}
+      <GuidedPosterStepBar
+        step={guidedStep}
+        onStepChange={setGuidedStep}
+        hasProgram={Boolean(currentResultId)}
+        programLabel={String((safeVariables as any)?.item_name || (safeVariables as any)?.event_name || 'Selected Program')}
+        sizeLabel={activeDimLabel}
+        studioMode={studioMode}
+        onToggleMode={(mode) => {
+          setStudioMode(mode);
+          if (mode === 'pro') {
+            setIsDockOpen(true);
+          }
+        }}
+      />
+
       {/* ---- MAIN WORKSPACE ---- */}
       <div style={{ ...styles.workspace, flexDirection: isDesktop ? 'row' : 'column' }}>
-        {/* ---- LEFT TOOL RAIL (Canva Style) ---- */}
-        {isDesktop && (
+        {/* ---- GUIDED 3-STEP WIZARD PANEL ---- */}
+        {studioMode === 'guided' && (
+          <GuidedPosterWizard
+            step={guidedStep}
+            onStepChange={setGuidedStep}
+            festivalId={festivalId}
+            tenantId={tenantId}
+            dbTemplates={dbTemplates ?? []}
+            currentTemplateId={currentTemplateId}
+            onSelectTemplate={(newId) => {
+              setCurrentTemplateId(newId);
+              localStorage.setItem('posterStudio_lastTemplateId', newId);
+            }}
+            onOpenCreateTemplate={() => setShowCreateModal(true)}
+            onOpenSaveAsModal={() => {
+              setSaveAsTemplateName(
+                activeTemplate?.name && activeTemplate.name !== 'Starter Template'
+                  ? activeTemplate.name
+                  : 'Royal Result Poster',
+              );
+              setShowSaveAsModal(true);
+            }}
+            onOpenCustomizePanel={(panel) => {
+              setActiveDockPanel(panel);
+              setIsDockOpen(true);
+            }}
+            onGeneratePoster={beginSingleGeneration}
+            onQuickDownloadCanvas={handleQuickDownloadCanvas}
+            isGenerating={isGenerating}
+            isDesktop={isDesktop}
+          />
+        )}
+
+        {/* ---- LEFT TOOL RAIL (Pro Editor Mode) ---- */}
+        {isDesktop && studioMode === 'pro' && (
           <div style={styles.leftRibbon}>
             <button 
               style={{ ...styles.ribbonBtn, ...(activeDockPanel === 'templates' && isDockOpen ? styles.ribbonBtnActive : {}) }}
@@ -1703,7 +1802,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
               customFontReferences={posterCustomFontReferences}
             />
           ) : (
-            <div style={styles.canvasWrapper} onContextMenu={(e) => {
+            <div data-testid="studio-canvas-stage" style={styles.canvasWrapper} onContextMenu={(e) => {
               // If a layer is selected and we right-click on the canvas, it could be for the layer
               // or we pass right-click down to StudioCanvas
               // For now, if there's exactly one layer selected, we assume context menu is for that layer.
@@ -2081,14 +2180,14 @@ const styles: Record<string, React.CSSProperties> = {
   ribbonIcon: { fontSize: 20 },
   ribbonLabel: { fontSize: 10, fontWeight: 500 },
   leftFlyout: { width: 320, flexShrink: 0, backgroundColor: coreColor('#171717', 'surfaceStrong'), borderRight: `1px solid ${coreColor('#2a2a2a', 'border')}`, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 12, zIndex: 30, position: 'relative' },
-  canvasArea: { flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', zIndex: 10, backgroundColor: coreColor('#e5e7eb', 'surface'), backgroundImage: 'radial-gradient(#d1d5db 1px, transparent 1px)', backgroundSize: '24px 24px' },
-  contextToolbarPill: { backgroundColor: coreColor('#2B2D31', 'surfaceStrong'), borderRadius: 8, margin: '12px auto 0 auto', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 16, boxShadow: '0 4px 12px rgba(0,0,0,0.3)', zIndex: 50 },
+  canvasArea: { flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', zIndex: 10, backgroundColor: '#F1F5F9', backgroundImage: 'radial-gradient(#CBD5E1 1px, transparent 1px)', backgroundSize: '22px 22px' },
+  contextToolbarPill: { backgroundColor: '#FFFFFF', borderRadius: 10, margin: '12px auto 0 auto', padding: '8px 16px', display: 'flex', alignItems: 'center', gap: 16, boxShadow: '0 6px 20px rgba(15, 23, 42, 0.12)', border: '1px solid #E6E9F0', zIndex: 50 },
   canvasWrapper: { flex: 1, position: 'relative', overflow: 'hidden' },
   emptyStateCenter: { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 32 },
-  emptyStateCard: { textAlign: 'center', maxWidth: 440, padding: 40, backgroundColor: coreColor('#171717', 'surfaceStrong'), borderRadius: 6, border: `1px solid ${coreColor('#2a2a2a', 'border')}`, boxShadow: '0 4px 32px rgba(0,0,0,0.4)' },
-  emptyStateTitle: { fontSize: 22, fontWeight: 800, color: coreColor('#E2E8F0', 'text'), marginBottom: 12, marginTop: 0 },
-  emptyStateMsg: { fontSize: 14, color: coreColor('#94A3B8', 'textSubtle'), lineHeight: '1.6', marginBottom: 24 },
-  emptyStateCta: { padding: '12px 28px', borderRadius: 6, border: 'none', backgroundColor: coreColor('#0F766E', 'primary'), color: coreColor('#FFFFFF', 'onPrimary'), fontSize: 14, fontWeight: 700, cursor: 'pointer', letterSpacing: '0.02em' },
+  emptyStateCard: { textAlign: 'center', maxWidth: 440, padding: 40, backgroundColor: '#FFFFFF', borderRadius: 16, border: '1px solid #E6E9F0', boxShadow: '0 8px 32px rgba(15,23,42,0.08)' },
+  emptyStateTitle: { fontSize: 22, fontWeight: 800, color: '#111827', marginBottom: 12, marginTop: 0 },
+  emptyStateMsg: { fontSize: 14, color: '#6B7280', lineHeight: '1.6', marginBottom: 24 },
+  emptyStateCta: { padding: '12px 28px', borderRadius: 10, border: 'none', backgroundColor: '#4F46E5', color: '#FFFFFF', fontSize: 14, fontWeight: 700, cursor: 'pointer', letterSpacing: '0.02em' },
   panelSection: { display: 'flex', flexDirection: 'column', gap: 8 },
   panelTitle: { fontSize: 11, fontWeight: 700, color: coreColor('#E2E8F0', 'text'), textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 8, margin: '0 0 8px' },
   emptyMsg: { fontSize: 12, color: coreColor('#94A3B8', 'textSubtle'), textAlign: 'center', padding: '20px 0' },

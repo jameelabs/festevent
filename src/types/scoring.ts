@@ -2,6 +2,7 @@ export type CompetitionPublication = {
   scheduleId: string;
   expectedVersion: number;
   mode: 'judges' | 'manual';
+  targetStage?: 'tally' | 'public';
   requestId: string;
   bracket: string | null;
   groupSize: number | null;
@@ -12,4 +13,5 @@ export type CompetitionPublication = {
 export const competitionArguments = (input: CompetitionPublication) => ({
   p_schedule_id: input.scheduleId, p_expected_version: input.expectedVersion,
   p_entries: input.entries, p_mode: input.mode, p_bracket: input.bracket, p_group_size: input.groupSize,
+  p_target_stage: input.targetStage ?? 'public',
 });

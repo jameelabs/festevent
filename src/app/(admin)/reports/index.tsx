@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronDown, Download, FileText, Search, Square } from 'lucide-react-native';
+import { Award, CalendarDays, Check, ChevronDown, ClipboardList, Download, FileText, Search, Square, Users } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useFestival } from '@/core/hooks/useFestival';
 import { useFestivalCategories } from '@/core/hooks/useFestivalCategories';
@@ -16,6 +16,7 @@ import { categoriesMatch, parseCategoryCodes } from '@/core/utils/dataVisibility
 import { PrintStudioHeader } from '@/components/studio/PrintStudioHeader';
 
 type ReportKind = 'program_list' | 'team_items' | 'participant_slips' | 'team_results' | 'podium_winners' | 'festival_schedule' | 'venue_schedule' | 'organisation_schedule' | 'blank_schedule' | 'team_attendance' | 'chance_sheet';
+type ReportGroup = 'All' | 'Participants' | 'Results & Winners' | 'Schedules & Judging';
 
 function itemHasCategory(item: ExportItem, selectedCategory: string) {
   return parseCategoryCodes(item.category_codes).some((code) =>
@@ -28,18 +29,26 @@ function itemMatchesStageType(item: ExportItem, scope: 'all' | 'off_stage' | 'on
   return scope === 'all' || (scope === 'off_stage' ? isOffStage : !isOffStage);
 }
 
-const REPORT_OPTIONS: { value: ReportKind; label: string; detail: string }[] = [
-  { value: 'program_list', label: 'Program participant list', detail: 'Participants assigned to a selected program, with verification status.' },
-  { value: 'team_items', label: 'Team item list', detail: 'A selected team’s participants grouped by program.' },
-  { value: 'participant_slips', label: 'Participant slips', detail: 'Printable slips showing each participant’s assigned programs.' },
-  { value: 'team_results', label: 'Selected team program results', detail: 'Stored published points, rank and grade for selected programs assigned to one team.' },
-  { value: 'podium_winners', label: '1st, 2nd & 3rd place winners', detail: 'Published 1st, 2nd and 3rd place winners (including group items) ordered by team or chest number.' },
-  { value: 'festival_schedule', label: 'Festival master schedule', detail: 'The complete festival schedule in the existing official PDF format.' },
-  { value: 'venue_schedule', label: 'Venue-wise schedule', detail: 'The festival schedule using the existing venue-wise PDF format.' },
-  { value: 'organisation_schedule', label: 'Organisation-wise schedule', detail: 'Schedule entries grouped with the participant list.' },
-  { value: 'blank_schedule', label: 'Blank competition schedule', detail: 'Competition and category rows for writing in dates, times and venues.' },
-  { value: 'team_attendance', label: 'Team-wise competition attendance', detail: 'Attendance summaries for completed competitions.' },
-  { value: 'chance_sheet', label: 'Chance sheet', detail: 'The existing printable judging sheet for one program.' },
+const REPORT_OPTIONS: {
+  value: ReportKind;
+  label: string;
+  detail: string;
+  group: Exclude<ReportGroup, 'All'>;
+  accent: string;
+  softBg: string;
+  formatHint: string;
+}[] = [
+  { value: 'program_list', label: 'Program participant list', detail: 'Participants assigned to a selected program, with verification status.', group: 'Participants', accent: '#4F46E5', softBg: '#EEF2FF', formatHint: 'PDF / CSV' },
+  { value: 'team_items', label: 'Team item list', detail: 'A selected team’s participants grouped by program.', group: 'Participants', accent: '#4F46E5', softBg: '#EEF2FF', formatHint: 'PDF' },
+  { value: 'participant_slips', label: 'Participant slips', detail: 'Printable slips showing each participant’s assigned programs.', group: 'Participants', accent: '#0EA5E9', softBg: '#F0F9FF', formatHint: 'PDF' },
+  { value: 'team_results', label: 'Selected team program results', detail: 'Stored published points, rank and grade for selected programs assigned to one team.', group: 'Results & Winners', accent: '#059669', softBg: '#ECFDF5', formatHint: 'PDF' },
+  { value: 'podium_winners', label: '1st, 2nd & 3rd place winners', detail: 'Published 1st, 2nd and 3rd place winners (including group items) ordered by team or chest number.', group: 'Results & Winners', accent: '#059669', softBg: '#ECFDF5', formatHint: 'PDF' },
+  { value: 'festival_schedule', label: 'Festival master schedule', detail: 'The complete festival schedule in the existing official PDF format.', group: 'Schedules & Judging', accent: '#7C3AED', softBg: '#F5F3FF', formatHint: 'PDF' },
+  { value: 'venue_schedule', label: 'Venue-wise schedule', detail: 'The festival schedule using the existing venue-wise PDF format.', group: 'Schedules & Judging', accent: '#7C3AED', softBg: '#F5F3FF', formatHint: 'PDF' },
+  { value: 'organisation_schedule', label: 'Organisation-wise schedule', detail: 'Schedule entries grouped with the participant list.', group: 'Schedules & Judging', accent: '#0D9488', softBg: '#F0FDFA', formatHint: 'PDF' },
+  { value: 'blank_schedule', label: 'Blank competition schedule', detail: 'Competition and category rows for writing in dates, times and venues.', group: 'Schedules & Judging', accent: '#D97706', softBg: '#FFFBEB', formatHint: 'PDF' },
+  { value: 'team_attendance', label: 'Team-wise competition attendance', detail: 'Attendance summaries for completed competitions.', group: 'Schedules & Judging', accent: '#0D9488', softBg: '#F0FDFA', formatHint: 'PDF' },
+  { value: 'chance_sheet', label: 'Chance sheet', detail: 'The existing printable judging sheet for one program.', group: 'Schedules & Judging', accent: '#4F46E5', softBg: '#EEF2FF', formatHint: 'PDF' },
 ];
 
 function Filter({ label, value, options, onChange, width, placeholder }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; width: '23%' | '48%' | '100%'; placeholder?: string }) {
@@ -60,6 +69,7 @@ export default function ReportsAndPrintouts() {
   const { data: rawItems = [], isLoading: itemsLoading, isError: itemsError, refetch: retryItems } = useItems(festival?.id);
   const { data: festivalCategories = [] } = useFestivalCategories(festival?.id, true);
   const [report, setReport] = useState<ReportKind>('program_list');
+  const [templateGroup, setTemplateGroup] = useState<ReportGroup>('All');
   const [fileType, setFileType] = useState<'PDF' | 'CSV'>('PDF');
   const [programScope, setProgramScope] = useState<'all' | 'selected'>('all');
   const [teamId, setTeamId] = useState('All');
@@ -391,20 +401,128 @@ export default function ReportsAndPrintouts() {
     }
   };
 
-  return <View style={{ flex: 1, backgroundColor: ui.colors.background }}>
+  const visibleTemplates = templateGroup === 'All'
+    ? REPORT_OPTIONS
+    : REPORT_OPTIONS.filter((opt) => opt.group === templateGroup);
+  const templateCardWidth = compact ? '100%' : width >= 1200 ? '23.8%' : '48.2%';
+  const selectReportTemplate = (value: ReportKind) => {
+    setReport(value);
+    if (value !== 'program_list') setFileType('PDF');
+    if (value === 'chance_sheet') setCategoryCode('All');
+  };
+
+  return <View style={{ flex: 1, backgroundColor: '#F6F7FB' }}>
     <PrintStudioHeader
       activeSection="reports"
       title="Reports & Printouts"
-      subtitle="Build and download official PDF & CSV printouts"
+      subtitle="Pick a printout template, choose your filters, and download official PDF or CSV sheets"
       festivalName={festival?.custom_name}
     />
     <ScrollView contentContainerStyle={{ padding: compact ? 16 : 28, gap: 18, maxWidth: 1440, width: '100%', alignSelf: 'center' }}>
 
+    {/* Canva-Style Visual Report Template Gallery */}
+    <View
+      testID="reports-template-gallery"
+      style={{
+        backgroundColor: '#FFFFFF',
+        borderRadius: 18,
+        borderWidth: 1,
+        borderColor: '#E6E9F0',
+        padding: compact ? 14 : 20,
+        gap: 14,
+      }}
+    >
+      <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: compact ? 'flex-start' : 'center', justifyContent: 'space-between', gap: 10 }}>
+        <View>
+          <Text style={{ fontFamily: 'Outfit_700Bold', fontSize: 16.5, color: '#111827' }}>
+            1. Choose a Printout Template
+          </Text>
+          <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12.5, color: '#6B7280', marginTop: 2 }}>
+            Click any card below to configure and download that official document.
+          </Text>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {(['All', 'Participants', 'Results & Winners', 'Schedules & Judging'] as ReportGroup[]).map((group) => {
+            const active = templateGroup === group;
+            return (
+              <TouchableOpacity
+                key={group}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setTemplateGroup(group)}
+                style={{
+                  height: 34,
+                  paddingHorizontal: 13,
+                  borderRadius: 10,
+                  backgroundColor: active ? '#4F46E5' : '#F6F7FB',
+                  borderWidth: 1,
+                  borderColor: active ? '#4F46E5' : '#E6E9F0',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontFamily: active ? 'Outfit_600SemiBold' : 'Outfit_500Medium', fontSize: 12, color: active ? '#FFFFFF' : '#374151' }}>
+                  {group}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+        {visibleTemplates.map((opt) => {
+          const isSelected = report === opt.value;
+          const GroupIcon = opt.group === 'Participants'
+            ? Users
+            : opt.group === 'Results & Winners'
+              ? Award
+              : opt.value === 'chance_sheet'
+                ? ClipboardList
+                : CalendarDays;
+          return (
+            <TouchableOpacity
+              key={opt.value}
+              testID={`report-template-${opt.value}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              onPress={() => selectReportTemplate(opt.value)}
+              style={{
+                width: templateCardWidth as any,
+                flexGrow: compact ? 1 : 0,
+                backgroundColor: isSelected ? '#EEF2FF' : '#FFFFFF',
+                borderRadius: 14,
+                borderWidth: isSelected ? 1.5 : 1,
+                borderColor: isSelected ? '#4F46E5' : '#E6E9F0',
+                padding: 14,
+                gap: 8,
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: isSelected ? '#4F46E5' : opt.softBg, alignItems: 'center', justifyContent: 'center' }}>
+                  <GroupIcon size={16} color={isSelected ? '#FFFFFF' : opt.accent} />
+                </View>
+                <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11, color: isSelected ? '#4F46E5' : '#6B7280' }}>
+                  {opt.formatHint}
+                </Text>
+              </View>
+              <Text numberOfLines={2} style={{ fontFamily: 'Outfit_700Bold', fontSize: 13.5, color: '#111827', lineHeight: 18 }}>
+                {opt.label}
+              </Text>
+              <Text numberOfLines={2} style={{ fontFamily: 'Outfit_400Regular', fontSize: 11.5, color: '#4B5563', lineHeight: 16 }}>
+                {opt.detail}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </View>
+
     <View style={{ flexDirection: compact ? 'column' : 'row', alignItems: 'stretch', gap: 16 }}>
       <SsfCard style={{ flex: 1, gap: 18 }}>
-        <View><Text style={{ fontSize: 15, fontWeight: '800', color: ui.colors.text }}>Build a report</Text><Text style={{ marginTop: 4, fontSize: 12, color: ui.colors.textMuted }}>{reportMeta.detail}</Text></View>
+        <View><Text style={{ fontSize: 15, fontWeight: '800', color: ui.colors.text }}>2. Configure Filters · {reportMeta.label}</Text><Text style={{ marginTop: 4, fontSize: 12, color: ui.colors.textMuted }}>{reportMeta.detail}</Text></View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 14 }}>
-          <Filter width={filterWidth} label="Report" value={report} onChange={(value) => { setReport(value as ReportKind); if (value !== 'program_list') setFileType('PDF'); if (value === 'chance_sheet') setCategoryCode('All'); }} options={REPORT_OPTIONS.map(({ value, label }) => ({ value, label }))} />
+          <Filter width={filterWidth} label="Report" value={report} onChange={(value) => selectReportTemplate(value as ReportKind)} options={REPORT_OPTIONS.map(({ value, label }) => ({ value, label }))} />
           {report === 'program_list' ? <Filter width={filterWidth} label="File type" value={fileType} onChange={(value) => setFileType(value as 'PDF' | 'CSV')} options={reportFormatOptions} /> : null}
           {report === 'program_list' && fileType === 'CSV' ? <Filter width={filterWidth} label="Programs" value={programScope} onChange={(value) => setProgramScope(value as 'all' | 'selected')} options={[{ value: 'all', label: 'All permitted programs' }, { value: 'selected', label: 'Selected program only' }]} /> : null}
           {participantReport ? <Filter width={filterWidth} label="Team" value={teamId} onChange={(value) => setTeamId(value)} options={[...(needsTeam ? [] : [{ value: 'All', label: resultsBasedReport ? 'All teams' : 'All permitted teams' }]), ...(teamsQuery.data ?? []).map((team) => ({ value: team.id, label: team.label }))]} placeholder={needsTeam ? 'Select a team' : undefined} /> : null}

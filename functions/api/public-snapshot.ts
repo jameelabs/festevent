@@ -51,8 +51,35 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
     if (!res.ok) {
       return json({ error: 'Public snapshot is temporarily unavailable' }, res.status);
     }
-    const data = await res.json();
-    return json(data, 200, 'WORKER');
+    const raw = (await res.json()) as Record<string, any>;
+    const resolvedTenantId = String(raw.tenant_id || raw.tenant?.id || tenantId || '');
+    const resolvedFestivalId = raw.festival_id || raw.festival?.id || raw.settings?.festival_id || festivalId || null;
+    const resolvedResults = Array.isArray(raw.results)
+      ? raw.results
+      : Array.isArray(raw.publishedResults)
+        ? raw.publishedResults
+        : [];
+    const normalized = {
+      ...raw,
+      tenant_id: resolvedTenantId,
+      festival_id: resolvedFestivalId,
+      revision: raw.revision == null ? '1' : String(raw.revision),
+      generated_at: raw.generated_at || raw.generatedAt || new Date().toISOString(),
+      expires_at: raw.expires_at || new Date(Date.now() + 120_000).toISOString(),
+      features: raw.features ?? {
+        public_page: true,
+        public_leaderboard: true,
+        sections: { schedule: true, results: true, participant_results: true, media: true },
+      },
+      results: resolvedResults,
+      participant_results: Array.isArray(raw.participant_results) ? raw.participant_results : resolvedResults,
+      individual_rankings: Array.isArray(raw.individual_rankings)
+        ? raw.individual_rankings
+        : Array.isArray(raw.individualStandings)
+          ? raw.individualStandings
+          : [],
+    };
+    return json(normalized, 200, 'WORKER');
   } catch (error) {
     console.error('Public snapshot read failed', error);
     return json({ error: 'Public data is temporarily unavailable' }, 503);
@@ -68,7 +95,7 @@ export async function onRequestGetVersion({ request, env }: PagesContext): Promi
   const apiBase = getWorkerBase(env);
 
   if (!apiBase) {
-    return json({ tenant_id: tenantId, revision: 1, checked_at: new Date().toISOString() }, 200);
+    return json({ tenant_id: tenantId, revision: '1', checked_at: new Date().toISOString() }, 200);
   }
 
   try {
@@ -84,11 +111,11 @@ export async function onRequestGetVersion({ request, env }: PagesContext): Promi
     if (!res.ok) {
       return json({ error: 'Public version is temporarily unavailable' }, res.status);
     }
-    const data = (await res.json()) as { tenantId?: string; revision?: number };
+    const data = (await res.json()) as { tenantId?: string; tenant_id?: string; revision?: number | string };
     return json(
       {
-        tenant_id: data.tenantId || tenantId,
-        revision: data.revision ?? 1,
+        tenant_id: data.tenant_id || data.tenantId || tenantId,
+        revision: data.revision == null ? '1' : String(data.revision),
         checked_at: new Date().toISOString(),
       },
       200,

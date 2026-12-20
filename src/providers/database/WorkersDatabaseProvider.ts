@@ -1345,34 +1345,25 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
   }
 
   async listMarkEntries<T = any>(scheduleId: string, complete = false): Promise<ListResult<T>> {
-    const { data: assignments, error: assignmentsError } = await apiClient
-      .from('schedule_judge_assignments')
-      .select('judge_id')
-      .eq('schedule_id', scheduleId)
-      .eq('status', 'active');
-
-    if (assignmentsError) {
-      return { data: [], error: normalizeError(assignmentsError) };
-    }
-
-    const activeJudgeIds = (assignments ?? []).map((assignment: any) => assignment.judge_id);
-    if (activeJudgeIds.length === 0) {
-      return { data: [], error: null };
-    }
-
     if (!complete) {
-      const { data, error } = await apiClient.from('mark_entries').select('*, judges(name)')
-        .eq('schedule_id', scheduleId).in('judge_id', activeJudgeIds);
+      const { data, error } = await apiClient
+        .from('mark_entries')
+        .select('*, judges(name)')
+        .eq('schedule_id', scheduleId);
       return { data: (data as T[]) ?? [], error: normalizeError(error) };
     }
 
-    // The confirmation must include every mark even when PostgREST limits a response.
-    // Use a stable key instead of offsets, and continue until the server returns no rows.
+    // Load every mark row for this schedule (including token-submitted judges)
+    // using stable key pagination so no marks are silently dropped.
     const rows: T[] = [];
     let lastId: string | undefined;
     while (true) {
-      let query = apiClient.from('mark_entries').select('*, judges(name)')
-        .eq('schedule_id', scheduleId).in('judge_id', activeJudgeIds).order('id').limit(500);
+      let query = apiClient
+        .from('mark_entries')
+        .select('*, judges(name)')
+        .eq('schedule_id', scheduleId)
+        .order('id')
+        .limit(500);
       if (lastId) query = query.gt('id', lastId);
       const { data, error } = await query;
       if (error) return { data: [], error: normalizeError(error) };
@@ -1381,7 +1372,8 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
       if (typeof nextId !== 'string' || nextId === lastId) {
         return { data: [], error: { message: 'Could not load a complete mark list. Refresh and try again.' } };
       }
-      rows.push(...data as unknown as T[]);
+      rows.push(...(data as unknown as T[]));
+      if (data.length < 500) break;
       lastId = nextId;
     }
     return { data: rows, error: null };

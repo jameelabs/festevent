@@ -4,12 +4,13 @@ import { DirectMarkEntryModal } from '../../../../components/ui/DirectMarkEntryM
 import React, { useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, Modal, TextInput,
-  ActivityIndicator, Alert, Platform,
+  ActivityIndicator,
 } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useGoBack } from '../../../../core/hooks/useGoBack';
 import {
-  ArrowLeft, ClipboardList, PenLine,
+  ArrowLeft, CheckCircle2, ClipboardList, Globe, PenLine, Send,
 } from 'lucide-react-native';
 import { SsfCard } from '../../../../components/ui/SsfCard';
 import { SsfButton } from '../../../../components/ui/SsfButton';
@@ -31,6 +32,12 @@ import { createRequestId } from '../../../../core/utils/requestId';
 import { completeDirectMarks } from '../../../../core/utils/completeDirectMarks';
 import { getScoringRulesForItem } from '../../../../core/utils/scoringRules';
 import { useTenantFeatures } from '../../../../core/hooks/useTenantFeatures';
+import {
+  computeRegistrationMarkSummary,
+  deriveEffectiveJudgeSummary,
+  filterEligibleResultRegistrations,
+  isMarkFinalized,
+} from '../../../../core/utils/resultEntryHelpers';
 import type { CompetitionPublication } from '../../../../types/scoring';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -52,6 +59,8 @@ type ZeroMarkSummary = { registrationId: string; codeLetter: string; judges: str
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function ResultsPage() {
   const { id } = useLocalSearchParams();
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const scheduleId = Array.isArray(id) ? id[0] : id;
   const goBack = useGoBack('/(admin)/schedule');
 
@@ -79,21 +88,19 @@ export default function ResultsPage() {
 
   const { useScheduleRegistrations } = useParticipants();
   const { data: itemRegistrations, isLoading } = useScheduleRegistrations(scheduleId);
-  const registrations = React.useMemo(
-    () => (itemRegistrations || []).filter((registration: any) =>
-      registration.status !== 'rejected' && registration.is_verified === true && !!registration.code_letter
-    ),
-    [itemRegistrations],
-  );
-  // Label-only refreshes must not rerun score/rank calculation over unsaved
-  // result edits. Participant eligibility changes still update these IDs.
-  const registrationIdentity = registrations.map((registration: any) => registration.id).sort().join('|');
-  const scoringRegistrationIds = React.useMemo(() => registrationIdentity ? registrationIdentity.split('|') : [], [registrationIdentity]);
   const {
     data: markEntries,
     isLoading: markEntriesLoading,
     isError: markEntriesError,
   } = useMarkEntries(scheduleId, 30000, true);
+  const registrations = React.useMemo(
+    () => filterEligibleResultRegistrations(itemRegistrations as any[], markEntries as any[]),
+    [itemRegistrations, markEntries],
+  );
+  // Label-only refreshes must not rerun score/rank calculation over unsaved
+  // result edits. Participant eligibility changes still update these IDs.
+  const registrationIdentity = registrations.map((registration: any) => registration.id).sort().join('|');
+  const scoringRegistrationIds = React.useMemo(() => registrationIdentity ? registrationIdentity.split('|') : [], [registrationIdentity]);
   const { data: existingResults } = useResults(scheduleId);
   const { data: pointsConfig, error: pointsConfigError } = usePointsConfig(resolvedFestivalId ?? undefined);
   const {
@@ -143,8 +150,24 @@ export default function ResultsPage() {
   const [unlockDialogVisible, setUnlockDialogVisible] = useState(false);
   const [unlockCode, setUnlockCode] = useState('');
   const [unlockError, setUnlockError] = useState('');
-  
+  const [pendingTargetStage, setPendingTargetStage] = useState<'tally' | 'public'>('tally');
+  const [confirmDirectPublish, setConfirmDirectPublish] = useState(false);
+  const [confirmRepublishPrompt, setConfirmRepublishPrompt] = useState(false);
+  const [actionBanner, setActionBanner] = useState<{
+    tone: 'success' | 'error' | 'info';
+    text: string;
+    showTallyLink?: boolean;
+  } | null>(null);
+
   const hasInitialized = React.useRef(false);
+  const userPickedMode = React.useRef(false);
+
+  // Auto-open judge marks view immediately when judge marks exist for this schedule
+  React.useEffect(() => {
+    if (!userPickedMode.current && mode === 'none' && judgePortalEnabled && (markEntries as any[] | undefined)?.length) {
+      setMode('marks');
+    }
+  }, [mode, judgePortalEnabled, markEntries]);
 
   React.useEffect(() => {
     setOfficialBracket(schedule?.official_participant_bracket || '');
@@ -256,25 +279,10 @@ export default function ResultsPage() {
     [markEntries],
   );
 
-  const getMarkSummary = React.useCallback((regId: string) => {
-    const entries = getJudgeMarks(regId).filter((e: any) => e.is_final === true);
-    if (!entries.length || entries.some((entry: any) => !Number.isFinite(Number(entry.max_mark_snapshot)) || Number(entry.max_mark_snapshot) <= 0)) return null;
-    const rawAverage = entries.reduce(
-      (sum: number, entry: any) => sum + Number(entry.total_mark ?? 0),
-      0,
-    ) / entries.length;
-    const percentageAverage = entries.reduce((sum: number, entry: any) => {
-      const maximum = Number(entry.max_mark_snapshot);
-      return sum + ((Number(entry.total_mark ?? 0) / maximum) * 100);
-    }, 0) / entries.length;
-    const maxima = [...new Set(entries.map((entry: any) => Number(entry.max_mark_snapshot)))];
-
-    return {
-      rawAverage: Math.round(rawAverage * 100) / 100,
-      percentageAverage,
-      commonMaximum: maxima.length === 1 ? maxima[0] : null,
-    };
-  }, [getJudgeMarks]);
+  const getMarkSummary = React.useCallback(
+    (regId: string) => computeRegistrationMarkSummary(getJudgeMarks(regId)),
+    [getJudgeMarks],
+  );
 
   const getDirectMarkSummary = React.useCallback((regId: string) => {
     const entry = directMarks[regId];
@@ -326,17 +334,15 @@ export default function ResultsPage() {
   };
 
   const expectedJudges = schedule?.expected_judge_count || 3;
-  const activeJudgeSummary: any[] = React.useMemo(
-    () => Array.isArray(judgeSummary)
-      ? [...judgeSummary].sort((left: any, right: any) => String(left.judge_name ?? '').localeCompare(String(right.judge_name ?? '')))
-      : [],
-    [judgeSummary],
+  const activeJudgeSummary = React.useMemo(
+    () => deriveEffectiveJudgeSummary(judgeSummary as any[], markEntries as any[]),
+    [judgeSummary, markEntries],
   );
   const assignedJudgeIds = React.useMemo(
-    () => new Set(activeJudgeSummary.map((judge: any) => judge.judge_id)),
+    () => new Set(activeJudgeSummary.map((judge) => judge.judge_id)),
     [activeJudgeSummary],
   );
-  const judgeAssignmentCountMismatch = mode === 'marks' && activeJudgeSummary.length !== expectedJudges;
+  const effectiveJudgeCount = activeJudgeSummary.length > 0 ? activeJudgeSummary.length : expectedJudges;
   const missingJudgeSlots = React.useCallback((reg: any): string[] => {
     if (mode === 'direct') {
       const marks = directMarks[reg.id]?.marks ?? {};
@@ -357,55 +363,66 @@ export default function ResultsPage() {
     }
 
     const submittedJudgeIds = new Set(getJudgeMarks(reg.id)
-      .filter((mark: any) => mark.is_final === true
+      .filter((mark: any) => isMarkFinalized(mark)
         && assignedJudgeIds.has(mark.judge_id)
         && mark.total_mark !== null
         && mark.total_mark !== undefined
         && Number.isFinite(Number(mark.total_mark))
-        && Number.isFinite(Number(mark.max_mark_snapshot))
-        && Number(mark.max_mark_snapshot) > 0
+        && Number.isFinite(Number(mark.max_mark_snapshot ?? 100))
+        && Number(mark.max_mark_snapshot ?? 100) > 0
         && Number(mark.total_mark) >= 0
-        && Number(mark.total_mark) <= Number(mark.max_mark_snapshot))
+        && Number(mark.total_mark) <= Number(mark.max_mark_snapshot ?? 100))
       .map((mark: any) => mark.judge_id));
     return activeJudgeSummary
-      .filter((judge: any) => !submittedJudgeIds.has(judge.judge_id))
-      .map((judge: any, index: number) => judge.judge_name || `Judge ${index + 1}`);
+      .filter((judge) => !submittedJudgeIds.has(judge.judge_id))
+      .map((judge, index: number) => judge.judge_name || `Judge ${index + 1}`);
   }, [mode, directMarks, expectedJudges, getJudgeMarks, assignedJudgeIds, activeJudgeSummary]);
 
   // Overall readiness banner for the schedule
   const overallReadiness = React.useMemo(() => {
-    if (published) return { label: '✅ Results Published', color: 'bg-core-success-soft-green-100', textColor: 'text-core-success-green-800' };
-    
+    if (published) return { label: 'Results Published Live', color: 'bg-core-success-soft-green-100', textColor: 'text-core-success-green-800' };
+
     const regs = (registrations as any[]) || [];
     if (!regs.length) return null;
 
-    if (judgeAssignmentCountMismatch) {
+    if (mode === 'marks' && activeJudgeSummary.length === 0) {
       return {
-        label: `🟠 ${activeJudgeSummary.length}/${expectedJudges} active judge assignments`,
-        color: 'bg-orange-50',
-        textColor: 'text-orange-700',
+        label: 'Waiting for judges to be assigned or submit marks',
+        color: 'bg-core-warning-soft-yellow-50',
+        textColor: 'text-core-warning-yellow-700',
       };
     }
-    
+
     let fullyReadyCount = 0;
     let anySubmissions = false;
+    let anyDrafts = false;
 
     regs.forEach(reg => {
+      const regMarks = getJudgeMarks(reg.id);
       const marksCount = mode === 'direct'
         ? Object.keys(directMarks[reg.id]?.marks ?? {}).length
-        : getJudgeMarks(reg.id).filter((mark: any) => mark.is_final === true && assignedJudgeIds.has(mark.judge_id)).length;
+        : regMarks.filter((mark: any) => isMarkFinalized(mark) && assignedJudgeIds.has(mark.judge_id)).length;
       if (marksCount > 0) anySubmissions = true;
+      if (mode === 'marks' && regMarks.some((mark: any) => !isMarkFinalized(mark))) anyDrafts = true;
       if (missingJudgeSlots(reg).length === 0) fullyReadyCount++;
     });
 
     if (fullyReadyCount === regs.length && regs.length > 0) {
-      return { label: '🟢 All judges submitted — Ready for Calculation', color: 'bg-core-success-soft-green-50', textColor: 'text-core-success-green-700' };
+      return {
+        label: `All ${effectiveJudgeCount} ${effectiveJudgeCount === 1 ? 'judge' : 'judges'} submitted — Ready to confirm & send to Tally`,
+        color: 'bg-core-success-soft-green-50',
+        textColor: 'text-core-success-green-700',
+      };
     }
-    if (anySubmissions) {
-      return { label: `🟠 ${fullyReadyCount}/${regs.length} participants ready`, color: 'bg-core-warning-soft-orange-50', textColor: 'text-core-warning-orange-700' };
+    if (anySubmissions || anyDrafts) {
+      return {
+        label: `${fullyReadyCount}/${regs.length} participants finalized${anyDrafts ? ' (draft marks visible below)' : ''}`,
+        color: 'bg-core-warning-soft-orange-50',
+        textColor: 'text-core-warning-orange-700',
+      };
     }
-    return { label: '🟡 Waiting for judge submissions', color: 'bg-core-warning-soft-yellow-50', textColor: 'text-core-warning-yellow-700' };
-  }, [registrations, expectedJudges, published, getJudgeMarks, mode, directMarks, activeJudgeSummary, assignedJudgeIds, missingJudgeSlots, judgeAssignmentCountMismatch]);
+    return { label: 'Waiting for judge submissions', color: 'bg-core-warning-soft-yellow-50', textColor: 'text-core-warning-yellow-700' };
+  }, [registrations, effectiveJudgeCount, published, getJudgeMarks, mode, directMarks, activeJudgeSummary, assignedJudgeIds, missingJudgeSlots]);
 
   const hasAtLeastOneResult = React.useMemo(() => {
     return Object.values(results).some(
@@ -482,21 +499,27 @@ export default function ResultsPage() {
     }
   }, [mode, autoFill, directMarks, markEntries]);
 
-  // ── Save ───────────────────────────────────────────────────────────────────
-  const handlePublish = async (confirmedZeroSignature?: string) => {
+  // ── Save & Confirm (Tally Area by default, or Publish Now) ─────────────────
+  const handlePublish = async (
+    targetStage: 'tally' | 'public' = 'tally',
+    confirmedZeroSignature?: string,
+  ) => {
+    setActionBanner(null);
+    setConfirmDirectPublish(false);
+    setPendingTargetStage(targetStage);
+
     if ((mode === 'direct' && !directEntryEnabled) || (mode === 'marks' && !judgePortalEnabled)) {
       const message = mode === 'direct' ? 'Direct Entry is disabled for this tenant.' : 'Judge Portal is disabled for this tenant.';
-      if (Platform.OS === 'web') window.alert(message); else Alert.alert('Portal disabled', message);
+      setActionBanner({ tone: 'error', text: message });
       return;
     }
     if (pointsConfigError || !pointsConfig || scoringErrors.length) {
-      const message = pointsConfigError?.message || scoringErrors[0] || 'Configure points before publishing.';
-      if (Platform.OS === 'web') window.alert(message); else Alert.alert('Points configuration', message);
+      const message = pointsConfigError?.message || scoringErrors[0] || 'Configure points before confirming results.';
+      setActionBanner({ tone: 'error', text: message });
       return;
     }
     if (!resolvedBracketKey) {
-      if (Platform.OS === 'web') window.alert('Validation Error: Please select the Official Participant Bracket before publishing.');
-      else Alert.alert('Validation Error', 'Please select the Official Participant Bracket before publishing.');
+      setActionBanner({ tone: 'error', text: 'Select the Official Participant Bracket before confirming.' });
       return;
     }
 
@@ -507,31 +530,30 @@ export default function ResultsPage() {
 
       if (mode === 'marks') {
         if (markEntriesLoading || judgeSummaryLoading) {
-          const message = 'Wait for judge assignments and submitted marks to finish loading before publishing.';
-          if (Platform.OS === 'web') window.alert(message); else Alert.alert('Marks are loading', message);
+          setActionBanner({ tone: 'info', text: 'Wait for judge marks to finish loading before confirming.' });
           return;
         }
-        if (markEntriesError || judgeSummaryError || !markEntries || !judgeSummary) {
-          const message = 'Judge assignments or marks could not be loaded. Refresh this page and try again.';
-          if (Platform.OS === 'web') window.alert(message); else Alert.alert('Unable to verify marks', message);
+        if (markEntriesError || judgeSummaryError || !markEntries) {
+          setActionBanner({ tone: 'error', text: 'Judge marks could not be loaded. Refresh this page and try again.' });
           return;
         }
-        if (activeJudgeSummary.length !== expectedJudges) {
-          const message = `This schedule requires ${expectedJudges} active judge assignments, but ${activeJudgeSummary.length} are active. Correct the assignments before publishing.`;
-          if (Platform.OS === 'web') window.alert(message); else Alert.alert('Judge assignment count', message);
+        if (activeJudgeSummary.length === 0) {
+          setActionBanner({ tone: 'error', text: 'No judges have been assigned or submitted marks for this schedule yet.' });
           return;
         }
       }
 
       const missingRows = regs.flatMap(reg => {
         const missing = missingJudgeSlots(reg);
-        return missing.length > 0 ? [`Code ${reg.code_letter}: ${missing.join(', ')}`] : [];
+        return missing.length > 0 ? [`Code ${reg.code_letter || reg.participants?.chest_number || '—'}: ${missing.join(', ')}`] : [];
       });
       const hasInvalidDirectMarks = mode === 'direct' && regs.some(reg =>
         missingJudgeSlots(reg).some(slot => !/^Judge \d+$/.test(slot)));
       if (missingRows.length > 0 && hasInvalidDirectMarks) {
-        const message = `Every required judge slot must have a submitted mark. Missing marks for ${missingRows.length} participant(s):\n\n${missingRows.join('\n')}`;
-        if (Platform.OS === 'web') window.alert(message); else Alert.alert('Required marks are missing', message);
+        setActionBanner({
+          tone: 'error',
+          text: `Some direct-entry marks are invalid (${missingRows.length} participant(s)). Review highlighted scores first.`,
+        });
         return;
       }
 
@@ -539,12 +561,15 @@ export default function ResultsPage() {
         for (const reg of regs) {
           for (const judge of activeJudgeSummary) {
             const mark = getJudgeMarks(reg.id).find((entry: any) => entry.judge_id === judge.judge_id);
-            if (mark?.is_final === true) {
+            if (isMarkFinalized(mark)) {
+              const maxSnapshot = Number(mark.max_mark_snapshot ?? 100);
               if (mark.total_mark == null || !Number.isFinite(Number(mark.total_mark)) || Number(mark.total_mark) < 0
-                || !Number.isFinite(Number(mark.max_mark_snapshot)) || Number(mark.max_mark_snapshot) <= 0
-                || Number(mark.total_mark) > Number(mark.max_mark_snapshot)) {
-                const message = `Code ${reg.code_letter} has an invalid final mark. Review it before publishing.`;
-                if (Platform.OS === 'web') window.alert(message); else Alert.alert('Invalid mark', message);
+                || !Number.isFinite(maxSnapshot) || maxSnapshot <= 0
+                || Number(mark.total_mark) > maxSnapshot) {
+                setActionBanner({
+                  tone: 'error',
+                  text: `Code ${reg.code_letter || '—'} has an invalid final mark. Review it before confirming.`,
+                });
                 return;
               }
             } else {
@@ -562,35 +587,24 @@ export default function ResultsPage() {
           ? Array.from({ length: expectedJudges }, (_, index) => index + 1)
             .filter(slot => directMarks[reg.id]?.marks?.[slot] === undefined || directMarks[reg.id]?.marks?.[slot] === 0)
             .map(slot => `Judge ${slot}`)
-          : activeJudgeSummary.flatMap((judge: any, index: number) => {
+          : activeJudgeSummary.flatMap((judge, index: number) => {
             const mark = getJudgeMarks(reg.id).find((entry: any) => entry.judge_id === judge.judge_id);
             const name = judge.judge_name || `Judge ${index + 1}`;
             if (!mark) return [`${name}: 0`];
-            if (mark.is_final !== true) return [`${name}: saved draft will be submitted; blank fields become 0`];
+            if (!isMarkFinalized(mark)) return [`${name}: saved draft will be included`];
             return Number(mark.total_mark) === 0 ? [`${name}: 0`] : [];
           });
-        return zeroJudges.length > 0 ? [{ registrationId: reg.id, codeLetter: reg.code_letter, judges: zeroJudges }] : [];
+        return zeroJudges.length > 0 ? [{ registrationId: reg.id, codeLetter: reg.code_letter || reg.participants?.chest_number || '—', judges: zeroJudges }] : [];
       });
     }
 
-    // Lock guard for republishing
+    // Inline lock guard for republishing (no browser confirm popups)
     if (published && !forceRepublishConfirmed) {
-      const warnMsg = 'Republishing will recalculate grade points using the currently selected official participant bracket. Are you sure you want to republish?';
-      if (Platform.OS === 'web') {
-        const confirmed = window.confirm(warnMsg);
-        if (!confirmed) return;
-        setForceRepublishConfirmed(true);
-        return;
-      } else {
-        Alert.alert('Republish Warning', warnMsg, [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Yes, Republish', style: 'destructive', onPress: () => setForceRepublishConfirmed(true) }
-        ]);
-        return;
-      }
+      setConfirmRepublishPrompt(true);
+      return;
     }
 
-    const zeroSignature = JSON.stringify({ zeroSummary, confirmedMissingMarks });
+    const zeroSignature = JSON.stringify({ targetStage, zeroSummary, confirmedMissingMarks });
     if (zeroSummary.length > 0 && confirmedZeroSignature !== zeroSignature) {
       setZeroMarkSummary(zeroSummary);
       setZeroConfirmationSignature(zeroSignature);
@@ -598,15 +612,13 @@ export default function ResultsPage() {
       setShowZeroMarkConfirmation(true);
       return;
     }
-    
+
     setSaving(true);
     try {
       if (!resolvedFestivalId) {
         throw new Error('Festival is missing for this schedule.');
       }
 
-      // Participants without any direct entries have no stored maximum yet.
-      // Resolve it using the same rule as the direct-entry dialog.
       let defaultMaximum: number | undefined;
       if ((mode === 'direct' && (registrations as any[]).some(registration => !directMarks[registration.id]))
         || (mode === 'marks' && confirmedMissingMarks.length > 0)) {
@@ -620,6 +632,7 @@ export default function ResultsPage() {
         scheduleId: scheduleId as string,
         expectedVersion: flexiblePointsConfig.version,
         mode: mode === 'direct' ? 'manual' : 'judges',
+        targetStage,
         bracket: resolvedBracketKey,
         groupSize: isGeneralItem && flexiblePointsConfig.memberBracketsEnabled && configuredGroupSize === null ? manualGeneralSize : null,
         requestId: '',
@@ -643,19 +656,31 @@ export default function ResultsPage() {
       await publishResultsMutation.mutateAsync(input);
       publication.current = null;
 
-      setPublished(true);
-      setForceRepublishConfirmed(false); // reset lock
-      if (Platform.OS === 'web') {
-        window.alert('✅ Results Published: Results have been saved. (Posters can be generated from Media Center -> Poster Studio)');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['staged-program-results'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-leaderboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['public-leaderboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['public-published-results'] }),
+      ]);
+
+      if (targetStage === 'public') {
+        setPublished(true);
+        setForceRepublishConfirmed(false);
+        setActionBanner({
+          tone: 'success',
+          text: 'Results are now live on the Public Page and synced to Result Tally & Publish.',
+          showTallyLink: true,
+        });
       } else {
-        Alert.alert('✅ Results Published', 'Results have been saved. (Posters can be generated from Media Center -> Poster Studio)');
+        setForceRepublishConfirmed(false);
+        setActionBanner({
+          tone: 'success',
+          text: 'Confirmed and sent to the Result Tally Area. Preview live team points there before publishing to the public.',
+          showTallyLink: true,
+        });
       }
     } catch (e: any) {
-      if (Platform.OS === 'web') {
-        window.alert('Error: ' + e.message);
-      } else {
-        Alert.alert('Error', e.message);
-      }
+      setActionBanner({ tone: 'error', text: e?.message || 'Could not confirm results.' });
     } finally {
       setSaving(false);
     }
@@ -710,26 +735,39 @@ export default function ResultsPage() {
 
           {/* Mode A: Judges used the system */}
           {judgePortalEnabled && <TouchableOpacity
-            onPress={() => setMode('marks')}
+            onPress={() => {
+              userPickedMode.current = true;
+              setMode('marks');
+            }}
             className="bg-core-surface-white border border-button-border rounded-lg p-4"
           >
             <View className="flex-row items-center gap-x-3 mb-2">
               <View className="w-10 h-10 rounded-full bg-ssf-primary/10 items-center justify-center">
                 <ClipboardList size={20} color={coreColor("#1B6B3A", 'buttonText')} />
               </View>
-              <Text className="font-poppins-black text-ssf-text text-base">
-                Judges Used the System
-              </Text>
+              <View className="flex-1">
+                <Text className="font-poppins-black text-ssf-text text-base">
+                  Judges Used the System
+                </Text>
+                {(markEntries as any[] | undefined)?.length ? (
+                  <Text className="font-poppins-bold text-xs text-emerald-700 mt-0.5">
+                    {activeJudgeSummary.length} judge(s) already recorded marks — tap to review &amp; send to Tally
+                  </Text>
+                ) : null}
+              </View>
             </View>
             <Text className="font-poppins text-ssf-text-muted text-sm">
-              ജഡ്ജിമാർ system-ൽ marks enter ചെയ്തിട്ടുണ്ട്. 3 judges-ന്റെ marks കണ്ട് final rank + grade confirm ചെയ്യാം.
+              Review scores submitted in Judge Portal, verify calculated ranks &amp; grades, and send them to Result Tally &amp; Publish.
             </Text>
           </TouchableOpacity>}
 
           {/* Mode B: Direct entry */}
           {directEntryEnabled && (!markEntries || (markEntries as any[]).length === 0) && (
             <TouchableOpacity
-              onPress={() => setMode('direct')}
+              onPress={() => {
+                userPickedMode.current = true;
+                setMode('direct');
+              }}
               className="bg-core-surface-white border border-core-border-gray-200 rounded-lg p-4"
             >
               <View className="flex-row items-center gap-x-3 mb-2">
@@ -741,7 +779,7 @@ export default function ResultsPage() {
                 </Text>
               </View>
               <Text className="font-poppins text-ssf-text-muted text-sm">
-                ജഡ്ജിമാർ system use ചെയ്തിട്ടില്ല. Committee തീരുമാനിച്ച rank + grade directly enter ചെയ്യുക.
+                Enter paper marks directly when judges did not use the online Judge Portal.
               </Text>
             </TouchableOpacity>
           )}
@@ -757,20 +795,62 @@ export default function ResultsPage() {
       {/* Header */}
       <View className="border-b border-ui-border bg-core-surface-white px-4 py-3">
         <View className="flex-row items-center mb-1">
-          <TouchableOpacity onPress={() => setMode('none')} className="mr-3 h-9 w-9 items-center justify-center rounded-lg border border-ui-border bg-core-surface-white">
+          <TouchableOpacity
+            onPress={() => {
+              userPickedMode.current = true;
+              setMode('none');
+            }}
+            className="mr-3 h-9 w-9 items-center justify-center rounded-lg border border-ui-border bg-core-surface-white"
+          >
             <ArrowLeft size={18} color={coreColor("#0F172A", 'overlay')} />
           </TouchableOpacity>
           <Text className="text-lg font-poppins-black text-ssf-text flex-1" numberOfLines={1}>
-            {mode === 'marks' ? '📊 Mark-Based Result' : '✏️ Direct Entry'}
+            {mode === 'marks' ? 'Judge Marks Review & Confirmation' : 'Direct Mark Entry'}
           </Text>
         </View>
         <Text className="ml-12 text-[11px] font-poppins text-ssf-text-muted">
-          {schedule?.items?.item_name_ml ?? 'Event'} 
+          {schedule?.items?.item_name_en || schedule?.items?.item_name_ml || 'Event'}
           {published && schedule?.official_participant_bracket && ` · Official Bracket: ${schedule.official_participant_bracket}`}
         </Text>
       </View>
 
       <ScrollView className="flex-1 px-3 pt-3" contentContainerStyle={{ width: '100%', maxWidth: 960, alignSelf: 'center' }}>
+        {actionBanner && (
+          <View
+            testID="result-entry-status-banner"
+            className={`mb-3 rounded-xl border px-3.5 py-3 ${
+              actionBanner.tone === 'success'
+                ? 'border-emerald-200 bg-emerald-50'
+                : actionBanner.tone === 'error'
+                  ? 'border-red-200 bg-red-50'
+                  : 'border-indigo-200 bg-indigo-50'
+            }`}
+          >
+            <View className="flex-row items-center justify-between gap-3 flex-wrap">
+              <Text
+                className={`flex-1 font-poppins-bold text-xs ${
+                  actionBanner.tone === 'success'
+                    ? 'text-emerald-800'
+                    : actionBanner.tone === 'error'
+                      ? 'text-red-700'
+                      : 'text-indigo-800'
+                }`}
+              >
+                {actionBanner.text}
+              </Text>
+              {actionBanner.showTallyLink && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => router.push('/(admin)/settings/leaderboard/result-tally' as any)}
+                  className="rounded-lg bg-indigo-600 px-3 py-1.5"
+                >
+                  <Text className="font-poppins-bold text-xs text-white">Open Result Tally &amp; Publish</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        )}
+
         {(pointsConfigError || scoringErrors.length > 0) && <Text className="font-poppins text-core-danger-red-700 mb-3">{pointsConfigError?.message || scoringErrors[0]}</Text>}
         {/* Readiness Banner (marks mode only) */}
         {mode === 'marks' && overallReadiness && (
@@ -778,19 +858,30 @@ export default function ResultsPage() {
             <Text className={`font-poppins-bold text-[12px] ${overallReadiness.textColor}`}>
               {overallReadiness.label}
             </Text>
-            {judgeSummary && (judgeSummary as any[]).length > 0 && (
+            {activeJudgeSummary.length > 0 && (
               <View className="mt-1.5 gap-y-0.5">
-                {(judgeSummary as any[]).map((j: any, idx: number) => {
+                {activeJudgeSummary.map((j, idx: number) => {
                   const submitted = new Set(((markEntries as any[]) ?? [])
                     .filter((entry: any) => entry.judge_id === j.judge_id
-                      && entry.is_final === true
+                      && isMarkFinalized(entry)
+                      && scoringRegistrationIds.includes(entry.registration_id))
+                    .map((entry: any) => entry.registration_id)).size;
+                  const drafts = new Set(((markEntries as any[]) ?? [])
+                    .filter((entry: any) => entry.judge_id === j.judge_id
+                      && !isMarkFinalized(entry)
                       && scoringRegistrationIds.includes(entry.registration_id))
                     .map((entry: any) => entry.registration_id)).size;
                   const total = scoringRegistrationIds.length;
                   return (
-                    <Text key={j.judge_id} className="font-poppins text-[10px] text-core-text-gray-600">
+                    <Text key={j.judge_id} className="font-poppins text-[11px] text-core-text-gray-600">
                       {idx + 1}. {j.judge_name}:{' '}
-                      {submitted >= total && total > 0 ? '✅ Submitted' : submitted > 0 ? `⏳ ${submitted}/${total}` : '❌ Pending'}
+                      {submitted >= total && total > 0
+                        ? `Submitted (${submitted}/${total})`
+                        : submitted > 0
+                          ? `${submitted}/${total} final${drafts > 0 ? ` · ${drafts} draft` : ''}`
+                          : drafts > 0
+                            ? `${drafts}/${total} saved draft`
+                            : 'Pending'}
                     </Text>
                   );
                 })}
@@ -1076,37 +1167,121 @@ export default function ResultsPage() {
       </ScrollView>
 
       {/* Action buttons */}
-      <View className="border-t border-ui-border bg-core-surface-white px-3 py-3">
+      <View className="border-t border-ui-border bg-core-surface-white px-4 py-3">
+        {confirmRepublishPrompt && (
+          <View className="mb-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 flex-row flex-wrap items-center justify-between gap-2">
+            <Text className="flex-1 font-poppins-bold text-xs text-amber-900">
+              Recalculate and update previously published results with the current bracket?
+            </Text>
+            <View className="flex-row gap-2">
+              <TouchableOpacity
+                onPress={() => setConfirmRepublishPrompt(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+              >
+                <Text className="font-poppins-bold text-xs text-slate-700">Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  setConfirmRepublishPrompt(false);
+                  setForceRepublishConfirmed(true);
+                }}
+                className="rounded-lg bg-amber-700 px-3 py-1.5"
+              >
+                <Text className="font-poppins-bold text-xs text-white">Allow Recalculate</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {confirmDirectPublish && (
+          <View className="mb-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 flex-row flex-wrap items-center justify-between gap-2">
+            <Text className="flex-1 font-poppins-bold text-xs text-emerald-900">
+              Publish directly to the live Public Page now? (You can also send to Tally Area first to preview team point changes.)
+            </Text>
+            <View className="flex-row gap-2">
+              <TouchableOpacity
+                onPress={() => setConfirmDirectPublish(false)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+              >
+                <Text className="font-poppins-bold text-xs text-slate-700">Not Yet</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => { void handlePublish('public'); }}
+                className="rounded-lg bg-emerald-700 px-3 py-1.5"
+              >
+                <Text className="font-poppins-bold text-xs text-white">Confirm Publish Live</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
         {published && forceRepublishConfirmed && (
-          <View className="bg-core-danger-soft-red-50 border border-core-danger-soft-red-200 p-2 rounded-t-xl -mb-2 z-0 flex-row items-center justify-center">
-            <Text className="font-poppins-bold text-[10px] text-core-danger-red-600 text-center">
-              ⚠️ Republishing is unlocked. Points will be re-calculated with new bracket!
+          <View className="bg-core-danger-soft-red-50 border border-core-danger-soft-red-200 p-2 rounded-xl mb-2 flex-row items-center justify-center">
+            <Text className="font-poppins-bold text-[11px] text-core-danger-red-600 text-center">
+              Republishing unlocked. Click Confirm &amp; Send to Tally or Publish Now to save updates.
             </Text>
           </View>
         )}
-        <View className="flex-row gap-x-2">
+
+        <View className="flex-row flex-wrap items-center gap-2">
           {published && (mode === 'marks' || mode === 'direct') && (
             <TouchableOpacity
+              accessibilityRole="button"
               onPress={() => {
                 setUnlockCode('');
                 setUnlockError('');
                 setUnlockDialogVisible(true);
               }}
               disabled={unlockScheduleMarks.isPending}
-              className={`h-12 px-4 rounded-xl items-center justify-center border border-core-danger-soft-red-200 bg-core-danger-soft-red-50 ${unlockScheduleMarks.isPending ? 'opacity-50' : ''}`}
+              className={`h-11 px-4 rounded-xl items-center justify-center border border-core-danger-soft-red-200 bg-core-danger-soft-red-50 ${unlockScheduleMarks.isPending ? 'opacity-50' : ''}`}
             >
-              <Text className="font-poppins-bold text-core-danger-red-700">🔓 Unlock Marks</Text>
+              <Text className="font-poppins-bold text-xs text-core-danger-red-700">Unlock Marks</Text>
             </TouchableOpacity>
           )}
-          <View className="flex-1">
-            <SsfButton
-              label={(published && !forceRepublishConfirmed) ? '✅ Results Published' : '🚀 Publish Results'}
-              onPress={() => { void handlePublish(); }}
-              isLoading={saving}
-              disabled={((mode === 'direct' && !directEntryEnabled) || (mode === 'marks' && !judgePortalEnabled)) || (!hasAtLeastOneResult && !((mode === 'direct' || mode === 'marks') && registrations.length > 0))}
-              className={`${published && !forceRepublishConfirmed ? 'opacity-80' : ''} ${!hasAtLeastOneResult && registrations.length === 0 ? 'opacity-50' : ''}`}
-            />
-          </View>
+
+          <TouchableOpacity
+            accessibilityRole="button"
+            testID="confirm-send-to-tally-btn"
+            onPress={() => { void handlePublish('tally'); }}
+            disabled={saving || ((mode === 'direct' && !directEntryEnabled) || (mode === 'marks' && !judgePortalEnabled)) || (!hasAtLeastOneResult && !((mode === 'direct' || mode === 'marks') && registrations.length > 0))}
+            className="flex-1 min-w-[200px] h-11 rounded-xl bg-indigo-600 px-4 flex-row items-center justify-center gap-2"
+            style={{ opacity: saving ? 0.65 : 1 }}
+          >
+            {saving && pendingTargetStage === 'tally' ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <>
+                <Send size={15} color="#FFFFFF" />
+                <Text className="font-poppins-bold text-sm text-white">
+                  Confirm &amp; Send to Tally Area
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            accessibilityRole="button"
+            testID="publish-now-direct-btn"
+            onPress={() => setConfirmDirectPublish(true)}
+            disabled={saving || ((mode === 'direct' && !directEntryEnabled) || (mode === 'marks' && !judgePortalEnabled)) || (!hasAtLeastOneResult && !((mode === 'direct' || mode === 'marks') && registrations.length > 0))}
+            className="h-11 rounded-xl border border-emerald-300 bg-emerald-50 px-4 flex-row items-center justify-center gap-1.5"
+            style={{ opacity: saving ? 0.65 : 1 }}
+          >
+            {saving && pendingTargetStage === 'public' ? (
+              <ActivityIndicator size="small" color="#047857" />
+            ) : (
+              <>
+                {published && !forceRepublishConfirmed ? (
+                  <CheckCircle2 size={15} color="#047857" />
+                ) : (
+                  <Globe size={15} color="#047857" />
+                )}
+                <Text className="font-poppins-bold text-xs text-emerald-800">
+                  {published && !forceRepublishConfirmed ? 'Published Live' : 'Publish Now'}
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -1192,11 +1367,13 @@ export default function ResultsPage() {
                 onPress={() => {
                   const signature = zeroConfirmationSignature;
                   setShowZeroMarkConfirmation(false);
-                  void handlePublish(signature);
+                  void handlePublish(pendingTargetStage, signature);
                 }}
                 className={`flex-1 h-11 rounded-xl items-center justify-center ${saving ? 'bg-slate-400' : 'bg-amber-700'}`}
               >
-                <Text className="font-poppins-bold text-white">Confirm & Publish</Text>
+                <Text className="font-poppins-bold text-white">
+                  {pendingTargetStage === 'tally' ? 'Confirm & Send to Tally' : 'Confirm & Publish Live'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>

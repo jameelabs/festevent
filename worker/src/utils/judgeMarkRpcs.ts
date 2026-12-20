@@ -1,8 +1,9 @@
 import type { AuthUser, D1DatabaseConnection } from '../types';
-import { hydrateRow } from '../routes/db';
+import { bumpPublicSnapshotRevision, hydrateRow } from '../routes/db';
 import { hydratePointsConfigRow } from './pointsConfig';
 import { generateUuid } from './crypto';
 import { RpcHttpError } from './programManagementRpcs';
+import { syncSingleItemResultsToTally } from './resultTallyRpcs';
 
 function asStr(val: unknown): string | null {
   if (val === null || val === undefined) return null;
@@ -863,6 +864,11 @@ export async function handlePublishResultsClosingJudgeCodes(
     }
   }
 
+  const targetStage = String(params.p_target_stage ?? 'public').trim().toLowerCase() === 'tally' ? 'tally' : 'public';
+  const makePublic = targetStage === 'public';
+  const publicVisibleFlag = makePublic ? 1 : 0;
+  const resultStatusValue = makePublic ? 'published' : 'draft';
+
   for (const row of rowsToPersist) {
     const existing = await db
       .prepare(
@@ -874,7 +880,12 @@ export async function handlePublishResultsClosingJudgeCodes(
       .first<{ id: string }>();
 
     const auditEntry = JSON.stringify([
-      { action: 'published', by: actor.id, at: now, mode: String(params.p_mode ?? 'judges') },
+      {
+        action: makePublic ? 'published' : 'sent_to_tally',
+        by: actor.id,
+        at: now,
+        mode: String(params.p_mode ?? 'judges'),
+      },
     ]);
 
     if (existing?.id) {
@@ -889,8 +900,8 @@ export async function handlePublishResultsClosingJudgeCodes(
                published = 1,
                published_at = ?,
                published_by = ?,
-               result_status = 'published',
-               public_visible = 1,
+               result_status = ?,
+               public_visible = ?,
                points_config_version = ?,
                points_calculation = ?,
                updated_at = ?
@@ -904,6 +915,8 @@ export async function handlePublishResultsClosingJudgeCodes(
           row.points_awarded,
           now,
           actor.id,
+          resultStatusValue,
+          publicVisibleFlag,
           row.points_config_version,
           JSON.stringify(row.points_calculation),
           now,
@@ -918,7 +931,7 @@ export async function handlePublishResultsClosingJudgeCodes(
              total_score, rank, grade, points_awarded,
              published, published_at, published_by, result_status, public_visible,
              points_config_version, points_calculation, audit_log, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 'published', 1, ?, ?, ?, ?, ?)`,
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           generateUuid(),
@@ -933,6 +946,8 @@ export async function handlePublishResultsClosingJudgeCodes(
           row.points_awarded,
           now,
           actor.id,
+          resultStatusValue,
+          publicVisibleFlag,
           row.points_config_version,
           JSON.stringify(row.points_calculation),
           auditEntry,
@@ -954,9 +969,38 @@ export async function handlePublishResultsClosingJudgeCodes(
       .run();
   }
 
+  // Always sync confirmed judge results into Result Tally & Publish
+  const syncedItems = new Set<string>();
+  const touchedFestivals = new Set<string>();
+  for (const row of rowsToPersist) {
+    const itemKey = `${row.tenant_id}|${row.festival_id}|${row.item_id}`;
+    if (!syncedItems.has(itemKey)) {
+      syncedItems.add(itemKey);
+      await syncSingleItemResultsToTally(
+        db,
+        row.tenant_id,
+        row.festival_id,
+        row.item_id,
+        actor.id,
+        now,
+        makePublic ? 'published' : 'vault',
+      );
+    }
+    touchedFestivals.add(`${row.tenant_id}|${row.festival_id}`);
+  }
+
+  // Notify public portal caches whenever results go live
+  if (makePublic) {
+    for (const pair of touchedFestivals) {
+      const [tid, fid] = pair.split('|');
+      await bumpPublicSnapshotRevision(db, tid, fid);
+    }
+  }
+
   return {
     ok: true,
     schedule_id: scheduleId,
+    target_stage: targetStage,
     published_count: rowsToPersist.length,
   };
 }

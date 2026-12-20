@@ -170,12 +170,17 @@ publicRoutes.get('/version', async (c) =>
       .bind(tenantId, festivalId)
       .first<{ revision: number; updated_at: string }>();
 
+    const revisionStr = String(rev?.revision ?? 1);
+    const updatedAt = rev?.updated_at ?? new Date().toISOString();
     return c.json({
       ok: true,
       tenantId,
+      tenant_id: tenantId,
       festivalId,
-      revision: Number(rev?.revision ?? 1),
-      updatedAt: rev?.updated_at ?? new Date().toISOString(),
+      festival_id: festivalId,
+      revision: revisionStr,
+      updatedAt,
+      checked_at: new Date().toISOString(),
     });
   }),
 );
@@ -249,17 +254,39 @@ publicRoutes.get('/snapshot', async (c) =>
     : [[], []];
   const individualStandings = buildIndividualStandings(results);
 
+  const revisionNum = Number(rev?.revision ?? 1);
+  const generatedAt = rev?.updated_at ?? new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 120_000).toISOString();
+  const hydratedSchedules = (schedulesRes.results ?? []).map(hydrateRow);
+
   return c.json({
     ok: true,
-    revision: Number(rev?.revision ?? 1),
-    generatedAt: rev?.updated_at ?? new Date().toISOString(),
+    tenant_id: tenantId,
+    festival_id: festivalId,
+    revision: String(revisionNum),
+    generatedAt,
+    generated_at: generatedAt,
+    expires_at: expiresAt,
+    features: {
+      public_page: true,
+      public_leaderboard: true,
+      sections: {
+        schedule: true,
+        results: true,
+        participant_results: true,
+        media: true,
+      },
+    },
     tenant: tenant ? hydrateRow(tenant) : null,
     festival: hydratedFestival,
     settings: normalizedSettings,
     leaderboard,
     publishedResults: results,
+    results,
+    participant_results: results,
     individualStandings,
-    schedules: (schedulesRes.results ?? []).map(hydrateRow),
+    individual_rankings: individualStandings,
+    schedules: hydratedSchedules,
     liveStatus: (liveRes.results ?? []).map(hydrateRow),
   });
   }),

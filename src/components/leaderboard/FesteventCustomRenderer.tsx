@@ -41,6 +41,7 @@ import { usePublicSchedule } from '../../core/hooks/useSchedule';
 import PublicAiChatbot from '../../components/leaderboard/PublicAiChatbot';
 import { useAuthStore } from '../../core/store/authStore';
 import { Bell } from 'lucide-react-native';
+import { resolveEffectivePublicTenantId } from '../../core/utils/resultEntryHelpers';
 
 type ActiveTab = 'organisations' | 'individuals';
 type Breakpoint = 'desktop' | 'tablet' | 'mobile';
@@ -272,7 +273,11 @@ const toItemSections = (results: PublicPublishedResultRow[]): ItemResultSection[
 
 export function FesteventCustomRenderer({ page = 'landing' }: { page?: PublicLeaderboardPage }) {
   const router = useRouter();
-  const { tenant_id: queryTenantId } = useLocalSearchParams<{ tenant_id?: string }>();
+  const { tenant_id: queryTenantIdSnake, tenantId: queryTenantIdCamel } = useLocalSearchParams<{
+    tenant_id?: string;
+    tenantId?: string;
+  }>();
+  const queryTenantId = queryTenantIdSnake ?? queryTenantIdCamel;
   const { width } = useWindowDimensions();
   const viewportWidth = width || 1024;
   const breakpoint: Breakpoint = viewportWidth >= 1120 ? 'desktop' : viewportWidth >= 760 ? 'tablet' : 'mobile';
@@ -290,8 +295,13 @@ export function FesteventCustomRenderer({ page = 'landing' }: { page?: PublicLea
     schedule: PAGE_SIZE,
   });
 
-  const tenantId = (Array.isArray(queryTenantId) ? queryTenantId[0] : queryTenantId) || authTenantId || null;
-  const settingsQuery = useGetPublicLeaderboardSettings(tenantId);
+  const initialTenantId = resolveEffectivePublicTenantId(queryTenantId, null, authTenantId);
+  const settingsQuery = useGetPublicLeaderboardSettings(initialTenantId);
+  const tenantId = resolveEffectivePublicTenantId(
+    queryTenantId,
+    settingsQuery.data?.tenant_id,
+    authTenantId,
+  );
   const showIndividuals = settingsQuery.data?.show_individual_rankings === true;
   const festivalId = settingsQuery.data?.festival_id;
   const publicFestivalName = settingsQuery.data?.public_festival_name?.trim() || 'Festival';
@@ -306,7 +316,7 @@ export function FesteventCustomRenderer({ page = 'landing' }: { page?: PublicLea
   const categoryOptions = useMemo(() => {
     const codes = new Set<string>();
     publishedResults.forEach((result) => {
-      result.item_category_codes.forEach((code) => codes.add(code));
+      (Array.isArray(result.item_category_codes) ? result.item_category_codes : []).forEach((code) => codes.add(code));
       if (result.participant_category_code) codes.add(result.participant_category_code);
     });
     schedules.forEach((schedule: any) => {
@@ -337,7 +347,8 @@ export function FesteventCustomRenderer({ page = 'landing' }: { page?: PublicLea
 
   const categoryMatches = useCallback((result: PublicPublishedResultRow) => {
     if (categoryFilter === 'All') return true;
-    return result.participant_category_code === categoryFilter || result.item_category_codes.includes(categoryFilter);
+    const itemCodes = Array.isArray(result.item_category_codes) ? result.item_category_codes : [];
+    return result.participant_category_code === categoryFilter || itemCodes.includes(categoryFilter);
   }, [categoryFilter]);
 
   const filteredPublishedResults = useMemo(() => {
@@ -453,14 +464,10 @@ export function FesteventCustomRenderer({ page = 'landing' }: { page?: PublicLea
   }, [page, activeRows.length, itemSections.length, filteredSchedules.length, visibleCounts]);
 
   const refreshAll = () => {
-    if (Platform.OS === 'web') {
-      void settingsQuery.refetch();
-      return;
-    }
-    organisationQuery.refetch();
-    publishedResultsQuery.refetch();
-    settingsQuery.refetch();
-    scheduleQuery.refetch();
+    void settingsQuery.refetch();
+    void organisationQuery.refetch();
+    void publishedResultsQuery.refetch();
+    void scheduleQuery.refetch();
   };
 
   const openCandidateProfile = (profileSlug?: string | null) => {

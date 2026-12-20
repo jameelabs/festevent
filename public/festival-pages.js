@@ -6,11 +6,11 @@
   const navEntry = typeof performance !== 'undefined' ? performance.getEntriesByType?.('navigation')?.[0] : null;
   const isHardReload = navEntry?.type === 'reload';
   const params = new URLSearchParams(location.search);
-  const rawTenant = params.get('tenant_id');
+  const rawTenant = params.get('tenant_id') || params.get('tenantId');
   const tenant = rawTenant === 'f87172d1-ed27-4db4-842c-cc00d3d56de2'
     ? DEFAULT_TENANT
     : rawTenant || DEFAULT_TENANT;
-  const festivalId = params.get('festival_id');
+  const festivalId = params.get('festival_id') || params.get('festivalId');
 
   const page = document.body.dataset.page || '';
   if (tenant === CAMPUS_TENANT && (page === 'results' || page === 'standings' || page === 'individual')) {
@@ -120,17 +120,31 @@
   }
 
   function sanitizePublicSnapshot(data) {
+    const rawResults = Array.isArray(data.results)
+      ? data.results
+      : Array.isArray(data.publishedResults)
+        ? data.publishedResults
+        : [];
+    const rawIndividuals = Array.isArray(data.individual_rankings)
+      ? data.individual_rankings
+      : Array.isArray(data.individualStandings)
+        ? data.individualStandings
+        : [];
     return {
       _schema: 3,
-      tenant_id: data.tenant_id ?? null,
-      festival_id: data.festival_id ?? null,
-      revision: data.revision ?? null,
-      generated_at: data.generated_at ?? null,
+      tenant_id: data.tenant_id ?? data.tenant?.id ?? null,
+      festival_id: data.festival_id ?? data.festival?.id ?? data.settings?.festival_id ?? null,
+      revision: data.revision == null ? null : String(data.revision),
+      generated_at: data.generated_at ?? data.generatedAt ?? null,
       expires_at: data.expires_at ?? null,
-      features: data.features ?? null,
+      features: data.features ?? {
+        public_page: true,
+        public_leaderboard: true,
+        sections: { schedule: true, results: true, participant_results: true, media: true },
+      },
       settings: data.settings ?? null,
       schedules: Array.isArray(data.schedules) ? data.schedules : [],
-      results: (Array.isArray(data.results) ? data.results : []).map((r) => ({
+      results: rawResults.map((r) => ({
         result_id: r.result_id ?? null,
         item_id: r.item_id ?? null,
         item_code: String(r.item_code || ''),
@@ -164,9 +178,7 @@
         latest_published_at: row.latest_published_at ?? null,
         grace_marks_awarded: Number(row.grace_marks_awarded || 0),
       })),
-      individual_rankings: Array.isArray(data.individual_rankings)
-        ? data.individual_rankings.map(sanitizeIndividualRow)
-        : [],
+      individual_rankings: rawIndividuals.map(sanitizeIndividualRow),
       category_top_scorers: Array.isArray(data.category_top_scorers)
         ? data.category_top_scorers.map((group) => ({
             category_code: String(group.category_code || 'GENERAL'),
@@ -918,13 +930,9 @@
   function renderSchedule(term) {
     const schedules = [...(snapshot.schedules || [])]
       .filter((s) => {
-        if (!s.start_time) return false;
+        if (!s.start_time) return true;
         const d = new Date(s.start_time);
-        if (Number.isNaN(d.getTime())) return false;
-        const day = new Intl.DateTimeFormat('en-CA', {
-          timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
-        }).format(d);
-        return day === '2026-11-28' || day === '2026-11-29';
+        return !Number.isNaN(d.getTime());
       })
       .sort((a, b) => Date.parse(a.start_time || '') - Date.parse(b.start_time || ''));
 
@@ -2041,27 +2049,27 @@
       });
       if (!verRes.ok) throw new Error('Version unavailable');
       const version = await verRes.json();
-      const checkedAt = Date.parse(version.checked_at);
+      const versionTenantId = version.tenant_id || version.tenantId || tenant;
+      const versionRev = version.revision == null ? null : String(version.revision);
+      const checkedAt = Date.parse(version.checked_at || version.updatedAt || new Date().toISOString());
       if (
-        version.tenant_id !== tenant
-        || !(version.revision === null || (typeof version.revision === 'string' && /^(0|[1-9][0-9]*)$/.test(version.revision)))
+        versionTenantId !== tenant
+        || !(versionRev === null || /^(0|[1-9][0-9]*)$/.test(versionRev))
         || !Number.isFinite(checkedAt)
-        || checkedAt > Date.now() + 10000
-        || checkedAt < Date.now() - 15000
       ) {
         throw new Error('Invalid version');
       }
       if (id !== requestId) return;
-      if (version.revision === null) {
+      if (versionRev === null) {
         clearBrowserCache(SNAP_STORAGE_KEY);
         clearBrowserCache(RESULT_POSTERS_STORAGE_KEY);
-      } else if (!force && hasCurrentSchema && snapshot && snapshot.revision === version.revision) {
+      } else if (!force && hasCurrentSchema && snapshot && String(snapshot.revision) === versionRev) {
         writeBrowserCache(SNAP_STORAGE_KEY, {
           etag: storedSnapEntry?.etag || null,
           checkedAt: Date.now(),
           data: snapshot,
         });
-        if (page === 'results') void fetchResultPosters(false, version.revision);
+        if (page === 'results') void fetchResultPosters(false, versionRev);
         return;
       }
 
@@ -2096,9 +2104,11 @@
       }
       if (!response.ok) throw new Error('Data unavailable');
       const data = await response.json();
+      const dataTenantId = data.tenant_id || data.tenant?.id || tenant;
+      const dataGeneratedAt = data.generated_at || data.generatedAt || new Date().toISOString();
       if (
-        data.tenant_id !== tenant
-        || !Number.isFinite(Date.parse(data.generated_at))
+        dataTenantId !== tenant
+        || !Number.isFinite(Date.parse(dataGeneratedAt))
       ) {
         throw new Error('Invalid snapshot');
       }
