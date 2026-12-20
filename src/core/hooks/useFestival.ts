@@ -191,6 +191,28 @@ export const useFestival = () => {
     },
     onSuccess: () => {
       void invalidateFestivalCaches(queryClient, ['items']);
+      void queryClient.invalidateQueries({ queryKey: ['admin-program-cards'] });
+      void queryClient.invalidateQueries({ queryKey: ['items', festivalId] });
+      void queryClient.invalidateQueries({ queryKey: ['selectable-items', festivalId] });
+    },
+  });
+
+  const useBulkUpdateItemLimits = (festivalId: string | undefined) => useMutation({
+    mutationFn: async (input: {
+      mode: 'fix_zero_only' | 'all_active' | 'selected_ids';
+      itemIds?: string[];
+      maxParticipantsPerTeam: number | null;
+      groupMinMembers?: number | null;
+      groupMaxMembers?: number | null;
+    }) => {
+      if (!festivalId || !tenant_id) throw new Error('Select a festival before updating program limits.');
+      return festivalSettingsService.bulkUpdateItemLimits({ ...input, festivalId });
+    },
+    onSuccess: () => {
+      void invalidateFestivalCaches(queryClient, ['items']);
+      void queryClient.invalidateQueries({ queryKey: ['admin-program-cards'] });
+      void queryClient.invalidateQueries({ queryKey: ['items', festivalId] });
+      void queryClient.invalidateQueries({ queryKey: ['selectable-items', festivalId] });
     },
   });
 
@@ -231,6 +253,7 @@ export const useFestival = () => {
     useItems,
     useSelectableItems,
     useUpdateCompetitionItem,
+    useBulkUpdateItemLimits,
     useApplyItemChanges,
     useUpdateActiveItems,
   };

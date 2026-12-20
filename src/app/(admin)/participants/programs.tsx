@@ -3,7 +3,7 @@ import { Modal } from '@/components/ui/CoreModal';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, ChevronDown, Download, GitCompare, Plus, RefreshCw, Search, Trash2, UsersRound, X } from 'lucide-react-native';
+import { AlertTriangle, Check, ChevronDown, Download, FileText, GitCompare, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, UsersRound, X } from 'lucide-react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SsfCard } from '../../../components/ui/SsfCard';
 import { getPortalCardAccent, getPortalCardColumns, getPortalCardWidth, PORTAL_CARD_GAP } from '../../../components/admin/portalCardLayout';
@@ -13,8 +13,11 @@ import { GroupRosterEditor } from '../../../components/participants/GroupRosterE
 import { GroupEntryDeleteDialog } from '../../../components/participants/GroupEntryDeleteDialog';
 import { TeamProgramProgressModal } from '../../../components/participants/TeamProgramProgressModal';
 import { ProgramParticipantComparisonModal } from '../../../components/programs/ProgramParticipantComparisonModal';
+import { PaperResultEntryModal } from '../../../components/programs/PaperResultEntryModal';
+import { ProgramLimitsEditorModal } from '../../../components/programs/ProgramLimitsEditorModal';
 import { WorkOsBoardHeader, WorkOsStatusCell } from '@/components/ui/WorkOsBoard';
 import { useFestival } from '../../../core/hooks/useFestival';
+import { countZeroLimitItems, formatItemLimitSummary, hasZeroTeamLimit } from '../../../core/utils/itemLimitUtils';
 import { useFestivalCategories } from '../../../core/hooks/useFestivalCategories';
 import { useParticipants } from '../../../core/hooks/useParticipants';
 import { useCodeLetterUpdates } from '../../../core/hooks/useCodeLetterUpdates';
@@ -46,11 +49,13 @@ export default function ProgramsScreen() {
   const { width, height } = useWindowDimensions();
   const queryClient = useQueryClient();
   const { role, is_superadmin, tenant_id, user } = useAuthStore();
-  const { useActiveFestival, useApplyItemChanges } = useFestival();
+  const { useActiveFestival, useApplyItemChanges, useItems, useBulkUpdateItemLimits } = useFestival();
   const { data: festival, isLoading: festivalLoading } = useActiveFestival();
+  const { data: allFestivalItems = [] } = useItems(festival?.id);
   const { data: festivalCategories = [] } = useFestivalCategories(festival?.id);
   const visibilityTenantId = tenant_id ?? festival?.tenant_id ?? null;
   const applyItemChanges = useApplyItemChanges(festival?.id);
+  const bulkUpdateItemLimits = useBulkUpdateItemLimits(festival?.id);
   const { registerParticipant, deleteRegistration } = useParticipants(undefined, { loadList: false, loadRegistrations: false });
   const [section, setSection] = useState<'all' | 'individual' | 'group'>(typeof edit === 'string' ? 'group' : 'all');
   const [cardsWidth, setCardsWidth] = useState(0);
@@ -70,6 +75,11 @@ export default function ProgramsScreen() {
   const [statusFilter, setStatusFilter] = useState('All statuses');
   const [categoryFilter, setCategoryFilter] = useState('All categories');
   const [itemToDeactivate, setItemToDeactivate] = useState<ProgramItem | null>(null);
+  const [paperResultTarget, setPaperResultTarget] = useState<{ item: ProgramItem; category: string } | null>(null);
+  const [limitsEditorItem, setLimitsEditorItem] = useState<ProgramItem | null>(null);
+  const [bulkLimitMode, setBulkLimitMode] = useState<'limited' | 'unlimited'>('limited');
+  const [bulkLimitValue, setBulkLimitValue] = useState('2');
+  const [bulkLimitFeedback, setBulkLimitFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [showTeamProgress, setShowTeamProgress] = useState(false);
   const [showParticipantComparison, setShowParticipantComparison] = useState(false);
   const [deactivating, setDeactivating] = useState(false);
@@ -84,6 +94,7 @@ export default function ProgramsScreen() {
   const [substitutionReviewError, setSubstitutionReviewError] = useState('');
   const [reviewingSubstitutionId, setReviewingSubstitutionId] = useState<string | null>(null);
   const [exportingSubstitutions, setExportingSubstitutions] = useState(false);
+  const zeroLimitCount = useMemo(() => countZeroLimitItems(allFestivalItems as any[]), [allFestivalItems]);
   useEffect(() => { if (typeof edit === 'string') setSection('group'); }, [edit]);
   useEffect(() => {
     setPage(1); setActiveCard(null); setEditingEntry(null); setDeletingEntry(null); setSelectedIds([]);
@@ -473,6 +484,42 @@ export default function ProgramsScreen() {
     }
   };
 
+  const handleBulkUpdateLimits = async (mode: 'fix_zero_only' | 'all_active') => {
+    if (!festival || bulkUpdateItemLimits.isPending) return;
+    setBulkLimitFeedback(null);
+    let nextMax: number | null = null;
+    if (bulkLimitMode === 'limited') {
+      const trimmed = bulkLimitValue.trim();
+      const parsed = Number(trimmed);
+      if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(parsed) || parsed < 1 || parsed > 1000) {
+        setBulkLimitFeedback({ tone: 'err', text: 'Enter a whole number between 1 and 1000 for max participants per team.' });
+        return;
+      }
+      nextMax = parsed;
+    }
+    try {
+      const res = await bulkUpdateItemLimits.mutateAsync({
+        mode,
+        maxParticipantsPerTeam: nextMax,
+      });
+      await Promise.all([
+        invalidateProgramReads(),
+        queryClient.invalidateQueries({ queryKey: ['items', festival.id] }),
+        queryClient.invalidateQueries({ queryKey: adminTeamProgramProgressQueryKey(festival.id) }),
+      ]);
+      const limitLabel = nextMax === null ? 'Unlimited' : `${nextMax} per team`;
+      setBulkLimitFeedback({
+        tone: 'ok',
+        text: `Updated ${res.updated_count} program(s) in D1 SQL to ${limitLabel}. Remaining blocked programs: ${res.remaining_zero_count}.`,
+      });
+    } catch (cause) {
+      setBulkLimitFeedback({
+        tone: 'err',
+        text: cause instanceof Error ? cause.message : 'Failed to bulk update program limits.',
+      });
+    }
+  };
+
   if (role !== 'admin' && !is_superadmin) return <View className="flex-1 p-5"><Text>Administrator access is required.</Text></View>;
   if (festivalLoading) return <View className="flex-1 items-center justify-center"><ActivityIndicator /></View>;
   if (!festival) return <View className="flex-1 p-5"><Text className="font-poppins text-ui-text">Select or activate a festival first.</Text></View>;
@@ -637,6 +684,86 @@ export default function ProgramsScreen() {
 
       <View style={{ paddingHorizontal: isPhone ? 12 : 24, paddingTop: 20, maxWidth: 1580, width: '100%', alignSelf: 'center' }}>
       {!!notice && <Text className="mb-3 font-poppins text-xs text-core-success-emerald-700">{notice}</Text>}
+      {(zeroLimitCount > 0 || bulkLimitFeedback) && (
+        <View
+          testID="zero-limit-bulk-fix-banner"
+          className={`mb-3 rounded-2xl border p-4 ${
+            zeroLimitCount > 0
+              ? 'border-core-danger-soft-red-200 bg-core-danger-soft-red-50'
+              : 'border-emerald-200 bg-emerald-50'
+          }`}
+        >
+          {zeroLimitCount > 0 && (
+            <>
+              <View className="flex-row items-start gap-2">
+                <AlertTriangle size={17} color={coreColor('#C83E14', 'danger')} />
+                <View className="flex-1">
+                  <Text className="font-poppins-bold text-sm text-core-danger-red-700">
+                    {zeroLimitCount} program(s) have Max per team = 0 and cannot accept participants
+                  </Text>
+                  <Text className="mt-0.5 font-poppins text-xs text-core-danger-red-700">
+                    Update all blocked programs in D1 SQL at once to a positive limit or Unlimited, or edit individual limits on any card below.
+                  </Text>
+                </View>
+              </View>
+              <View className="mt-3 flex-row flex-wrap items-center gap-2">
+                <TouchableOpacity
+                  onPress={() => setBulkLimitMode('limited')}
+                  className={`rounded-lg border px-3 py-1.5 ${bulkLimitMode === 'limited' ? 'border-button-border bg-button-primary' : 'border-ui-border bg-core-surface-white'}`}
+                >
+                  <Text className={`font-poppins-bold text-xs ${bulkLimitMode === 'limited' ? 'text-button-foreground' : 'text-ui-text'}`}>Set Max</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setBulkLimitMode('unlimited')}
+                  className={`rounded-lg border px-3 py-1.5 ${bulkLimitMode === 'unlimited' ? 'border-button-border bg-button-primary' : 'border-ui-border bg-core-surface-white'}`}
+                >
+                  <Text className={`font-poppins-bold text-xs ${bulkLimitMode === 'unlimited' ? 'text-button-foreground' : 'text-ui-text'}`}>Unlimited</Text>
+                </TouchableOpacity>
+                {bulkLimitMode === 'limited' && (
+                  <TextInput
+                    value={bulkLimitValue}
+                    onChangeText={setBulkLimitValue}
+                    keyboardType="numeric"
+                    placeholder="2"
+                    accessibilityLabel="New max participants per team for zero-limit programs"
+                    className="h-9 w-20 rounded-lg border border-ui-border bg-core-surface-white px-2.5 text-center font-poppins-bold text-xs text-ui-text outline-none"
+                  />
+                )}
+                <TouchableOpacity
+                  disabled={bulkUpdateItemLimits.isPending}
+                  onPress={() => void handleBulkUpdateLimits('fix_zero_only')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Fix all zero-limit programs"
+                  className="h-9 flex-row items-center justify-center rounded-lg bg-core-danger-action-red-700 px-3.5"
+                >
+                  <Text className="font-poppins-bold text-xs text-core-on-primary-white">
+                    {bulkUpdateItemLimits.isPending ? 'Updating…' : `Fix ${zeroLimitCount} Zero-Limit Programs`}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  disabled={bulkUpdateItemLimits.isPending}
+                  onPress={() => void handleBulkUpdateLimits('all_active')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Apply limit to all active programs"
+                  className="h-9 flex-row items-center justify-center rounded-lg border border-ui-border bg-core-surface-white px-3"
+                >
+                  <Text className="font-poppins-bold text-xs text-ui-text">Apply to All Active</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
+          {bulkLimitFeedback && (
+            <View className="mt-2 flex-row items-center justify-between gap-2">
+              <Text className={`flex-1 font-poppins-bold text-xs ${bulkLimitFeedback.tone === 'ok' ? 'text-emerald-800' : 'text-core-danger-red-700'}`}>
+                {bulkLimitFeedback.text}
+              </Text>
+              <TouchableOpacity onPress={() => setBulkLimitFeedback(null)} className="p-1">
+                <X size={14} color={coreColor('#475569', 'textMuted')} />
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      )}
       {itemsError && <SsfCard><Text className="font-poppins text-sm text-core-danger-red-700">Could not load programs.</Text><SsfButton label="Retry programs" variant="outline" size="sm" onPress={() => { void retryItems(); }} /></SsfCard>}
       {participantsError && <SsfCard><Text className="font-poppins text-sm text-core-danger-red-700">Could not load participants. Assignment is unavailable until they load.</Text><SsfButton label="Retry participants" variant="outline" size="sm" onPress={() => { void retryParticipants(); }} /></SsfCard>}
       {!itemsError && <SsfCard>
@@ -657,7 +784,9 @@ export default function ProgramsScreen() {
         const complete = cardComplete(card.item.id, card.category, card.kind);
         const overLimitTeams = card.over_limit_teams;
         const accent = getPortalCardAccent(index);
-        return <View key={`${card.item.id}:${card.category}`} style={{ width: cardWidth, borderColor: 'rgba(0,0,0,0.06)' }} className="rounded-2xl border bg-core-surface-white p-4 shadow-sm">
+        const isZeroBlocked = hasZeroTeamLimit(card.item);
+        const limitSummary = formatItemLimitSummary(card.item);
+        return <View key={`${card.item.id}:${card.category}`} style={{ width: cardWidth, borderColor: isZeroBlocked ? '#FECACA' : 'rgba(0,0,0,0.06)' }} className="rounded-2xl border bg-core-surface-white p-4 shadow-sm">
           <View className="min-h-[44px] flex-row items-start justify-between gap-2">
             <View className="flex-row items-start gap-2 flex-1">
               <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: complete && !statuses.error ? '#0C8B69' : accent.icon }} />
@@ -673,7 +802,17 @@ export default function ProgramsScreen() {
               style={{ height: 24, paddingHorizontal: 8 }}
             />
           </View>
-          <View className="mb-2 mt-1.5 flex-row flex-wrap gap-1.5"><View className="rounded-full bg-[#EFEFF4] px-2.5 py-0.5"><Text className="font-poppins-bold text-[9.5px] text-[#6E6E73]">{card.item.participation_type === 'individual' ? 'Individual' : 'Group'}</Text></View>{!!card.item.item_type && <View className="rounded-full bg-[#EFEFF4] px-2.5 py-0.5"><Text className="font-poppins-bold text-[9.5px] text-[#6E6E73]">{card.item.item_type === 'stage' ? 'On Stage' : 'Off Stage'}</Text></View>}</View>
+          <View className="mb-2 mt-1.5 flex-row flex-wrap gap-1.5">
+            <View className="rounded-full bg-[#EFEFF4] px-2.5 py-0.5"><Text className="font-poppins-bold text-[9.5px] text-[#6E6E73]">{card.item.participation_type === 'individual' ? 'Individual' : 'Group'}</Text></View>
+            {!!card.item.item_type && <View className="rounded-full bg-[#EFEFF4] px-2.5 py-0.5"><Text className="font-poppins-bold text-[9.5px] text-[#6E6E73]">{card.item.item_type === 'stage' ? 'On Stage' : 'Off Stage'}</Text></View>}
+            {!!limitSummary && (
+              <View className={`rounded-full px-2.5 py-0.5 ${isZeroBlocked ? 'bg-core-danger-soft-red-100' : 'bg-[#EFEFF4]'}`}>
+                <Text className={`font-poppins-bold text-[9.5px] ${isZeroBlocked ? 'text-core-danger-red-700' : 'text-[#6E6E73]'}`}>
+                  {limitSummary}
+                </Text>
+              </View>
+            )}
+          </View>
           {overLimitTeams > 0 && <View className="mb-1.5 flex-row items-start gap-1.5 rounded-xl border border-core-danger-soft-red-200 bg-core-danger-soft-red-50 p-2"><AlertTriangle size={12} color={coreColor('#C83E14', 'danger')}/><Text className="flex-1 font-poppins-bold text-[10px] text-core-danger-red-700">{overLimitTeams} team(s) exceed limit {card.item.max_participants_per_team}. Deselect existing assignments in View participants.</Text></View>}
           <Text className="mb-2.5 font-poppins text-[11px] text-ui-text-muted tabular-nums">{card.item.item_code} · {card.kind === 'general_team' ? `${card.assigned_count} team entries` : `${card.assigned_count} assigned`}</Text>
           <View className="flex-row gap-1.5">
@@ -708,6 +847,36 @@ export default function ProgramsScreen() {
             >
               <Plus size={12} color="#FFFFFF" />
               <Text numberOfLines={1} className="font-poppins-bold text-[10.5px] text-white">Assign</Text>
+            </TouchableOpacity>
+          </View>
+          <View className="mt-1.5 flex-row gap-1.5">
+            <TouchableOpacity
+              disabled={saving}
+              onPress={() => setPaperResultTarget({ item: card.item, category: card.category })}
+              accessibilityRole="button"
+              accessibilityLabel={`Add paper result for ${card.item.item_name_en || card.item.item_code}`}
+              style={{ minHeight: 32 }}
+              className="flex-1 flex-row items-center justify-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-1.5"
+            >
+              <FileText size={11} color="#065F46" />
+              <Text numberOfLines={1} className="font-poppins-bold text-[10.5px] text-emerald-800">Results</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              disabled={saving}
+              onPress={() => setLimitsEditorItem(card.item)}
+              accessibilityRole="button"
+              accessibilityLabel={`Edit min and max limits for ${card.item.item_name_en || card.item.item_code}`}
+              style={{ minHeight: 32 }}
+              className={`flex-1 flex-row items-center justify-center gap-1 rounded-full border px-1.5 ${
+                isZeroBlocked
+                  ? 'border-core-danger-soft-red-200 bg-core-danger-soft-red-50'
+                  : 'border-ui-border bg-core-surface-white'
+              }`}
+            >
+              <SlidersHorizontal size={11} color={isZeroBlocked ? '#C83E14' : '#334155'} />
+              <Text numberOfLines={1} className={`font-poppins-bold text-[10.5px] ${isZeroBlocked ? 'text-core-danger-red-700' : 'text-ui-text'}`}>
+                {isZeroBlocked ? 'Fix 0' : 'Limits'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>;
@@ -774,7 +943,25 @@ export default function ProgramsScreen() {
               )}
             </View>
           )}
-          {activeCard?.kind === 'participant' && activeParticipantLimit != null && <View className={`mb-2 rounded-lg border p-2 ${overLimitTeamCount ? 'border-core-danger-soft-red-200 bg-core-danger-soft-red-50' : 'border-ui-border bg-core-surface-muted-slate-100'}`}><Text className={`font-poppins-bold text-xs ${overLimitTeamCount ? 'text-core-danger-red-700' : 'text-ui-text'}`}>{overLimitTeamCount ? `${overLimitTeamCount} team(s) exceed the limit of ${activeParticipantLimit}. Existing assignments can be deselected here.` : `Maximum ${activeParticipantLimit} participant(s) per team.`}</Text></View>}
+          {activeCard?.kind === 'participant' && activeParticipantLimit != null && (
+            <View className={`mb-2 flex-row flex-wrap items-center justify-between gap-2 rounded-lg border p-2 ${overLimitTeamCount || activeParticipantLimit <= 0 ? 'border-core-danger-soft-red-200 bg-core-danger-soft-red-50' : 'border-ui-border bg-core-surface-muted-slate-100'}`}>
+              <Text className={`flex-1 font-poppins-bold text-xs ${overLimitTeamCount || activeParticipantLimit <= 0 ? 'text-core-danger-red-700' : 'text-ui-text'}`}>
+                {activeParticipantLimit <= 0
+                  ? 'Max per team is 0 — participant additions are blocked until you increase or clear this limit.'
+                  : overLimitTeamCount
+                    ? `${overLimitTeamCount} team(s) exceed the limit of ${activeParticipantLimit}. Existing assignments can be deselected here.`
+                    : `Maximum ${activeParticipantLimit} participant(s) per team.`}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setLimitsEditorItem(activeCard.item)}
+                className="rounded-md border border-ui-border bg-core-surface-white px-2.5 py-1"
+              >
+                <Text className="font-poppins-bold text-[11px] text-ui-text">
+                  {activeParticipantLimit <= 0 ? 'Fix Limit Now' : 'Edit Limit'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
           <View className="mb-2 h-10 flex-row items-center rounded-lg border border-ui-border px-3"><Search size={15} color={coreColor("#64748B", 'textMuted')}/><TextInput value={search} onChangeText={setSearch} placeholder="Search name, chest number or organisation" className="ml-2 flex-1 font-poppins text-sm outline-none" /></View>
           {(activeCard?.kind === 'general_team' || showAllCategoriesInModal) && <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-2 max-h-10 flex-none"><View className="flex-row items-center gap-2"><TouchableOpacity onPress={() => setParticipantCategoryFilter('All categories')} className={`rounded-full border px-3 py-2 ${participantCategoryFilter === 'All categories' ? 'border-button-border bg-button-primary' : 'border-ui-border bg-core-surface-white'}`}><Text className={`font-poppins-bold text-xs ${participantCategoryFilter === 'All categories' ? 'text-button-foreground' : 'text-ui-text'}`}>All categories</Text></TouchableOpacity>{participantCategoryOptions.map(category => <TouchableOpacity key={category} onPress={() => setParticipantCategoryFilter(category)} className={`rounded-full border px-3 py-2 ${participantCategoryFilter === category ? 'border-button-border bg-button-primary' : 'border-ui-border bg-core-surface-white'}`}><Text className={`font-poppins-bold text-xs ${participantCategoryFilter === category ? 'text-button-foreground' : 'text-ui-text'}`}>{category}</Text></TouchableOpacity>)}</View></ScrollView>}
           <Text className="mb-2 font-poppins text-xs text-ui-text-muted">{visibleParticipants.length} participants{cardModalMode === 'assign' ? ` · ${selectedIds.length} selected` : ''}</Text>
@@ -836,6 +1023,57 @@ export default function ProgramsScreen() {
       onClose={() => setEditingEntry(null)} onSaved={message => { setEditingEntry(null); setNotice(message); void invalidateProgramReads(); }} />}
     {showTeamProgress && festival && visibilityTenantId && user?.id && <TeamProgramProgressModal festivalId={festival.id} tenantId={visibilityTenantId} actorId={user.id} onClose={() => setShowTeamProgress(false)} />}
     <ProgramParticipantComparisonModal visible={showParticipantComparison} tenantId={visibilityTenantId} festivalId={festival?.id ?? null} onClose={() => setShowParticipantComparison(false)} />
+    {festival && (
+      <PaperResultEntryModal
+        visible={!!paperResultTarget}
+        festivalId={festival.id}
+        item={paperResultTarget?.item ?? null}
+        category={paperResultTarget?.category}
+        onClose={() => setPaperResultTarget(null)}
+        onSaved={(message) => {
+          setPaperResultTarget(null);
+          setNotice(message);
+          void Promise.all([
+            invalidateProgramReads(),
+            queryClient.invalidateQueries({ queryKey: ['results'] }),
+            queryClient.invalidateQueries({ queryKey: ['schedules'] }),
+            queryClient.invalidateQueries({ queryKey: ['leaderboard'] }),
+            queryClient.invalidateQueries({ queryKey: ['admin-leaderboard'] }),
+            queryClient.invalidateQueries({ queryKey: ['public-leaderboard'] }),
+          ]);
+        }}
+      />
+    )}
+    {festival && (
+      <ProgramLimitsEditorModal
+        visible={!!limitsEditorItem}
+        festivalId={festival.id}
+        item={limitsEditorItem}
+        onClose={() => setLimitsEditorItem(null)}
+        onSaved={(updated) => {
+          setLimitsEditorItem(null);
+          setActiveCard((prev) =>
+            prev && prev.item.id === updated.itemId
+              ? {
+                  ...prev,
+                  item: {
+                    ...prev.item,
+                    max_participants_per_team: updated.maxParticipantsPerTeam,
+                    ...(updated.groupMinMembers !== null ? { group_min_members: updated.groupMinMembers } : {}),
+                    ...(updated.groupMaxMembers !== null ? { group_max_members: updated.groupMaxMembers } : {}),
+                  },
+                }
+              : prev,
+          );
+          setNotice('Program limits saved to D1 SQL.');
+          void Promise.all([
+            invalidateProgramReads(),
+            queryClient.invalidateQueries({ queryKey: ['items', festival.id] }),
+            queryClient.invalidateQueries({ queryKey: adminTeamProgramProgressQueryKey(festival.id) }),
+          ]);
+        }}
+      />
+    )}
     <Modal visible={showSubstitutionQueue} transparent animationType="fade" onRequestClose={() => !reviewingSubstitutionId && setShowSubstitutionQueue(false)}>
       <View className="flex-1 items-center justify-center bg-core-surface-strong-black/40" style={{ justifyContent: isPhone ? 'flex-end' : 'center', padding: isPhone ? 8 : 24 }}>
         <View style={{ width: Math.max(0, Math.min(width - (isPhone ? 16 : 48), 760)), height: selectedSubstitutionItemId || substitutionSummaryQuery.data?.length ? Math.min(height * 0.82, 720) : undefined, maxHeight: Math.max(0, height - (isPhone ? 16 : 48)) }} className="min-h-0 rounded-2xl bg-core-surface-white p-4">

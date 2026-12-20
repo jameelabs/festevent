@@ -48,14 +48,20 @@ import { FesteventLogo } from '../../../components/ui/FesteventLogo';
 import { codeLetterAt } from '../../../core/utils/codeLetters';
 import { buildJudgeEvaluationSheetPrintDocument } from '@/core/utils/judgeEvaluationSheetPrint';
 import { ConfirmActionModal } from '@/components/ui/ConfirmActionModal';
+import { useQueryClient } from '@tanstack/react-query';
+import { useFestival } from '../../../core/hooks/useFestival';
+import { isUnscheduledJudgeProgram, mergeJudgePrograms } from '../../../core/utils/judgeProgramList';
 
 function isEligibleJudgeSchedule(schedule: any): boolean {
+  if (!schedule) return false;
+  if (isUnscheduledJudgeProgram(schedule)) return true;
   const status = normalizeScheduleLifecycleStatus(schedule?.status ?? 'scheduled');
   return status === 'completed' || ((status === 'scheduled' || status === 'ongoing') && schedule?.is_postponed !== true);
 }
 
 export default function JudgesPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { user, tenant_id } = useAuthStore();
   const {
     judges,
@@ -66,6 +72,13 @@ export default function JudgesPage() {
     removeJudgeFromSchedule,
   } = useJudges();
   const { schedules, venues } = useSchedule();
+  const { useActiveFestival, useItems } = useFestival();
+  const { data: activeFestival } = useActiveFestival();
+  const { data: activeItems = [] } = useItems(activeFestival?.id);
+  const unifiedPrograms = useMemo(
+    () => mergeJudgePrograms(schedules as any[], activeItems as any[]),
+    [schedules, activeItems],
+  );
   const { width, height } = useWindowDimensions();
   const judgeModalLayout = getResponsiveModalLayout(width, height, 'formMedium', { allowBottomSheetOnPhone: true });
   const judgeWideModalLayout = getResponsiveModalLayout(width, height, 'formWide', { allowBottomSheetOnPhone: true });
@@ -123,7 +136,15 @@ export default function JudgesPage() {
       return;
     }
 
-    const schedule = (schedules as any[])?.find((s) => s.id === selectedScheduleId);
+    if (String(selectedScheduleId).startsWith('unscheduled:')) {
+      setPrintRowCount(0);
+      setPrintRowCountScheduleId(null);
+      setPrintRowCountError(null);
+      setIsLoadingPrintRowCount(false);
+      return;
+    }
+
+    const schedule = unifiedPrograms.find((s) => s.id === selectedScheduleId);
     if (!schedule?.item_id) {
       setPrintRowCount(0);
       setPrintRowCountScheduleId(null);
@@ -288,21 +309,21 @@ export default function JudgesPage() {
   const [selectedAssignedJudge, setSelectedAssignedJudge] = useState('All');
 
   const categoriesList = getCategoryFilterOptions(
-    (schedules as any[]).flatMap((schedule) => {
+    unifiedPrograms.flatMap((schedule) => {
       const categories = schedule.items?.category_codes;
       return Array.isArray(categories) ? categories : [categories];
     }),
   );
 
   const filteredSchedules = useMemo(() => {
-    return (schedules as any[]).filter(schedule => {
+    return unifiedPrograms.filter(schedule => {
       let matchesSearch = true;
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
         const matchNameEn = schedule.items?.item_name_en?.toLowerCase().includes(query);
         const matchNameMl = schedule.items?.item_name_ml?.toLowerCase().includes(query);
         const matchCode = schedule.items?.item_code?.toLowerCase().includes(query);
-        matchesSearch = matchNameEn || matchNameMl || matchCode;
+        matchesSearch = Boolean(matchNameEn || matchNameMl || matchCode);
       }
       
       let matchesCategory = true;
@@ -318,7 +339,9 @@ export default function JudgesPage() {
       }
       
       let matchesVenue = true;
-      if (selectedVenue !== 'All') {
+      if (selectedVenue === '__unscheduled__') {
+        matchesVenue = schedule.is_unscheduled || !schedule.venue_id;
+      } else if (selectedVenue !== 'All') {
         matchesVenue = schedule.venue_id === selectedVenue || schedule.venues?.id === selectedVenue;
       }
 
@@ -329,27 +352,36 @@ export default function JudgesPage() {
 
       return matchesSearch && matchesCategory && matchesVenue && matchesJudge;
     });
-  }, [schedules, searchQuery, selectedCategory, selectedVenue, selectedAssignedJudge]);
+  }, [unifiedPrograms, searchQuery, selectedCategory, selectedVenue, selectedAssignedJudge]);
 
   const eligibleJudgeSchedules = useMemo(
-    () => (schedules as any[]).filter(isEligibleJudgeSchedule),
-    [schedules],
+    () => unifiedPrograms.filter(isEligibleJudgeSchedule),
+    [unifiedPrograms],
   );
 
   const modalFilteredSchedules = useMemo(() => {
-    if (!eventSearchQuery.trim()) return eligibleJudgeSchedules;
     const query = eventSearchQuery.toLowerCase().trim();
-    return eligibleJudgeSchedules.filter(s => {
-      const nameEn = s.items?.item_name_en?.toLowerCase() || '';
-      const nameMl = s.items?.item_name_ml?.toLowerCase() || '';
-      const code = s.items?.item_code?.toLowerCase() || '';
-      return nameEn.includes(query) || nameMl.includes(query) || code.includes(query);
+    const list = query
+      ? eligibleJudgeSchedules.filter(s => {
+          const nameEn = s.items?.item_name_en?.toLowerCase() || '';
+          const nameMl = s.items?.item_name_ml?.toLowerCase() || '';
+          const code = s.items?.item_code?.toLowerCase() || '';
+          return nameEn.includes(query) || nameMl.includes(query) || code.includes(query);
+        })
+      : eligibleJudgeSchedules;
+    // Show programs where the selected judge is already assigned first, followed by all other uploaded programs
+    const judgeId = selectedJudgeForToken?.id;
+    if (!judgeId) return list;
+    return [...list].sort((a, b) => {
+      const aAssigned = a.assigned_judge_ids?.includes(judgeId) ? 0 : 1;
+      const bAssigned = b.assigned_judge_ids?.includes(judgeId) ? 0 : 1;
+      return aAssigned - bAssigned;
     });
-  }, [eligibleJudgeSchedules, eventSearchQuery]);
+  }, [eligibleJudgeSchedules, eventSearchQuery, selectedJudgeForToken?.id]);
 
   const selectedScheduleIsEligible = eligibleJudgeSchedules.some((schedule: any) => schedule.id === selectedScheduleId);
-  const selectedSchedule = (schedules as any[]).find((schedule) => schedule.id === selectedScheduleId);
-  const selectedScheduleCompleted = normalizeScheduleLifecycleStatus(selectedSchedule?.status) === 'completed';
+  const selectedSchedule = unifiedPrograms.find((schedule) => schedule.id === selectedScheduleId);
+  const selectedScheduleCompleted = !isUnscheduledJudgeProgram(selectedSchedule) && normalizeScheduleLifecycleStatus(selectedSchedule?.status) === 'completed';
   const selectedMarksCompleted = workflowStatusBySchedule[selectedScheduleId]?.marks_completed === true;
 
   const filteredJudgesForPanel = useMemo(() => {
@@ -393,6 +425,23 @@ export default function JudgesPage() {
     });
   };
 
+  const ensureRealScheduleId = async (program: any): Promise<string> => {
+    if (!program) throw new Error('Program details are missing.');
+    if (!isUnscheduledJudgeProgram(program)) {
+      return String(program.id);
+    }
+    const { data, error } = await apiClient.rpc('ensure_program_schedule', {
+      p_festival_id: activeFestival?.id ?? program.festival_id ?? null,
+      p_item_id: program.item_id,
+      p_expected_judge_count: program.expected_judge_count || 3,
+    });
+    if (error || !data?.id) {
+      throw new Error(error?.message || 'Could not prepare schedule for this program.');
+    }
+    await queryClient.invalidateQueries({ queryKey: ['schedules'] });
+    return String(data.id);
+  };
+
   const handleSavePanel = async () => {
     if (!selectedScheduleForPanel) return;
     const capacity = selectedScheduleForPanel.expected_judge_count || 3;
@@ -404,13 +453,20 @@ export default function JudgesPage() {
     }
 
     try {
+      const realScheduleId = await ensureRealScheduleId(selectedScheduleForPanel);
       await assignJudges.mutateAsync({
-        scheduleId: selectedScheduleForPanel.id,
+        scheduleId: realScheduleId,
         judgeIds: selectedJudgeIdsForPanel
       });
-      await fetchJudgeManagementData();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['schedules'] }),
+        fetchJudgeManagementData(),
+      ]);
       setIsPanelEditModalOpen(false);
-      Alert.alert('Success', 'Judge panel updated successfully!');
+      setActionFeedback({
+        tone: 'ok',
+        text: `Judge panel saved for ${selectedScheduleForPanel.items?.item_name_en || selectedScheduleForPanel.items?.item_name_ml || 'program'}.`,
+      });
     } catch (e: any) {
       setPanelErrorMessage(e.message || 'Failed to update panel');
     }
@@ -522,7 +578,7 @@ export default function JudgesPage() {
         )
       : null;
     const requestedSchedule = scheduleId
-      ? (schedules as any[]).find((schedule) => schedule.id === scheduleId)
+      ? unifiedPrograms.find((schedule) => schedule.id === scheduleId)
       : null;
     setGeneratedToken(existingToken?.token ?? null);
     setSelectedScheduleId(existingToken || isEligibleJudgeSchedule(requestedSchedule) ? scheduleId : '');
@@ -633,10 +689,32 @@ export default function JudgesPage() {
 
     setIsGenerating(true);
     try {
+      const targetProgram = unifiedPrograms.find((p) => p.id === selectedScheduleId);
+      let realScheduleId = selectedScheduleId;
+      if (targetProgram && isUnscheduledJudgeProgram(targetProgram)) {
+        realScheduleId = await ensureRealScheduleId(targetProgram);
+        setSelectedScheduleId(realScheduleId);
+      }
+
+      // If this judge is not yet assigned to the selected program, auto-assign them first
+      const currentAssignedIds = Array.isArray(targetProgram?.assigned_judge_ids)
+        ? targetProgram.assigned_judge_ids
+        : [];
+      if (!currentAssignedIds.includes(selectedJudgeForToken.id)) {
+        const capacity = targetProgram?.expected_judge_count || 3;
+        if (currentAssignedIds.length >= capacity) {
+          throw new Error(`Judge panel is already full (${capacity}/${capacity}). Remove an existing judge in Assignments & Codes first.`);
+        }
+        await assignJudges.mutateAsync({
+          scheduleId: realScheduleId,
+          judgeIds: [...currentAssignedIds, selectedJudgeForToken.id],
+        });
+      }
+
       const result = await Promise.race([
         judgeTokenService.generateToken({
           judgeId: selectedJudgeForToken.id,
-          scheduleId: selectedScheduleId,
+          scheduleId: realScheduleId,
           tenantId: tenant_id,
           createdBy: user?.id ?? '',
           forceRefresh,
@@ -656,7 +734,10 @@ export default function JudgesPage() {
       }
       
       setGeneratedToken(tokenString);
-      await fetchJudgeManagementData();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['schedules'] }),
+        fetchJudgeManagementData(),
+      ]);
     } catch (e: any) {
       setErrorMessage(e.message ?? 'Unknown error occurred.');
     } finally {
@@ -979,6 +1060,7 @@ export default function JudgesPage() {
                 active={selectedVenue !== 'All'}
                 options={[
                   { label: 'Venue: All', value: 'All' },
+                  { label: 'Unscheduled (No Venue)', value: '__unscheduled__' },
                   ...(venues as any[]).map((venue) => ({ label: venue.name, value: venue.id })),
                 ]}
               />
@@ -1022,8 +1104,10 @@ export default function JudgesPage() {
                           <Text className="font-poppins text-[10px] text-ui-primary-text mt-1">{(schedule.items.category_codes as string[]).join(', ')}</Text>
                         )}
                       </View>
-                      <View className="bg-core-info-soft-blue-100 px-2 py-0.5 rounded-full">
-                        <Text className="font-poppins-bold text-[10px] text-core-info-blue-700">{schedule.venues?.name || 'No Venue'}</Text>
+                      <View className={`px-2 py-0.5 rounded-full ${schedule.is_unscheduled ? 'bg-core-warning-soft-amber-100' : 'bg-core-info-soft-blue-100'}`}>
+                        <Text className={`font-poppins-bold text-[10px] ${schedule.is_unscheduled ? 'text-core-warning-amber-700' : 'text-core-info-blue-700'}`}>
+                          {schedule.venues?.name || (schedule.is_unscheduled ? 'Unscheduled' : 'No Venue')}
+                        </Text>
                       </View>
                     </View>
 
@@ -1175,8 +1259,10 @@ export default function JudgesPage() {
                       })()}
                     </View>
                     <View style={{ width: 170 }} className="justify-center pr-4">
-                      <View className="bg-core-info-soft-blue-50 self-start px-2.5 py-1 rounded-lg border border-core-info-soft-blue-100">
-                        <Text className="font-poppins text-[10px] text-core-info-blue-700" numberOfLines={1}>{schedule.venues?.name || 'N/A'}</Text>
+                      <View className={`self-start px-2.5 py-1 rounded-lg border ${schedule.is_unscheduled ? 'bg-core-warning-soft-amber-50 border-core-warning-soft-amber-200' : 'bg-core-info-soft-blue-50 border-core-info-soft-blue-100'}`}>
+                        <Text className={`font-poppins text-[10px] ${schedule.is_unscheduled ? 'text-core-warning-amber-700' : 'text-core-info-blue-700'}`} numberOfLines={1}>
+                          {schedule.venues?.name || (schedule.is_unscheduled ? 'Unscheduled' : 'No Venue')}
+                        </Text>
                       </View>
                       {schedule.venue_id ? (
                         <TouchableOpacity
@@ -1297,16 +1383,19 @@ export default function JudgesPage() {
 
             {!generatedToken ? (
               <>
-                <Text className="font-poppins-bold text-xs text-ui-text mb-2">Select an assigned event</Text>
+                <Text className="font-poppins-bold text-xs text-ui-text mb-1">Select any uploaded or scheduled program</Text>
+                <Text className="font-poppins text-[11px] text-ui-text-muted mb-2">
+                  Unassigned or unscheduled programs are automatically assigned to {selectedJudgeForToken?.name} when generating the code.
+                </Text>
                 
                 <View className="flex-row items-center bg-core-surface-white rounded-lg px-3 h-10 border border-ui-border w-full mb-3">
                   <Search size={16} color={coreColor("#9CA3AF", 'textMuted')} />
                   <TextInput
                     className="flex-1 ml-2 font-poppins text-sm text-ssf-text h-full outline-none"
-                    placeholder="Search by event name or code..."
+                    placeholder="Search by program name or code..."
                     value={eventSearchQuery}
                     onChangeText={setEventSearchQuery}
-                    accessibilityLabel="Search assigned events"
+                    accessibilityLabel="Search uploaded and scheduled programs"
                   />
                 </View>
 
@@ -1314,13 +1403,13 @@ export default function JudgesPage() {
                   {modalFilteredSchedules.length === 0 ? (
                     <Text className="font-poppins text-xs text-ui-text-muted text-center py-5 px-4">
                       {eventSearchQuery.trim()
-                        ? 'No eligible events match this search.'
-                        : 'No eligible events are available.'}
+                        ? 'No programs match this search.'
+                        : 'No active festival programs are available yet.'}
                     </Text>
                   ) : modalFilteredSchedules.map(s => {
-                    const hasToken = allTokens.some((t: any) => t.judge_id === selectedJudgeForToken?.id && t.schedule_id === s.id);
-                    const isCompleted = workflowStatusBySchedule[s.id]?.marks_completed === true;
-                    const isScheduleCompleted = normalizeScheduleLifecycleStatus(s.status) === 'completed';
+                    const hasToken = !s.is_unscheduled && allTokens.some((t: any) => t.judge_id === selectedJudgeForToken?.id && t.schedule_id === s.id);
+                    const isCompleted = !s.is_unscheduled && workflowStatusBySchedule[s.id]?.marks_completed === true;
+                    const isScheduleCompleted = !s.is_unscheduled && normalizeScheduleLifecycleStatus(s.status) === 'completed';
                     const assignedJudgeIds = Array.isArray(s.assigned_judge_ids)
                       ? s.assigned_judge_ids
                       : [];
@@ -1329,42 +1418,53 @@ export default function JudgesPage() {
                     <TouchableOpacity
                       key={s.id}
                       onPress={() => {
-                        if (!isAssigned) return;
+                        setErrorMessage(null);
                         setSelectedScheduleId(s.id);
-                        const existing = allTokens.find(
-                          (token: any) => token.judge_id === selectedJudgeForToken?.id && token.schedule_id === s.id
-                        );
-                        if (existing?.token) setGeneratedToken(existing.token);
+                        if (!s.is_unscheduled) {
+                          const existing = allTokens.find(
+                            (token: any) => token.judge_id === selectedJudgeForToken?.id && token.schedule_id === s.id
+                          );
+                          if (existing?.token) setGeneratedToken(existing.token);
+                        }
                       }}
-                      disabled={!isAssigned}
                       accessibilityRole="button"
-                      accessibilityLabel={`Select ${s.items?.item_name_en || s.items?.item_name_ml || 'event'} for access code`}
+                      accessibilityLabel={`Select ${s.items?.item_name_en || s.items?.item_name_ml || 'program'} for judge assignment and access code`}
                       accessibilityState={{
-                        disabled: !isAssigned,
                         selected: selectedScheduleId === s.id,
                       }}
-                      className={`px-4 min-h-14 justify-center border-b border-ui-border ${
+                      className={`px-4 min-h-14 py-2 justify-center border-b border-ui-border ${
                         selectedScheduleId === s.id
                           ? 'bg-core-primary-soft-teal-50'
-                          : isAssigned
-                            ? 'bg-core-surface-white'
-                            : 'bg-ui-muted opacity-50'
+                          : 'bg-core-surface-white'
                       }`}
                     >
                       <View className="flex-row justify-between items-start">
                         <View className="flex-1 pr-2">
                           <Text className={`font-poppins-bold text-sm ${selectedScheduleId === s.id ? 'text-ui-primary-text' : 'text-ssf-text'}`}>
-                            {s.items?.item_name_ml ?? s.items?.item_name_en ?? 'Unknown'}
-                            {s.items?.category_codes ? ` - ${(s.items.category_codes as string[]).join(', ')}` : ''}
+                            {s.items?.item_name_en || s.items?.item_name_ml || 'Program'}
+                            {s.items?.item_code ? ` (${s.items.item_code})` : ''}
+                            {Array.isArray(s.items?.category_codes) && s.items.category_codes.length ? ` · ${s.items.category_codes.join(', ')}` : ''}
                           </Text>
                           <Text className="font-poppins text-xs text-ssf-text-muted mt-0.5">
-                            {s.venues?.name} · {formatScheduleTime(s.start_time)}
+                            {s.is_unscheduled
+                              ? 'Uploaded Program · Not scheduled on stage yet'
+                              : `${s.venues?.name || 'No Venue'} · ${formatScheduleTime(s.start_time)}`}
                           </Text>
                         </View>
                         <View className="items-end gap-y-1">
                           {hasToken && (
                             <View className="bg-core-success-soft-green-100 px-2 py-0.5 rounded border border-core-success-soft-green-200">
                               <Text className="text-[10px] text-core-success-green-700 font-poppins-bold">Code Generated</Text>
+                            </View>
+                          )}
+                          {isAssigned && !hasToken && (
+                            <View className="bg-core-info-soft-blue-50 px-2 py-0.5 rounded border border-core-info-soft-blue-200">
+                              <Text className="text-[10px] text-core-info-blue-700 font-poppins-bold">Assigned</Text>
+                            </View>
+                          )}
+                          {s.is_unscheduled && (
+                            <View className="bg-core-warning-soft-amber-50 px-2 py-0.5 rounded border border-core-warning-soft-amber-200">
+                              <Text className="text-[10px] text-core-warning-amber-700 font-poppins-bold">Unscheduled</Text>
                             </View>
                           )}
                           {isScheduleCompleted && (
@@ -1378,8 +1478,8 @@ export default function JudgesPage() {
                             </View>
                           )}
                           {!isAssigned && (
-                            <View className="bg-core-surface-strong-gray-200 px-2 py-0.5 rounded border border-core-border-gray-300">
-                              <Text className="text-[10px] text-core-text-gray-600 font-poppins-bold">Not Assigned</Text>
+                            <View className="bg-core-primary-soft-teal-50 px-2 py-0.5 rounded border border-core-primary-soft-teal-200">
+                              <Text className="text-[10px] text-core-primary-text-teal-700 font-poppins-bold">Will Assign</Text>
                             </View>
                           )}
                         </View>

@@ -28,12 +28,31 @@ export type CompetitionItemUpdate = {
   festivalId: string;
   itemId: string;
   itemNameMl: string;
+  itemNameEn?: string | null;
   categoryCodes: string[];
   groupMemberCount: number | null;
+  groupMinMembers?: number | null;
+  groupMaxMembers?: number | null;
   itemType: 'stage' | 'offstage' | null;
   maxParticipantsPerTeam: number | null;
   participationType?: 'individual' | 'group';
   expectedUpdatedAt: string | null;
+};
+
+export type BulkItemLimitsUpdate = {
+  festivalId: string;
+  mode: 'fix_zero_only' | 'all_active' | 'selected_ids';
+  itemIds?: string[];
+  maxParticipantsPerTeam: number | null;
+  groupMinMembers?: number | null;
+  groupMaxMembers?: number | null;
+};
+
+export type BulkItemLimitsResult = {
+  ok: boolean;
+  updated_count: number;
+  remaining_zero_count: number;
+  max_participants_per_team: number | null;
 };
 
 export interface DatabaseProvider {
@@ -46,6 +65,7 @@ export interface DatabaseProvider {
   getItems<T = any>(festivalId: string): Promise<ListResult<T>>;
   getSelectableItems<T = any>(festivalId: string, tenantId: string): Promise<ListResult<T>>;
   updateCompetitionItem(input: CompetitionItemUpdate): Promise<QueryResult<void>>;
+  bulkUpdateItemLimits(input: BulkItemLimitsUpdate): Promise<QueryResult<BulkItemLimitsResult>>;
   applyItemChanges(
     festivalId: string,
     activateCodes: string[],

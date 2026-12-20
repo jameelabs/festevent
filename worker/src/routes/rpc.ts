@@ -37,6 +37,14 @@ import {
   extractPointsConfigColumns,
   hydratePointsConfigRow,
 } from '../utils/pointsConfig';
+import {
+  handleBulkUpdateItemLimits,
+  handleEnsureProgramSchedule,
+  handleGetProgramPaperResults,
+  handleSaveProgramPaperResults,
+  handleUpdateCompetitionItem,
+  RpcHttpError,
+} from '../utils/programManagementRpcs';
 
 export const rpcRoutes = new Hono<AppContext>();
 
@@ -983,10 +991,17 @@ rpcRoutes.post('/:fn', async (c) => {
           if (existing) {
             await db.prepare(`UPDATE items SET is_active = 1, updated_at = ? WHERE id = ?`).bind(now, existing.id).run();
           } else {
+            const rawMaxPerTeam = rec.max_participants_per_team;
+            const parsedMaxPerTeam =
+              rawMaxPerTeam === null || rawMaxPerTeam === undefined || String(rawMaxPerTeam).trim() === ''
+                ? null
+                : Math.max(1, Math.round(Number(rawMaxPerTeam) || 1));
+            const rawItemType = rec.item_type ? String(rec.item_type).toLowerCase().replace(/[\s-]+/g, '') : 'stage';
+            const normalizedItemType = rawItemType === 'offstage' || rawItemType === 'off_stage' ? 'offstage' : 'stage';
             await db
               .prepare(
-                `INSERT INTO items (id, tenant_id, festival_id, item_code, item_name_ml, item_name_en, participation_type, category_codes, duration_minutes, group_min_members, group_max_members, is_active, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+                `INSERT INTO items (id, tenant_id, festival_id, item_code, item_name_ml, item_name_en, item_type, participation_type, category_codes, duration_minutes, group_min_members, group_max_members, max_participants_per_team, is_active, source, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
               )
               .bind(
                 generateUuid(),
@@ -995,11 +1010,14 @@ rpcRoutes.post('/:fn', async (c) => {
                 code,
                 String(rec.item_name_ml || rec.item_name_en || code),
                 String(rec.item_name_en || rec.item_name_ml || code),
+                normalizedItemType,
                 String(rec.participation_type || 'individual'),
                 JSON.stringify(rec.category_codes || ['GEN']),
                 asNumber(rec.duration_minutes, 10),
-                asNumber(rec.group_min_members, 1),
-                asNumber(rec.group_max_members, 1),
+                Math.max(1, asNumber(rec.group_min_members, 1)),
+                Math.max(1, asNumber(rec.group_max_members, 1)),
+                parsedMaxPerTeam,
+                String(rec.source || 'manual'),
                 now,
                 now,
               )
@@ -1019,11 +1037,61 @@ rpcRoutes.post('/:fn', async (c) => {
         const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
         const activateCodes = parseJsonArray<string>(params.p_activate_codes);
         const deactivateCodes = parseJsonArray<string>(params.p_deactivate_codes);
+        const records = parseJsonArray<Record<string, unknown>>(params.p_records);
+        const fest = await db.prepare(`SELECT tenant_id FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId).first<{ tenant_id: string }>();
+        const tenantId = fest?.tenant_id || authUser?.tenant_id || 'fe-tenant-0001';
+        const recordByCode = new Map(
+          records
+            .filter((r) => Boolean(r && r.item_code))
+            .map((r) => [String(r.item_code), r]),
+        );
+
         for (const code of deactivateCodes) {
           await db.prepare(`UPDATE items SET is_active = 0, updated_at = ? WHERE festival_id = ? AND item_code = ?`).bind(now, festivalId, code).run();
         }
         for (const code of activateCodes) {
-          await db.prepare(`UPDATE items SET is_active = 1, updated_at = ? WHERE festival_id = ? AND item_code = ?`).bind(now, festivalId, code).run();
+          const existing = await db
+            .prepare(`SELECT id FROM items WHERE festival_id = ? AND item_code = ? LIMIT 1`)
+            .bind(festivalId, code)
+            .first<{ id: string }>();
+          if (existing) {
+            await db.prepare(`UPDATE items SET is_active = 1, updated_at = ? WHERE id = ?`).bind(now, existing.id).run();
+          } else {
+            const rec = recordByCode.get(code);
+            if (rec) {
+              const rawMaxPerTeam = rec.max_participants_per_team;
+              const parsedMaxPerTeam =
+                rawMaxPerTeam === null || rawMaxPerTeam === undefined || String(rawMaxPerTeam).trim() === ''
+                  ? null
+                  : Math.max(1, Math.round(Number(rawMaxPerTeam) || 1));
+              const rawItemType = rec.item_type ? String(rec.item_type).toLowerCase().replace(/[\s-]+/g, '') : 'stage';
+              const normalizedItemType = rawItemType === 'offstage' || rawItemType === 'off_stage' ? 'offstage' : 'stage';
+              await db
+                .prepare(
+                  `INSERT INTO items (id, tenant_id, festival_id, item_code, item_name_ml, item_name_en, item_type, participation_type, category_codes, duration_minutes, group_min_members, group_max_members, max_participants_per_team, is_active, source, created_at, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+                )
+                .bind(
+                  generateUuid(),
+                  tenantId,
+                  festivalId,
+                  code,
+                  String(rec.item_name_ml || rec.item_name_en || code),
+                  String(rec.item_name_en || rec.item_name_ml || code),
+                  normalizedItemType,
+                  String(rec.participation_type || 'individual'),
+                  JSON.stringify(rec.category_codes || ['GEN']),
+                  asNumber(rec.duration_minutes, 10),
+                  Math.max(1, asNumber(rec.group_min_members, 1)),
+                  Math.max(1, asNumber(rec.group_max_members, 1)),
+                  parsedMaxPerTeam,
+                  String(rec.source || 'custom'),
+                  now,
+                  now,
+                )
+                .run();
+            }
+          }
         }
         data = { ok: true };
         break;
@@ -1031,29 +1099,27 @@ rpcRoutes.post('/:fn', async (c) => {
 
       case 'update_competition_item':
       case 'change_competition_item_type': {
-        const itemId = asString(params.p_item_id);
-        await db
-          .prepare(
-            `UPDATE items
-             SET item_name_ml = COALESCE(?, item_name_ml),
-                 category_codes = COALESCE(?, category_codes),
-                 item_type = COALESCE(?, item_type),
-                 participation_type = COALESCE(?, participation_type),
-                 max_participants_per_team = COALESCE(?, max_participants_per_team),
-                 updated_at = ?
-             WHERE id = ?`,
-          )
-          .bind(
-            asString(params.p_item_name_ml),
-            params.p_category_codes ? JSON.stringify(params.p_category_codes) : null,
-            asString(params.p_item_type),
-            asString(params.p_participation_type),
-            params.p_max_participants_per_team !== undefined ? Number(params.p_max_participants_per_team) : null,
-            now,
-            itemId,
-          )
-          .run();
-        data = { ok: true };
+        data = await handleUpdateCompetitionItem(db, authUser, params, now);
+        break;
+      }
+
+      case 'bulk_update_item_limits': {
+        data = await handleBulkUpdateItemLimits(db, authUser, params, now);
+        break;
+      }
+
+      case 'ensure_program_schedule': {
+        data = await handleEnsureProgramSchedule(db, authUser, params, now);
+        break;
+      }
+
+      case 'get_program_paper_results': {
+        data = await handleGetProgramPaperResults(db, authUser, params);
+        break;
+      }
+
+      case 'save_program_paper_results': {
+        data = await handleSaveProgramPaperResults(db, authUser, params, now);
         break;
       }
 
@@ -1698,10 +1764,26 @@ rpcRoutes.post('/:fn', async (c) => {
       // JUDGING, TOKENS, MARKS & RESULTS
       // ======================================================================
       case 'set_schedule_judges': {
+        if (!authUser) {
+          throw new RpcHttpError(401, 'UNAUTHORIZED', 'Authentication is required to assign judges.');
+        }
+        const normalizedRole = String(authUser.role ?? '').trim().toLowerCase();
+        if (!authUser.is_superadmin && normalizedRole !== 'admin' && normalizedRole !== 'superadmin' && normalizedRole !== 'tenant_admin') {
+          throw new RpcHttpError(403, 'FORBIDDEN', 'Administrator access is required to assign judges.');
+        }
         const scheduleId = asString(params.p_schedule_id);
+        if (!scheduleId) {
+          throw new RpcHttpError(400, 'INVALID_INPUT', 'Schedule ID is required.');
+        }
         const judgeIds = parseJsonArray<string>(params.p_judge_ids);
-        const sched = await db.prepare(`SELECT tenant_id FROM schedules WHERE id = ? LIMIT 1`).bind(scheduleId).first<{ tenant_id: string }>();
-        const tenantId = sched?.tenant_id || authUser?.tenant_id || 'fe-tenant-0001';
+        const sched = await db.prepare(`SELECT tenant_id FROM schedules WHERE id = ? LIMIT 1`).bind(scheduleId).first<{ tenant_id: string | null }>();
+        if (!sched) {
+          throw new RpcHttpError(404, 'NOT_FOUND', 'Schedule was not found.');
+        }
+        if (!authUser.is_superadmin && authUser.tenant_id && sched.tenant_id && sched.tenant_id !== authUser.tenant_id) {
+          throw new RpcHttpError(403, 'FORBIDDEN', 'Cannot assign judges to another tenant schedule.');
+        }
+        const tenantId = sched.tenant_id || authUser.tenant_id || 'fe-tenant-0001';
         await db.prepare(`UPDATE schedule_judge_assignments SET status = 'removed', removed_at = ? WHERE schedule_id = ?`).bind(now, scheduleId).run();
         for (const judgeId of judgeIds) {
           await db
@@ -1761,9 +1843,32 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'generate_judge_token': {
+        if (!authUser) {
+          throw new RpcHttpError(401, 'UNAUTHORIZED', 'Authentication is required to generate judge access codes.');
+        }
+        const normalizedRole = String(authUser.role ?? '').trim().toLowerCase();
+        if (!authUser.is_superadmin && normalizedRole !== 'admin' && normalizedRole !== 'superadmin' && normalizedRole !== 'tenant_admin') {
+          throw new RpcHttpError(403, 'FORBIDDEN', 'Administrator access is required to generate judge access codes.');
+        }
         const judgeId = asString(params.p_judge_id);
         const scheduleId = asString(params.p_schedule_id);
-        const tenantId = asString(params.p_tenant_id) || authUser?.tenant_id || 'fe-tenant-0001';
+        if (!judgeId || !scheduleId) {
+          throw new RpcHttpError(400, 'INVALID_INPUT', 'Judge ID and Schedule ID are required.');
+        }
+        const sched = await db.prepare(`SELECT tenant_id FROM schedules WHERE id = ? LIMIT 1`).bind(scheduleId).first<{ tenant_id: string | null }>();
+        if (!sched) {
+          throw new RpcHttpError(404, 'NOT_FOUND', 'Schedule was not found.');
+        }
+        if (!authUser.is_superadmin && authUser.tenant_id && sched.tenant_id && sched.tenant_id !== authUser.tenant_id) {
+          throw new RpcHttpError(403, 'FORBIDDEN', 'Cannot generate access codes for another tenant schedule.');
+        }
+        const tenantId = sched.tenant_id || asString(params.p_tenant_id) || authUser.tenant_id || 'fe-tenant-0001';
+        if (params.p_force_refresh) {
+          await db
+            .prepare(`UPDATE judge_tokens SET is_revoked = 1, status = 'revoked', revoked_at = ? WHERE judge_id = ? AND schedule_id = ? AND is_revoked = 0`)
+            .bind(now, judgeId, scheduleId)
+            .run();
+        }
         const token = `FE${generateRandomHex(2).toUpperCase()}`;
         const tokenHash = await sha256Hex(token);
         const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
@@ -1774,7 +1879,7 @@ rpcRoutes.post('/:fn', async (c) => {
             `INSERT INTO judge_tokens (id, judge_id, schedule_id, tenant_id, created_by, token, token_hash, expires_at, status, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?) RETURNING *`,
           )
-          .bind(id, judgeId, scheduleId, tenantId, authUser?.id || null, token, tokenHash, expiresAt, now)
+          .bind(id, judgeId, scheduleId, tenantId, authUser.id || null, token, tokenHash, expiresAt, now)
           .first<Record<string, unknown>>();
         data = inserted ? hydrateRow(inserted) : null;
         break;
@@ -4328,6 +4433,9 @@ rpcRoutes.post('/:fn', async (c) => {
       return c.json({ data, count, error: null });
     });
   } catch (err: any) {
+    if (err instanceof RpcHttpError) {
+      return c.json({ data: null, error: { code: err.code, message: err.message } }, err.status as 400 | 401 | 403 | 404 | 500);
+    }
     return c.json({ data: null, error: { code: 'RPC_ERROR', message: err?.message || `RPC ${fn} failed` } }, 400);
   }
 });

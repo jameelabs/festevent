@@ -1,5 +1,5 @@
 import { databaseProvider } from '../../providers/database';
-import type { CompetitionItemUpdate } from '../../providers/database/DatabaseProvider';
+import type { BulkItemLimitsUpdate, CompetitionItemUpdate } from '../../providers/database/DatabaseProvider';
 
 export const festivalRepository = {
   async getActiveFestival<T>(tenantId: string) {
@@ -36,6 +36,10 @@ export const festivalRepository = {
 
   updateCompetitionItem(input: CompetitionItemUpdate) {
     return databaseProvider.updateCompetitionItem(input);
+  },
+
+  bulkUpdateItemLimits(input: BulkItemLimitsUpdate) {
+    return databaseProvider.bulkUpdateItemLimits(input);
   },
 
   applyItemChanges(

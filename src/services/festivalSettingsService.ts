@@ -1,5 +1,5 @@
 import { festivalRepository } from '../lib/repositories/festivalRepository';
-import type { CompetitionItemUpdate } from '../providers/database/DatabaseProvider';
+import type { BulkItemLimitsResult, BulkItemLimitsUpdate, CompetitionItemUpdate } from '../providers/database/DatabaseProvider';
 
 const notFoundCode = 'PGRST116';
 
@@ -71,6 +71,12 @@ export const festivalSettingsService = {
   async updateCompetitionItem(input: CompetitionItemUpdate): Promise<void> {
     const { error } = await festivalRepository.updateCompetitionItem(input);
     if (error) throw new Error(error.message);
+  },
+
+  async bulkUpdateItemLimits(input: BulkItemLimitsUpdate): Promise<BulkItemLimitsResult> {
+    const { data, error } = await festivalRepository.bulkUpdateItemLimits(input);
+    if (error) throw new Error(error.message);
+    return data ?? { ok: true, updated_count: 0, remaining_zero_count: 0, max_participants_per_team: input.maxParticipantsPerTeam };
   },
 
   async applyItemChanges(

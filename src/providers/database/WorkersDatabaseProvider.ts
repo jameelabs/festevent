@@ -134,14 +134,36 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
       p_festival_id: input.festivalId,
       p_item_id: input.itemId,
       p_item_name_ml: input.itemNameMl,
+      ...(input.itemNameEn !== undefined ? { p_item_name_en: input.itemNameEn } : {}),
       p_category_codes: input.categoryCodes,
       p_group_member_count: input.groupMemberCount,
+      ...(input.groupMinMembers !== undefined ? { p_group_min_members: input.groupMinMembers } : {}),
+      ...(input.groupMaxMembers !== undefined ? { p_group_max_members: input.groupMaxMembers } : {}),
       p_item_type: input.itemType,
       p_max_participants_per_team: input.maxParticipantsPerTeam,
       ...(input.participationType ? { p_participation_type: input.participationType } : {}),
       p_expected_updated_at: input.expectedUpdatedAt,
     });
     return { data: undefined, error: normalizeError(error) };
+  }
+
+  async bulkUpdateItemLimits(input: {
+    festivalId: string;
+    mode: 'fix_zero_only' | 'all_active' | 'selected_ids';
+    itemIds?: string[];
+    maxParticipantsPerTeam: number | null;
+    groupMinMembers?: number | null;
+    groupMaxMembers?: number | null;
+  }) {
+    const { data, error } = await apiClient.rpc('bulk_update_item_limits', {
+      p_festival_id: input.festivalId,
+      p_mode: input.mode,
+      ...(input.itemIds ? { p_item_ids: input.itemIds } : {}),
+      p_max_participants_per_team: input.maxParticipantsPerTeam,
+      ...(input.groupMinMembers !== undefined ? { p_group_min_members: input.groupMinMembers } : {}),
+      ...(input.groupMaxMembers !== undefined ? { p_group_max_members: input.groupMaxMembers } : {}),
+    });
+    return { data: (data as any) ?? null, error: normalizeError(error) };
   }
 
   async applyItemChanges(

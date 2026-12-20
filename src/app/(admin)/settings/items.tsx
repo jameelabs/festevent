@@ -10,7 +10,7 @@ import { useFestivalCategories } from '../../../core/hooks/useFestivalCategories
 import { useAuthStore } from '../../../core/store/authStore';
 import { HANDBOOK_ITEMS } from '../../../constants/items';
 import { useRouter } from 'expo-router';
-import { Search, CheckCircle, Circle, Pencil, Trash2, ListChecks, BookOpen } from 'lucide-react-native';
+import { Search, CheckCircle, Circle, Pencil, Trash2, ListChecks, BookOpen, AlertTriangle } from 'lucide-react-native';
 import { Card, CardContent } from '../../../components/ui/shadcn/card';
 import { Button } from '../../../components/ui/shadcn/button';
 import { Input } from '../../../components/ui/shadcn/input';
@@ -23,6 +23,12 @@ import {
   mergeAvailableCompetitions,
   summarizeAddedCompetitions,
 } from '../../../core/utils/competitionsList';
+import {
+  countZeroLimitItems,
+  formatItemLimitSummary,
+  hasZeroTeamLimit,
+  validateItemLimitsInput,
+} from '../../../core/utils/itemLimitUtils';
 import { getResponsiveModalLayout } from '../../../core/utils/responsiveWidget';
 
 export default function ItemActivationSettings() {
@@ -30,7 +36,7 @@ export default function ItemActivationSettings() {
   const { width, height } = useWindowDimensions();
   const isDesktop = Platform.OS === 'web' && width >= 1024;
   const itemModalLayout = getResponsiveModalLayout(width, height, 'formMedium', { allowBottomSheetOnPhone: true });
-  const { useActiveFestival, useActiveItems, useSelectableItems, useApplyItemChanges, useUpdateCompetitionItem } = useFestival();
+  const { useActiveFestival, useActiveItems, useSelectableItems, useApplyItemChanges, useUpdateCompetitionItem, useBulkUpdateItemLimits } = useFestival();
   const { tenant_id: currentTenantId } = useAuthStore();
   const { data: festival } = useActiveFestival();
   const isCollegeFest = festival?.festival_template === 'college_fest';
@@ -49,6 +55,7 @@ export default function ItemActivationSettings() {
   const { data: persistedItems = [], isLoading: persistedItemsLoading, error: selectableItemsError, refetch: retrySelectableItems } = useSelectableItems(festival?.id);
   const applyItemChanges = useApplyItemChanges(festival?.id);
   const updateCompetitionItem = useUpdateCompetitionItem(festival?.id);
+  const bulkUpdateItemLimits = useBulkUpdateItemLimits(festival?.id);
 
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<'added' | 'catalog'>('added');
@@ -59,20 +66,23 @@ export default function ItemActivationSettings() {
   const [customItems, setCustomItems] = useState<any[]>([]);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [customForm, setCustomForm] = useState({
-    code: 'CUST-', name: '', cat: 'GN', type: 'individual', groupSize: '',
+    code: 'CUST-', name: '', cat: 'GN', type: 'individual', groupMin: '2', groupMax: '5',
     itemType: null as 'stage' | 'offstage' | null,
-    participantLimitMode: 'unlimited' as 'unlimited' | 'limited',
-    maxParticipantsPerTeam: '',
+    participantLimitMode: 'limited' as 'unlimited' | 'limited',
+    maxParticipantsPerTeam: '2',
   });
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any | null>(null);
   const [editForm, setEditForm] = useState({
-    name: '', categoryText: '', categoryCodes: [] as string[], groupSize: '',
+    name: '', categoryText: '', categoryCodes: [] as string[], groupMin: '1', groupMax: '1',
     participationType: 'individual' as 'individual' | 'group',
     itemType: null as 'stage' | 'offstage' | null,
     participantLimitMode: 'unlimited' as 'unlimited' | 'limited',
     maxParticipantsPerTeam: '',
   });
+  const [bulkLimitMode, setBulkLimitMode] = useState<'limited' | 'unlimited'>('limited');
+  const [bulkLimitValue, setBulkLimitValue] = useState('2');
+  const [bulkFeedback, setBulkFeedback] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const tenantFilterStorageKey = `items-show-tenant-only:${currentTenantId || 'unknown'}`;
   const [showTenantItemsOnly, setShowTenantItemsOnly] = useState(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -237,19 +247,21 @@ export default function ItemActivationSettings() {
 
   const beginEditItem = (item: any) => {
     const categories = Array.isArray(item.category_codes) ? item.category_codes : [];
-    const groupSize = item.group_min_members != null && item.group_min_members === item.group_max_members
-      ? String(item.group_min_members)
-      : '';
+    const currentMin = Number(item.group_min_members ?? 1);
+    const currentMax = Number(item.group_max_members ?? Math.max(1, currentMin));
+    const currentLimit = item.max_participants_per_team;
+    const isZero = hasZeroTeamLimit(item);
     setEditingItem(item);
     setEditForm({
-      name: String(item.item_name_ml ?? ''),
+      name: String(item.item_name_ml ?? item.item_name_en ?? ''),
       categoryText: categories.join(', '),
       categoryCodes: categories,
-      groupSize,
+      groupMin: String(currentMin > 0 ? currentMin : 1),
+      groupMax: String(currentMax >= currentMin && currentMax > 0 ? currentMax : Math.max(1, currentMin)),
       participationType: item.participation_type === 'group' ? 'group' : 'individual',
       itemType: item.item_type === 'stage' || item.item_type === 'offstage' ? item.item_type : null,
-      participantLimitMode: Number(item.max_participants_per_team) > 0 ? 'limited' : 'unlimited',
-      maxParticipantsPerTeam: item.max_participants_per_team == null ? '' : String(item.max_participants_per_team),
+      participantLimitMode: currentLimit === null || currentLimit === undefined ? 'unlimited' : 'limited',
+      maxParticipantsPerTeam: currentLimit == null ? '' : isZero ? '2' : String(currentLimit),
     });
   };
 
@@ -264,23 +276,18 @@ export default function ItemActivationSettings() {
       return;
     }
 
-    let groupMemberCount: number | null = null;
-    if (editForm.participationType === 'group') {
-      const count = Number(editForm.groupSize);
-      if (!/^\d+$/.test(editForm.groupSize.trim()) || !Number.isSafeInteger(count) || count < 1 || count > 2147483647) {
-        Alert.alert('Error', 'Enter a positive whole-number member count.');
-        return;
-      }
-      groupMemberCount = count;
-    }
-    const maxParticipantsPerTeam = editForm.participationType === 'individual' && editForm.participantLimitMode === 'limited'
-      ? Number(editForm.maxParticipantsPerTeam) : null;
-    if (editForm.participationType === 'individual' && editForm.participantLimitMode === 'limited'
-      && (!/^\d+$/.test(editForm.maxParticipantsPerTeam.trim()) || !Number.isSafeInteger(maxParticipantsPerTeam)
-        || maxParticipantsPerTeam! < 1 || maxParticipantsPerTeam! > 2147483647)) {
-      Alert.alert('Error', 'Enter a positive whole-number participant limit.');
+    const validatedLimits = validateItemLimitsInput({
+      participationType: editForm.participationType,
+      participantLimitMode: editForm.participantLimitMode,
+      maxParticipantsPerTeamRaw: editForm.maxParticipantsPerTeam,
+      groupMinRaw: editForm.groupMin,
+      groupMaxRaw: editForm.groupMax,
+    });
+    if (!validatedLimits.ok) {
+      Alert.alert('Error', validatedLimits.error);
       return;
     }
+    const { maxParticipantsPerTeam, groupMinMembers, groupMaxMembers } = validatedLimits.value;
 
     const cleanedName = editForm.name.trim();
     if (isDraftCustomItem(editingItem)) {
@@ -292,8 +299,8 @@ export default function ItemActivationSettings() {
         participation_type: editForm.participationType,
         item_type: editForm.itemType,
         max_participants_per_team: maxParticipantsPerTeam,
-        group_min_members: groupMemberCount,
-        group_max_members: groupMemberCount,
+        group_min_members: groupMinMembers ?? 1,
+        group_max_members: groupMaxMembers ?? 1,
       }));
       setEditingItem(null);
       return;
@@ -307,17 +314,49 @@ export default function ItemActivationSettings() {
       await updateCompetitionItem.mutateAsync({
         itemId: editingItem.id,
         itemNameMl: cleanedName,
+        itemNameEn: cleanedName,
         categoryCodes: uniqueCategoryCodes,
-        groupMemberCount,
+        groupMemberCount: groupMaxMembers,
+        groupMinMembers,
+        groupMaxMembers,
         itemType: editForm.itemType,
         maxParticipantsPerTeam,
         ...(editForm.participationType !== editingItem.participation_type ? { participationType: editForm.participationType } : {}),
         expectedUpdatedAt: editingItem.updated_at ?? null,
       });
-      Alert.alert('Success', 'Competition details saved.');
+      await retrySelectableItems();
+      setBulkFeedback({ tone: 'ok', text: `Saved "${cleanedName}" changes to D1 SQL.` });
       setEditingItem(null);
     } catch (error: any) {
       Alert.alert('Error', error.message || 'Failed to update competition details.');
+    }
+  };
+
+  const handleBulkFixLimits = async (mode: 'fix_zero_only' | 'all_active') => {
+    if (!festival || bulkUpdateItemLimits.isPending) return;
+    setBulkFeedback(null);
+    let nextMax: number | null = null;
+    if (bulkLimitMode === 'limited') {
+      const trimmed = bulkLimitValue.trim();
+      const parsed = Number(trimmed);
+      if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(parsed) || parsed < 1 || parsed > 1000) {
+        setBulkFeedback({ tone: 'err', text: 'Enter a whole number between 1 and 1000.' });
+        return;
+      }
+      nextMax = parsed;
+    }
+    try {
+      const res = await bulkUpdateItemLimits.mutateAsync({
+        mode,
+        maxParticipantsPerTeam: nextMax,
+      });
+      await retrySelectableItems();
+      setBulkFeedback({
+        tone: 'ok',
+        text: `Updated ${res.updated_count} program(s) in D1 SQL to ${nextMax === null ? 'Unlimited' : `${nextMax} per team`}. Remaining zero-limit programs: ${res.remaining_zero_count}.`,
+      });
+    } catch (error: any) {
+      setBulkFeedback({ tone: 'err', text: error?.message || 'Could not update program limits.' });
     }
   };
 
@@ -330,31 +369,31 @@ export default function ItemActivationSettings() {
     if (!categories.length || (isCollegeFest && categories.some(code => !itemCategoryOptions.some(category => category.code === code)))) {
       Alert.alert('Error', 'Select valid categories.'); return;
     }
-    const groupSize = Number(customForm.groupSize);
-    if (customForm.type === 'group' && (!/^\d+$/.test(customForm.groupSize.trim()) || !Number.isSafeInteger(groupSize) || groupSize < 1 || groupSize > 2147483647)) {
-      Alert.alert('Error', 'Enter the number of members for this group competition.');
+    const validatedLimits = validateItemLimitsInput({
+      participationType: customForm.type === 'group' ? 'group' : 'individual',
+      participantLimitMode: customForm.participantLimitMode,
+      maxParticipantsPerTeamRaw: customForm.maxParticipantsPerTeam,
+      groupMinRaw: customForm.groupMin,
+      groupMaxRaw: customForm.groupMax,
+    });
+    if (!validatedLimits.ok) {
+      Alert.alert('Error', validatedLimits.error);
       return;
     }
-    const maxParticipantsPerTeam = customForm.type === 'individual' && customForm.participantLimitMode === 'limited'
-      ? Number(customForm.maxParticipantsPerTeam) : null;
-    if (customForm.type === 'individual' && customForm.participantLimitMode === 'limited'
-      && (!/^\d+$/.test(customForm.maxParticipantsPerTeam.trim()) || !Number.isSafeInteger(maxParticipantsPerTeam)
-        || maxParticipantsPerTeam! < 1 || maxParticipantsPerTeam! > 2147483647)) {
-      Alert.alert('Error', 'Enter a positive whole-number participant limit.');
-      return;
-    }
+    const { maxParticipantsPerTeam, groupMinMembers, groupMaxMembers } = validatedLimits.value;
     const newItems = categories.map(category => {
       const id = createRequestId();
       return { id, item_code: `${category.toUpperCase()}-C${id.slice(0, 8).toUpperCase()}`,
-        item_name_ml: customForm.name.trim(), category_codes: [category], participation_type: customForm.type, source: 'custom',
+        item_name_ml: customForm.name.trim(), item_name_en: customForm.name.trim(), category_codes: [category], participation_type: customForm.type, source: 'custom',
         item_type: customForm.itemType, max_participants_per_team: maxParticipantsPerTeam,
-        ...(customForm.type === 'group' ? { group_min_members: groupSize, group_max_members: groupSize } : {}) };
+        group_min_members: customForm.type === 'group' ? (groupMinMembers ?? 2) : 1,
+        group_max_members: customForm.type === 'group' ? (groupMaxMembers ?? 2) : 1 };
     });
     setCustomItems([...customItems, ...newItems]);
     setSelectedCodes([...selectedCodes, ...newItems.map(item => item.item_code)]);
     setIsAddModalOpen(false);
     setCategoryMenuOpen(false);
-    setCustomForm({ code: '', name: '', cat: isCollegeFest ? (itemCategoryOptions[0]?.code || '') : 'GN', type: 'individual', groupSize: '', itemType: null, participantLimitMode: 'unlimited', maxParticipantsPerTeam: '' });
+    setCustomForm({ code: '', name: '', cat: isCollegeFest ? (itemCategoryOptions[0]?.code || '') : 'GN', type: 'individual', groupMin: '2', groupMax: '5', itemType: null, participantLimitMode: 'limited', maxParticipantsPerTeam: '2' });
   };
 
   const handleSave = async () => {
@@ -592,6 +631,64 @@ export default function ItemActivationSettings() {
           {/* TAB 1: ALL ADDED COMPETITIONS */}
           {activeTab === 'added' ? (
             <View testID="all-added-competitions-section">
+              {(() => {
+                const zeroCount = countZeroLimitItems(addedEntries.map((e) => e.item));
+                if (zeroCount === 0 && !bulkFeedback) return null;
+                return (
+                  <View
+                    testID="settings-zero-limit-banner"
+                    className={`mb-4 rounded-xl border p-4 ${
+                      zeroCount > 0
+                        ? 'border-core-danger-soft-red-200 bg-core-danger-soft-red-50'
+                        : 'border-emerald-200 bg-emerald-50'
+                    }`}
+                  >
+                    {zeroCount > 0 && (
+                      <>
+                        <View className="flex-row items-start gap-2">
+                          <AlertTriangle size={16} color={coreColor('#C83E14', 'danger')} />
+                          <View className="flex-1">
+                            <Text className="font-poppins-bold text-sm text-core-danger-red-700">
+                              {zeroCount} competition(s) currently have Max per team = 0
+                            </Text>
+                            <Text className="mt-0.5 font-poppins text-xs text-core-danger-red-700">
+                              Participants cannot be added to those competitions until Max per team is increased or set to Unlimited in D1 SQL.
+                            </Text>
+                          </View>
+                        </View>
+                        <View className="mt-3 flex-row flex-wrap items-center gap-2">
+                          <Button size="sm" variant={bulkLimitMode === 'limited' ? 'default' : 'outline'} onPress={() => setBulkLimitMode('limited')}>
+                            Set Max
+                          </Button>
+                          <Button size="sm" variant={bulkLimitMode === 'unlimited' ? 'default' : 'outline'} onPress={() => setBulkLimitMode('unlimited')}>
+                            Unlimited
+                          </Button>
+                          {bulkLimitMode === 'limited' && (
+                            <TextInput
+                              value={bulkLimitValue}
+                              onChangeText={setBulkLimitValue}
+                              keyboardType="numeric"
+                              placeholder="2"
+                              className="h-9 w-20 rounded-md border border-ui-border bg-core-surface-white px-2 text-center font-poppins-bold text-xs text-ui-text outline-none"
+                            />
+                          )}
+                          <Button size="sm" onPress={() => void handleBulkFixLimits('fix_zero_only')} disabled={bulkUpdateItemLimits.isPending}>
+                            {bulkUpdateItemLimits.isPending ? 'Updating…' : `Fix ${zeroCount} Zero-Limit Programs`}
+                          </Button>
+                          <Button size="sm" variant="outline" onPress={() => void handleBulkFixLimits('all_active')} disabled={bulkUpdateItemLimits.isPending}>
+                            Apply to All Active
+                          </Button>
+                        </View>
+                      </>
+                    )}
+                    {bulkFeedback && (
+                      <Text className={`mt-2 font-poppins-bold text-xs ${bulkFeedback.tone === 'ok' ? 'text-emerald-800' : 'text-core-danger-red-700'}`}>
+                        {bulkFeedback.text}
+                      </Text>
+                    )}
+                  </View>
+                );
+              })()}
               {addedEntries.length === 0 ? (
                 <Card className="mb-6">
                   <CardContent className="py-12 px-6 items-center">
@@ -676,6 +773,15 @@ export default function ItemActivationSettings() {
                               ? `Group · ${getGroupMemberLabel(item)}`
                               : 'Individual'}
                           </Text>
+                          <Text
+                            className={`mt-0.5 text-[11px] ${
+                              hasZeroTeamLimit(item)
+                                ? 'font-poppins-bold text-core-danger-red-700'
+                                : 'font-poppins text-ui-text-muted'
+                            }`}
+                          >
+                            {formatItemLimitSummary(item)}
+                          </Text>
                         </View>
                         <View className="w-24 pr-2">
                           <Text className="font-poppins text-xs text-ui-text-muted">
@@ -735,6 +841,7 @@ export default function ItemActivationSettings() {
                               ? `Group · ${getGroupMemberLabel(item)}`
                               : 'Individual'}
                             {` · ${formatStageLabel(item.item_type)}`}
+                            {` · ${formatItemLimitSummary(item)}`}
                             {isDraftCustom
                               ? ' · New custom draft'
                               : isUnsavedAddition
@@ -1088,12 +1195,31 @@ export default function ItemActivationSettings() {
               </View>
             </View>
 
-            {customForm.type === 'group' && <View className="mb-6">
-              <Label>Members per group *</Label>
-              <Input keyboardType="numeric" value={customForm.groupSize}
-                onChangeText={groupSize => setCustomForm(current => ({ ...current, groupSize }))}
-                placeholder="Enter the number of members" />
-            </View>}
+            {customForm.type === 'group' && (
+              <View className="mb-6">
+                <Label>Members per group (Min &amp; Max) *</Label>
+                <View className="mt-2 flex-row gap-3">
+                  <View className="flex-1">
+                    <Text className="mb-1 font-poppins text-xs text-ui-text-muted">Min members</Text>
+                    <Input
+                      keyboardType="numeric"
+                      value={customForm.groupMin}
+                      onChangeText={groupMin => setCustomForm(current => ({ ...current, groupMin }))}
+                      placeholder="e.g. 2"
+                    />
+                  </View>
+                  <View className="flex-1">
+                    <Text className="mb-1 font-poppins text-xs text-ui-text-muted">Max members</Text>
+                    <Input
+                      keyboardType="numeric"
+                      value={customForm.groupMax}
+                      onChangeText={groupMax => setCustomForm(current => ({ ...current, groupMax }))}
+                      placeholder="e.g. 6"
+                    />
+                  </View>
+                </View>
+              </View>
+            )}
 
             <View className="mb-5">
               <Label>Stage</Label>
@@ -1102,14 +1228,14 @@ export default function ItemActivationSettings() {
                 <Button variant={customForm.itemType === 'offstage' ? 'default' : 'outline'} size="sm" onPress={() => setCustomForm(current => ({ ...current, itemType: 'offstage' }))}>Off Stage</Button>
               </View>
             </View>
-            {customForm.type === 'individual' && <View className="mb-5">
-              <Label>Participants per team</Label>
+            <View className="mb-5">
+              <Label>Max participants / entries per team</Label>
               <View className="mt-2 flex-row gap-2">
                 <Button variant={customForm.participantLimitMode === 'unlimited' ? 'default' : 'outline'} size="sm" onPress={() => setCustomForm(current => ({ ...current, participantLimitMode: 'unlimited', maxParticipantsPerTeam: '' }))}>No Limit</Button>
-                <Button variant={customForm.participantLimitMode === 'limited' ? 'default' : 'outline'} size="sm" onPress={() => setCustomForm(current => ({ ...current, participantLimitMode: 'limited' }))}>Set Limit</Button>
+                <Button variant={customForm.participantLimitMode === 'limited' ? 'default' : 'outline'} size="sm" onPress={() => setCustomForm(current => ({ ...current, participantLimitMode: 'limited', maxParticipantsPerTeam: current.maxParticipantsPerTeam || '2' }))}>Set Limit</Button>
               </View>
-              {customForm.participantLimitMode === 'limited' && <Input className="mt-2" keyboardType="numeric" value={customForm.maxParticipantsPerTeam} onChangeText={maxParticipantsPerTeam => setCustomForm(current => ({ ...current, maxParticipantsPerTeam }))} placeholder="Maximum students from one team" />}
-            </View>}
+              {customForm.participantLimitMode === 'limited' && <Input className="mt-2" keyboardType="numeric" value={customForm.maxParticipantsPerTeam} onChangeText={maxParticipantsPerTeam => setCustomForm(current => ({ ...current, maxParticipantsPerTeam }))} placeholder="Maximum students/entries from one team" />}
+            </View>
 
             <View className="gap-3">
               <Button onPress={handleAddCustom}>Add to List</Button>
@@ -1157,7 +1283,7 @@ export default function ItemActivationSettings() {
               <Text className="text-xs font-poppins text-ui-text-muted mb-5">{editingItem?.item_code}</Text>
 
               <View className="mb-4">
-                <Label>Competition Name</Label>
+                <Label className="mb-1.5">Competition Name</Label>
                 <Input
                   value={editForm.name}
                   onChangeText={name => setEditForm(current => ({ ...current, name }))}
@@ -1166,7 +1292,7 @@ export default function ItemActivationSettings() {
               </View>
 
               <View className="mb-4">
-                <Label>Category</Label>
+                <Label className="mb-1.5">Category</Label>
                 {isCollegeFest ? (
                   <View className="mt-2 rounded-md border border-ui-border bg-core-surface-white">
                     {[
@@ -1252,16 +1378,32 @@ export default function ItemActivationSettings() {
               </View>
               {editForm.participationType === 'group' && (
                 <View className="mb-5">
-                  <Label>Members per group</Label>
-                  <Input
-                    keyboardType="numeric"
-                    value={editForm.groupSize}
-                    onChangeText={groupSize => setEditForm(current => ({ ...current, groupSize }))}
-                    placeholder="Enter the exact member count"
-                  />
-                  {!!editingItem && !editForm.groupSize && (
+                  <Label>Members per group (Min &amp; Max)</Label>
+                  <View className="mt-2 flex-row gap-3">
+                    <View className="flex-1">
+                      <Text className="mb-1 font-poppins text-xs text-ui-text-muted">Min members</Text>
+                      <Input
+                        keyboardType="numeric"
+                        value={editForm.groupMin}
+                        onChangeText={groupMin => setEditForm(current => ({ ...current, groupMin }))}
+                        placeholder="Min (e.g. 2)"
+                        accessibilityLabel="Edit minimum group members"
+                      />
+                    </View>
+                    <View className="flex-1">
+                      <Text className="mb-1 font-poppins text-xs text-ui-text-muted">Max members</Text>
+                      <Input
+                        keyboardType="numeric"
+                        value={editForm.groupMax}
+                        onChangeText={groupMax => setEditForm(current => ({ ...current, groupMax }))}
+                        placeholder="Max (e.g. 6)"
+                        accessibilityLabel="Edit maximum group members"
+                      />
+                    </View>
+                  </View>
+                  {!!editingItem && (
                     <Text className="mt-1 font-poppins text-xs text-ui-text-muted">
-                      Current setting: {getGroupMemberLabel(editingItem)}. Enter a number to set the exact group size.
+                      Current setting: {getGroupMemberLabel(editingItem)}.
                     </Text>
                   )}
                 </View>
@@ -1275,16 +1417,28 @@ export default function ItemActivationSettings() {
                 </View>
                 {editForm.itemType && <TouchableOpacity className="mt-2 min-h-9 self-start justify-center" onPress={() => setEditForm(current => ({ ...current, itemType: null }))}><Text className="font-poppins text-xs text-ui-text-muted">Clear stage setting</Text></TouchableOpacity>}
               </View>
-              {editForm.participationType === 'individual' && (
-                <View className="mb-5">
-                  <Label>Participants per team</Label>
-                  <View className="mt-2 flex-row gap-2">
-                    <Button variant={editForm.participantLimitMode === 'unlimited' ? 'default' : 'outline'} size="sm" onPress={() => setEditForm(current => ({ ...current, participantLimitMode: 'unlimited', maxParticipantsPerTeam: '' }))}>No Limit</Button>
-                    <Button variant={editForm.participantLimitMode === 'limited' ? 'default' : 'outline'} size="sm" onPress={() => setEditForm(current => ({ ...current, participantLimitMode: 'limited' }))}>Set Limit</Button>
-                  </View>
-                  {editForm.participantLimitMode === 'limited' && <Input className="mt-2" keyboardType="numeric" value={editForm.maxParticipantsPerTeam} onChangeText={maxParticipantsPerTeam => setEditForm(current => ({ ...current, maxParticipantsPerTeam }))} placeholder="Maximum students from one team" />}
+              <View className="mb-5">
+                <Label>Max participants / entries per team</Label>
+                {editingItem && hasZeroTeamLimit(editingItem) && (
+                  <Text className="mt-1 font-poppins-bold text-xs text-core-danger-red-700">
+                    Currently set to 0 in D1 (blocks adding participants). Save a positive number or choose No Limit.
+                  </Text>
+                )}
+                <View className="mt-2 flex-row gap-2">
+                  <Button variant={editForm.participantLimitMode === 'unlimited' ? 'default' : 'outline'} size="sm" onPress={() => setEditForm(current => ({ ...current, participantLimitMode: 'unlimited', maxParticipantsPerTeam: '' }))}>No Limit</Button>
+                  <Button variant={editForm.participantLimitMode === 'limited' ? 'default' : 'outline'} size="sm" onPress={() => setEditForm(current => ({ ...current, participantLimitMode: 'limited', maxParticipantsPerTeam: current.maxParticipantsPerTeam || '2' }))}>Set Limit</Button>
                 </View>
-              )}
+                {editForm.participantLimitMode === 'limited' && (
+                  <Input
+                    className="mt-2"
+                    keyboardType="numeric"
+                    value={editForm.maxParticipantsPerTeam}
+                    onChangeText={maxParticipantsPerTeam => setEditForm(current => ({ ...current, maxParticipantsPerTeam }))}
+                    placeholder="Maximum students/entries from one team (e.g. 2)"
+                    accessibilityLabel="Edit max participants per team"
+                  />
+                )}
+              </View>
 
               <View className="gap-3">
                 <Button onPress={handleSaveItemEdit} disabled={updateCompetitionItem.isPending}>
