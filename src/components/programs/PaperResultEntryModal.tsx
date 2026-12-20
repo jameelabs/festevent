@@ -225,10 +225,11 @@ export function PaperResultEntryModal({
       });
       if (error) throw new Error(error.message || 'Failed to save paper results.');
       const savedCount = Number(data?.saved_count ?? payloadEntries.length);
+      const programLabel = item.item_name_en || item.item_name_ml || item.item_code || 'this program';
       onSaved(
         publish
-          ? `Published paper results for ${savedCount} entry(s) in ${item.item_name_en || item.item_name_ml || item.item_code}.`
-          : `Saved draft paper results for ${savedCount} entry(s) in ${item.item_name_en || item.item_name_ml || item.item_code}.`,
+          ? `Published results for ${savedCount} participant(s) in ${programLabel} directly to the Public Leaderboard.`
+          : `Saved results for ${savedCount} participant(s) in ${programLabel} to the Tally Area. Open Result Tally & Publish to check team points and publish.`,
       );
     } catch (err: any) {
       setSaveError(err?.message || 'Could not save paper results.');
@@ -484,30 +485,50 @@ export function PaperResultEntryModal({
             </View>
           )}
 
+          {/* Plain-language tip for non-technical coordinators */}
+          {entries.length > 0 && (
+            <View className="mb-2.5 rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2">
+              <Text className="font-poppins text-[11px] text-slate-700">
+                <Text className="font-poppins-bold text-slate-900">Recommended: </Text>
+                Click <Text className="font-poppins-bold text-blue-700">Save to Tally Area</Text> to store this program privately and see live team point changes before publishing to the public.
+              </Text>
+            </View>
+          )}
+
           {/* Footer actions */}
           <View className="flex-row flex-wrap items-center justify-end gap-2 border-t border-ui-border pt-3">
             <SsfButton label="Cancel" variant="outline" size="sm" onPress={onClose} disabled={saving} />
             {entries.length > 0 && (
               <>
-                <SsfButton
-                  label={saving ? 'Saving…' : 'Save Draft'}
-                  variant="outline"
-                  size="sm"
+                <TouchableOpacity
                   onPress={() => void handleSave(false)}
                   disabled={saving || filledCount === 0}
-                />
+                  accessibilityRole="button"
+                  accessibilityLabel="Save results to Tally Area"
+                  testID="save-to-tally-area-btn"
+                  className={`h-9 flex-row items-center gap-1.5 rounded-lg px-4 ${
+                    saving || filledCount === 0 ? 'bg-button-primary/40' : 'bg-button-primary'
+                  }`}
+                >
+                  <FileText size={14} color={ui.colors.buttonForeground} />
+                  <Text className="font-poppins-bold text-xs text-button-foreground">
+                    {saving ? 'Saving…' : 'Save to Tally Area'}
+                  </Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => void handleSave(true)}
                   disabled={saving || filledCount === 0}
                   accessibilityRole="button"
-                  accessibilityLabel="Save and publish paper results"
-                  className={`h-9 flex-row items-center gap-1.5 rounded-lg px-4 ${
-                    saving || filledCount === 0 ? 'bg-core-primary-indigo-600/40' : 'bg-button-primary'
+                  accessibilityLabel="Publish results immediately to public"
+                  className={`h-9 flex-row items-center gap-1.5 rounded-lg border px-3.5 ${
+                    saving || filledCount === 0
+                      ? 'border-emerald-200 bg-emerald-50/50'
+                      : 'border-emerald-600 bg-emerald-50'
                   }`}
                 >
-                  <CheckCircle2 size={14} color={ui.colors.buttonForeground} />
-                  <Text className="font-poppins-bold text-xs text-button-foreground">
-                    {saving ? 'Publishing…' : 'Save & Publish Result'}
+                  <CheckCircle2 size={14} color="#00854D" />
+                  <Text className="font-poppins-bold text-xs text-emerald-800">
+                    {saving ? 'Publishing…' : 'Publish Immediately'}
                   </Text>
                 </TouchableOpacity>
               </>

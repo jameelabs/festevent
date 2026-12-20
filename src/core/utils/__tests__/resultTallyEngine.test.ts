@@ -3,13 +3,16 @@ import assert from 'node:assert/strict';
 import {
   SAMPLE_BULK_CSV,
   auditStagedProgram,
+  buildPublishConfirmationSummary,
   buildReconciliationCsv,
   computeActiveTally,
+  computeProjectedTeamStandings,
   filterStagedPrograms,
   groupFestivalResultsIntoDrafts,
   normalizeWinnerEntries,
   parseBulkResultsInput,
   summarizeProgramEntries,
+  type PublicBaselineTeam,
   type StagedProgramResult,
 } from '../resultTallyEngine';
 import type { FestivalResult } from '../../../services/resultVisibilityService';
@@ -286,3 +289,90 @@ test('normalizeWinnerEntries filters blank or untouched starter rows and clamps 
   assert.equal(entries[0].grade, 'A+');
   assert.equal(entries[1].points, 0);
 });
+
+test('computeProjectedTeamStandings calculates live deltas, rank climbs/drops, new teams, and leader takeover', () => {
+  const baseline: PublicBaselineTeam[] = [
+    { organisation_id: 'org-1', organisation_name: 'Isfahan', total_points: 40, first_place_count: 2 },
+    { organisation_id: 'org-2', organisation_name: 'Tibreez', total_points: 35, first_place_count: 1 },
+    { organisation_id: 'org-3', organisation_name: 'Cordoba', total_points: 20, first_place_count: 0 },
+  ];
+
+  const talliedProgram = makeProgram({
+    id: 'p-tally-1',
+    workflow_stage: 'active_tally',
+    item_name: 'Elocution',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: 'Sinan', organisation_id: 'org-2', organisation_name: 'Tibreez', grade: 'A+', points: 11 },
+      { id: 'e2', rank: 2, participant_name: 'Fayis', organisation_id: 'org-4', organisation_name: 'Baghdad', grade: 'A', points: 7 },
+    ],
+  });
+
+  const vaultedProgram = makeProgram({
+    id: 'p-vault-1',
+    workflow_stage: 'vault',
+    item_name: 'Ignored Draft',
+  });
+
+  const publishedProgram = makeProgram({
+    id: 'p-pub-1',
+    workflow_stage: 'published',
+    item_name: 'Already Published',
+  });
+
+  const projected = computeProjectedTeamStandings(baseline, [talliedProgram, vaultedProgram, publishedProgram]);
+
+  assert.equal(projected.programs_in_tally, 1);
+  assert.equal(projected.total_current_points, 95);
+  assert.equal(projected.total_added_points, 18);
+  assert.equal(projected.total_projected_points, 113);
+  assert.equal(projected.teams_gaining_points, 2);
+  assert.equal(projected.leader_changed, true);
+
+  // Tibreez: 35 + 11 = 46 -> climbs from #2 to #1 (rank_delta = +1)
+  const tibreez = projected.rows[0];
+  assert.equal(tibreez.organisation_name, 'Tibreez');
+  assert.equal(tibreez.current_points, 35);
+  assert.equal(tibreez.added_points, 11);
+  assert.equal(tibreez.projected_points, 46);
+  assert.equal(tibreez.current_rank, 2);
+  assert.equal(tibreez.projected_rank, 1);
+  assert.equal(tibreez.rank_delta, 1);
+  assert.equal(tibreez.contributions.length, 1);
+
+  // Isfahan: 40 + 0 = 40 -> drops from #1 to #2 (rank_delta = -1)
+  const isfahan = projected.rows[1];
+  assert.equal(isfahan.organisation_name, 'Isfahan');
+  assert.equal(isfahan.current_rank, 1);
+  assert.equal(isfahan.projected_rank, 2);
+  assert.equal(isfahan.rank_delta, -1);
+
+  // Baghdad: new to board with 7 pts (#4)
+  const baghdad = projected.rows.find((r) => r.organisation_name === 'Baghdad');
+  assert.ok(baghdad);
+  assert.equal(baghdad.is_new_to_board, true);
+  assert.equal(baghdad.current_rank, null);
+  assert.equal(baghdad.projected_rank, 4);
+  assert.equal(baghdad.added_points, 7);
+});
+
+test('buildPublishConfirmationSummary explains single and bulk publishing in plain English', () => {
+  const baseline: PublicBaselineTeam[] = [
+    { organisation_id: 'org-1', organisation_name: 'Isfahan', total_points: 20 },
+    { organisation_id: 'org-2', organisation_name: 'Tibreez', total_points: 18 },
+  ];
+  const prog = makeProgram({
+    id: 'p1',
+    item_name: 'Pencil Drawing',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: 'Sinan', organisation_id: 'org-2', organisation_name: 'Tibreez', grade: 'A+', points: 11 },
+    ],
+  });
+
+  const singleSummary = buildPublishConfirmationSummary([prog], baseline);
+  assert.ok(singleSummary.includes('"Pencil Drawing"'));
+  assert.ok(singleSummary.includes('+11 pts'));
+  assert.ok(singleSummary.includes('Tibreez'));
+  assert.ok(singleSummary.includes('#1'));
+  assert.ok(singleSummary.includes('29 pts'));
+});
+

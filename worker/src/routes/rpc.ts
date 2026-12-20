@@ -46,6 +46,11 @@ import {
   RpcHttpError,
 } from '../utils/programManagementRpcs';
 import {
+  handlePublishTallyPrograms,
+  handleSyncFestivalResultsToTally,
+  handleUnpublishTallyProgram,
+} from '../utils/resultTallyRpcs';
+import {
   handleAdminUpsertMark,
   handleExpireJudgeToken,
   handleLogJudgeActivity,
@@ -1044,6 +1049,21 @@ rpcRoutes.post('/:fn', async (c) => {
 
       case 'save_program_paper_results': {
         data = await handleSaveProgramPaperResults(db, authUser, params, now);
+        break;
+      }
+
+      case 'sync_festival_results_to_tally': {
+        data = await handleSyncFestivalResultsToTally(db, authUser, params, now);
+        break;
+      }
+
+      case 'publish_tally_programs': {
+        data = await handlePublishTallyPrograms(db, authUser, params, now);
+        break;
+      }
+
+      case 'unpublish_tally_program': {
+        data = await handleUnpublishTallyProgram(db, authUser, params, now);
         break;
       }
 

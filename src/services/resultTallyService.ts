@@ -25,7 +25,12 @@ function hydrateStagedProgram(raw: Record<string, any>): StagedProgramResult {
 
   const entries = normalizeWinnerEntries(rawEntries);
   const summary = summarizeProgramEntries(entries);
-  const stage: WorkflowStage = raw.workflow_stage === 'active_tally' ? 'active_tally' : 'vault';
+  const stage: WorkflowStage =
+    raw.workflow_stage === 'active_tally'
+      ? 'active_tally'
+      : raw.workflow_stage === 'published'
+        ? 'published'
+        : 'vault';
   const status: ReconciliationStatus =
     raw.reconciliation_status === 'verified' || raw.reconciliation_status === 'flagged'
       ? raw.reconciliation_status
@@ -77,6 +82,71 @@ export const resultTallyService = {
 
     const rows = Array.isArray(data) ? data : [];
     return rows.map((row) => hydrateStagedProgram(row as Record<string, any>));
+  },
+
+  async syncFestivalResults(
+    tenantId: string,
+    festivalId: string,
+  ): Promise<{ synced_count: number; programs: StagedProgramResult[] }> {
+    const { data, error } = await apiClient.rpc('sync_festival_results_to_tally', {
+      p_festival_id: festivalId,
+    });
+
+    if (error || !data) {
+      // Graceful fallback if the worker endpoint is still deploying
+      const fallback = await resultTallyService.listStagedResults(tenantId, festivalId);
+      return { synced_count: 0, programs: fallback };
+    }
+
+    const rows = Array.isArray((data as any).programs) ? (data as any).programs : [];
+    return {
+      synced_count: Number((data as any).synced_count ?? 0),
+      programs: rows.map((row: Record<string, any>) => hydrateStagedProgram(row)),
+    };
+  },
+
+  async publishPrograms(
+    festivalId: string,
+    stagedIds: string[],
+  ): Promise<{
+    published_count: number;
+    published_results_count: number;
+    manual_only_count: number;
+    programs: StagedProgramResult[];
+  }> {
+    const { data, error } = await apiClient.rpc('publish_tally_programs', {
+      p_festival_id: festivalId,
+      p_staged_ids: stagedIds,
+    });
+
+    if (error || !data) {
+      throw new Error(error?.message || 'Could not publish tallied program results.');
+    }
+
+    const rows = Array.isArray((data as any).programs) ? (data as any).programs : [];
+    return {
+      published_count: Number((data as any).published_count ?? rows.length),
+      published_results_count: Number((data as any).published_results_count ?? 0),
+      manual_only_count: Number((data as any).manual_only_count ?? 0),
+      programs: rows.map((row: Record<string, any>) => hydrateStagedProgram(row)),
+    };
+  },
+
+  async unpublishProgram(
+    festivalId: string,
+    stagedId: string,
+  ): Promise<StagedProgramResult | null> {
+    const { data, error } = await apiClient.rpc('unpublish_tally_program', {
+      p_festival_id: festivalId,
+      p_staged_id: stagedId,
+    });
+
+    if (error || !data) {
+      throw new Error(error?.message || 'Could not move program back to the Tally Area.');
+    }
+
+    const program = (data as any).program;
+    return program ? hydrateStagedProgram(program as Record<string, any>) : null;
   },
 
   async preSaveBatch(

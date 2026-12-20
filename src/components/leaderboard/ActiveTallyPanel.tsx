@@ -1,221 +1,406 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ClipboardCheck,
   Download,
   Edit3,
-  Flag,
+  Globe,
   RotateCcw,
-  Save,
+  Sparkles,
   Trophy,
 } from 'lucide-react-native';
 import { ui } from '@/constants/designSystem';
-import type {
-  ActiveTallyComputation,
-  ReconciliationStatus,
-  StagedProgramResult,
+import {
+  buildPublishConfirmationSummary,
+  type ActiveTallyComputation,
+  type ProjectedScoreboardResult,
+  type PublicBaselineTeam,
+  type StagedProgramResult,
 } from '@/core/utils/resultTallyEngine';
 
 interface ActiveTallyPanelProps {
   activePrograms: StagedProgramResult[];
   tally: ActiveTallyComputation;
-  statusFilter: ReconciliationStatus | 'all';
+  projected: ProjectedScoreboardResult;
+  baselineTeams: PublicBaselineTeam[];
   busyId: string | null;
-  onStatusFilterChange: (next: ReconciliationStatus | 'all') => void;
-  onReturnToVault: (program: StagedProgramResult) => void;
-  onUpdateReconciliation: (
-    program: StagedProgramResult,
-    payload: { reconciliation_status?: ReconciliationStatus; reconciliation_notes?: string },
-  ) => void;
+  publishing: boolean;
+  onReturnToWaiting: (program: StagedProgramResult) => void;
+  onPublishPrograms: (programs: StagedProgramResult[]) => void;
   onEditProgram: (program: StagedProgramResult) => void;
   onExportCsv: () => void;
-  onReturnAllToVault: () => void;
+  onReturnAllToWaiting: () => void;
 }
-
-const STATUS_BADGE: Record<ReconciliationStatus, { label: string; bg: string; fg: string; border: string }> = {
-  pending: { label: 'Pending Audit', bg: '#F1F5F9', fg: '#475569', border: '#CBD5E1' },
-  verified: { label: 'Verified', bg: '#ECFDF5', fg: '#15803D', border: '#86EFAC' },
-  flagged: { label: 'Flagged', bg: '#FEF2F2', fg: '#B91C1C', border: '#FECACA' },
-};
 
 export function ActiveTallyPanel({
   activePrograms,
   tally,
-  statusFilter,
+  projected,
+  baselineTeams,
   busyId,
-  onStatusFilterChange,
-  onReturnToVault,
-  onUpdateReconciliation,
+  publishing,
+  onReturnToWaiting,
+  onPublishPrograms,
   onEditProgram,
   onExportCsv,
-  onReturnAllToVault,
+  onReturnAllToWaiting,
 }: ActiveTallyPanelProps) {
-  const [expandedUnit, setExpandedUnit] = useState<string | null>(null);
-  const [expandedProgramId, setExpandedProgramId] = useState<string | null>(null);
-  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
-  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const { width } = useWindowDimensions();
+  const isCompactMobile = width < 520;
+  const colRankW = isCompactMobile ? 52 : 66;
+  const colCurrW = isCompactMobile ? 48 : 68;
+  const colAddW = isCompactMobile ? 54 : 70;
+  const colTotalW = isCompactMobile ? 60 : 78;
 
-  const visiblePrograms = activePrograms.filter((p) =>
-    statusFilter === 'all' ? true : p.reconciliation_status === statusFilter,
-  );
+  const [expandedTeam, setExpandedTeam] = useState<string | null>(null);
+  const [expandedProgramId, setExpandedProgramId] = useState<string | null>(null);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [confirmPublishTargets, setConfirmPublishTargets] = useState<StagedProgramResult[] | null>(null);
+
+  const confirmSummary = confirmPublishTargets
+    ? buildPublishConfirmationSummary(confirmPublishTargets, baselineTeams)
+    : '';
 
   return (
     <View style={styles.container} testID="active-tally-section">
-      {/* Panel Header */}
+      {/* Header Bar */}
       <View style={styles.panelHeader}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 220 }}>
           <View style={styles.titleRow}>
-            <ClipboardCheck size={18} color="#0F766E" />
-            <Text style={styles.panelTitle}>Active Tally & Reconciliation</Text>
-            <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>{tally.summary.active_programs}</Text>
-            </View>
+            <Trophy size={18} color="#00854D" />
+            <Text style={styles.panelTitle}>Live Team Points &amp; Publish</Text>
           </View>
           <Text style={styles.panelSubtitle}>
-            Live standings and audit checks computed strictly from programs selected into this section.
+            {activePrograms.length > 0
+              ? `Previewing +${projected.total_added_points} new points from ${activePrograms.length} ${activePrograms.length === 1 ? 'program' : 'programs'} before publishing to the public.`
+              : 'Current public team points are shown below. Click "+ Add to Tally" on any saved program to preview point changes.'}
           </Text>
         </View>
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Export Active Tally CSV"
-            disabled={activePrograms.length === 0}
-            onPress={onExportCsv}
-            style={[styles.exportBtn, activePrograms.length === 0 && styles.disabledBtn]}
-          >
-            <Download size={14} color={ui.colors.primary} />
-            <Text style={styles.exportBtnText}>Export Tally CSV</Text>
-          </TouchableOpacity>
-          {activePrograms.length > 0 && !confirmClearAll && (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Return All Programs to Vault"
-              onPress={() => setConfirmClearAll(true)}
-              style={styles.clearBtn}
-            >
-              <RotateCcw size={13} color="#64748B" />
-              <Text style={styles.clearBtnText}>Return All</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
 
-      {/* Inline Return-All Confirmation */}
-      {confirmClearAll && (
-        <View style={styles.confirmStrip}>
-          <Text style={styles.confirmText}>
-            Return all {activePrograms.length} active programs back to the Pre-Saved Vault? (No results will be deleted.)
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
+        {activePrograms.length > 0 && (
+          <View style={styles.headerActions}>
             <TouchableOpacity
               accessibilityRole="button"
-              onPress={() => setConfirmClearAll(false)}
-              style={styles.confirmCancelBtn}
-            >
-              <Text style={styles.confirmCancelText}>Cancel</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              accessibilityRole="button"
+              accessibilityLabel={`Publish All ${activePrograms.length} Tallied Programs to Public`}
+              disabled={publishing || busyId !== null}
               onPress={() => {
                 setConfirmClearAll(false);
-                onReturnAllToVault();
+                setConfirmPublishTargets(activePrograms);
               }}
-              style={styles.confirmProceedBtn}
+              style={[styles.publishAllBtn, (publishing || busyId !== null) && styles.disabledBtn]}
+              testID="publish-all-tally-btn"
             >
-              <Text style={styles.confirmProceedText}>Confirm Return All</Text>
+              {publishing ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <>
+                  <Globe size={15} color="#FFFFFF" />
+                  <Text style={styles.publishAllBtnText}>
+                    Publish All to Public ({activePrograms.length})
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
+      </View>
+
+      {/* Inline Publish Confirmation Panel */}
+      {confirmPublishTargets && confirmPublishTargets.length > 0 && (
+        <View style={styles.publishConfirmCard} testID="publish-confirm-box">
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+            <View style={styles.publishConfirmIcon}>
+              <Globe size={17} color="#00854D" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.publishConfirmTitle}>Ready to make results public?</Text>
+              <Text style={styles.publishConfirmText}>{confirmSummary}</Text>
+            </View>
+          </View>
+          <View style={styles.publishConfirmActions}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Cancel publish"
+              disabled={publishing}
+              onPress={() => setConfirmPublishTargets(null)}
+              style={styles.cancelBtn}
+            >
+              <Text style={styles.cancelBtnText}>Not Yet</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Confirm and Publish Live"
+              disabled={publishing}
+              onPress={() => {
+                const targets = confirmPublishTargets;
+                setConfirmPublishTargets(null);
+                onPublishPrograms(targets);
+              }}
+              style={styles.confirmPublishBtn}
+              testID="confirm-publish-live-btn"
+            >
+              <CheckCircle2 size={14} color="#FFFFFF" />
+              <Text style={styles.confirmPublishBtnText}>Confirm &amp; Publish Live</Text>
             </TouchableOpacity>
           </View>
         </View>
       )}
 
-      {/* Empty Active Tally State */}
-      {activePrograms.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <View style={styles.emptyIconBox}>
-            <Trophy size={24} color="#0F766E" />
-          </View>
-          <Text style={styles.emptyTitle}>No programs selected for tallying yet</Text>
-          <Text style={styles.emptySub}>
-            Pick individual program results one by one from the Pre-Saved Vault using &ldquo;Add to Tally&rdquo;. Unit totals and reconciliation checks will calculate live here.
+      {/* Leader Takeover Callout */}
+      {projected.leader_changed && projected.projected_leader && (
+        <View style={styles.leaderChangeStrip} testID="leader-change-banner">
+          <Sparkles size={15} color="#00854D" />
+          <Text style={styles.leaderChangeText}>
+            New #1 Leader Preview: {projected.projected_leader.organisation_name} climbs to #1 with{' '}
+            {projected.projected_leader.projected_points} pts (+{projected.projected_leader.added_points} pts)
           </Text>
         </View>
-      ) : (
-        <View style={{ gap: 14 }}>
-          {/* Live Unit Standings Tally Table */}
-          <View style={styles.standingsCard} testID="active-tally-unit-standings">
-            <View style={styles.standingsHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Trophy size={16} color="#B45309" />
-                <Text style={styles.cardHeading}>Live Unit Standings (Selected Programs Only)</Text>
+      )}
+
+      {/* Live Dynamic Team Scoreboard (Focal Anchor) */}
+      <View style={styles.scoreboardCard} testID="active-tally-unit-standings">
+        <View style={styles.scoreboardHeader}>
+          <Text style={styles.scoreboardTitle}>Team Points Preview</Text>
+          <Text style={styles.scoreboardMeta}>
+            Public: {projected.total_current_points} pts
+            {projected.total_added_points > 0
+              ? `  ·  Added: +${projected.total_added_points} pts  ·  New Total: ${projected.total_projected_points} pts`
+              : '  ·  No new programs added yet'}
+          </Text>
+        </View>
+
+        {projected.rows.length === 0 ? (
+          <View style={styles.emptyBoard}>
+            <Trophy size={22} color="#94A3B8" />
+            <Text style={styles.emptyBoardTitle}>No team points yet</Text>
+            <Text style={styles.emptyBoardSub}>
+              Click &ldquo;+ Add to Tally&rdquo; on any uploaded program on the left to watch team scores calculate live here.
+            </Text>
+          </View>
+        ) : (
+          <View>
+            {!isCompactMobile && (
+              <View style={styles.tableHead}>
+                <Text style={[styles.th, { width: colRankW }]}>Rank</Text>
+                <Text style={[styles.th, { flex: 1 }]}>Team</Text>
+                <Text style={[styles.th, styles.tabularNum, { width: colCurrW, textAlign: 'right' }]}>
+                  Current
+                </Text>
+                <Text style={[styles.th, styles.tabularNum, { width: colAddW, textAlign: 'right' }]}>
+                  Added
+                </Text>
+                <Text style={[styles.th, styles.tabularNum, { width: colTotalW, textAlign: 'right' }]}>
+                  New Total
+                </Text>
               </View>
-              <Text style={styles.standingsMeta}>
-                {tally.summary.total_points} pts across {tally.summary.active_programs}{' '}
-                {tally.summary.active_programs === 1 ? 'program' : 'programs'}
-              </Text>
-            </View>
+            )}
 
-            <View style={styles.tableHead}>
-              <Text style={[styles.th, { width: 42 }]}>Rank</Text>
-              <Text style={[styles.th, { flex: 1 }]}>Unit / Team</Text>
-              <Text style={[styles.th, { width: 76, textAlign: 'center' }]}>1 / 2 / 3</Text>
-              <Text style={[styles.th, { width: 58, textAlign: 'center' }]}>Items</Text>
-              <Text style={[styles.th, { width: 72, textAlign: 'right' }]}>Points</Text>
-            </View>
-
-            {tally.unitStandings.map((unit) => {
-              const isOpen = expandedUnit === unit.organisation_name;
+            {projected.rows.map((team) => {
+              const isOpen = expandedTeam === team.organisation_name;
+              const hasGain = team.added_points > 0;
               return (
-                <View key={unit.organisation_name} style={styles.unitRowWrap}>
+                <View
+                  key={team.organisation_name}
+                  style={[styles.teamRowWrap, hasGain && styles.teamRowGained]}
+                >
                   <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityLabel={`Toggle point breakdown for ${unit.organisation_name}`}
-                    onPress={() => setExpandedUnit(isOpen ? null : unit.organisation_name)}
-                    style={styles.unitRow}
+                    accessibilityLabel={`Toggle point breakdown for ${team.organisation_name}`}
+                    disabled={team.contributions.length === 0}
+                    onPress={() =>
+                      team.contributions.length > 0 &&
+                      setExpandedTeam(isOpen ? null : team.organisation_name)
+                    }
+                    style={isCompactMobile ? styles.teamRowMobile : styles.teamRow}
                   >
-                    <View style={[styles.rankCell, unit.rank === 1 && styles.rankCellGold]}>
-                      <Text style={[styles.rankText, unit.rank === 1 && styles.rankTextGold]}>
-                        #{unit.rank}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={styles.unitName} numberOfLines={1}>
-                        {unit.organisation_name}
-                      </Text>
-                      {isOpen ? (
-                        <ChevronUp size={14} color="#64748B" />
-                      ) : (
-                        <ChevronDown size={14} color="#64748B" />
-                      )}
-                    </View>
-                    <Text style={styles.podiumCell}>
-                      {unit.first_count}/{unit.second_count}/{unit.third_count}
-                    </Text>
-                    <Text style={styles.itemsCell}>{unit.program_count}</Text>
-                    <Text style={styles.pointsCell}>{unit.total_points}</Text>
+                    {isCompactMobile ? (
+                      <>
+                        <View style={styles.mobileScoreTop}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+                            <Text
+                              style={[
+                                styles.rankNum,
+                                styles.tabularNum,
+                                team.projected_rank === 1 && styles.rankNumFirst,
+                              ]}
+                            >
+                              #{team.projected_rank}
+                            </Text>
+                            {team.is_new_to_board && hasGain ? (
+                              <View style={styles.newPill}>
+                                <Text style={styles.newPillText}>NEW</Text>
+                              </View>
+                            ) : team.rank_delta > 0 ? (
+                              <View style={styles.upPill}>
+                                <ArrowUp size={10} color="#00854D" />
+                                <Text style={[styles.upPillText, styles.tabularNum]}>
+                                  {team.rank_delta}
+                                </Text>
+                              </View>
+                            ) : team.rank_delta < 0 ? (
+                              <View style={styles.downPill}>
+                                <ArrowDown size={10} color="#BE123C" />
+                                <Text style={[styles.downPillText, styles.tabularNum]}>
+                                  {Math.abs(team.rank_delta)}
+                                </Text>
+                              </View>
+                            ) : null}
+                            <Text style={[styles.teamName, { flex: 1 }]} numberOfLines={1}>
+                              {team.organisation_name}
+                            </Text>
+                          </View>
+                          <Text
+                            style={[
+                              styles.projectedPtsCell,
+                              styles.tabularNum,
+                              { width: 'auto' },
+                              hasGain && styles.projectedPtsCellHighlight,
+                            ]}
+                          >
+                            {team.projected_points} pts
+                          </Text>
+                        </View>
+                        <View style={styles.mobileScoreBottom}>
+                          <Text style={[styles.mobileScoreSub, styles.tabularNum]}>
+                            Current: {team.current_points}
+                          </Text>
+                          {hasGain && (
+                            <View style={styles.addedPill}>
+                              <Text style={[styles.addedPillText, styles.tabularNum]}>
+                                +{team.added_points} added
+                              </Text>
+                            </View>
+                          )}
+                          {team.contributions.length > 0 && (
+                            <View style={styles.expandHintRow}>
+                              <Text style={styles.expandHintText}>
+                                {team.added_program_count}{' '}
+                                {team.added_program_count === 1 ? 'program' : 'programs'}
+                              </Text>
+                              {isOpen ? (
+                                <ChevronUp size={13} color="#64748B" />
+                              ) : (
+                                <ChevronDown size={13} color="#64748B" />
+                              )}
+                            </View>
+                          )}
+                        </View>
+                      </>
+                    ) : (
+                      <>
+                        {/* Rank + Movement */}
+                        <View style={[styles.rankCol, { width: colRankW }]}>
+                          <Text
+                            style={[
+                              styles.rankNum,
+                              styles.tabularNum,
+                              team.projected_rank === 1 && styles.rankNumFirst,
+                            ]}
+                          >
+                            #{team.projected_rank}
+                          </Text>
+                          {team.is_new_to_board && hasGain ? (
+                            <View style={styles.newPill}>
+                              <Text style={styles.newPillText}>NEW</Text>
+                            </View>
+                          ) : team.rank_delta > 0 ? (
+                            <View style={styles.upPill}>
+                              <ArrowUp size={10} color="#00854D" />
+                              <Text style={[styles.upPillText, styles.tabularNum]}>
+                                {team.rank_delta}
+                              </Text>
+                            </View>
+                          ) : team.rank_delta < 0 ? (
+                            <View style={styles.downPill}>
+                              <ArrowDown size={10} color="#BE123C" />
+                              <Text style={[styles.downPillText, styles.tabularNum]}>
+                                {Math.abs(team.rank_delta)}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+
+                        {/* Team Name */}
+                        <View style={styles.teamNameCol}>
+                          <Text style={styles.teamName} numberOfLines={1}>
+                            {team.organisation_name}
+                          </Text>
+                          {team.contributions.length > 0 && (
+                            <View style={styles.expandHintRow}>
+                              <Text style={styles.expandHintText}>
+                                {team.added_program_count}{' '}
+                                {team.added_program_count === 1 ? 'program' : 'programs'} added
+                              </Text>
+                              {isOpen ? (
+                                <ChevronUp size={13} color="#64748B" />
+                              ) : (
+                                <ChevronDown size={13} color="#64748B" />
+                              )}
+                            </View>
+                          )}
+                        </View>
+
+                        {/* Current Public Points */}
+                        <Text style={[styles.currentPtsCell, styles.tabularNum, { width: colCurrW }]}>
+                          {team.current_points}
+                        </Text>
+
+                        {/* Added Delta */}
+                        <View style={[styles.addedCol, { width: colAddW }]}>
+                          {hasGain ? (
+                            <View style={styles.addedPill}>
+                              <Text style={[styles.addedPillText, styles.tabularNum]}>
+                                +{team.added_points}
+                              </Text>
+                            </View>
+                          ) : (
+                            <Text style={[styles.noGainText, styles.tabularNum]}>—</Text>
+                          )}
+                        </View>
+
+                        {/* Projected New Total */}
+                        <Text
+                          style={[
+                            styles.projectedPtsCell,
+                            styles.tabularNum,
+                            { width: colTotalW },
+                            hasGain && styles.projectedPtsCellHighlight,
+                          ]}
+                        >
+                          {team.projected_points}
+                        </Text>
+                      </>
+                    )}
                   </TouchableOpacity>
 
-                  {isOpen && (
-                    <View style={styles.unitAuditTrail}>
-                      {unit.contributions.map((c, idx) => (
-                        <View key={`${c.staged_id}-${idx}`} style={styles.auditRow}>
-                          <Text style={styles.auditProgram} numberOfLines={1}>
-                            {c.item_code ? `${c.item_code} · ` : ''}{c.item_name} ({c.category_name})
+                  {/* Plain-language breakdown of newly added points */}
+                  {isOpen && team.contributions.length > 0 && (
+                    <View style={styles.breakdownDrawer}>
+                      {team.contributions.map((c, idx) => (
+                        <View key={`${c.staged_id}-${idx}`} style={styles.breakdownRow}>
+                          <Text style={styles.breakdownProgram} numberOfLines={1}>
+                            {c.item_name}
                           </Text>
-                          <Text style={styles.auditDetail}>
-                            {c.rank > 0 ? `#${c.rank}` : 'Grade'} · {c.participant_name} · {c.grade}
+                          <Text style={styles.breakdownDetail} numberOfLines={1}>
+                            {c.rank > 0 ? `#${c.rank}` : 'Grade'} · {c.participant_name}
+                            {c.grade && c.grade !== '-' ? ` · ${c.grade}` : ''}
                           </Text>
-                          <Text style={styles.auditPts}>+{c.points} pts</Text>
+                          <Text style={[styles.breakdownPts, styles.tabularNum]}>
+                            +{c.points} pts
+                          </Text>
                         </View>
                       ))}
                     </View>
@@ -224,177 +409,168 @@ export function ActiveTallyPanel({
               );
             })}
           </View>
+        )}
+      </View>
 
-          {/* Status Filter Row for Selected Programs */}
-          <View style={styles.filterStrip}>
-            {(
-              [
-                { key: 'all', label: `All (${tally.summary.active_programs})` },
-                { key: 'pending', label: `Pending (${tally.summary.pending_programs})` },
-                { key: 'verified', label: `Verified (${tally.summary.verified_programs})` },
-                { key: 'flagged', label: `Flagged (${tally.summary.flagged_programs})` },
-              ] as const
-            ).map((tab) => {
-              const selected = statusFilter === tab.key;
-              return (
+      {/* Programs Currently in Tally */}
+      <View style={styles.programsSection}>
+        <View style={styles.programsHeader}>
+          <Text style={styles.sectionHeading}>
+            Programs Being Tallied ({activePrograms.length})
+          </Text>
+          {activePrograms.length > 0 && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Download Tally Sheet CSV"
+                onPress={onExportCsv}
+                style={styles.quietBtn}
+              >
+                <Download size={13} color="#475569" />
+                <Text style={styles.quietBtnText}>Download Sheet</Text>
+              </TouchableOpacity>
+              {!confirmClearAll && (
                 <TouchableOpacity
-                  key={tab.key}
                   accessibilityRole="button"
-                  onPress={() => onStatusFilterChange(tab.key)}
-                  style={[styles.filterChip, selected && styles.filterChipActive]}
+                  accessibilityLabel="Remove all programs from tally"
+                  onPress={() => setConfirmClearAll(true)}
+                  style={styles.quietBtn}
                 >
-                  <Text style={[styles.filterChipText, selected && styles.filterChipTextActive]}>
-                    {tab.label}
-                  </Text>
+                  <RotateCcw size={13} color="#475569" />
+                  <Text style={styles.quietBtnText}>Remove All</Text>
                 </TouchableOpacity>
-              );
-            })}
-          </View>
+              )}
+            </View>
+          )}
+        </View>
 
-          {/* Active Tally Programs Reconciliation Queue */}
+        {confirmClearAll && (
+          <View style={styles.confirmStrip}>
+            <Text style={styles.confirmText}>
+              Move all {activePrograms.length} programs back to Waiting? Your saved results will not be deleted.
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => setConfirmClearAll(false)}
+                style={styles.cancelBtn}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  setConfirmClearAll(false);
+                  onReturnAllToWaiting();
+                }}
+                style={styles.warnProceedBtn}
+              >
+                <Text style={styles.warnProceedText}>Move All Back</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {activePrograms.length === 0 ? (
+          <View style={styles.emptyTallyHint}>
+            <Text style={styles.emptyTallyHintText}>
+              Pick any saved program on the left using <Text style={{ fontFamily: 'Outfit_700Bold', color: '#0073EA' }}>+ Add to Tally</Text>. You can add one or several programs, check how the team points change above, and publish when ready.
+            </Text>
+          </View>
+        ) : (
           <View style={{ gap: 10 }}>
-            {visiblePrograms.map((program, idx) => {
+            {activePrograms.map((program) => {
               const isExpanded = expandedProgramId === program.id;
-              const issues = tally.issuesByProgramId[program.id] ?? [];
-              const badge = STATUS_BADGE[program.reconciliation_status] ?? STATUS_BADGE.pending;
-              const isBusy = busyId === program.id;
-              const draftNote =
-                noteDrafts[program.id] !== undefined
-                  ? noteDrafts[program.id]
-                  : program.reconciliation_notes;
-              const noteDirty = draftNote !== program.reconciliation_notes;
+              const issues = (tally.issuesByProgramId[program.id] ?? []).filter(
+                (i) => i.code !== 'FLAGGED',
+              );
+              const isBusy = busyId === program.id || publishing;
 
               return (
-                <View key={program.id} style={styles.programCard} testID={`active-program-${program.id}`}>
+                <View
+                  key={program.id}
+                  style={styles.programCard}
+                  testID={`active-program-${program.id}`}
+                >
                   <View style={styles.programTop}>
-                    <View style={styles.orderPill}>
-                      <Text style={styles.orderPillText}>#{idx + 1}</Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <View style={styles.programTitleRow}>
-                        {!!program.item_code && (
-                          <View style={styles.codeTag}>
-                            <Text style={styles.codeTagText}>{program.item_code}</Text>
-                          </View>
-                        )}
-                        <Text style={styles.programName} numberOfLines={1}>
-                          {program.item_name}
-                        </Text>
-                      </View>
+                    <View style={{ flex: 1, minWidth: 160 }}>
+                      <Text style={styles.programName} numberOfLines={2}>
+                        {program.item_code ? `${program.item_code} · ` : ''}
+                        {program.item_name}
+                      </Text>
                       <Text style={styles.programMeta}>
                         {program.category_name} · {program.winner_count}{' '}
-                        {program.winner_count === 1 ? 'winner' : 'winners'} · {program.total_points} pts
+                        {program.winner_count === 1 ? 'winner' : 'winners'} ·{' '}
+                        <Text style={[styles.programPtsStrong, styles.tabularNum]}>
+                          +{program.total_points} pts
+                        </Text>
                       </Text>
                     </View>
-                    <View
-                      style={[
-                        styles.statusBadge,
-                        { backgroundColor: badge.bg, borderColor: badge.border },
-                      ]}
+
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Publish ${program.item_name} to Public`}
+                      disabled={isBusy}
+                      onPress={() => {
+                        setConfirmClearAll(false);
+                        setConfirmPublishTargets([program]);
+                      }}
+                      style={[styles.singlePublishBtn, isBusy && styles.disabledBtn]}
+                      testID={`publish-program-${program.id}`}
                     >
-                      <Text style={[styles.statusBadgeText, { color: badge.fg }]}>
-                        {badge.label}
-                      </Text>
-                    </View>
+                      <Globe size={13} color="#FFFFFF" />
+                      <Text style={styles.singlePublishText}>Publish</Text>
+                    </TouchableOpacity>
                   </View>
 
-                  {/* Audit Warnings */}
+                  {/* Gentle Check Note if Missing Team or 0 pts */}
                   {issues.length > 0 && (
-                    <View style={styles.auditAlertBox}>
+                    <View style={styles.checkAlert}>
                       <AlertTriangle size={14} color="#B45309" />
-                      <Text style={styles.auditAlertText}>
-                        {issues.map((i) => i.message).join(' • ')}
+                      <Text style={styles.checkAlertText}>
+                        {issues.map((i) => i.message).join(' · ')}
                       </Text>
                     </View>
                   )}
 
-                  {/* Quick Winner Summary Strip */}
-                  <View style={styles.winnerStrip}>
+                  {/* Clean Winner Summary (zero clutter pills) */}
+                  <View style={styles.winnerListCompact}>
                     {program.entries_json.slice(0, 3).map((e) => (
-                      <View key={e.id} style={styles.winnerTag}>
-                        <Text style={styles.winnerTagText} numberOfLines={1}>
-                          {e.rank > 0 ? `#${e.rank} ` : ''}{e.participant_name || e.organisation_name}
-                          {e.organisation_name ? ` (${e.organisation_name})` : ''} · {e.points} pts
+                      <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
+                        <Text style={styles.winnerRankStrong}>
+                          {e.rank > 0 ? `#${e.rank}` : '•'}
+                        </Text>{' '}
+                        {e.participant_name || e.organisation_name}
+                        {e.organisation_name ? ` (${e.organisation_name})` : ''}
+                        {e.grade ? ` · ${e.grade}` : ''} ·{' '}
+                        <Text style={[styles.winnerPtsStrong, styles.tabularNum]}>
+                          {e.points} pts
                         </Text>
-                      </View>
+                      </Text>
                     ))}
                     {program.entries_json.length > 3 && (
-                      <Text style={styles.moreText}>+{program.entries_json.length - 3} more</Text>
+                      <Text style={styles.moreLine}>
+                        +{program.entries_json.length - 3} more winners
+                      </Text>
                     )}
                   </View>
 
-                  {/* Action Controls Row */}
-                  <View style={styles.actionRow}>
-                    <View style={styles.reconcileBtns}>
+                  {/* Bottom Action Strip */}
+                  <View style={styles.cardFooter}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       <TouchableOpacity
                         accessibilityRole="button"
-                        accessibilityLabel={`Mark ${program.item_name} Verified`}
-                        disabled={isBusy}
-                        onPress={() =>
-                          onUpdateReconciliation(program, {
-                            reconciliation_status:
-                              program.reconciliation_status === 'verified' ? 'pending' : 'verified',
-                          })
-                        }
-                        style={[
-                          styles.verifyBtn,
-                          program.reconciliation_status === 'verified' && styles.verifyBtnActive,
-                        ]}
-                      >
-                        <CheckCircle2
-                          size={14}
-                          color={program.reconciliation_status === 'verified' ? '#FFFFFF' : '#15803D'}
-                        />
-                        <Text
-                          style={[
-                            styles.verifyBtnText,
-                            program.reconciliation_status === 'verified' && { color: '#FFFFFF' },
-                          ]}
-                        >
-                          {program.reconciliation_status === 'verified' ? 'Verified' : 'Verify'}
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel={`Flag ${program.item_name} for Review`}
-                        disabled={isBusy}
-                        onPress={() =>
-                          onUpdateReconciliation(program, {
-                            reconciliation_status:
-                              program.reconciliation_status === 'flagged' ? 'pending' : 'flagged',
-                          })
-                        }
-                        style={[
-                          styles.flagBtn,
-                          program.reconciliation_status === 'flagged' && styles.flagBtnActive,
-                        ]}
-                      >
-                        <Flag
-                          size={13}
-                          color={program.reconciliation_status === 'flagged' ? '#FFFFFF' : '#B91C1C'}
-                        />
-                        <Text
-                          style={[
-                            styles.flagBtnText,
-                            program.reconciliation_status === 'flagged' && { color: '#FFFFFF' },
-                          ]}
-                        >
-                          {program.reconciliation_status === 'flagged' ? 'Flagged' : 'Flag'}
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel={`Inspect details for ${program.item_name}`}
+                        accessibilityLabel={`View winners for ${program.item_name}`}
                         onPress={() => setExpandedProgramId(isExpanded ? null : program.id)}
-                        style={styles.ghostBtn}
+                        style={styles.quietBtn}
                       >
-                        <Text style={styles.ghostBtnText}>{isExpanded ? 'Hide' : 'Audit'}</Text>
+                        <Text style={styles.quietBtnText}>
+                          {isExpanded ? 'Hide Winners' : 'View Winners'}
+                        </Text>
                         {isExpanded ? (
-                          <ChevronUp size={14} color="#475569" />
+                          <ChevronUp size={13} color="#475569" />
                         ) : (
-                          <ChevronDown size={14} color="#475569" />
+                          <ChevronDown size={13} color="#475569" />
                         )}
                       </TouchableOpacity>
 
@@ -402,83 +578,71 @@ export function ActiveTallyPanel({
                         accessibilityRole="button"
                         accessibilityLabel={`Edit ${program.item_name}`}
                         onPress={() => onEditProgram(program)}
-                        style={styles.ghostBtn}
+                        style={styles.quietBtn}
                       >
                         <Edit3 size={13} color="#475569" />
+                        <Text style={styles.quietBtnText}>Edit</Text>
                       </TouchableOpacity>
                     </View>
 
                     <TouchableOpacity
                       accessibilityRole="button"
-                      accessibilityLabel={`Return ${program.item_name} to Vault`}
+                      accessibilityLabel={`Remove ${program.item_name} from Tally`}
                       disabled={isBusy}
-                      onPress={() => onReturnToVault(program)}
-                      style={styles.returnBtn}
+                      onPress={() => onReturnToWaiting(program)}
+                      style={styles.removeBtn}
                     >
                       <ArrowLeft size={13} color="#475569" />
-                      <Text style={styles.returnBtnText}>Return to Vault</Text>
+                      <Text style={styles.removeBtnText}>Remove</Text>
                     </TouchableOpacity>
                   </View>
 
-                  {/* Expanded Audit & Notes Drawer */}
+                  {/* Expanded Full Winner Table */}
                   {isExpanded && (
-                    <View style={styles.expandedDrawer}>
-                      <View style={styles.detailTableHead}>
-                        <Text style={[styles.dth, { width: 44 }]}>Rank</Text>
+                    <View style={styles.expandedTable}>
+                      <View style={styles.detailHead}>
+                        <Text style={[styles.dth, { width: 42 }]}>Rank</Text>
                         <Text style={[styles.dth, { flex: 1.3 }]}>Participant</Text>
-                        <Text style={[styles.dth, { flex: 1 }]}>Unit</Text>
-                        <Text style={[styles.dth, { width: 52, textAlign: 'center' }]}>Grade</Text>
-                        <Text style={[styles.dth, { width: 54, textAlign: 'right' }]}>Pts</Text>
+                        <Text style={[styles.dth, { flex: 1 }]}>Team</Text>
+                        <Text style={[styles.dth, { width: 48, textAlign: 'center' }]}>Grade</Text>
+                        <Text style={[styles.dth, styles.tabularNum, { width: 52, textAlign: 'right' }]}>
+                          Pts
+                        </Text>
                       </View>
                       {program.entries_json.map((e) => (
                         <View key={e.id} style={styles.detailRow}>
-                          <Text style={[styles.dtd, { width: 44, fontFamily: 'Outfit_700Bold' }]}>
+                          <Text style={[styles.dtd, { width: 42, fontFamily: 'Outfit_700Bold' }]}>
                             {e.rank > 0 ? `#${e.rank}` : '—'}
                           </Text>
                           <Text style={[styles.dtd, { flex: 1.3 }]}>
                             {e.participant_name || '—'}
                             {e.chest_number ? ` (#${e.chest_number})` : ''}
                           </Text>
-                          <Text style={[styles.dtd, { flex: 1 }]}>{e.organisation_name || 'Unassigned'}</Text>
-                          <Text style={[styles.dtd, { width: 52, textAlign: 'center' }]}>{e.grade || '—'}</Text>
-                          <Text style={[styles.dtd, { width: 54, textAlign: 'right', fontFamily: 'Outfit_700Bold' }]}>
+                          <Text style={[styles.dtd, { flex: 1 }]}>
+                            {e.organisation_name || 'Unassigned'}
+                          </Text>
+                          <Text style={[styles.dtd, { width: 48, textAlign: 'center' }]}>
+                            {e.grade || '—'}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.dtd,
+                              styles.tabularNum,
+                              { width: 52, textAlign: 'right', fontFamily: 'Outfit_700Bold' },
+                            ]}
+                          >
                             {e.points}
                           </Text>
                         </View>
                       ))}
-
-                      <View style={styles.noteRow}>
-                        <TextInput
-                          accessibilityLabel={`Reconciliation note for ${program.item_name}`}
-                          value={draftNote}
-                          onChangeText={(text) =>
-                            setNoteDrafts((prev) => ({ ...prev, [program.id]: text }))
-                          }
-                          placeholder="Add reconciliation note or judge sheet verification memo..."
-                          placeholderTextColor="#94A3B8"
-                          style={styles.noteInput}
-                        />
-                        <TouchableOpacity
-                          accessibilityRole="button"
-                          accessibilityLabel={`Save note for ${program.item_name}`}
-                          disabled={!noteDirty || isBusy}
-                          onPress={() =>
-                            onUpdateReconciliation(program, { reconciliation_notes: draftNote })
-                          }
-                          style={[styles.saveNoteBtn, !noteDirty && styles.disabledBtn]}
-                        >
-                          <Save size={13} color="#FFFFFF" />
-                          <Text style={styles.saveNoteText}>Save Note</Text>
-                        </TouchableOpacity>
-                      </View>
                     </View>
                   )}
                 </View>
               );
             })}
           </View>
-        </View>
-      )}
+        )}
+      </View>
     </View>
   );
 }
@@ -488,19 +652,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#D6E4E5',
-    padding: 16,
-    gap: 14,
+    borderColor: '#E6E9EF',
+    padding: 18,
+    gap: 16,
   },
   panelHeader: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
+    gap: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#E6E9EF',
-    paddingBottom: 12,
+    paddingBottom: 14,
   },
   titleRow: {
     flexDirection: 'row',
@@ -509,65 +673,391 @@ const styles = StyleSheet.create({
   },
   panelTitle: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 16,
-    color: '#181B34',
-  },
-  countBadge: {
-    backgroundColor: '#CCFBF1',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  countBadgeText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: '#0F766E',
+    fontSize: 17,
+    color: '#1E2433',
   },
   panelSubtitle: {
     fontFamily: 'Outfit_400Regular',
-    fontSize: 12,
-    color: '#64748B',
+    fontSize: 13,
+    color: '#5C667A',
     marginTop: 3,
+    lineHeight: 19,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  exportBtn: {
-    height: 34,
-    paddingHorizontal: 12,
-    borderRadius: 9,
+  publishAllBtn: {
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#00854D',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  publishAllBtnText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: '#FFFFFF',
+  },
+  disabledBtn: {
+    opacity: 0.5,
+  },
+  publishConfirmCard: {
+    backgroundColor: '#ECFDF5',
     borderWidth: 1,
-    borderColor: '#BFDBFE',
-    backgroundColor: '#EFF6FF',
+    borderColor: '#6EE7B7',
+    borderRadius: 12,
+    padding: 14,
+    gap: 12,
+  },
+  publishConfirmIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    backgroundColor: '#D1FAE5',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  publishConfirmTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 14,
+    color: '#065F46',
+  },
+  publishConfirmText: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 13,
+    color: '#064E3B',
+    marginTop: 2,
+    lineHeight: 19,
+  },
+  publishConfirmActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 8,
+  },
+  cancelBtn: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 9,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    justifyContent: 'center',
+  },
+  cancelBtnText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#475569',
+  },
+  confirmPublishBtn: {
+    height: 36,
+    paddingHorizontal: 16,
+    borderRadius: 9,
+    backgroundColor: '#00854D',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  exportBtnText: {
+  confirmPublishBtnText: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: ui.colors.primary,
+    fontSize: 13,
+    color: '#FFFFFF',
   },
-  clearBtn: {
-    height: 34,
-    paddingHorizontal: 10,
-    borderRadius: 9,
+  leaderChangeStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#ECFDF5',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#A7F3D0',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+  },
+  leaderChangeText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: '#065F46',
+    flex: 1,
+  },
+  scoreboardCard: {
+    borderWidth: 1,
+    borderColor: '#E6E9EF',
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    overflow: 'hidden',
+  },
+  scoreboardHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     backgroundColor: '#F8FAFC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E6E9EF',
+  },
+  scoreboardTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 14,
+    color: '#1E2433',
+  },
+  scoreboardMeta: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12,
+    color: '#5C667A',
+  },
+  emptyBoard: {
+    alignItems: 'center',
+    paddingVertical: 28,
+    paddingHorizontal: 18,
+    gap: 6,
+  },
+  emptyBoardTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 14,
+    color: '#1E2433',
+  },
+  emptyBoardSub: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 13,
+    color: '#5C667A',
+    textAlign: 'center',
+    maxWidth: 400,
+    lineHeight: 19,
+  },
+  tableHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E6E9EF',
+    backgroundColor: '#FFFFFF',
+  },
+  th: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11,
+    color: '#64748B',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  tabularNum: {
+    fontVariant: ['tabular-nums'],
+  },
+  teamRowWrap: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+  },
+  teamRowGained: {
+    backgroundColor: '#F4FBF7',
+  },
+  teamRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 6,
+  },
+  teamRowMobile: {
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 6,
+  },
+  mobileScoreTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  mobileScoreBottom: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  mobileScoreSub: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12,
+    color: '#5C667A',
+  },
+  rankCol: {
+    width: 66,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
   },
-  clearBtnText: {
+  rankNum: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: '#475569',
+    minWidth: 24,
+  },
+  rankNumFirst: {
+    color: '#B45309',
+  },
+  upPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: '#D1FAE5',
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
+  upPillText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 10,
+    color: '#00854D',
+  },
+  downPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: '#FFE4E6',
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
+  downPillText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 10,
+    color: '#BE123C',
+  },
+  newPill: {
+    backgroundColor: '#DBEAFE',
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+  },
+  newPillText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 9,
+    color: '#0073EA',
+  },
+  teamNameCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  teamName: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 14,
+    color: '#1E2433',
+  },
+  expandHintRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 1,
+  },
+  expandHintText: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 11,
+    color: '#00854D',
+  },
+  currentPtsCell: {
+    width: 68,
+    textAlign: 'right',
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 13,
+    color: '#5C667A',
+  },
+  addedCol: {
+    width: 70,
+    alignItems: 'flex-end',
+  },
+  addedPill: {
+    backgroundColor: '#D1FAE5',
+    borderRadius: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  addedPillText: {
     fontFamily: 'Outfit_700Bold',
     fontSize: 12,
-    color: '#64748B',
+    color: '#00854D',
   },
-  disabledBtn: {
-    opacity: 0.45,
+  noGainText: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 13,
+    color: '#94A3B8',
+  },
+  projectedPtsCell: {
+    width: 78,
+    textAlign: 'right',
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 15,
+    color: '#1E2433',
+  },
+  projectedPtsCellHighlight: {
+    color: '#00854D',
+  },
+  breakdownDrawer: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    gap: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  breakdownRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  breakdownProgram: {
+    flex: 1.1,
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#1E2433',
+  },
+  breakdownDetail: {
+    flex: 1.1,
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12,
+    color: '#5C667A',
+  },
+  breakdownPts: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#00854D',
+  },
+  programsSection: {
+    gap: 10,
+  },
+  programsHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  sectionHeading: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 14,
+    color: '#1E2433',
+  },
+  quietBtn: {
+    height: 32,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  quietBtnText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#475569',
   },
   confirmStrip: {
     backgroundColor: '#FFFBEB',
@@ -588,285 +1078,77 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 200,
   },
-  confirmCancelBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-  },
-  confirmCancelText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: '#475569',
-  },
-  confirmProceedBtn: {
+  warnProceedBtn: {
+    height: 36,
     paddingHorizontal: 12,
-    paddingVertical: 6,
     borderRadius: 8,
     backgroundColor: '#B45309',
+    justifyContent: 'center',
   },
-  confirmProceedText: {
+  warnProceedText: {
     fontFamily: 'Outfit_700Bold',
     fontSize: 12,
     color: '#FFFFFF',
   },
-  emptyCard: {
-    alignItems: 'center',
-    paddingVertical: 34,
-    paddingHorizontal: 20,
+  emptyTallyHint: {
     backgroundColor: '#F8FAFC',
-    borderRadius: 12,
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: '#CBD5E1',
-    gap: 8,
-  },
-  emptyIconBox: {
-    width: 48,
-    height: 48,
     borderRadius: 12,
-    backgroundColor: '#CCFBF1',
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: 16,
   },
-  emptyTitle: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 15,
-    color: '#181B34',
-    textAlign: 'center',
-  },
-  emptySub: {
+  emptyTallyHintText: {
     fontFamily: 'Outfit_400Regular',
     fontSize: 13,
-    color: '#64748B',
+    color: '#5C667A',
+    lineHeight: 20,
     textAlign: 'center',
-    maxWidth: 420,
-    lineHeight: 19,
-  },
-  standingsCard: {
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 12,
-    backgroundColor: '#FBFCFE',
-    overflow: 'hidden',
-  },
-  standingsHeader: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: '#F8FAFC',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-  },
-  cardHeading: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 13,
-    color: '#181B34',
-  },
-  standingsMeta: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: '#0F766E',
-  },
-  tableHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
-    backgroundColor: '#FFFFFF',
-  },
-  th: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 11,
-    color: '#64748B',
-    textTransform: 'uppercase',
-  },
-  unitRowWrap: {
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  unitRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: '#FFFFFF',
-  },
-  rankCell: {
-    width: 34,
-    marginRight: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    backgroundColor: '#F1F5F9',
-    alignItems: 'center',
-  },
-  rankCellGold: {
-    backgroundColor: '#FEF3C7',
-  },
-  rankText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: '#475569',
-  },
-  rankTextGold: {
-    color: '#B45309',
-  },
-  unitName: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 13,
-    color: '#181B34',
-  },
-  podiumCell: {
-    width: 76,
-    textAlign: 'center',
-    fontFamily: 'Outfit_400Regular',
-    fontSize: 12,
-    color: '#64748B',
-  },
-  itemsCell: {
-    width: 58,
-    textAlign: 'center',
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: '#334155',
-  },
-  pointsCell: {
-    width: 72,
-    textAlign: 'right',
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 14,
-    color: ui.colors.primary,
-  },
-  unitAuditTrail: {
-    backgroundColor: '#F8FAFC',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    gap: 5,
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-  },
-  auditRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  auditProgram: {
-    flex: 1.2,
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: '#1E293B',
-  },
-  auditDetail: {
-    flex: 1,
-    fontFamily: 'Outfit_400Regular',
-    fontSize: 11,
-    color: '#64748B',
-  },
-  auditPts: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: '#0F766E',
-  },
-  filterStrip: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  filterChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
-  },
-  filterChipActive: {
-    borderColor: '#0F766E',
-    backgroundColor: '#0F766E',
-  },
-  filterChipText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: '#475569',
-  },
-  filterChipTextActive: {
-    color: '#FFFFFF',
   },
   programCard: {
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#E6E9EF',
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
-    padding: 12,
+    padding: 14,
     gap: 10,
   },
   programTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
+    justifyContent: 'space-between',
     gap: 10,
-  },
-  orderPill: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  orderPillText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: ui.colors.primary,
-  },
-  programTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  codeTag: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: 5,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  codeTagText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 11,
-    color: '#334155',
   },
   programName: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 14,
-    color: '#181B34',
-    flex: 1,
+    fontSize: 15,
+    color: '#1E2433',
   },
   programMeta: {
     fontFamily: 'Outfit_400Regular',
     fontSize: 12,
-    color: '#64748B',
+    color: '#5C667A',
     marginTop: 2,
   },
-  statusBadge: {
-    borderRadius: 8,
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  statusBadgeText: {
+  programPtsStrong: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 11,
+    color: '#00854D',
   },
-  auditAlertBox: {
+  singlePublishBtn: {
+    height: 34,
+    paddingHorizontal: 13,
+    borderRadius: 9,
+    backgroundColor: '#00854D',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  singlePublishText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#FFFFFF',
+  },
+  checkAlert: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
@@ -877,110 +1159,46 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
   },
-  auditAlertText: {
+  checkAlertText: {
     fontFamily: 'Outfit_400Regular',
     fontSize: 12,
     color: '#92400E',
     flex: 1,
   },
-  winnerStrip: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6,
+  winnerListCompact: {
+    gap: 4,
+    paddingLeft: 2,
   },
-  winnerTag: {
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 7,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    maxWidth: '100%',
-  },
-  winnerTagText: {
+  winnerLine: {
     fontFamily: 'Outfit_400Regular',
-    fontSize: 12,
+    fontSize: 12.5,
     color: '#334155',
   },
-  moreText: {
+  winnerRankStrong: {
+    fontFamily: 'Outfit_700Bold',
+    color: '#1E2433',
+  },
+  winnerPtsStrong: {
+    fontFamily: 'Outfit_700Bold',
+    color: ui.colors.primary,
+  },
+  moreLine: {
     fontFamily: 'Outfit_700Bold',
     fontSize: 11,
     color: '#64748B',
+    marginTop: 2,
   },
-  actionRow: {
+  cardFooter: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    paddingTop: 6,
+    paddingTop: 8,
     borderTopWidth: 1,
     borderTopColor: '#F1F5F9',
   },
-  reconcileBtns: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6,
-  },
-  verifyBtn: {
-    height: 32,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#86EFAC',
-    backgroundColor: '#ECFDF5',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  verifyBtnActive: {
-    backgroundColor: '#15803D',
-    borderColor: '#15803D',
-  },
-  verifyBtnText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: '#15803D',
-  },
-  flagBtn: {
-    height: 32,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    backgroundColor: '#FEF2F2',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  flagBtnActive: {
-    backgroundColor: '#B91C1C',
-    borderColor: '#B91C1C',
-  },
-  flagBtnText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: '#B91C1C',
-  },
-  ghostBtn: {
-    height: 32,
-    paddingHorizontal: 9,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  ghostBtnText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: '#475569',
-  },
-  returnBtn: {
+  removeBtn: {
     height: 32,
     paddingHorizontal: 10,
     borderRadius: 8,
@@ -991,20 +1209,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
   },
-  returnBtnText: {
+  removeBtnText: {
     fontFamily: 'Outfit_700Bold',
     fontSize: 12,
     color: '#475569',
   },
-  expandedDrawer: {
+  expandedTable: {
     backgroundColor: '#F8FAFC',
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#E2E8F0',
     padding: 10,
-    gap: 6,
+    gap: 5,
   },
-  detailTableHead: {
+  detailHead: {
     flexDirection: 'row',
     paddingBottom: 5,
     borderBottomWidth: 1,
@@ -1025,38 +1243,6 @@ const styles = StyleSheet.create({
   dtd: {
     fontFamily: 'Outfit_400Regular',
     fontSize: 12,
-    color: '#1E293B',
-  },
-  noteRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 6,
-  },
-  noteInput: {
-    flex: 1,
-    height: 36,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 10,
-    fontFamily: 'Outfit_400Regular',
-    fontSize: 12,
-    color: '#181B34',
-  },
-  saveNoteBtn: {
-    height: 36,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: ui.colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  saveNoteText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 12,
-    color: '#FFFFFF',
+    color: '#1E2433',
   },
 });

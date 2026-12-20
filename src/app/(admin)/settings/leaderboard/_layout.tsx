@@ -146,7 +146,7 @@ const Sidebar = ({
             style={[styles.navItem, activeItem === 'result-tally' && styles.navItemActive, compact && styles.navItemCompact]}
           >
             <ClipboardCheck size={20} color={ui.colors.onPrimary} />
-            {!compact && <Text style={activeItem === 'result-tally' ? styles.navTextActive : styles.navTextInactive}>Result Vault & Tally</Text>}
+            {!compact && <Text style={activeItem === 'result-tally' ? styles.navTextActive : styles.navTextInactive}>Result Tally &amp; Publish</Text>}
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -304,7 +304,7 @@ export default function LeaderboardLayout() {
 
   const pageTitle = useMemo(() => {
     if (activeItem === 'individual') return 'Individual Rankings';
-    if (activeItem === 'result-tally') return 'Result Vault & Tally';
+    if (activeItem === 'result-tally') return 'Result Tally & Publish';
     if (activeItem === 'item') return 'Item Results';
     if (activeItem === 'controls') return 'Leaderboard Controls';
     return 'Unit Rankings';
@@ -418,7 +418,7 @@ export default function LeaderboardLayout() {
                   <Text style={[styles.mobileNavText, activeItem === 'item' && styles.mobileNavTextActive]}>Item Results</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => router.push('/(admin)/settings/leaderboard/result-tally')} style={[styles.mobileNavTab, activeItem === 'result-tally' && styles.mobileNavTabActive]}>
-                  <Text style={[styles.mobileNavText, activeItem === 'result-tally' && styles.mobileNavTextActive]}>Result Vault & Tally</Text>
+                  <Text style={[styles.mobileNavText, activeItem === 'result-tally' && styles.mobileNavTextActive]}>Result Tally &amp; Publish</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => router.push('/(admin)/settings/leaderboard/individual-rankings')} style={[styles.mobileNavTab, activeItem === 'individual' && styles.mobileNavTabActive]}>
                   <Text style={[styles.mobileNavText, activeItem === 'individual' && styles.mobileNavTextActive]}>Individual Rankings</Text>

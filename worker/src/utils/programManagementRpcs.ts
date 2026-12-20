@@ -1,6 +1,7 @@
 import type { AuthUser, D1DatabaseConnection } from '../types';
-import { hydrateRow } from '../routes/db';
+import { bumpPublicSnapshotRevision, hydrateRow } from '../routes/db';
 import { generateUuid } from './crypto';
+import { syncSingleItemResultsToTally } from './resultTallyRpcs';
 
 export class RpcHttpError extends Error {
   status: number;
@@ -803,11 +804,31 @@ export async function handleSaveProgramPaperResults(
       .run();
   }
 
+  let tallyRecord: Record<string, unknown> | null = null;
+  try {
+    tallyRecord = await syncSingleItemResultsToTally(
+      db,
+      tenantId,
+      festivalId,
+      itemId,
+      actor.id,
+      now,
+      publish ? 'published' : 'vault',
+    );
+  } catch {
+    // Best-effort auto-sync so saving program results never fails if tally sync encounters a transient issue
+  }
+
+  if (publish) {
+    await bumpPublicSnapshotRevision(db, tenantId, festivalId, now);
+  }
+
   return {
     ok: true,
     saved_count: savedRows.length,
     published: publish,
     schedule_id: scheduleId,
     results: savedRows,
+    tally_record: tallyRecord,
   };
 }

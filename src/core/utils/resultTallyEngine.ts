@@ -1,6 +1,6 @@
 import type { FestivalResult } from '../../services/resultVisibilityService';
 
-export type WorkflowStage = 'vault' | 'active_tally';
+export type WorkflowStage = 'vault' | 'active_tally' | 'published';
 export type ReconciliationStatus = 'pending' | 'verified' | 'flagged';
 export type SourceType = 'manual' | 'bulk_import' | 'festival_results';
 
@@ -108,6 +108,46 @@ export interface ActiveTallyComputation {
   unitStandings: UnitTallyRow[];
   summary: ActiveTallySummary;
   issuesByProgramId: Record<string, ProgramAuditIssue[]>;
+}
+
+export interface PublicBaselineTeam {
+  organisation_id?: string | null;
+  organisation_name: string;
+  total_points: number;
+  first_place_count?: number;
+  second_place_count?: number;
+  third_place_count?: number;
+  result_count?: number;
+}
+
+export interface ProjectedTeamRow {
+  organisation_id: string | null;
+  organisation_name: string;
+  current_points: number;
+  current_rank: number | null;
+  added_points: number;
+  projected_points: number;
+  projected_rank: number;
+  /** Positive means the team climbed ranks (e.g. +1 = #2 -> #1), negative means dropped */
+  rank_delta: number;
+  is_new_to_board: boolean;
+  added_program_count: number;
+  first_count: number;
+  second_count: number;
+  third_count: number;
+  contributions: UnitContributionItem[];
+}
+
+export interface ProjectedScoreboardResult {
+  rows: ProjectedTeamRow[];
+  total_current_points: number;
+  total_added_points: number;
+  total_projected_points: number;
+  programs_in_tally: number;
+  teams_gaining_points: number;
+  leader_changed: boolean;
+  current_leader: ProjectedTeamRow | null;
+  projected_leader: ProjectedTeamRow | null;
 }
 
 export interface StagedProgramFilterOptions {
@@ -440,6 +480,237 @@ export function computeActiveTally(programs: StagedProgramResult[]): ActiveTally
     },
     issuesByProgramId,
   };
+}
+
+function roundPoints(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Merges already-published public team points with the programs currently selected
+ * in the Tally Area so coordinators see each team's Current Points, +New Points,
+ * Projected New Total, and Rank Movement in real time before publishing.
+ */
+export function computeProjectedTeamStandings(
+  baselineTeams: PublicBaselineTeam[],
+  programs: StagedProgramResult[],
+): ProjectedScoreboardResult {
+  const activePrograms = programs.filter((p) => p.workflow_stage === 'active_tally');
+
+  // 1. Normalize & rank baseline published teams
+  const normalizedBaseline = (baselineTeams ?? [])
+    .filter((t) => String(t?.organisation_name ?? '').trim().length > 0)
+    .map((t) => ({
+      organisation_id: t.organisation_id ? String(t.organisation_id) : null,
+      organisation_name: String(t.organisation_name).trim(),
+      current_points: roundPoints(Math.max(0, sanitizeNumber(t.total_points, 0))),
+      first_count: Math.max(0, Math.floor(sanitizeNumber(t.first_place_count, 0))),
+      second_count: Math.max(0, Math.floor(sanitizeNumber(t.second_place_count, 0))),
+      third_count: Math.max(0, Math.floor(sanitizeNumber(t.third_place_count, 0))),
+    }))
+    .sort((a, b) => {
+      if (b.current_points !== a.current_points) return b.current_points - a.current_points;
+      if (b.first_count !== a.first_count) return b.first_count - a.first_count;
+      if (b.second_count !== a.second_count) return b.second_count - a.second_count;
+      if (b.third_count !== a.third_count) return b.third_count - a.third_count;
+      return a.organisation_name.localeCompare(b.organisation_name);
+    });
+
+  interface WorkingTeam {
+    organisation_id: string | null;
+    organisation_name: string;
+    current_points: number;
+    current_rank: number | null;
+    added_points: number;
+    programIds: Set<string>;
+    first_count: number;
+    second_count: number;
+    third_count: number;
+    contributions: UnitContributionItem[];
+  }
+
+  const byKey = new Map<string, WorkingTeam>();
+  const idToKey = new Map<string, string>();
+
+  let prevBasePts: number | null = null;
+  let baseRank = 0;
+  for (let i = 0; i < normalizedBaseline.length; i++) {
+    const t = normalizedBaseline[i];
+    if (prevBasePts === null || t.current_points !== prevBasePts) {
+      baseRank = i + 1;
+      prevBasePts = t.current_points;
+    }
+    const key = t.organisation_name.toLowerCase();
+    const bucket: WorkingTeam = {
+      organisation_id: t.organisation_id,
+      organisation_name: t.organisation_name,
+      current_points: t.current_points,
+      current_rank: baseRank,
+      added_points: 0,
+      programIds: new Set<string>(),
+      first_count: t.first_count,
+      second_count: t.second_count,
+      third_count: t.third_count,
+      contributions: [],
+    };
+    byKey.set(key, bucket);
+    if (t.organisation_id) {
+      idToKey.set(t.organisation_id, key);
+    }
+  }
+
+  // 2. Apply points from programs currently in the Tally Area
+  let totalAddedPoints = 0;
+  for (const program of activePrograms) {
+    const entries = Array.isArray(program.entries_json) ? program.entries_json : [];
+    for (const entry of entries) {
+      const pts = roundPoints(Math.max(0, sanitizeNumber(entry.points, 0)));
+      const orgName = String(entry.organisation_name ?? '').trim() || 'Unassigned Team';
+      const orgId = entry.organisation_id ? String(entry.organisation_id) : null;
+      const existingKey = (orgId && idToKey.get(orgId)) || orgName.toLowerCase();
+
+      let bucket = byKey.get(existingKey);
+      if (!bucket) {
+        bucket = {
+          organisation_id: orgId,
+          organisation_name: orgName,
+          current_points: 0,
+          current_rank: null,
+          added_points: 0,
+          programIds: new Set<string>(),
+          first_count: 0,
+          second_count: 0,
+          third_count: 0,
+          contributions: [],
+        };
+        byKey.set(existingKey, bucket);
+        if (orgId) idToKey.set(orgId, existingKey);
+      }
+
+      bucket.added_points = roundPoints(bucket.added_points + pts);
+      totalAddedPoints = roundPoints(totalAddedPoints + pts);
+      bucket.programIds.add(program.id);
+      if (entry.rank === 1) bucket.first_count += 1;
+      else if (entry.rank === 2) bucket.second_count += 1;
+      else if (entry.rank === 3) bucket.third_count += 1;
+
+      bucket.contributions.push({
+        staged_id: program.id,
+        item_code: program.item_code || '',
+        item_name: program.item_name,
+        category_name: program.category_name || 'General',
+        rank: entry.rank,
+        participant_name: entry.participant_name || orgName,
+        grade: entry.grade?.trim().toUpperCase() || '-',
+        points: pts,
+        reconciliation_status: program.reconciliation_status,
+      });
+    }
+  }
+
+  // 3. Rank projected standings
+  const sorted = Array.from(byKey.values()).sort((a, b) => {
+    const aProj = roundPoints(a.current_points + a.added_points);
+    const bProj = roundPoints(b.current_points + b.added_points);
+    if (bProj !== aProj) return bProj - aProj;
+    if (b.first_count !== a.first_count) return b.first_count - a.first_count;
+    if (b.second_count !== a.second_count) return b.second_count - a.second_count;
+    if (b.third_count !== a.third_count) return b.third_count - a.third_count;
+    return a.organisation_name.localeCompare(b.organisation_name);
+  });
+
+  const rows: ProjectedTeamRow[] = [];
+  let prevProjPts: number | null = null;
+  let projRank = 0;
+
+  for (let i = 0; i < sorted.length; i++) {
+    const team = sorted[i];
+    const projectedPoints = roundPoints(team.current_points + team.added_points);
+    if (prevProjPts === null || projectedPoints !== prevProjPts) {
+      projRank = i + 1;
+      prevProjPts = projectedPoints;
+    }
+    const rankDelta = team.current_rank !== null ? team.current_rank - projRank : 0;
+    rows.push({
+      organisation_id: team.organisation_id,
+      organisation_name: team.organisation_name,
+      current_points: team.current_points,
+      current_rank: team.current_rank,
+      added_points: team.added_points,
+      projected_points: projectedPoints,
+      projected_rank: projRank,
+      rank_delta: rankDelta,
+      is_new_to_board: team.current_rank === null,
+      added_program_count: team.programIds.size,
+      first_count: team.first_count,
+      second_count: team.second_count,
+      third_count: team.third_count,
+      contributions: team.contributions.sort(
+        (a, b) => b.points - a.points || a.item_name.localeCompare(b.item_name),
+      ),
+    });
+  }
+
+  const totalCurrentPoints = roundPoints(
+    rows.reduce((sum, r) => sum + r.current_points, 0),
+  );
+  const totalProjectedPoints = roundPoints(totalCurrentPoints + totalAddedPoints);
+  const currentLeader =
+    rows.find((r) => r.current_rank === 1) ?? null;
+  const projectedLeader = rows[0] ?? null;
+  const leaderChanged = Boolean(
+    activePrograms.length > 0 &&
+      currentLeader &&
+      projectedLeader &&
+      currentLeader.organisation_name.toLowerCase() !==
+        projectedLeader.organisation_name.toLowerCase(),
+  );
+
+  return {
+    rows,
+    total_current_points: totalCurrentPoints,
+    total_added_points: totalAddedPoints,
+    total_projected_points: totalProjectedPoints,
+    programs_in_tally: activePrograms.length,
+    teams_gaining_points: rows.filter((r) => r.added_points > 0).length,
+    leader_changed: leaderChanged,
+    current_leader: currentLeader,
+    projected_leader: projectedLeader,
+  };
+}
+
+/**
+ * Generates a plain-English confirmation message showing coordinators the exact
+ * scoreboard impact right before publishing one or multiple programs to the public.
+ */
+export function buildPublishConfirmationSummary(
+  programsToPublish: StagedProgramResult[],
+  baselineTeams: PublicBaselineTeam[],
+): string {
+  if (programsToPublish.length === 0) {
+    return 'Select at least one program to publish to the public leaderboard.';
+  }
+
+  const simulated = computeProjectedTeamStandings(
+    baselineTeams,
+    programsToPublish.map((p) => ({ ...p, workflow_stage: 'active_tally' })),
+  );
+
+  const label =
+    programsToPublish.length === 1
+      ? `"${programsToPublish[0].item_name}"`
+      : `${programsToPublish.length} programs`;
+  const ptsText = simulated.total_added_points > 0 ? ` (+${simulated.total_added_points} pts)` : '';
+  const leader = simulated.projected_leader;
+
+  if (leader) {
+    if (simulated.leader_changed) {
+      return `Publishing ${label}${ptsText} will move ${leader.organisation_name} into #1 with ${leader.projected_points} pts and make results live on the Public Leaderboard.`;
+    }
+    return `Publishing ${label}${ptsText} will update ${leader.organisation_name} at #1 (${leader.projected_points} pts) and make results live on the Public Leaderboard.`;
+  }
+
+  return `Publishing ${label}${ptsText} will make these results visible immediately on the Public Leaderboard.`;
 }
 
 export function filterStagedPrograms(

@@ -9,20 +9,20 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
-  Archive,
   ArrowRight,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  ClipboardCheck,
   Edit3,
-  FileSpreadsheet,
-  Layers,
+  FolderOpen,
+  Globe,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Trash2,
   Trophy,
@@ -30,14 +30,16 @@ import {
 } from 'lucide-react-native';
 import { ui } from '@/constants/designSystem';
 import { apiClient } from '@/core/config/apiClient';
+import { useAdminLeaderboard } from '@/core/hooks/useAdminLeaderboard';
 import { useFestival } from '@/core/hooks/useFestival';
 import { useResultVisibility } from '@/core/hooks/useResultVisibility';
 import { useAuthStore } from '@/core/store/authStore';
 import {
   buildReconciliationCsv,
   computeActiveTally,
+  computeProjectedTeamStandings,
   filterStagedPrograms,
-  type ReconciliationStatus,
+  type PublicBaselineTeam,
   type StagedProgramDraft,
   type StagedProgramResult,
 } from '@/core/utils/resultTallyEngine';
@@ -50,9 +52,18 @@ import {
 } from '@/components/leaderboard/PreSaveResultsModal';
 import { ActiveTallyPanel } from '@/components/leaderboard/ActiveTallyPanel';
 
-type MobilePane = 'vault' | 'active';
+type MobilePane = 'saved' | 'tally';
+type LeftListTab = 'waiting' | 'published';
 
-export default function ResultVaultAndTallyScreen() {
+function getSourceLabel(program: StagedProgramResult): string {
+  if (program.source_type === 'festival_results') return 'From Programs';
+  if (program.batch_label) return program.batch_label;
+  if (program.source_type === 'bulk_import') return 'Imported Sheet';
+  return 'Added Manually';
+}
+
+export default function ResultTallyAndPublishScreen() {
+  const router = useRouter();
   const { width } = useWindowDimensions();
   const isSplitDesktop = width >= 1080;
   const queryClient = useQueryClient();
@@ -62,34 +73,46 @@ export default function ResultVaultAndTallyScreen() {
   const festivalId = activeFestival?.id ?? '';
 
   // UI state
-  const [mobilePane, setMobilePane] = useState<MobilePane>('vault');
-  const [vaultSearch, setVaultSearch] = useState('');
-  const [vaultCategory, setVaultCategory] = useState('ALL');
-  const [expandedVaultId, setExpandedVaultId] = useState<string | null>(null);
+  const [mobilePane, setMobilePane] = useState<MobilePane>('saved');
+  const [leftTab, setLeftTab] = useState<LeftListTab>('waiting');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
-  const [activeStatusFilter, setActiveStatusFilter] = useState<ReconciliationStatus | 'all'>('all');
+  const [pendingUnpublishId, setPendingUnpublishId] = useState<string | null>(null);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [modalTab, setModalTab] = useState<PreSaveModalTab>('single');
   const [editingProgram, setEditingProgram] = useState<StagedProgramResult | null>(null);
   const [savingModal, setSavingModal] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
   const [feedbackBanner, setFeedbackBanner] = useState<{
     tone: 'success' | 'error';
     message: string;
     undoProgramId?: string;
-    undoAction?: 'return_to_vault' | 'move_to_tally';
+    undoAction?: 'return_to_waiting' | 'move_to_tally';
   } | null>(null);
 
   const queryKey = ['staged-program-results', tenant_id, festivalId];
 
+  // Auto-sync uploaded/judged festival results into the Tally Area on load
   const stagedQuery = useQuery({
     queryKey,
     enabled: Boolean(tenant_id && festivalId),
-    queryFn: () => resultTallyService.listStagedResults(tenant_id!, festivalId),
+    queryFn: async () => {
+      const synced = await resultTallyService.syncFestivalResults(tenant_id!, festivalId);
+      return synced.programs;
+    },
   });
 
-  // Load festival items for optional linking inside Single Pre-Save modal
+  // Live published public team standings (baseline for projected totals & rank deltas)
+  const adminLeaderboardQuery = useAdminLeaderboard(
+    festivalId ? tenant_id : null,
+    festivalId || undefined,
+  );
+
+  // Load festival items for optional manual entry linking
   const festivalItemsQuery = useQuery({
     queryKey: ['result-tally-items', tenant_id, festivalId],
     enabled: Boolean(tenant_id && festivalId),
@@ -115,7 +138,7 @@ export default function ResultVaultAndTallyScreen() {
     },
   });
 
-  // Load festival teams/organisations for quick-pick unit chips
+  // Load festival teams/organisations for quick-pick chips in manual modal
   const orgsQuery = useQuery({
     queryKey: ['result-tally-orgs', tenant_id, festivalId],
     enabled: Boolean(tenant_id && festivalId),
@@ -126,11 +149,12 @@ export default function ResultVaultAndTallyScreen() {
         .eq('tenant_id', tenant_id!)
         .order('name', { ascending: true });
       const rows = Array.isArray(data) ? data : [];
-      return rows.map((o: any) => ({ id: String(o.id), name: String(o.name || '') })).filter((o) => o.name);
+      return rows
+        .map((o: any) => ({ id: String(o.id), name: String(o.name || '') }))
+        .filter((o) => o.name);
     },
   });
 
-  // Load existing festival results for "Pull Festival Results" tab
   const { results: festivalResults = [] } = useResultVisibility(
     festivalId ? tenant_id : null,
     festivalId || undefined,
@@ -138,7 +162,7 @@ export default function ResultVaultAndTallyScreen() {
 
   const allPrograms = stagedQuery.data ?? [];
 
-  const vaultProgramsAll = useMemo(
+  const waitingProgramsAll = useMemo(
     () => allPrograms.filter((p) => p.workflow_stage === 'vault'),
     [allPrograms],
   );
@@ -151,31 +175,58 @@ export default function ResultVaultAndTallyScreen() {
     [allPrograms],
   );
 
-  const vaultCategories = useMemo(() => {
+  const publishedProgramsAll = useMemo(
+    () => allPrograms.filter((p) => p.workflow_stage === 'published'),
+    [allPrograms],
+  );
+
+  const leftListSource = leftTab === 'waiting' ? waitingProgramsAll : publishedProgramsAll;
+
+  const categories = useMemo(() => {
     const set = new Set<string>();
-    for (const p of vaultProgramsAll) {
+    for (const p of leftListSource) {
       if (p.category_name) set.add(p.category_name);
     }
     return ['ALL', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
-  }, [vaultProgramsAll]);
+  }, [leftListSource]);
 
-  const filteredVaultPrograms = useMemo(
+  const filteredLeftPrograms = useMemo(
     () =>
       filterStagedPrograms(allPrograms, {
-        stage: 'vault',
-        search: vaultSearch,
-        category: vaultCategory,
+        stage: leftTab === 'waiting' ? 'vault' : 'published',
+        search: searchQuery,
+        category: selectedCategory,
       }),
-    [allPrograms, vaultSearch, vaultCategory],
+    [allPrograms, leftTab, searchQuery, selectedCategory],
   );
+
+  const baselineTeams = useMemo<PublicBaselineTeam[]>(() => {
+    const rows = adminLeaderboardQuery.data ?? [];
+    return rows.map((row) => ({
+      organisation_id: row.organisation_id ?? null,
+      organisation_name: row.organisation_name,
+      total_points: row.total_points,
+      first_place_count: row.first_place_count,
+      second_place_count: row.second_place_count,
+      third_place_count: row.third_place_count,
+      result_count: row.result_count,
+    }));
+  }, [adminLeaderboardQuery.data]);
 
   const activeTally = useMemo(() => computeActiveTally(allPrograms), [allPrograms]);
 
-  const existingItemNames = useMemo(() => {
-    return new Set(allPrograms.map((p) => p.item_name.trim().toLowerCase()));
-  }, [allPrograms]);
+  const projectedScoreboard = useMemo(
+    () => computeProjectedTeamStandings(baselineTeams, allPrograms),
+    [baselineTeams, allPrograms],
+  );
 
-  const leadingUnit = activeTally.unitStandings[0] ?? null;
+  const existingItemNames = useMemo(
+    () => new Set(allPrograms.map((p) => p.item_name.trim().toLowerCase())),
+    [allPrograms],
+  );
+
+  const activeStep: 1 | 2 | 3 =
+    activePrograms.length > 0 ? 3 : waitingProgramsAll.length > 0 ? 1 : 2;
 
   const openModal = (tab: PreSaveModalTab, editTarget: StagedProgramResult | null = null) => {
     setEditingProgram(editTarget);
@@ -183,13 +234,21 @@ export default function ResultVaultAndTallyScreen() {
     setModalVisible(true);
   };
 
-  const refreshList = async () => {
-    await queryClient.invalidateQueries({ queryKey });
+  const invalidateAllResultCaches = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey }),
+      queryClient.invalidateQueries({ queryKey: ['admin-leaderboard'] }),
+      queryClient.invalidateQueries({ queryKey: ['public-leaderboard'] }),
+      queryClient.invalidateQueries({ queryKey: ['leaderboard'] }),
+      queryClient.invalidateQueries({ queryKey: ['festival-results'] }),
+      queryClient.invalidateQueries({ queryKey: ['results'] }),
+      queryClient.invalidateQueries({ queryKey: ['schedules'] }),
+    ]);
   };
 
   const handleSaveBatch = async (drafts: StagedProgramDraft[]) => {
     if (!tenant_id || !festivalId) {
-      throw new Error('Select an active festival before pre-saving results.');
+      throw new Error('Select an active festival first.');
     }
     setSavingModal(true);
     try {
@@ -199,10 +258,11 @@ export default function ResultVaultAndTallyScreen() {
         drafts,
         user?.id ?? null,
       );
-      await refreshList();
+      await queryClient.invalidateQueries({ queryKey });
+      setLeftTab('waiting');
       setFeedbackBanner({
         tone: 'success',
-        message: `Pre-saved ${inserted.length} ${inserted.length === 1 ? 'program result' : 'program results'} to the Vault.`,
+        message: `Saved ${inserted.length} ${inserted.length === 1 ? 'program result' : 'program results'}. Click "+ Add to Tally" to check team points.`,
       });
     } finally {
       setSavingModal(false);
@@ -213,104 +273,125 @@ export default function ResultVaultAndTallyScreen() {
     setSavingModal(true);
     try {
       await resultTallyService.updateProgramResult(id, draft);
-      await refreshList();
+      await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Updated "${draft.item_name}" and recalculated totals.`,
+        message: `Updated "${draft.item_name}" and refreshed team points.`,
       });
     } finally {
       setSavingModal(false);
     }
   };
 
-  const handleMoveToActiveTally = async (program: StagedProgramResult) => {
+  const handleAddToTally = async (program: StagedProgramResult) => {
     setBusyId(program.id);
     try {
       const maxOrder = activePrograms.reduce((max, p) => Math.max(max, p.tally_order || 0), 0);
       await resultTallyService.moveToActiveTally(program.id, maxOrder + 1);
-      await refreshList();
+      await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Added "${program.item_name}" to Active Tally & Reconciliation.`,
+        message: `Added "${program.item_name}" (+${program.total_points} pts) to the Live Team Points preview.`,
         undoProgramId: program.id,
-        undoAction: 'return_to_vault',
+        undoAction: 'return_to_waiting',
       });
     } catch (err: any) {
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not move program to Active Tally.',
+        message: err?.message || 'Could not add program to tally.',
       });
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleReturnToVault = async (program: StagedProgramResult) => {
+  const handleReturnToWaiting = async (program: StagedProgramResult) => {
     setBusyId(program.id);
     try {
       await resultTallyService.returnToVault(program.id);
-      await refreshList();
+      await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Returned "${program.item_name}" back to the Pre-Saved Vault.`,
+        message: `Moved "${program.item_name}" back to Waiting. Team points updated.`,
         undoProgramId: program.id,
         undoAction: 'move_to_tally',
       });
     } catch (err: any) {
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not return program to Vault.',
+        message: err?.message || 'Could not remove program from tally.',
       });
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleReturnAllToVault = async () => {
+  const handleReturnAllToWaiting = async () => {
     if (activePrograms.length === 0) return;
     setBusyId('__all__');
     try {
       for (const prog of activePrograms) {
         await resultTallyService.returnToVault(prog.id);
       }
-      await refreshList();
+      await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Returned all ${activePrograms.length} programs to the Pre-Saved Vault.`,
+        message: `Moved all ${activePrograms.length} programs back to Waiting.`,
       });
     } catch (err: any) {
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not return all programs.',
+        message: err?.message || 'Could not move programs back.',
       });
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleUpdateReconciliation = async (
-    program: StagedProgramResult,
-    payload: { reconciliation_status?: ReconciliationStatus; reconciliation_notes?: string },
-  ) => {
-    setBusyId(program.id);
+  const handlePublishPrograms = async (programs: StagedProgramResult[]) => {
+    if (!festivalId || programs.length === 0) return;
+    setPublishing(true);
     try {
-      await resultTallyService.updateReconciliation(program.id, payload);
-      await refreshList();
-      if (payload.reconciliation_status) {
-        setFeedbackBanner({
-          tone: 'success',
-          message: `Marked "${program.item_name}" as ${payload.reconciliation_status}.`,
-        });
-      } else {
-        setFeedbackBanner({
-          tone: 'success',
-          message: `Saved reconciliation note for "${program.item_name}".`,
-        });
-      }
+      const ids = programs.map((p) => p.id);
+      const res = await resultTallyService.publishPrograms(festivalId, ids);
+      await invalidateAllResultCaches();
+      const label =
+        programs.length === 1
+          ? `"${programs[0].item_name}"`
+          : `${res.published_count} programs`;
+      const extraNote =
+        res.manual_only_count > 0 && res.published_results_count === 0
+          ? ' (Marked published in Tally history; enter results in Programs to also display individual certificates.)'
+          : ' Public Leaderboard and Public Results are now updated live.';
+      setFeedbackBanner({
+        tone: 'success',
+        message: `Published ${label} to the public!${extraNote}`,
+      });
     } catch (err: any) {
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not update reconciliation status.',
+        message: err?.message || 'Could not publish results. Please try again.',
+      });
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const handleUnpublishProgram = async (program: StagedProgramResult) => {
+    if (!festivalId) return;
+    setBusyId(program.id);
+    try {
+      await resultTallyService.unpublishProgram(festivalId, program.id);
+      setPendingUnpublishId(null);
+      await invalidateAllResultCaches();
+      setFeedbackBanner({
+        tone: 'success',
+        message: `Moved "${program.item_name}" back to private Tally. It is now hidden from the public leaderboard.`,
+      });
+    } catch (err: any) {
+      setFeedbackBanner({
+        tone: 'error',
+        message: err?.message || 'Could not move program back to tally.',
       });
     } finally {
       setBusyId(null);
@@ -322,15 +403,15 @@ export default function ResultVaultAndTallyScreen() {
     try {
       await resultTallyService.deleteStagedResult(program.id);
       setPendingDeleteId(null);
-      await refreshList();
+      await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Removed "${program.item_name}" from the Pre-Saved Vault.`,
+        message: `Deleted "${program.item_name}" from the Tally Area.`,
       });
     } catch (err: any) {
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not delete staged program result.',
+        message: err?.message || 'Could not delete saved program.',
       });
     } finally {
       setBusyId(null);
@@ -344,10 +425,10 @@ export default function ResultVaultAndTallyScreen() {
       setFeedbackBanner(null);
       return;
     }
-    if (feedbackBanner.undoAction === 'return_to_vault') {
-      await handleReturnToVault(target);
+    if (feedbackBanner.undoAction === 'return_to_waiting') {
+      await handleReturnToWaiting(target);
     } else {
-      await handleMoveToActiveTally(target);
+      await handleAddToTally(target);
     }
   };
 
@@ -359,69 +440,115 @@ export default function ResultVaultAndTallyScreen() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `active-tally-reconciliation-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.download = `team-tally-sheet-${new Date().toISOString().slice(0, 10)}.csv`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
       setFeedbackBanner({
         tone: 'success',
-        message: `Exported Reconciliation CSV for ${activePrograms.length} active programs.`,
+        message: `Downloaded tally sheet for ${activePrograms.length} programs.`,
       });
     }
   };
 
-  const renderVaultPane = () => (
-    <View style={styles.vaultContainer} testID="presaved-vault-section">
-      {/* Vault Header */}
-      <View style={styles.panelHeader}>
-        <View style={{ flex: 1 }}>
-          <View style={styles.titleRow}>
-            <Archive size={18} color={ui.colors.primary} />
-            <Text style={styles.panelTitle}>Pre-Saved Results Vault</Text>
-            <View style={styles.vaultBadge}>
-              <Text style={styles.vaultBadgeText}>{vaultProgramsAll.length}</Text>
-            </View>
-          </View>
-          <Text style={styles.panelSubtitle}>
-            Stored in advance. Pick individual program results one by one to move them into Active Tally.
+  const renderSavedPane = () => (
+    <View style={styles.leftCard} testID="presaved-vault-section">
+      {/* Header */}
+      <View style={styles.leftHeader}>
+        <View style={{ flex: 1, minWidth: 220 }}>
+          <Text style={styles.leftTitle}>Uploaded Program Results</Text>
+          <Text style={styles.leftSubtitle}>
+            Results saved in Programs appear here automatically so you can check team points first.
           </Text>
         </View>
-      </View>
-
-      {/* Search & Category Filter */}
-      <View style={styles.searchRow}>
-        <View style={styles.searchBox}>
-          <Search size={15} color="#64748B" />
-          <TextInput
-            accessibilityLabel="Search Pre-Saved Vault"
-            value={vaultSearch}
-            onChangeText={setVaultSearch}
-            placeholder="Search program, code, winner, unit, or batch..."
-            placeholderTextColor="#94A3B8"
-            style={styles.searchInput}
-          />
-          {!!vaultSearch && (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Clear vault search"
-              onPress={() => setVaultSearch('')}
-            >
-              <X size={14} color="#64748B" />
-            </TouchableOpacity>
-          )}
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Refresh uploaded program results"
+            onPress={() => void stagedQuery.refetch()}
+            style={styles.iconActionBtn}
+          >
+            <RefreshCw size={14} color="#475569" />
+          </TouchableOpacity>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Add Result Manually"
+            onPress={() => openModal('single')}
+            style={styles.manualAddBtn}
+          >
+            <Plus size={14} color={ui.colors.primary} />
+            <Text style={styles.manualAddBtnText}>Add Manually</Text>
+          </TouchableOpacity>
         </View>
       </View>
 
-      {vaultCategories.length > 1 && (
-        <View style={styles.categoryChips}>
-          {vaultCategories.map((cat) => {
-            const active = vaultCategory === cat;
+      {/* Waiting vs Published Switcher */}
+      <View style={styles.tabRow}>
+        <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: leftTab === 'waiting' }}
+          onPress={() => {
+            setLeftTab('waiting');
+            setSelectedCategory('ALL');
+          }}
+          style={[styles.tabBtn, leftTab === 'waiting' && styles.tabBtnActive]}
+          testID="tab-waiting-programs"
+        >
+          <Text style={[styles.tabText, leftTab === 'waiting' && styles.tabTextActive]}>
+            Waiting to Tally ({waitingProgramsAll.length})
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: leftTab === 'published' }}
+          onPress={() => {
+            setLeftTab('published');
+            setSelectedCategory('ALL');
+          }}
+          style={[styles.tabBtn, leftTab === 'published' && styles.tabBtnPublishedActive]}
+          testID="tab-published-programs"
+        >
+          <Globe size={13} color={leftTab === 'published' ? '#FFFFFF' : '#00854D'} />
+          <Text style={[styles.tabText, leftTab === 'published' && styles.tabTextActive]}>
+            Published ({publishedProgramsAll.length})
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Search Bar */}
+      <View style={styles.searchBox}>
+        <Search size={15} color="#64748B" />
+        <TextInput
+          accessibilityLabel="Search saved program results"
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder="Search program, winner, or team..."
+          placeholderTextColor="#94A3B8"
+          style={styles.searchInput}
+        />
+        {!!searchQuery && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            onPress={() => setSearchQuery('')}
+          >
+            <X size={14} color="#64748B" />
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Category Filter */}
+      {categories.length > 1 && (
+        <View style={styles.categoryRow}>
+          {categories.map((cat) => {
+            const active = selectedCategory === cat;
             return (
               <TouchableOpacity
                 key={cat}
                 accessibilityRole="button"
-                onPress={() => setVaultCategory(cat)}
+                onPress={() => setSelectedCategory(cat)}
                 style={[styles.catChip, active && styles.catChipActive]}
               >
                 <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
@@ -433,18 +560,18 @@ export default function ResultVaultAndTallyScreen() {
         </View>
       )}
 
-      {/* Vault List */}
+      {/* Program List */}
       {stagedQuery.isLoading ? (
         <View style={styles.loadingState}>
           <ActivityIndicator size="small" color={ui.colors.primary} />
-          <Text style={styles.loadingText}>Loading pre-saved program results...</Text>
+          <Text style={styles.loadingText}>Loading uploaded program results...</Text>
         </View>
       ) : stagedQuery.isError ? (
         <View style={styles.errorState}>
           <AlertTriangle size={20} color="#B91C1C" />
-          <Text style={styles.errorTitle}>Unable to load Pre-Saved Vault</Text>
+          <Text style={styles.errorTitle}>Could not load program results</Text>
           <Text style={styles.errorSub}>
-            {(stagedQuery.error as Error)?.message || 'Check your connection and retry.'}
+            {(stagedQuery.error as Error)?.message || 'Please check your connection and try again.'}
           </Text>
           <TouchableOpacity
             accessibilityRole="button"
@@ -452,114 +579,158 @@ export default function ResultVaultAndTallyScreen() {
             style={styles.retryBtn}
           >
             <RefreshCw size={14} color="#FFFFFF" />
-            <Text style={styles.retryBtnText}>Retry</Text>
+            <Text style={styles.retryBtnText}>Try Again</Text>
           </TouchableOpacity>
         </View>
-      ) : filteredVaultPrograms.length === 0 ? (
-        <View style={styles.emptyVaultCard}>
-          <Archive size={26} color={ui.colors.primary} />
+      ) : filteredLeftPrograms.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <FolderOpen size={24} color="#64748B" />
           <Text style={styles.emptyTitle}>
-            {vaultProgramsAll.length === 0
-              ? 'Your Pre-Saved Vault is empty'
-              : 'No pre-saved programs match this filter'}
+            {leftTab === 'waiting'
+              ? waitingProgramsAll.length === 0
+                ? 'No programs waiting to be tallied'
+                : 'No matching programs found'
+              : publishedProgramsAll.length === 0
+                ? 'No programs published yet'
+                : 'No published programs match your search'}
           </Text>
           <Text style={styles.emptySub}>
-            {vaultProgramsAll.length === 0
-              ? 'Pre-save program results individually, paste a full spreadsheet/CSV batch, or import existing festival results to stage them here.'
-              : 'Clear your search or category filter to view all saved programs.'}
+            {leftTab === 'waiting' && waitingProgramsAll.length === 0
+              ? 'Save results from Programs using "Save to Tally Area" and they will automatically appear right here.'
+              : leftTab === 'published' && publishedProgramsAll.length === 0
+                ? 'Once you add programs to the tally and click "Publish to Public", they will appear here.'
+                : 'Clear your search or switch category to view all programs.'}
           </Text>
-          {vaultProgramsAll.length === 0 && (
+          {leftTab === 'waiting' && waitingProgramsAll.length === 0 && (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
               <TouchableOpacity
                 accessibilityRole="button"
-                onPress={() => openModal('bulk')}
+                onPress={() => router.push('/(admin)/participants/programs' as any)}
                 style={styles.primaryCtaBtn}
               >
-                <FileSpreadsheet size={15} color="#FFFFFF" />
-                <Text style={styles.primaryCtaText}>Bulk Pre-Save (CSV / Paste)</Text>
+                <Text style={styles.primaryCtaText}>Go to Programs</Text>
+                <ArrowRight size={14} color="#FFFFFF" />
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
                 onPress={() => openModal('single')}
                 style={styles.secondaryCtaBtn}
               >
-                <Plus size={15} color={ui.colors.primary} />
-                <Text style={styles.secondaryCtaText}>Add Single Program</Text>
+                <Plus size={14} color={ui.colors.primary} />
+                <Text style={styles.secondaryCtaText}>Add Manually</Text>
               </TouchableOpacity>
             </View>
           )}
         </View>
       ) : (
         <View style={{ gap: 10 }}>
-          {filteredVaultPrograms.map((program) => {
-            const isExpanded = expandedVaultId === program.id;
+          {filteredLeftPrograms.map((program) => {
+            const isExpanded = expandedId === program.id;
             const isConfirmingDelete = pendingDeleteId === program.id;
-            const isBusy = busyId === program.id;
+            const isConfirmingUnpublish = pendingUnpublishId === program.id;
+            const isBusy = busyId === program.id || publishing;
+            const isPublished = program.workflow_stage === 'published';
 
             return (
-              <View key={program.id} style={styles.vaultCard} testID={`vault-program-${program.id}`}>
-                <View style={styles.vaultCardTop}>
-                  <View style={{ flex: 1 }}>
-                    <View style={styles.vaultTitleRow}>
-                      {!!program.item_code && (
-                        <View style={styles.codeBadge}>
-                          <Text style={styles.codeBadgeText}>{program.item_code}</Text>
-                        </View>
-                      )}
-                      <Text style={styles.vaultItemTitle} numberOfLines={2}>
-                        {program.item_name}
-                      </Text>
-                    </View>
-                    <Text style={styles.vaultMeta}>
+              <View
+                key={program.id}
+                style={[styles.programCard, isPublished && styles.programCardPublished]}
+                testID={`vault-program-${program.id}`}
+              >
+                <View style={styles.cardTop}>
+                  <View style={{ flex: 1, minWidth: 160 }}>
+                    <Text style={styles.programTitle} numberOfLines={2}>
+                      {program.item_code ? `${program.item_code} · ` : ''}
+                      {program.item_name}
+                    </Text>
+                    <Text style={styles.programMeta}>
                       {program.category_name} · {program.winner_count}{' '}
-                      {program.winner_count === 1 ? 'winner' : 'winners'} · {program.total_points} pts
-                      {program.batch_label ? ` · ${program.batch_label}` : ''}
+                      {program.winner_count === 1 ? 'winner' : 'winners'} ·{' '}
+                      <Text style={styles.metaPtsStrong}>{program.total_points} pts</Text> ·{' '}
+                      {getSourceLabel(program)}
                     </Text>
                   </View>
 
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={`Add ${program.item_name} to Active Tally`}
-                    disabled={isBusy}
-                    onPress={() => void handleMoveToActiveTally(program)}
-                    style={styles.pickForTallyBtn}
-                  >
-                    {isBusy ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <>
-                        <Text style={styles.pickForTallyText}>Add to Tally</Text>
-                        <ArrowRight size={14} color="#FFFFFF" />
-                      </>
-                    )}
-                  </TouchableOpacity>
-                </View>
-
-                {/* Preview Winner Chips */}
-                <View style={styles.winnerRow}>
-                  {program.entries_json.slice(0, 3).map((e) => (
-                    <View key={e.id} style={styles.winnerChip}>
-                      <Text style={styles.winnerChipText} numberOfLines={1}>
-                        {e.rank > 0 ? `#${e.rank} ` : ''}{e.participant_name || e.organisation_name}
-                        {e.organisation_name ? ` (${e.organisation_name})` : ''} · {e.points}p
-                      </Text>
+                  {!isPublished ? (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Add ${program.item_name} to Tally`}
+                      disabled={isBusy}
+                      onPress={() => void handleAddToTally(program)}
+                      style={styles.addToTallyBtn}
+                      testID={`add-to-tally-${program.id}`}
+                    >
+                      {isBusy ? (
+                        <ActivityIndicator size="small" color="#FFFFFF" />
+                      ) : (
+                        <>
+                          <Plus size={14} color="#FFFFFF" />
+                          <Text style={styles.addToTallyText}>Add to Tally</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={styles.liveBadge}>
+                      <View style={styles.liveDot} />
+                      <Text style={styles.liveBadgeText}>Live</Text>
                     </View>
-                  ))}
-                  {program.entries_json.length > 3 && (
-                    <Text style={styles.moreChipText}>+{program.entries_json.length - 3} more</Text>
                   )}
                 </View>
 
-                {/* Secondary Row */}
-                <View style={styles.vaultFooterRow}>
+                {/* Clean Winner Preview Lines */}
+                <View style={styles.winnerLines}>
+                  {program.entries_json.slice(0, 3).map((e) => (
+                    <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
+                      <Text style={styles.winnerRank}>
+                        {e.rank > 0 ? `#${e.rank}` : '•'}
+                      </Text>{' '}
+                      {e.participant_name || e.organisation_name}
+                      {e.organisation_name ? ` (${e.organisation_name})` : ''} ·{' '}
+                      <Text style={styles.winnerPts}>{e.points} pts</Text>
+                    </Text>
+                  ))}
+                  {program.entries_json.length > 3 && (
+                    <Text style={styles.moreText}>
+                      +{program.entries_json.length - 3} more winners
+                    </Text>
+                  )}
+                </View>
+
+                {/* Inline Unpublish Confirmation */}
+                {isPublished && isConfirmingUnpublish && (
+                  <View style={styles.inlineConfirm}>
+                    <Text style={styles.inlineConfirmText}>
+                      Hide &ldquo;{program.item_name}&rdquo; from the Public Leaderboard and move it back to private Tally?
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => setPendingUnpublishId(null)}
+                        style={styles.subtleBtn}
+                      >
+                        <Text style={styles.subtleBtnText}>Cancel</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => void handleUnpublishProgram(program)}
+                        style={styles.warnBtn}
+                      >
+                        <Text style={styles.warnBtnText}>Move Back to Tally</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+
+                {/* Secondary Footer Actions */}
+                <View style={styles.cardFooter}>
                   <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel={`View winners for ${program.item_name}`}
-                    onPress={() => setExpandedVaultId(isExpanded ? null : program.id)}
+                    onPress={() => setExpandedId(isExpanded ? null : program.id)}
                     style={styles.subtleBtn}
                   >
                     <Text style={styles.subtleBtnText}>
-                      {isExpanded ? 'Hide Winners' : `Inspect (${program.winner_count})`}
+                      {isExpanded ? 'Hide Winners' : `View Winners (${program.winner_count})`}
                     </Text>
                     {isExpanded ? (
                       <ChevronUp size={13} color="#475569" />
@@ -568,52 +739,67 @@ export default function ResultVaultAndTallyScreen() {
                     )}
                   </TouchableOpacity>
 
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel={`Edit ${program.item_name}`}
-                      onPress={() => openModal('single', program)}
-                      style={styles.subtleBtn}
-                    >
-                      <Edit3 size={13} color="#475569" />
-                      <Text style={styles.subtleBtnText}>Edit</Text>
-                    </TouchableOpacity>
-
-                    {!isConfirmingDelete ? (
+                  {isPublished ? (
+                    !isConfirmingUnpublish && (
                       <TouchableOpacity
                         accessibilityRole="button"
-                        accessibilityLabel={`Delete ${program.item_name}`}
-                        onPress={() => setPendingDeleteId(program.id)}
-                        style={styles.subtleDeleteBtn}
+                        accessibilityLabel={`Move ${program.item_name} back to Tally`}
+                        disabled={isBusy}
+                        onPress={() => setPendingUnpublishId(program.id)}
+                        style={styles.subtleBtn}
                       >
-                        <Trash2 size={13} color="#B91C1C" />
+                        <RotateCcw size={13} color="#475569" />
+                        <Text style={styles.subtleBtnText}>Move Back to Tally</Text>
                       </TouchableOpacity>
-                    ) : (
-                      <View style={styles.inlineDeleteRow}>
+                    )
+                  ) : (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Edit ${program.item_name}`}
+                        onPress={() => openModal('single', program)}
+                        style={styles.subtleBtn}
+                      >
+                        <Edit3 size={13} color="#475569" />
+                        <Text style={styles.subtleBtnText}>Edit</Text>
+                      </TouchableOpacity>
+
+                      {!isConfirmingDelete ? (
                         <TouchableOpacity
                           accessibilityRole="button"
-                          onPress={() => setPendingDeleteId(null)}
-                          style={styles.subtleBtn}
+                          accessibilityLabel={`Delete ${program.item_name}`}
+                          onPress={() => setPendingDeleteId(program.id)}
+                          style={styles.subtleDeleteBtn}
                         >
-                          <Text style={styles.subtleBtnText}>Cancel</Text>
+                          <Trash2 size={13} color="#B91C1C" />
                         </TouchableOpacity>
-                        <TouchableOpacity
-                          accessibilityRole="button"
-                          accessibilityLabel={`Confirm delete ${program.item_name}`}
-                          onPress={() => void handleDeleteProgram(program)}
-                          style={styles.confirmDeleteBtn}
-                        >
-                          <Text style={styles.confirmDeleteText}>Confirm Delete</Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                  </View>
+                      ) : (
+                        <View style={styles.inlineDeleteRow}>
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            onPress={() => setPendingDeleteId(null)}
+                            style={styles.subtleBtn}
+                          >
+                            <Text style={styles.subtleBtnText}>Cancel</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel={`Confirm delete ${program.item_name}`}
+                            onPress={() => void handleDeleteProgram(program)}
+                            style={styles.confirmDeleteBtn}
+                          >
+                            <Text style={styles.confirmDeleteText}>Delete</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                    </View>
+                  )}
                 </View>
 
                 {isExpanded && (
-                  <View style={styles.vaultExpandedTable}>
+                  <View style={styles.expandedTable}>
                     {program.entries_json.map((e) => (
-                      <View key={e.id} style={styles.vaultDetailRow}>
+                      <View key={e.id} style={styles.detailRow}>
                         <Text style={[styles.vtd, { width: 38, fontFamily: 'Outfit_700Bold' }]}>
                           {e.rank > 0 ? `#${e.rank}` : '—'}
                         </Text>
@@ -621,9 +807,19 @@ export default function ResultVaultAndTallyScreen() {
                           {e.participant_name || '—'}
                           {e.chest_number ? ` (#${e.chest_number})` : ''}
                         </Text>
-                        <Text style={[styles.vtd, { flex: 1 }]}>{e.organisation_name || 'Unassigned'}</Text>
-                        <Text style={[styles.vtd, { width: 42, textAlign: 'center' }]}>{e.grade || '—'}</Text>
-                        <Text style={[styles.vtd, { width: 52, textAlign: 'right', fontFamily: 'Outfit_700Bold' }]}>
+                        <Text style={[styles.vtd, { flex: 1 }]}>
+                          {e.organisation_name || 'Unassigned'}
+                        </Text>
+                        <Text style={[styles.vtd, { width: 40, textAlign: 'center' }]}>
+                          {e.grade || '—'}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.vtd,
+                            styles.tabularNum,
+                            { width: 54, textAlign: 'right', fontFamily: 'Outfit_700Bold' },
+                          ]}
+                        >
                           {e.points} pts
                         </Text>
                       </View>
@@ -640,98 +836,50 @@ export default function ResultVaultAndTallyScreen() {
 
   return (
     <View style={styles.page}>
-      {/* Action Header Bar */}
-      <View style={styles.topActionCard}>
-        <View style={{ flex: 1, minWidth: 260 }}>
-          <Text style={styles.heroTitle}>Pre-Saved Result Vault & Tally Reconciliation</Text>
-          <Text style={styles.heroSubtitle}>
-            Store program results in bulk ahead of time, retrieve individual programs one by one, and reconcile live unit totals in a dedicated workspace.
-          </Text>
-        </View>
-        <View style={styles.topActions}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Pre-Save Single Program"
-            onPress={() => openModal('single')}
-            style={styles.primaryCtaBtn}
-          >
-            <Plus size={15} color="#FFFFFF" />
-            <Text style={styles.primaryCtaText}>Pre-Save Program</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Bulk Pre-Save CSV or Paste"
-            onPress={() => openModal('bulk')}
-            style={styles.secondaryCtaBtn}
-          >
-            <FileSpreadsheet size={15} color={ui.colors.primary} />
-            <Text style={styles.secondaryCtaText}>Bulk Pre-Save / CSV</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Pull Existing Festival Results"
-            onPress={() => openModal('festival')}
-            style={styles.tertiaryCtaBtn}
-          >
-            <Layers size={15} color="#334155" />
-            <Text style={styles.tertiaryCtaText}>Pull Festival Results</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* KPI Summary Strip */}
-      <View style={styles.kpiGrid}>
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiLabelRow}>
-            <Archive size={15} color={ui.colors.primary} />
-            <Text style={styles.kpiLabel}>Pre-Saved Vault</Text>
+      {/* Clear 3-Step Coordinator Guide */}
+      <View style={styles.stepsCard} testID="tally-steps-guide">
+        <View style={styles.stepItem}>
+          <View style={[styles.stepNum, activeStep === 1 && styles.stepNumActive]}>
+            <Text style={[styles.stepNumText, activeStep === 1 && styles.stepNumTextActive]}>1</Text>
           </View>
-          <Text style={styles.kpiValue} testID="kpi-vault-count">
-            {vaultProgramsAll.length}
-          </Text>
-          <Text style={styles.kpiSub}>Programs awaiting selection</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.stepTitle}>Pick Saved Program</Text>
+            <Text style={styles.stepDesc}>
+              {waitingProgramsAll.length} waiting from Programs
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiLabelRow}>
-            <ClipboardCheck size={15} color="#0F766E" />
-            <Text style={styles.kpiLabel}>Active Tally Queue</Text>
+        {width >= 760 && <View style={styles.stepDivider} />}
+
+        <View style={styles.stepItem}>
+          <View style={[styles.stepNum, activePrograms.length > 0 && styles.stepNumDone]}>
+            <Text style={[styles.stepNumText, activePrograms.length > 0 && styles.stepNumTextActive]}>
+              2
+            </Text>
           </View>
-          <Text style={[styles.kpiValue, { color: '#0F766E' }]} testID="kpi-active-count">
-            {activeTally.summary.active_programs}
-          </Text>
-          <Text style={styles.kpiSub}>
-            {activeTally.summary.total_points} pts · {activeTally.summary.total_winners}{' '}
-            {activeTally.summary.total_winners === 1 ? 'winner' : 'winners'}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.stepTitle}>Check Live Team Points</Text>
+            <Text style={styles.stepDesc}>
+              {activePrograms.length > 0
+                ? `+${projectedScoreboard.total_added_points} pts across ${projectedScoreboard.teams_gaining_points} teams`
+                : 'Points update live as you add'}
+            </Text>
+          </View>
         </View>
 
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiLabelRow}>
-            <CheckCircle2 size={15} color="#15803D" />
-            <Text style={styles.kpiLabel}>Reconciliation Progress</Text>
-          </View>
-          <Text style={[styles.kpiValue, { color: '#15803D' }]} testID="kpi-verified-count">
-            {activeTally.summary.verified_programs} / {activeTally.summary.active_programs}
-          </Text>
-          <Text style={styles.kpiSub}>
-            {activeTally.summary.flagged_programs > 0
-              ? `${activeTally.summary.flagged_programs} flagged for review`
-              : `${activeTally.summary.pending_programs} pending audit`}
-          </Text>
-        </View>
+        {width >= 760 && <View style={styles.stepDivider} />}
 
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiLabelRow}>
-            <Trophy size={15} color="#B45309" />
-            <Text style={styles.kpiLabel}>Active Tally Leader</Text>
+        <View style={styles.stepItem}>
+          <View style={[styles.stepNum, activeStep === 3 && styles.stepNumGreen]}>
+            <Text style={[styles.stepNumText, activeStep === 3 && styles.stepNumTextActive]}>3</Text>
           </View>
-          <Text style={styles.kpiValue} numberOfLines={1} testID="kpi-leader-unit">
-            {leadingUnit ? leadingUnit.organisation_name : '—'}
-          </Text>
-          <Text style={styles.kpiSub}>
-            {leadingUnit ? `${leadingUnit.total_points} pts (${leadingUnit.program_count} items)` : 'Pick a program to start'}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.stepTitle}>Publish to Public</Text>
+            <Text style={styles.stepDesc}>
+              {publishedProgramsAll.length} already live on leaderboard
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -742,16 +890,17 @@ export default function ResultVaultAndTallyScreen() {
             styles.banner,
             feedbackBanner.tone === 'error' ? styles.bannerError : styles.bannerSuccess,
           ]}
+          testID="tally-feedback-banner"
         >
           {feedbackBanner.tone === 'error' ? (
             <AlertTriangle size={16} color="#B91C1C" />
           ) : (
-            <CheckCircle2 size={16} color="#15803D" />
+            <CheckCircle2 size={16} color="#00854D" />
           )}
           <Text
             style={[
               styles.bannerText,
-              { color: feedbackBanner.tone === 'error' ? '#B91C1C' : '#15803D' },
+              { color: feedbackBanner.tone === 'error' ? '#B91C1C' : '#065F46' },
             ]}
           >
             {feedbackBanner.message}
@@ -780,66 +929,82 @@ export default function ResultVaultAndTallyScreen() {
         <View style={styles.mobileSwitchRow}>
           <TouchableOpacity
             accessibilityRole="tab"
-            accessibilityState={{ selected: mobilePane === 'vault' }}
-            onPress={() => setMobilePane('vault')}
-            style={[styles.mobileSwitchBtn, mobilePane === 'vault' && styles.mobileSwitchBtnActive]}
+            accessibilityState={{ selected: mobilePane === 'saved' }}
+            onPress={() => setMobilePane('saved')}
+            style={[styles.mobileSwitchBtn, mobilePane === 'saved' && styles.mobileSwitchBtnActive]}
           >
-            <Archive size={15} color={mobilePane === 'vault' ? '#FFFFFF' : '#475569'} />
-            <Text style={[styles.mobileSwitchText, mobilePane === 'vault' && styles.mobileSwitchTextActive]}>
-              Pre-Saved Vault ({vaultProgramsAll.length})
+            <FolderOpen size={15} color={mobilePane === 'saved' ? '#FFFFFF' : '#475569'} />
+            <Text
+              style={[
+                styles.mobileSwitchText,
+                mobilePane === 'saved' && styles.mobileSwitchTextActive,
+              ]}
+            >
+              Saved Results ({waitingProgramsAll.length})
             </Text>
           </TouchableOpacity>
+
           <TouchableOpacity
             accessibilityRole="tab"
-            accessibilityState={{ selected: mobilePane === 'active' }}
-            onPress={() => setMobilePane('active')}
-            style={[styles.mobileSwitchBtn, mobilePane === 'active' && styles.mobileSwitchBtnActiveTeal]}
+            accessibilityState={{ selected: mobilePane === 'tally' }}
+            onPress={() => setMobilePane('tally')}
+            style={[
+              styles.mobileSwitchBtn,
+              mobilePane === 'tally' && styles.mobileSwitchBtnActiveGreen,
+            ]}
           >
-            <ClipboardCheck size={15} color={mobilePane === 'active' ? '#FFFFFF' : '#475569'} />
-            <Text style={[styles.mobileSwitchText, mobilePane === 'active' && styles.mobileSwitchTextActive]}>
-              Active Tally ({activePrograms.length})
+            <Trophy size={15} color={mobilePane === 'tally' ? '#FFFFFF' : '#475569'} />
+            <Text
+              style={[
+                styles.mobileSwitchText,
+                mobilePane === 'tally' && styles.mobileSwitchTextActive,
+              ]}
+            >
+              Team Points ({activePrograms.length})
             </Text>
           </TouchableOpacity>
         </View>
       )}
 
-      {/* Main Split Workspace */}
+      {/* Main Asymmetric Split Workspace (~42% Saved / ~58% Live Team Points & Publish) */}
       {isSplitDesktop ? (
         <View style={styles.splitWorkspace}>
-          <View style={styles.leftPane}>{renderVaultPane()}</View>
+          <View style={styles.leftPane}>{renderSavedPane()}</View>
           <View style={styles.rightPane}>
             <ActiveTallyPanel
               activePrograms={activePrograms}
               tally={activeTally}
-              statusFilter={activeStatusFilter}
+              projected={projectedScoreboard}
+              baselineTeams={baselineTeams}
               busyId={busyId}
-              onStatusFilterChange={setActiveStatusFilter}
-              onReturnToVault={(p) => void handleReturnToVault(p)}
-              onUpdateReconciliation={(p, payload) => void handleUpdateReconciliation(p, payload)}
+              publishing={publishing}
+              onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
+              onPublishPrograms={(list) => void handlePublishPrograms(list)}
               onEditProgram={(p) => openModal('single', p)}
               onExportCsv={handleExportTallyCsv}
-              onReturnAllToVault={() => void handleReturnAllToVault()}
+              onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
             />
           </View>
         </View>
-      ) : mobilePane === 'vault' ? (
-        renderVaultPane()
+      ) : mobilePane === 'saved' ? (
+        renderSavedPane()
       ) : (
         <ActiveTallyPanel
           activePrograms={activePrograms}
           tally={activeTally}
-          statusFilter={activeStatusFilter}
+          projected={projectedScoreboard}
+          baselineTeams={baselineTeams}
           busyId={busyId}
-          onStatusFilterChange={setActiveStatusFilter}
-          onReturnToVault={(p) => void handleReturnToVault(p)}
-          onUpdateReconciliation={(p, payload) => void handleUpdateReconciliation(p, payload)}
+          publishing={publishing}
+          onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
+          onPublishPrograms={(list) => void handlePublishPrograms(list)}
           onEditProgram={(p) => openModal('single', p)}
           onExportCsv={handleExportTallyCsv}
-          onReturnAllToVault={() => void handleReturnAllToVault()}
+          onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
         />
       )}
 
-      {/* Pre-Save / Bulk Import / Edit Modal */}
+      {/* Optional Manual Entry / Sheet Paste / Edit Modal */}
       <PreSaveResultsModal
         visible={modalVisible}
         initialTab={modalTab}
@@ -864,126 +1029,72 @@ const styles = StyleSheet.create({
   page: {
     gap: 14,
   },
-  topActionCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#E6E9EF',
-    padding: 18,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 14,
-  },
-  heroTitle: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 18,
-    color: '#181B34',
-  },
-  heroSubtitle: {
-    fontFamily: 'Outfit_400Regular',
-    fontSize: 13,
-    color: '#64748B',
-    marginTop: 3,
-    lineHeight: 19,
-  },
-  topActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    maxWidth: '100%',
-    flexShrink: 1,
-  },
-  primaryCtaBtn: {
-    height: 40,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: ui.colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  primaryCtaText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 13,
-    color: '#FFFFFF',
-  },
-  secondaryCtaBtn: {
-    height: 40,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    backgroundColor: '#EFF6FF',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  secondaryCtaText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 13,
-    color: ui.colors.primary,
-  },
-  tertiaryCtaBtn: {
-    height: 40,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  tertiaryCtaText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 13,
-    color: '#334155',
-  },
-  kpiGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  kpiCard: {
-    flex: 1,
-    minWidth: 180,
+  stepsCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
     borderColor: '#E6E9EF',
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     paddingVertical: 12,
-    gap: 3,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 12,
   },
-  kpiLabelRow: {
+  stepItem: {
+    flex: 1,
+    minWidth: 190,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 10,
   },
-  kpiLabel: {
+  stepNum: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepNumActive: {
+    backgroundColor: '#0073EA',
+  },
+  stepNumDone: {
+    backgroundColor: '#0073EA',
+  },
+  stepNumGreen: {
+    backgroundColor: '#00854D',
+  },
+  stepNumText: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 11,
-    color: '#64748B',
-    textTransform: 'uppercase',
+    fontSize: 13,
+    color: '#475569',
   },
-  kpiValue: {
+  stepNumTextActive: {
+    color: '#FFFFFF',
+  },
+  stepTitle: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 22,
-    color: '#181B34',
+    fontSize: 13.5,
+    color: '#1E2433',
   },
-  kpiSub: {
+  stepDesc: {
     fontFamily: 'Outfit_400Regular',
     fontSize: 12,
-    color: '#64748B',
+    color: '#5C667A',
+    marginTop: 1,
+  },
+  stepDivider: {
+    width: 1,
+    height: 26,
+    backgroundColor: '#E6E9EF',
   },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingVertical: 11,
     borderRadius: 12,
     borderWidth: 1,
   },
@@ -1002,16 +1113,16 @@ const styles = StyleSheet.create({
   },
   undoBtn: {
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 7,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#86EFAC',
+    borderColor: '#6EE7B7',
   },
   undoBtnText: {
     fontFamily: 'Outfit_700Bold',
     fontSize: 12,
-    color: '#15803D',
+    color: '#00854D',
   },
   mobileSwitchRow: {
     flexDirection: 'row',
@@ -1019,7 +1130,7 @@ const styles = StyleSheet.create({
   },
   mobileSwitchBtn: {
     flex: 1,
-    height: 42,
+    height: 44,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#CBD5E1',
@@ -1030,12 +1141,12 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   mobileSwitchBtnActive: {
-    backgroundColor: ui.colors.primary,
-    borderColor: ui.colors.primary,
+    backgroundColor: '#0073EA',
+    borderColor: '#0073EA',
   },
-  mobileSwitchBtnActiveTeal: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
+  mobileSwitchBtnActiveGreen: {
+    backgroundColor: '#00854D',
+    borderColor: '#00854D',
   },
   mobileSwitchText: {
     fontFamily: 'Outfit_700Bold',
@@ -1051,23 +1162,24 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   leftPane: {
-    flex: 0.95,
+    flex: 0.85,
     minWidth: 0,
   },
   rightPane: {
-    flex: 1.05,
+    flex: 1.15,
     minWidth: 0,
   },
-  vaultContainer: {
+  leftCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E6E9EF',
-    padding: 16,
+    padding: 18,
     gap: 12,
   },
-  panelHeader: {
+  leftHeader: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 10,
@@ -1075,39 +1187,77 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E6E9EF',
     paddingBottom: 12,
   },
-  titleRow: {
+  leftTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 17,
+    color: '#1E2433',
+  },
+  leftSubtitle: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12.5,
+    color: '#5C667A',
+    marginTop: 3,
+    lineHeight: 18,
+  },
+  iconActionBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  manualAddBtn: {
+    height: 34,
+    paddingHorizontal: 11,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    backgroundColor: '#EFF6FF',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 5,
   },
-  panelTitle: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 16,
-    color: '#181B34',
-  },
-  vaultBadge: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  vaultBadgeText: {
+  manualAddBtnText: {
     fontFamily: 'Outfit_700Bold',
     fontSize: 12,
     color: ui.colors.primary,
   },
-  panelSubtitle: {
-    fontFamily: 'Outfit_400Regular',
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 3,
-  },
-  searchRow: {
+  tabRow: {
     flexDirection: 'row',
     gap: 8,
   },
-  searchBox: {
+  tabBtn: {
     flex: 1,
+    height: 36,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  tabBtnActive: {
+    backgroundColor: '#0073EA',
+    borderColor: '#0073EA',
+  },
+  tabBtnPublishedActive: {
+    backgroundColor: '#00854D',
+    borderColor: '#00854D',
+  },
+  tabText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12.5,
+    color: '#475569',
+  },
+  tabTextActive: {
+    color: '#FFFFFF',
+  },
+  searchBox: {
     height: 40,
     borderRadius: 10,
     borderWidth: 1,
@@ -1122,9 +1272,9 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: 'Outfit_400Regular',
     fontSize: 13,
-    color: '#181B34',
+    color: '#1E2433',
   },
-  categoryChips: {
+  categoryRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
@@ -1138,8 +1288,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   catChipActive: {
-    backgroundColor: ui.colors.primary,
-    borderColor: ui.colors.primary,
+    backgroundColor: '#1E2433',
+    borderColor: '#1E2433',
   },
   catChipText: {
     fontFamily: 'Outfit_700Bold',
@@ -1150,17 +1300,17 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   loadingState: {
-    paddingVertical: 34,
+    paddingVertical: 32,
     alignItems: 'center',
     gap: 8,
   },
   loadingText: {
     fontFamily: 'Outfit_400Regular',
     fontSize: 13,
-    color: '#64748B',
+    color: '#5C667A',
   },
   errorState: {
-    padding: 24,
+    padding: 20,
     alignItems: 'center',
     gap: 8,
     backgroundColor: '#FEF2F2',
@@ -1194,10 +1344,10 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#FFFFFF',
   },
-  emptyVaultCard: {
+  emptyCard: {
     alignItems: 'center',
-    paddingVertical: 34,
-    paddingHorizontal: 20,
+    paddingVertical: 32,
+    paddingHorizontal: 18,
     backgroundColor: '#F8FAFC',
     borderRadius: 12,
     borderWidth: 1,
@@ -1208,103 +1358,168 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontFamily: 'Outfit_700Bold',
     fontSize: 15,
-    color: '#181B34',
+    color: '#1E2433',
     textAlign: 'center',
   },
   emptySub: {
     fontFamily: 'Outfit_400Regular',
     fontSize: 13,
-    color: '#64748B',
+    color: '#5C667A',
     textAlign: 'center',
-    maxWidth: 420,
+    maxWidth: 380,
     lineHeight: 19,
   },
-  vaultCard: {
+  primaryCtaBtn: {
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 9,
+    backgroundColor: '#0073EA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  primaryCtaText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: '#FFFFFF',
+  },
+  secondaryCtaBtn: {
+    height: 38,
+    paddingHorizontal: 14,
+    borderRadius: 9,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#BFDBFE',
+    backgroundColor: '#EFF6FF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  secondaryCtaText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: '#0073EA',
+  },
+  programCard: {
+    borderWidth: 1,
+    borderColor: '#E6E9EF',
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
-    padding: 12,
-    gap: 10,
+    padding: 13,
+    gap: 9,
   },
-  vaultCardTop: {
+  programCardPublished: {
+    backgroundColor: '#FAFFFC',
+    borderColor: '#D1FAE5',
+  },
+  cardTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 10,
   },
-  vaultTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  codeBadge: {
-    backgroundColor: '#F1F5F9',
-    borderRadius: 5,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  codeBadgeText: {
+  programTitle: {
     fontFamily: 'Outfit_700Bold',
-    fontSize: 11,
-    color: '#334155',
+    fontSize: 14.5,
+    color: '#1E2433',
   },
-  vaultItemTitle: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 14,
-    color: '#181B34',
-    flex: 1,
-  },
-  vaultMeta: {
+  programMeta: {
     fontFamily: 'Outfit_400Regular',
     fontSize: 12,
-    color: '#64748B',
+    color: '#5C667A',
     marginTop: 2,
   },
-  pickForTallyBtn: {
-    height: 34,
-    paddingHorizontal: 12,
+  metaPtsStrong: {
+    fontFamily: 'Outfit_700Bold',
+    color: '#1E2433',
+  },
+  addToTallyBtn: {
+    height: 36,
+    paddingHorizontal: 13,
     borderRadius: 9,
-    backgroundColor: '#0F766E',
+    backgroundColor: '#0073EA',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
   },
-  pickForTallyText: {
+  addToTallyText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12.5,
+    color: '#FFFFFF',
+  },
+  liveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#D1FAE5',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#00854D',
+  },
+  liveBadgeText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#065F46',
+  },
+  winnerLines: {
+    gap: 3,
+    paddingLeft: 2,
+  },
+  winnerLine: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12.5,
+    color: '#334155',
+  },
+  winnerRank: {
+    fontFamily: 'Outfit_700Bold',
+    color: '#1E2433',
+  },
+  winnerPts: {
+    fontFamily: 'Outfit_700Bold',
+    color: '#0073EA',
+  },
+  moreText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  inlineConfirm: {
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 9,
+    padding: 10,
+    gap: 8,
+  },
+  inlineConfirmText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#92400E',
+    lineHeight: 17,
+  },
+  warnBtn: {
+    height: 30,
+    paddingHorizontal: 10,
+    borderRadius: 7,
+    backgroundColor: '#B45309',
+    justifyContent: 'center',
+  },
+  warnBtnText: {
     fontFamily: 'Outfit_700Bold',
     fontSize: 12,
     color: '#FFFFFF',
   },
-  winnerRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 6,
-  },
-  winnerChip: {
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 7,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    maxWidth: '100%',
-  },
-  winnerChipText: {
-    fontFamily: 'Outfit_400Regular',
-    fontSize: 12,
-    color: '#334155',
-  },
-  moreChipText: {
-    fontFamily: 'Outfit_700Bold',
-    fontSize: 11,
-    color: '#64748B',
-  },
-  vaultFooterRow: {
+  cardFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 6,
+    paddingTop: 7,
     borderTopWidth: 1,
     borderTopColor: '#F1F5F9',
   },
@@ -1351,7 +1566,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#FFFFFF',
   },
-  vaultExpandedTable: {
+  expandedTable: {
     backgroundColor: '#F8FAFC',
     borderRadius: 9,
     borderWidth: 1,
@@ -1359,7 +1574,7 @@ const styles = StyleSheet.create({
     padding: 8,
     gap: 4,
   },
-  vaultDetailRow: {
+  detailRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 3,
@@ -1369,6 +1584,9 @@ const styles = StyleSheet.create({
   vtd: {
     fontFamily: 'Outfit_400Regular',
     fontSize: 12,
-    color: '#1E293B',
+    color: '#1E2433',
+  },
+  tabularNum: {
+    fontVariant: ['tabular-nums'],
   },
 });

@@ -683,7 +683,20 @@ export default function ProgramsScreen() {
       />
 
       <View style={{ paddingHorizontal: isPhone ? 12 : 24, paddingTop: 20, maxWidth: 1580, width: '100%', alignSelf: 'center' }}>
-      {!!notice && <Text className="mb-3 font-poppins text-xs text-core-success-emerald-700">{notice}</Text>}
+      {!!notice && (
+        <View className="mb-3 flex-row flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5">
+          <Text className="flex-1 font-poppins-bold text-xs text-core-success-emerald-700">{notice}</Text>
+          {notice.includes('Tally Area') && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => router.push('/(admin)/settings/leaderboard/result-tally' as any)}
+              className="rounded-lg bg-button-primary px-3 py-1.5"
+            >
+              <Text className="font-poppins-bold text-xs text-button-foreground">Open Result Tally &amp; Publish</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
       {(zeroLimitCount > 0 || bulkLimitFeedback) && (
         <View
           testID="zero-limit-bulk-fix-banner"
@@ -1036,6 +1049,7 @@ export default function ProgramsScreen() {
           void Promise.all([
             invalidateProgramReads(),
             queryClient.invalidateQueries({ queryKey: ['results'] }),
+            queryClient.invalidateQueries({ queryKey: ['staged-program-results'] }),
             queryClient.invalidateQueries({ queryKey: ['schedules'] }),
             queryClient.invalidateQueries({ queryKey: ['leaderboard'] }),
             queryClient.invalidateQueries({ queryKey: ['admin-leaderboard'] }),

@@ -233,7 +233,7 @@ function assertValidIdentifier(col: string): string {
   return col;
 }
 
-async function bumpPublicSnapshotRevision(
+export async function bumpPublicSnapshotRevision(
   db: D1DatabaseConnection,
   tenantId: string,
   festivalId: string | null,

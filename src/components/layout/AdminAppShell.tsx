@@ -210,7 +210,7 @@ const navItems: NavItem[] = [
         match: (path) => path.includes("/settings/leaderboard/item-results"),
       },
       {
-        label: "Result Vault & Tally",
+        label: "Result Tally & Publish",
         path: "/(admin)/settings/leaderboard/result-tally",
         match: (path) => path.includes("/settings/leaderboard/result-tally"),
       },
