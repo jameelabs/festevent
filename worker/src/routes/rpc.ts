@@ -54,6 +54,15 @@ import {
   handleUpsertJudgeMark,
   resolveValidJudgeToken,
 } from '../utils/judgeMarkRpcs';
+import {
+  applyRpcPagination,
+  assertAdminLeaderboardAccess,
+  computeCategoryTrophyStandings,
+  computeLeaderboardStandings,
+  fetchEnrichedFestivalResults,
+  handleAdminItemResultsFiltered,
+  loadNormalizedLeaderboardSettings,
+} from '../utils/leaderboardRpcs';
 
 export const rpcRoutes = new Hono<AppContext>();
 
@@ -205,52 +214,9 @@ async function computeLeaderboard(
   tenantId: string | null,
   festivalId: string | null,
   publicOnly: boolean,
+  options?: { rankingMode?: string | null; itemLimit?: number | null; applySavedSettings?: boolean },
 ) {
-  const bindings: unknown[] = [];
-  const where: string[] = [];
-  if (tenantId) {
-    where.push('r.tenant_id = ?');
-    bindings.push(tenantId);
-  }
-  if (festivalId) {
-    where.push('r.festival_id = ?');
-    bindings.push(festivalId);
-  }
-  if (publicOnly) {
-    where.push('r.published = 1 AND r.public_visible = 1');
-  } else {
-    where.push('r.published = 1');
-  }
-
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const sql = `
-    SELECT
-      COALESCE(reg.organisation_id, p.organisation_id) AS organisation_id,
-      COALESCE(o.name, p.org_name, 'Independent') AS organisation_name,
-      o.org_type AS organisation_type,
-      o.parent_id AS parent_id,
-      SUM(COALESCE(r.points_awarded, 0)) AS total_points,
-      SUM(CASE WHEN r.rank = 1 THEN 1 ELSE 0 END) AS first_place_count,
-      SUM(CASE WHEN r.rank = 2 THEN 1 ELSE 0 END) AS second_place_count,
-      SUM(CASE WHEN r.rank = 3 THEN 1 ELSE 0 END) AS third_place_count,
-      SUM(CASE WHEN UPPER(COALESCE(r.grade, '')) = 'A+' THEN 1 ELSE 0 END) AS grade_a_plus_count,
-      SUM(CASE WHEN UPPER(COALESCE(r.grade, '')) = 'A' THEN 1 ELSE 0 END) AS grade_a_count,
-      SUM(CASE WHEN UPPER(COALESCE(r.grade, '')) = 'B' THEN 1 ELSE 0 END) AS grade_b_count,
-      SUM(CASE WHEN UPPER(COALESCE(r.grade, '')) = 'C' THEN 1 ELSE 0 END) AS grade_c_count,
-      COUNT(*) AS result_count,
-      MAX(r.published_at) AS latest_published_at,
-      0 AS grace_marks_awarded
-    FROM results r
-    JOIN registrations reg ON reg.id = r.registration_id
-    LEFT JOIN participants p ON p.id = COALESCE(reg.participant_id, reg.group_leader_participant_id)
-    LEFT JOIN organisations o ON o.id = COALESCE(reg.organisation_id, p.organisation_id)
-    ${whereSql}
-    GROUP BY COALESCE(reg.organisation_id, p.organisation_id), COALESCE(o.name, p.org_name, 'Independent'), o.org_type, o.parent_id
-    ORDER BY total_points DESC, first_place_count DESC, second_place_count DESC, organisation_name ASC
-  `;
-
-  const res = await db.prepare(sql).bind(...bindings).all<Record<string, unknown>>();
-  return res.results ?? [];
+  return computeLeaderboardStandings(db, tenantId, festivalId, publicOnly, options);
 }
 
 async function fetchPublishedResults(
@@ -259,62 +225,11 @@ async function fetchPublishedResults(
   festivalId: string | null,
   publicOnly = true,
 ) {
-  const bindings: unknown[] = [];
-  const where: string[] = [];
-  if (tenantId) {
-    where.push('r.tenant_id = ?');
-    bindings.push(tenantId);
-  }
-  if (festivalId) {
-    where.push('r.festival_id = ?');
-    bindings.push(festivalId);
-  }
-  if (publicOnly) {
-    where.push('r.published = 1 AND r.public_visible = 1');
-  }
-
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const sql = `
-    SELECT
-      r.id AS result_id,
-      r.registration_id,
-      r.item_id,
-      COALESCE(i.item_name_en, i.item_name_ml) AS item_name,
-      i.item_name_ml,
-      i.item_code,
-      CASE WHEN i.participation_type = 'group' OR reg.is_group_registration = 1 THEN 1 ELSE 0 END AS is_group,
-      i.category_codes AS item_category_codes,
-      COALESCE(reg.organisation_id, p.organisation_id) AS organisation_id,
-      COALESCE(o.name, p.org_name, 'Independent') AS organisation_name,
-      o.org_type AS organisation_type,
-      p.id AS participant_id,
-      COALESCE(p.name, o.name, 'Team Entry') AS participant_name,
-      p.profile_slug AS participant_profile_slug,
-      COALESCE(p.chest_number, reg.entry_chest_number, '') AS chest_number,
-      p.category_code AS participant_category_code,
-      r.rank,
-      r.grade,
-      r.points_awarded,
-      r.total_score,
-      r.published_at,
-      r.public_result_no,
-      fc.level AS festival_level
-    FROM results r
-    JOIN registrations reg ON reg.id = r.registration_id
-    JOIN items i ON i.id = r.item_id
-    LEFT JOIN participants p ON p.id = COALESCE(reg.participant_id, reg.group_leader_participant_id)
-    LEFT JOIN organisations o ON o.id = COALESCE(reg.organisation_id, p.organisation_id)
-    LEFT JOIN festival_calendar fc ON fc.id = r.festival_id
-    ${whereSql}
-    ORDER BY r.published_at DESC, r.public_result_no DESC, r.rank ASC
-  `;
-
-  const res = await db.prepare(sql).bind(...bindings).all<Record<string, unknown>>();
-  return (res.results ?? []).map((row) => ({
-    ...hydrateRow(row),
-    is_group: Number(row.is_group || 0) === 1,
-    item_category_codes: parseJsonArray<string>(row.item_category_codes),
-  }));
+  return fetchEnrichedFestivalResults(db, tenantId, festivalId, {
+    publicOnly,
+    applyPublicResultLimit: publicOnly,
+    includePublicOrder: true,
+  });
 }
 
 function parseJsonObject(val: unknown): Record<string, unknown> {
@@ -2252,60 +2167,98 @@ rpcRoutes.post('/:fn', async (c) => {
           asString(params.p_tenant_id) || authUser?.tenant_id,
           asString(params.p_festival_id),
         );
+        assertAdminLeaderboardAccess(authUser, tenantId);
         data = await computeLeaderboard(db, tenantId, festivalId, false);
         break;
       }
 
       case 'get_public_leaderboard':
-      case 'get_public_leaderboard_scoped':
-      case 'get_leaderboard_preview': {
+      case 'get_public_leaderboard_scoped': {
         const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
           db,
           asString(params.p_tenant_id),
           asString(params.p_festival_id),
         );
-        const publicOnly = fn === 'get_leaderboard_preview' ? Boolean(params.p_use_public_only) : true;
-        data = await computeLeaderboard(db, tenantId, festivalId, publicOnly);
+        data = await computeLeaderboard(db, tenantId, festivalId, true, {
+          applySavedSettings: true,
+        });
+        break;
+      }
+
+      case 'get_leaderboard_preview': {
+        const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
+          db,
+          asString(params.p_tenant_id) || authUser?.tenant_id,
+          asString(params.p_festival_id),
+        );
+        assertAdminLeaderboardAccess(authUser, tenantId);
+        const publicOnly = Boolean(params.p_use_public_only);
+        const rankingMode = asString(params.p_ranking_mode) ?? 'ALL';
+        const itemLimit = params.p_item_limit !== undefined && params.p_item_limit !== null ? Number(params.p_item_limit) : null;
+        data = await computeLeaderboard(db, tenantId, festivalId, publicOnly, {
+          rankingMode,
+          itemLimit,
+          applySavedSettings: false,
+        });
         break;
       }
 
       case 'get_public_leaderboard_settings': {
-        await ensureTableSchema(db, 'festival_leaderboard_settings');
         const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
           db,
           asString(params.p_tenant_id),
           asString(params.p_festival_id),
         );
-        const row = await db
-          .prepare(`SELECT * FROM festival_leaderboard_settings WHERE festival_id = ? OR tenant_id = ? LIMIT 1`)
-          .bind(festivalId, tenantId)
-          .first<Record<string, unknown>>();
-        data = row
-          ? hydrateRow(row)
-          : {
-              tenant_id: tenantId,
-              festival_id: festivalId,
-              public_enabled: true,
-              ranking_mode: 'points',
-              show_item_results: true,
-              show_participant_standings: true,
-              show_schedule_public: true,
-              show_media_public: true,
-              show_candidate_search: true,
-            };
+        const settings = await loadNormalizedLeaderboardSettings(db, tenantId, festivalId);
+        data = [settings];
+        break;
+      }
+
+      case 'get_admin_published_results':
+      case 'get_admin_published_results_with_public_number': {
+        const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
+          db,
+          asString(params.p_tenant_id) || authUser?.tenant_id,
+          asString(params.p_festival_id),
+        );
+        assertAdminLeaderboardAccess(authUser, tenantId);
+        const allRows = await fetchEnrichedFestivalResults(db, tenantId, festivalId, {
+          publicOnly: false,
+          applyPublicResultLimit: false,
+          includePublicOrder: true,
+        });
+        const paged = applyRpcPagination(allRows, options);
+        data = paged.rows;
+        count = paged.totalCount;
         break;
       }
 
       case 'get_public_published_results':
       case 'get_public_published_results_scoped':
-      case 'get_public_participant_results_scoped':
-      case 'admin_item_results_filtered': {
+      case 'get_public_participant_results_scoped': {
         const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
           db,
           asString(params.p_tenant_id),
           asString(params.p_festival_id),
         );
-        data = await fetchPublishedResults(db, tenantId, festivalId, fn !== 'admin_item_results_filtered');
+        const allRows = await fetchEnrichedFestivalResults(db, tenantId, festivalId, {
+          publicOnly: true,
+          applyPublicResultLimit: true,
+          includePublicOrder: true,
+        });
+        const paged = applyRpcPagination(allRows, options);
+        data = paged.rows;
+        count = paged.totalCount;
+        break;
+      }
+
+      case 'admin_item_results_filtered': {
+        const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
+          db,
+          asString(params.p_tenant_id) || authUser?.tenant_id,
+          asString(params.p_festival_id),
+        );
+        data = await handleAdminItemResultsFiltered(db, authUser, tenantId, festivalId, params);
         break;
       }
 
@@ -2658,11 +2611,23 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'admin_core_published_item_count': {
-        const festivalId = asString(params.p_festival_id) || 'fe-fest-2026';
-        const row = await db
-          .prepare(`SELECT COUNT(DISTINCT item_id) AS cnt FROM results WHERE festival_id = ? AND published = 1`)
-          .bind(festivalId)
-          .first<{ cnt: number }>();
+        const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
+          db,
+          asString(params.p_tenant_id) || authUser?.tenant_id,
+          asString(params.p_festival_id),
+        );
+        assertAdminLeaderboardAccess(authUser, tenantId);
+        if (!festivalId) {
+          data = 0;
+          break;
+        }
+        const bindings: unknown[] = [festivalId];
+        let sql = `SELECT COUNT(DISTINCT item_id) AS cnt FROM results WHERE festival_id = ? AND published = 1`;
+        if (tenantId) {
+          sql += ` AND tenant_id = ?`;
+          bindings.push(tenantId);
+        }
+        const row = await db.prepare(sql).bind(...bindings).first<{ cnt: number }>();
         data = Number(row?.cnt ?? 0);
         break;
       }
@@ -2672,26 +2637,14 @@ rpcRoutes.post('/:fn', async (c) => {
       case 'get_admin_public_category_trophy_standings': {
         const { tenantId, festivalId } = await resolveDefaultTenantAndFestival(
           db,
-          asString(params.p_tenant_id),
+          asString(params.p_tenant_id) || (fn !== 'get_public_category_trophy_standings' ? authUser?.tenant_id : null),
           asString(params.p_festival_id),
         );
-        const res = await db
-          .prepare(
-            `SELECT p.category_code, COALESCE(reg.organisation_id, p.organisation_id) AS organisation_id,
-                    COALESCE(o.name, p.org_name, 'Independent') AS organisation_name,
-                    SUM(COALESCE(r.points_awarded, 0)) AS total_points,
-                    COUNT(*) AS result_count
-             FROM results r
-             JOIN registrations reg ON reg.id = r.registration_id
-             LEFT JOIN participants p ON p.id = COALESCE(reg.participant_id, reg.group_leader_participant_id)
-             LEFT JOIN organisations o ON o.id = COALESCE(reg.organisation_id, p.organisation_id)
-             WHERE r.tenant_id = ? AND r.festival_id = ? AND r.published = 1
-             GROUP BY p.category_code, COALESCE(reg.organisation_id, p.organisation_id), COALESCE(o.name, p.org_name, 'Independent')
-             ORDER BY p.category_code ASC, total_points DESC`,
-          )
-          .bind(tenantId, festivalId)
-          .all<Record<string, unknown>>();
-        data = res.results ?? [];
+        if (fn !== 'get_public_category_trophy_standings') {
+          assertAdminLeaderboardAccess(authUser, tenantId);
+        }
+        const publicOnly = fn !== 'get_admin_category_trophy_standings';
+        data = await computeCategoryTrophyStandings(db, tenantId, festivalId, publicOnly);
         break;
       }
 

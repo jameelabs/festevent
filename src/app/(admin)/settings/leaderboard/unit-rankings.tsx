@@ -96,6 +96,7 @@ export default function UnitRankingsPage() {
   const { data = [], isLoading: isLeaderboardLoading, isRefetching, refetch } = useAdminLeaderboard(tenant_id, festivalId);
 
   const isLoading = isLeaderboardLoading || isFestivalLoading;
+  const [expandedUnitKey, setExpandedUnitKey] = React.useState<string | null>(null);
 
   const rows = useMemo<UiLeaderboardRow[]>(() => {
     return data.map((row, index) => ({
@@ -150,27 +151,51 @@ export default function UnitRankingsPage() {
           <Text style={[styles.th, { flex: 1.2, textAlign: 'right' }]}>Total Points</Text>
           <Text style={[styles.th, { flex: 0.5, textAlign: 'right' }]} />
         </View>
-        {rows.map((row, index) => (
-          <View key={row.organisation_id ?? row.organisation_name} style={styles.tableRow}>
-            <View style={{ flex: 0.7 }}>
-              <RankBadge rank={index + 1} />
-            </View>
-            <View style={{ flex: 2.2 }}>
-              <Text style={styles.unitName}>{row.organisation_name}</Text>
-              <Text style={styles.unitMeta}>
-                {row.result_count} counted results{row.grace_marks_awarded ? ` • +${formatNumber(row.grace_marks_awarded)} grace` : ''}
-              </Text>
-            </View>
-            <Text style={[styles.td, { flex: 1.5 }]}>{row.district}</Text>
-            <Text style={[styles.tdStrong, { flex: 1.1 }]}>{row.first_place_count}</Text>
-            <Text style={[styles.pointsValue, { flex: 1.2, textAlign: 'right' }]}>
-              {formatNumber(row.total_points)}
-            </Text>
-            <TouchableOpacity style={{ flex: 0.5, alignItems: 'flex-end' }}>
-              <MoreHorizontal size={20} color={colors.muted} />
-            </TouchableOpacity>
-          </View>
-        ))}
+        {rows.map((row, index) => {
+          const rowKey = row.organisation_id ?? row.organisation_name;
+          const isExpanded = expandedUnitKey === rowKey;
+          return (
+            <React.Fragment key={rowKey}>
+              <View style={styles.tableRow}>
+                <View style={{ flex: 0.7 }}>
+                  <RankBadge rank={index + 1} />
+                </View>
+                <View style={{ flex: 2.2 }}>
+                  <Text style={styles.unitName}>{row.organisation_name}</Text>
+                  <Text style={styles.unitMeta}>
+                    {row.result_count} counted results{row.grace_marks_awarded ? ` • +${formatNumber(row.grace_marks_awarded)} grace` : ''}
+                  </Text>
+                </View>
+                <Text style={[styles.td, { flex: 1.5 }]}>{row.district}</Text>
+                <Text style={[styles.tdStrong, { flex: 1.1 }]}>{row.first_place_count}</Text>
+                <Text style={[styles.pointsValue, { flex: 1.2, textAlign: 'right' }]}>
+                  {formatNumber(row.total_points)}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setExpandedUnitKey(isExpanded ? null : rowKey)}
+                  style={{ flex: 0.5, alignItems: 'flex-end' }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Toggle score breakdown for ${row.organisation_name}`}
+                  accessibilityState={{ expanded: isExpanded }}
+                >
+                  <MoreHorizontal size={20} color={isExpanded ? coreColor(colors.teal, 'primaryText') : colors.muted} />
+                </TouchableOpacity>
+              </View>
+              {isExpanded && (
+                <View style={{ paddingHorizontal: 22, paddingVertical: 12, backgroundColor: ui.colors.background, borderBottomWidth: 1, borderBottomColor: colors.border, flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+                  <Text style={styles.unitMeta}>1st: {row.first_place_count ?? 0}</Text>
+                  <Text style={styles.unitMeta}>2nd: {row.second_place_count ?? 0}</Text>
+                  <Text style={styles.unitMeta}>3rd: {row.third_place_count ?? 0}</Text>
+                  <Text style={styles.unitMeta}>A+: {row.grade_a_plus_count ?? 0}</Text>
+                  <Text style={styles.unitMeta}>A: {row.grade_a_count ?? 0}</Text>
+                  <Text style={styles.unitMeta}>B: {row.grade_b_count ?? 0}</Text>
+                  <Text style={styles.unitMeta}>C: {row.grade_c_count ?? 0}</Text>
+                  <Text style={styles.unitMeta}>Total Results: {row.result_count ?? 0}</Text>
+                </View>
+              )}
+            </React.Fragment>
+          );
+        })}
       </View>
     );
   };
@@ -186,7 +211,14 @@ export default function UnitRankingsPage() {
               Published team/unit scores, ordered by total points.
             </Text>
           </View>
-          <TouchableOpacity onPress={() => { refetch(); queryClient.invalidateQueries({ queryKey: ['category-trophy-admin-public', tenant_id, festivalId] }); }} style={styles.secondaryAction}>
+          <TouchableOpacity
+            onPress={() => {
+              refetch();
+              queryClient.invalidateQueries({ queryKey: ['category-trophy-admin-public', tenant_id, festivalId] });
+              queryClient.invalidateQueries({ queryKey: ['category-trophy-admin', tenant_id, festivalId] });
+            }}
+            style={styles.secondaryAction}
+          >
             <RefreshCw size={16} color={coreColor(colors.teal, 'primaryText')} />
             {!isMobile && (
               <Text style={styles.secondaryActionText}>

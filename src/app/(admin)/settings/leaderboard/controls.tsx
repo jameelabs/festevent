@@ -896,9 +896,11 @@ export default function LeaderboardControlsPage() {
                   <View style={styles.finalePresetRow}>
                     <TouchableOpacity
                       disabled={!canEditSettings || updateSettingsMutation.isPending}
-                      onPress={() =>
-                        setDraft((current) => applyFinaleRevealPreset(current, true))
-                      }
+                      onPress={() => {
+                        setSaveNotice(null);
+                        setDraft((current) => applyFinaleRevealPreset(current, true));
+                        setPreviewSource('draft');
+                      }}
                       style={[
                         styles.finalePresetBtn,
                         styles.finalePresetBtnPrimary,
@@ -911,9 +913,11 @@ export default function LeaderboardControlsPage() {
                     </TouchableOpacity>
                     <TouchableOpacity
                       disabled={!canEditSettings || updateSettingsMutation.isPending}
-                      onPress={() =>
-                        setDraft((current) => applyFinaleRevealPreset(current, false))
-                      }
+                      onPress={() => {
+                        setSaveNotice(null);
+                        setDraft((current) => applyFinaleRevealPreset(current, false));
+                        setPreviewSource('draft');
+                      }}
                       style={[
                         styles.finalePresetBtn,
                         (!canEditSettings || updateSettingsMutation.isPending) && { opacity: 0.5 },

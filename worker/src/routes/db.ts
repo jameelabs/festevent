@@ -210,6 +210,43 @@ function assertValidIdentifier(col: string): string {
   return col;
 }
 
+async function bumpPublicSnapshotRevision(
+  db: D1DatabaseConnection,
+  tenantId: string,
+  festivalId: string | null,
+  now: string,
+): Promise<void> {
+  if (!tenantId) return;
+  try {
+    const existing = festivalId
+      ? await db
+          .prepare(`SELECT id FROM public_snapshot_revisions WHERE tenant_id = ? AND festival_id = ? LIMIT 1`)
+          .bind(tenantId, festivalId)
+          .first<{ id: string }>()
+      : await db
+          .prepare(`SELECT id FROM public_snapshot_revisions WHERE tenant_id = ? AND festival_id IS NULL LIMIT 1`)
+          .bind(tenantId)
+          .first<{ id: string }>();
+
+    if (existing?.id) {
+      await db
+        .prepare(`UPDATE public_snapshot_revisions SET revision = revision + 1, updated_at = ? WHERE id = ?`)
+        .bind(now, existing.id)
+        .run();
+    } else {
+      await db
+        .prepare(
+          `INSERT INTO public_snapshot_revisions (id, tenant_id, festival_id, revision, updated_at)
+           VALUES (?, ?, ?, 1, ?)`,
+        )
+        .bind(generateUuid(), tenantId, festivalId, now)
+        .run();
+    }
+  } catch {
+    // Best-effort revision bump
+  }
+}
+
 export function hydrateRow(row: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(row)) {
@@ -902,6 +939,16 @@ dbRoutes.post('/:table', async (c) => {
           }
         }
       }
+      if (table === 'festival_leaderboard_settings') {
+        if (row.is_public_visible !== undefined && row.public_enabled === undefined) {
+          row.public_enabled = row.is_public_visible;
+        } else if (row.public_enabled !== undefined && row.is_public_visible === undefined) {
+          row.is_public_visible = row.public_enabled;
+        }
+        if (row.updated_at === undefined) {
+          row.updated_at = now;
+        }
+      }
       if (table === 'organisations') {
         let parentTenantId: string | null = null;
         if (!authUser?.is_superadmin && !row.tenant_id && typeof row.parent_id === 'string' && row.parent_id.trim()) {
@@ -966,6 +1013,13 @@ dbRoutes.post('/:table', async (c) => {
         return table === 'points_config' ? hydratePointsConfigRow(hydratedRow) : hydratedRow;
       }),
     );
+
+    if ((table === 'festival_leaderboard_settings' || table === 'results') && insertedRows.length > 0) {
+      const sample = insertedRows[0];
+      const bumpTenant = String(sample.tenant_id || authUser.tenant_id || '');
+      const bumpFestival = sample.festival_id ? String(sample.festival_id) : null;
+      await bumpPublicSnapshotRevision(c.env.DB, bumpTenant, bumpFestival, now);
+    }
 
     const parsedSelect = parseSelectSpec(body.select || '*');
     let hydrated = insertedRows;
@@ -1058,6 +1112,13 @@ async function handleDbUpdate(c: Context<AppContext>) {
       const hydratedRow = hydrateRow(raw);
       return table === 'points_config' ? hydratePointsConfigRow(hydratedRow) : hydratedRow;
     });
+
+    if ((table === 'festival_leaderboard_settings' || table === 'results') && rows.length > 0) {
+      const sample = rows[0];
+      const bumpTenant = String(sample.tenant_id || authUser.tenant_id || '');
+      const bumpFestival = sample.festival_id ? String(sample.festival_id) : null;
+      await bumpPublicSnapshotRevision(c.env.DB, bumpTenant, bumpFestival, new Date().toISOString());
+    }
 
     const parsedSelect = parseSelectSpec(body.select || '*');
     if (parsedSelect.relations.length > 0) {

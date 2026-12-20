@@ -1707,7 +1707,8 @@ export class WorkersDatabaseProvider implements DatabaseProvider {
       p_festival_id: festivalId ?? null,
     });
 
-    return { data: ((data as T[]) ?? [])[0] ?? null, error: normalizeError(error) };
+    const resolved = Array.isArray(data) ? ((data as T[])[0] ?? null) : ((data as T | null) ?? null);
+    return { data: resolved, error: normalizeError(error) };
   }
 
   // ─── Result Visibility Management ────────────────────────────────────────────

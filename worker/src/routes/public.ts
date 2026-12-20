@@ -2,6 +2,11 @@ import { Hono } from 'hono';
 import type { AppContext, D1DatabaseConnection } from '../types';
 import { hydrateRow } from './db';
 import { ensureTableSchema, withSchemaSyncRetry } from '../utils/schemaSync';
+import {
+  computeLeaderboardStandings,
+  fetchEnrichedFestivalResults,
+  normalizeLeaderboardSettingsRow,
+} from '../utils/leaderboardRpcs';
 
 export const publicRoutes = new Hono<AppContext>();
 
@@ -199,8 +204,6 @@ publicRoutes.get('/snapshot', async (c) =>
     statements.push(
       c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId),
       c.env.DB.prepare(`SELECT * FROM festival_leaderboard_settings WHERE festival_id = ? LIMIT 1`).bind(festivalId),
-      c.env.DB.prepare(`SELECT * FROM vw_public_leaderboard WHERE tenant_id = ? AND festival_id = ? ORDER BY total_points DESC, first_place_count DESC`).bind(tenantId, festivalId),
-      c.env.DB.prepare(`SELECT * FROM vw_public_results WHERE tenant_id = ? AND festival_id = ? ORDER BY published_at DESC, rank ASC`).bind(tenantId, festivalId),
       c.env.DB.prepare(`SELECT * FROM vw_public_schedule WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId),
       c.env.DB.prepare(`SELECT * FROM vw_public_live_status WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId),
     );
@@ -212,22 +215,38 @@ publicRoutes.get('/snapshot', async (c) =>
   let resultIndex = 0;
   const tenant = batch[resultIndex++].results[0] ?? null;
   let festival: Record<string, unknown> | null = null;
-  let settings: Record<string, unknown> | null = null;
-  let leaderboardRes = { results: [] as Record<string, unknown>[] };
-  let resultsRes = { results: [] as Record<string, unknown>[] };
+  let settingsRaw: Record<string, unknown> | null = null;
   let schedulesRes = { results: [] as Record<string, unknown>[] };
   let liveRes = { results: [] as Record<string, unknown>[] };
   if (festivalId) {
     festival = batch[resultIndex++].results[0] ?? null;
-    settings = batch[resultIndex++].results[0] ?? null;
-    leaderboardRes = batch[resultIndex++];
-    resultsRes = batch[resultIndex++];
+    settingsRaw = batch[resultIndex++].results[0] ?? null;
     schedulesRes = batch[resultIndex++];
     liveRes = batch[resultIndex++];
   }
   const rev = batch[resultIndex].results[0] as { revision: number; updated_at: string } | undefined;
 
-  const results = (resultsRes.results ?? []).map(hydrateRow);
+  const hydratedFestival = festival ? hydrateRow(festival) : null;
+  const normalizedSettings = normalizeLeaderboardSettingsRow(
+    settingsRaw,
+    tenantId,
+    festivalId,
+    hydratedFestival?.level ? String(hydratedFestival.level) : null,
+  );
+  const [leaderboard, results] = festivalId
+    ? await Promise.all([
+        computeLeaderboardStandings(c.env.DB, tenantId, festivalId, true, {
+          rankingMode: normalizedSettings.ranking_mode,
+          itemLimit: normalizedSettings.item_limit,
+          applySavedSettings: false,
+        }),
+        fetchEnrichedFestivalResults(c.env.DB, tenantId, festivalId, {
+          publicOnly: true,
+          applyPublicResultLimit: true,
+          includePublicOrder: true,
+        }),
+      ])
+    : [[], []];
   const individualStandings = buildIndividualStandings(results);
 
   return c.json({
@@ -235,9 +254,9 @@ publicRoutes.get('/snapshot', async (c) =>
     revision: Number(rev?.revision ?? 1),
     generatedAt: rev?.updated_at ?? new Date().toISOString(),
     tenant: tenant ? hydrateRow(tenant) : null,
-    festival: festival ? hydrateRow(festival) : null,
-    settings: settings ? hydrateRow(settings) : { public_enabled: true, ranking_mode: 'points' },
-    leaderboard: (leaderboardRes.results ?? []).map(hydrateRow),
+    festival: hydratedFestival,
+    settings: normalizedSettings,
+    leaderboard,
     publishedResults: results,
     individualStandings,
     schedules: (schedulesRes.results ?? []).map(hydrateRow),
@@ -347,8 +366,6 @@ publicRoutes.get('/tenant-site', async (c) =>
     statements.push(
       c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId),
       c.env.DB.prepare(`SELECT * FROM festival_leaderboard_settings WHERE festival_id = ? LIMIT 1`).bind(festivalId),
-      c.env.DB.prepare(`SELECT * FROM vw_public_leaderboard WHERE tenant_id = ? AND festival_id = ? ORDER BY total_points DESC, first_place_count DESC`).bind(tenantId, festivalId),
-      c.env.DB.prepare(`SELECT * FROM vw_public_results WHERE tenant_id = ? AND festival_id = ? ORDER BY published_at DESC, rank ASC`).bind(tenantId, festivalId),
       c.env.DB.prepare(`SELECT * FROM vw_public_schedule WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId),
       c.env.DB.prepare(`SELECT * FROM vw_public_live_status WHERE tenant_id = ? AND festival_id = ? ORDER BY start_time ASC`).bind(tenantId, festivalId),
     );
@@ -367,15 +384,11 @@ publicRoutes.get('/tenant-site', async (c) =>
   const tenantRaw = batch[resultIndex++].results[0] ?? null;
   let festivalRaw: Record<string, unknown> | null = null;
   let settingsRaw: Record<string, unknown> | null = null;
-  let leaderboardRes = { results: [] as Record<string, unknown>[] };
-  let resultsRes = { results: [] as Record<string, unknown>[] };
   let schedulesRes = { results: [] as Record<string, unknown>[] };
   let liveRes = { results: [] as Record<string, unknown>[] };
   if (festivalId) {
     festivalRaw = batch[resultIndex++].results[0] ?? null;
     settingsRaw = batch[resultIndex++].results[0] ?? null;
-    leaderboardRes = batch[resultIndex++];
-    resultsRes = batch[resultIndex++];
     schedulesRes = batch[resultIndex++];
     liveRes = batch[resultIndex++];
   }
@@ -399,9 +412,28 @@ publicRoutes.get('/tenant-site', async (c) =>
 
   const tenant = hydrateRow(tenantRaw);
   const slug = String(tenant.subdomain || tenant.public_slug || requestedSlug || 'festival').toLowerCase();
-  const results = (resultsRes.results ?? []).map(hydrateRow);
+  const hydratedFestival = festivalRaw ? hydrateRow(festivalRaw) : null;
+  const normalizedSettings = normalizeLeaderboardSettingsRow(
+    settingsRaw,
+    tenantId,
+    festivalId,
+    hydratedFestival?.level ? String(hydratedFestival.level) : null,
+  );
+  const [leaderboard, results] = festivalId
+    ? await Promise.all([
+        computeLeaderboardStandings(c.env.DB, tenantId, festivalId, true, {
+          rankingMode: normalizedSettings.ranking_mode,
+          itemLimit: normalizedSettings.item_limit,
+          applySavedSettings: false,
+        }),
+        fetchEnrichedFestivalResults(c.env.DB, tenantId, festivalId, {
+          publicOnly: true,
+          applyPublicResultLimit: true,
+          includePublicOrder: true,
+        }),
+      ])
+    : [[], []];
   const schedules = (schedulesRes.results ?? []).map(hydrateRow);
-  const leaderboard = (leaderboardRes.results ?? []).map(hydrateRow);
   const individualStandings = buildIndividualStandings(results);
   const liveStatus = (liveRes.results ?? []).map(hydrateRow);
 
@@ -417,8 +449,8 @@ publicRoutes.get('/tenant-site', async (c) =>
       ...tenant,
       subdomain: slug,
     },
-    festival: festivalRaw ? hydrateRow(festivalRaw) : null,
-    settings: settingsRaw ? hydrateRow(settingsRaw) : { public_enabled: true, ranking_mode: 'points' },
+    festival: hydratedFestival,
+    settings: normalizedSettings,
     stats: {
       teams: Number(orgCount?.count ?? leaderboard.length ?? 0),
       participants: Number(partCount?.count ?? 0),

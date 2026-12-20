@@ -120,7 +120,10 @@ export const TABLE_COLUMN_MIGRATIONS: Record<string, ColumnMigrationSpec[]> = {
     { name: 'sort_order', definition: 'INTEGER DEFAULT 0' },
   ],
   festival_leaderboard_settings: [
+    { name: 'public_enabled', definition: 'INTEGER NOT NULL DEFAULT 1' },
     { name: 'is_public_visible', definition: 'INTEGER NOT NULL DEFAULT 1' },
+    { name: 'ranking_mode', definition: `TEXT NOT NULL DEFAULT 'ALL'` },
+    { name: 'item_limit', definition: 'INTEGER' },
     { name: 'auto_refresh_enabled', definition: 'INTEGER NOT NULL DEFAULT 0' },
     { name: 'auto_refresh_interval', definition: 'INTEGER NOT NULL DEFAULT 300' },
     { name: 'show_rank_movement', definition: 'INTEGER NOT NULL DEFAULT 1' },

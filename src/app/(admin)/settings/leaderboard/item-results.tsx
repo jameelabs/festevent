@@ -158,6 +158,7 @@ export default function ItemResultsPage() {
   const { view: resultView, setView: setResultView } = useContext(ItemResultsViewContext);
   const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
   const [expandedGroupResultId, setExpandedGroupResultId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   React.useEffect(() => setExpandedItemId(null), [resultView]);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   React.useEffect(() => {
@@ -270,20 +271,22 @@ export default function ItemResultsPage() {
     // action must use the complete loaded item, not just the visible rows.
     const ids = itemStats[group.item_id]?.result_ids ?? [];
     if (!ids.length) return;
+    setActionError(null);
     try {
       await bulkUpdateVisibility.mutateAsync({ resultIds: ids, status });
       await queryClient.invalidateQueries({ queryKey: filteredQueryKey });
     } catch (err: any) {
-      alert('Error updating results: ' + err.message);
+      setActionError('Error updating results: ' + (err?.message || 'Unknown error'));
     }
   };
 
   const handleSingleVisibility = async (resultId: string, status: ResultStatus) => {
+    setActionError(null);
     try {
       await updateVisibility.mutateAsync({ resultId, status });
       await queryClient.invalidateQueries({ queryKey: filteredQueryKey });
     } catch (err: any) {
-      alert('Error updating result: ' + err.message);
+      setActionError('Error updating result: ' + (err?.message || 'Unknown error'));
     }
   };
 
@@ -321,6 +324,15 @@ export default function ItemResultsPage() {
           <Text style={styles.secondaryActionText}>{isResultsRefetching ? 'Refreshing' : 'Refresh'}</Text>
         </TouchableOpacity>
       </View>
+
+      {actionError && (
+        <View style={{ marginHorizontal: 14, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, backgroundColor: ui.colors.dangerSoft, borderWidth: 1, borderColor: coreColor('#FECACA', 'border'), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <Text style={[styles.errorText, { flex: 1 }]}>{actionError}</Text>
+          <TouchableOpacity onPress={() => setActionError(null)} accessibilityRole="button" accessibilityLabel="Dismiss error">
+            <X size={15} color={ui.colors.danger} />
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Advanced Search & Filtering Bar */}
       <View style={styles.searchBarContainer}>

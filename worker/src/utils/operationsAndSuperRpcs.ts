@@ -779,14 +779,24 @@ export async function handleOperationsAndSuperRpc(
     case 'get_category_trophy_mode':
     case 'super_get_festival_category_trophy_mode': {
       await ensureTableSchema(db, 'festival_calendar');
+      await ensureTableSchema(db, 'festival_leaderboard_settings');
       const festivalId = asStr(params.p_festival_id);
       if (!festivalId) return { handled: true, data: { enabled: false, public_visible: false } };
-      const fest = await db
-        .prepare(`SELECT category_trophy_mode FROM festival_calendar WHERE id = ? LIMIT 1`)
-        .bind(festivalId)
-        .first<{ category_trophy_mode?: string | null }>();
+      const [fest, settings] = await Promise.all([
+        db
+          .prepare(`SELECT category_trophy_mode FROM festival_calendar WHERE id = ? LIMIT 1`)
+          .bind(festivalId)
+          .first<{ category_trophy_mode?: string | null }>(),
+        db
+          .prepare(`SELECT is_public_visible, public_enabled FROM festival_leaderboard_settings WHERE festival_id = ? LIMIT 1`)
+          .bind(festivalId)
+          .first<{ is_public_visible?: number | null; public_enabled?: number | null }>(),
+      ]);
       const enabled = fest?.category_trophy_mode === 'category_trophy' || fest?.category_trophy_mode === 'enabled';
-      return { handled: true, data: { enabled, public_visible: enabled } };
+      const isLeaderboardPublic = settings
+        ? Number(settings.is_public_visible ?? settings.public_enabled ?? 1) !== 0
+        : true;
+      return { handled: true, data: { enabled, public_visible: enabled && isLeaderboardPublic } };
     }
 
     case 'super_set_festival_category_trophy_mode': {

@@ -3,7 +3,6 @@ import { ui } from "@/constants/designSystem";
 import React, { useMemo, useState } from 'react';
 import { isNewerResult } from '../../../../core/utils/currentResult';
 import {
-  Alert,
   ActivityIndicator,
   ScrollView,
   StyleSheet,
@@ -210,9 +209,12 @@ export default function IndividualRankingsPage() {
     });
   }, [festivalResults, searchQuery, selectedCategory, statusFilter, itemCategoryCodes]);
 
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
+
   const openCandidateProfile = async (participantId: string | null) => {
+    setProfileNotice(null);
     if (!participantId) {
-      Alert.alert('Profile unavailable', 'This ranking row is not connected to a participant record.');
+      setProfileNotice('Profile unavailable: This ranking row is not connected to a participant record.');
       return;
     }
 
@@ -220,12 +222,12 @@ export default function IndividualRankingsPage() {
     try {
       const participant = await participantService.getParticipant<any>(participantId);
       if (!participant?.profile_slug) {
-        Alert.alert('Profile unavailable', 'Save this participant once to generate a public profile slug.');
+        setProfileNotice('Profile unavailable: Save this participant once to generate a public profile slug.');
         return;
       }
       router.push(`/candidate/${participant.profile_slug}` as any);
     } catch (error: any) {
-      Alert.alert('Profile unavailable', error.message || 'Unable to open candidate profile.');
+      setProfileNotice(error?.message || 'Unable to open candidate profile.');
     } finally {
       setOpeningProfileKey(null);
     }
@@ -420,6 +422,15 @@ export default function IndividualRankingsPage() {
           <Text style={styles.secondaryActionText}>{isResultsRefetching ? 'Recalculating' : 'Recalculate'}</Text>
         </TouchableOpacity>
       </View>
+
+      {profileNotice && (
+        <View style={{ marginHorizontal: 14, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, backgroundColor: ui.colors.dangerSoft, borderWidth: 1, borderColor: coreColor('#FECACA', 'border'), flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <Text style={[styles.errorText, { flex: 1 }]}>{profileNotice}</Text>
+          <TouchableOpacity onPress={() => setProfileNotice(null)} accessibilityRole="button" accessibilityLabel="Dismiss notice">
+            <X size={15} color={ui.colors.danger} />
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Search and Filters */}
       <View style={styles.searchBarContainer}>
