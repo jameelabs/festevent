@@ -1,13 +1,22 @@
-import { FILE_LIMITS, uploadService } from '../../../../services/storage/uploadService';
-import { ALLOWED_IMAGE_MIME_TYPES, normalizeUploadExtension, resolveUploadContentType } from '../../../../core/utils/uploadHelpers';
-import { compressImage } from '../Utils/imageCompressor';
+import { apiClient } from '../../../../core/config/apiClient';
+import { uploadService } from '../../../../services/storage/uploadService';
+import {
+  ALLOWED_IMAGE_MIME_TYPES,
+  normalizeUploadExtension,
+  resolveUploadContentType,
+} from '../../../../core/utils/uploadHelpers';
+import {
+  MAX_POSTER_ASSET_BYTES,
+  formatAssetBytes,
+  preparePosterImageUpload,
+  validatePosterAssetFile,
+} from '../Utils/imageCompressor';
 
-const MAX_BACKGROUND_DIMENSION = 4096;
+const MAX_BACKGROUND_DIMENSION = 2400;
 const EXPORT_SCALE = 2;
 
 export function formatBackgroundSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return formatAssetBytes(bytes);
 }
 
 function throwIfUploadAborted(signal?: AbortSignal): void {
@@ -22,7 +31,7 @@ export function getBackgroundExtension(contentType: string, fileName?: string): 
   if (!ALLOWED_IMAGE_MIME_TYPES.has(resolvedMime)) {
     throw new Error('Choose a JPG, PNG, WebP, GIF, or AVIF image.');
   }
-  return normalizeUploadExtension(fileName, resolvedMime, 'jpg');
+  return normalizeUploadExtension(fileName, resolvedMime, 'webp');
 }
 
 export async function uploadPosterBackground(
@@ -41,20 +50,27 @@ export async function uploadPosterBackground(
 ) {
   options.onPhase?.('preparing');
   throwIfUploadAborted(options.signal);
-  const extension = getBackgroundExtension(file.type, file.name);
-  if (file.size > FILE_LIMITS.template) {
-    throw new Error(`File size exceeds limit for template. Max allowed is ${FILE_LIMITS.template / 1024 / 1024}MB.`);
-  }
+
+  validatePosterAssetFile(file, { allowSvg: false, maxBytes: MAX_POSTER_ASSET_BYTES });
+  const fallbackExt = getBackgroundExtension(file.type, file.name);
+
   const scale = Math.max(1, options.backgroundScale || 1);
-  const width = Math.min(MAX_BACKGROUND_DIMENSION, Math.max(1, Math.ceil(options.templateWidth * EXPORT_SCALE * scale)));
-  const height = Math.min(MAX_BACKGROUND_DIMENSION, Math.max(1, Math.ceil(options.templateHeight * EXPORT_SCALE * scale)));
-  const preparedFile = await compressImage(file, width, height);
+  const maxWidth = Math.min(MAX_BACKGROUND_DIMENSION, Math.max(1080, Math.ceil(options.templateWidth * EXPORT_SCALE * scale)));
+  const maxHeight = Math.min(MAX_BACKGROUND_DIMENSION, Math.max(1080, Math.ceil(options.templateHeight * EXPORT_SCALE * scale)));
+
+  const prepared = await preparePosterImageUpload(file, {
+    kind: 'background',
+    maxWidth,
+    maxHeight,
+  });
+
   throwIfUploadAborted(options.signal);
-  options.onPrepared?.(preparedFile);
+  options.onPrepared?.(prepared.file);
   options.onPhase?.('uploading');
-  const preparedExtension = normalizeUploadExtension(preparedFile.name || extension, preparedFile.type, extension);
+
+  const preparedExtension = normalizeUploadExtension(prepared.file.name, prepared.file.type, fallbackExt);
   const metadata = await uploadService.uploadTemplate(
-    preparedFile,
+    prepared.file,
     options.festivalId,
     options.tenantId,
     'background',
@@ -63,5 +79,27 @@ export async function uploadPosterBackground(
     options.signal,
   );
 
-  return { metadata, originalFile: file, uploadedFile: preparedFile };
+  // Persist descriptive metadata so the background is immediately reusable in the Uploads / Media Library.
+  if (metadata.id) {
+    const cleanLabel = file.name.replace(/\.[^.]+$/, '').trim() || 'Background';
+    await apiClient
+      .from('file_metadata')
+      .update({
+        metadata: {
+          kind: 'background',
+          label: cleanLabel,
+          originalName: file.name,
+          width: prepared.width,
+          height: prepared.height,
+          originalSize: prepared.originalSize,
+          preparedSize: prepared.preparedSize,
+          convertedToWebp: prepared.convertedToWebp,
+          preservedAlpha: prepared.preservedAlpha,
+        },
+      })
+      .eq('id', metadata.id)
+      .catch(() => undefined);
+  }
+
+  return { metadata, originalFile: file, uploadedFile: prepared.file, prepared };
 }

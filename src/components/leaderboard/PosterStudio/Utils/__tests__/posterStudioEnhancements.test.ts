@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   INSTAGRAM_POSTER_PRESETS,
   ALL_POSTER_DIMENSION_PRESETS,
@@ -8,14 +10,18 @@ import {
   findMatchingDimensionPreset,
   resizeLayersForDimensions,
 } from '../posterDimensions';
-import {
-  ROYAL_RESULT_TEMPLATE,
-  ROYAL_RESULT_TEMPLATE_ID,
-  ROYAL_RESULT_SAMPLE_VARIABLES,
-  createRoyalResultTemplate,
-} from '../../Templates/royalResultTemplate';
-import { LayerSchema } from '../../Stores/layerStore';
+import { LayerSchema, type LayerData } from '../../Stores/layerStore';
 import { resolveTemplateVariables } from '../resolver';
+import {
+  MAX_POSTER_ASSET_BYTES,
+  choosePreparedImage,
+  sanitizeSvgMarkup,
+  validatePosterAssetFile,
+} from '../imageCompressor';
+import {
+  buildPdfBlobFromPages,
+  sanitizeExportFilename,
+} from '../posterExportHelper';
 
 test('Instagram poster presets cover 3:4, 4:5, 1:1, 9:16, and 1.91:1', () => {
   const ratios = INSTAGRAM_POSTER_PRESETS.map((p) => p.aspectRatio);
@@ -53,72 +59,133 @@ test('formatAspectRatio and findMatchingDimensionPreset resolve standard and cus
   assert.ok(ALL_POSTER_DIMENSION_PRESETS.length >= 7);
 });
 
-test('Royal Result Editorial template passes LayerSchema validation and contains key editorial elements', () => {
-  assert.equal(ROYAL_RESULT_TEMPLATE.id, ROYAL_RESULT_TEMPLATE_ID);
-  assert.equal(ROYAL_RESULT_TEMPLATE.width, 1080);
-  assert.equal(ROYAL_RESULT_TEMPLATE.height, 1440);
-  assert.equal(ROYAL_RESULT_TEMPLATE.aspect_ratio, '3:4');
-  assert.ok(ROYAL_RESULT_TEMPLATE.layers.length >= 20);
-
-  for (const layer of ROYAL_RESULT_TEMPLATE.layers) {
-    const parsed = LayerSchema.safeParse(layer);
-    assert.equal(
-      parsed.success,
-      true,
-      `Layer "${layer.id}" failed LayerSchema validation: ${!parsed.success ? parsed.error.message : ''}`,
-    );
-  }
-
-  const shapeKinds = new Set(
-    ROYAL_RESULT_TEMPLATE.layers
-      .filter((l) => l.type === 'shape')
-      .map((l) => l.shapeKind),
-  );
-  assert.equal(shapeKinds.has('fountain-pen'), true);
-  assert.equal(shapeKinds.has('concentric-2'), true);
-  assert.equal(shapeKinds.has('concentric-3'), true);
-
-  const bindings = new Set(
-    ROYAL_RESULT_TEMPLATE.layers
-      .map((l) => l.dynamicBinding)
-      .filter(Boolean),
-  );
-  for (const expected of ['result_no', 'category_name', 'event_name', 'name_1', 'unit_1', 'name_2', 'unit_2', 'name_3', 'unit_3']) {
-    assert.equal(bindings.has(expected), true, `Missing dynamicBinding ${expected}`);
-  }
+test('Royal Result Editorial template file is removed and templateStore uses Starter Minimal', () => {
+  const studioRoot = path.resolve(process.cwd(), 'src/components/leaderboard/PosterStudio');
+  assert.equal(fs.existsSync(path.join(studioRoot, 'Templates/royalResultTemplate.ts')), false);
+  const storeSource = fs.readFileSync(path.join(studioRoot, 'Stores/templateStore.ts'), 'utf8');
+  assert.equal(storeSource.includes("STARTER_MINIMAL_TEMPLATE_ID = 'starter-template'"), true);
+  assert.equal(storeSource.includes('loadRoyalResultTemplate'), false);
 });
 
-test('resizeLayersForDimensions scales Royal Result template cleanly to IG 1:1 and IG 9:16', () => {
-  const squareTpl = createRoyalResultTemplate({ width: 1080, height: 1080, aspectRatio: '1:1' });
-  assert.equal(squareTpl.layers.length, ROYAL_RESULT_TEMPLATE.layers.length);
-  for (const layer of squareTpl.layers) {
-    assert.ok(layer.width >= 4);
-    assert.ok(layer.height >= 4);
-    if (layer.type === 'text') {
-      assert.ok((layer.fontSize || 0) >= 8);
-    }
+test('resizeLayersForDimensions scales starter layers cleanly across IG 1:1 and 9:16', () => {
+  const sampleLayers: LayerData[] = [
+    {
+      id: 'bg-card',
+      type: 'shape',
+      shapeKind: 'rounded-rect',
+      version: '1.0',
+      name: 'Background Card',
+      x: 80,
+      y: 120,
+      width: 920,
+      height: 1120,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      opacity: 1,
+      fill: '#FFFFFF',
+      zIndex: 1,
+      isVisible: true,
+      isLocked: false,
+      lockProfile: 'editable',
+    },
+    {
+      id: 'title',
+      type: 'text',
+      version: '1.0',
+      name: 'Event Name',
+      text: '{event_name}',
+      dynamicBinding: 'event_name',
+      x: 100,
+      y: 220,
+      width: 880,
+      height: 80,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      opacity: 1,
+      fontSize: 48,
+      fontFamily: 'Outfit',
+      fontWeight: 700,
+      fill: '#0F172A',
+      align: 'center',
+      zIndex: 2,
+      isVisible: true,
+      isLocked: false,
+      lockProfile: 'editable',
+    },
+  ];
+
+  for (const layer of sampleLayers) {
+    assert.equal(LayerSchema.safeParse(layer).success, true);
   }
 
-  // Circular / illustration graphics should preserve their aspect ratio when resized
-  const origPen = ROYAL_RESULT_TEMPLATE.layers.find((l) => l.shapeKind === 'fountain-pen')!;
-  const squarePen = squareTpl.layers.find((l) => l.shapeKind === 'fountain-pen')!;
-  const origRatio = origPen.width / origPen.height;
-  const squareRatio = squarePen.width / squarePen.height;
-  assert.ok(Math.abs(origRatio - squareRatio) < 0.05);
+  const squareLayers = resizeLayersForDimensions(sampleLayers, 1080, 1440, 1080, 1080);
+  assert.equal(squareLayers.length, 2);
+  assert.ok(squareLayers[0].width >= 4 && squareLayers[0].height >= 4);
+  assert.ok((squareLayers[1].fontSize || 0) >= 8);
 
-  const storyLayers = resizeLayersForDimensions(
-    ROYAL_RESULT_TEMPLATE.layers,
-    1080,
-    1440,
-    1080,
-    1920,
+  const storyLayers = resizeLayersForDimensions(sampleLayers, 1080, 1440, 1080, 1920);
+  assert.ok(storyLayers[0].height > 1200);
+});
+
+test('validatePosterAssetFile enforces 5 MB file size cap and MIME rules', () => {
+  const smallPng = new File([new Uint8Array(1024)], 'icon.png', { type: 'image/png' });
+  assert.deepEqual(validatePosterAssetFile(smallPng, { allowSvg: true }), { mimeType: 'image/png', isSvg: false });
+  assert.deepEqual(validatePosterAssetFile(smallPng, { allowSvg: false }), { mimeType: 'image/png', isSvg: false });
+
+  const svgIcon = new File(['<svg xmlns="http://www.w3.org/2000/svg"></svg>'], 'logo.svg', { type: 'image/svg+xml' });
+  assert.deepEqual(validatePosterAssetFile(svgIcon, { allowSvg: true }), { mimeType: 'image/svg+xml', isSvg: true });
+  assert.throws(
+    () => validatePosterAssetFile(svgIcon, { allowSvg: false }),
+    /SVG files are supported for icons/i,
   );
-  const storyBg = storyLayers.find((l) => l.id === 'rr_bg_navy')!;
-  assert.ok(storyBg.height > 1200);
+
+  const oversized = new File([new Uint8Array(MAX_POSTER_ASSET_BYTES + 1)], 'huge.png', { type: 'image/png' });
+  assert.throws(
+    () => validatePosterAssetFile(oversized, { allowSvg: false }),
+    /exceeds the 5 MB limit/i,
+  );
+});
+
+test('sanitizeSvgMarkup strips scripts, event handlers, and javascript URIs', () => {
+  const malicious = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><a href="javascript:alert(3)"><circle cx="10" cy="10" r="8" onclick="evil()" /></a></svg>';
+  const clean = sanitizeSvgMarkup(malicious);
+  assert.equal(/<script/i.test(clean), false);
+  assert.equal(/onload|onclick/i.test(clean), false);
+  assert.equal(/javascript:/i.test(clean), false);
+  assert.equal(/<circle/i.test(clean), true);
+});
+
+test('choosePreparedImage prefers WebP conversion and rejects oversized inflation', () => {
+  const original = new File([new Uint8Array(200_000)], 'banner.png', { type: 'image/png' });
+  const webpCandidate = new File([new Uint8Array(80_000)], 'banner.webp', { type: 'image/webp' });
+  const chosen = choosePreparedImage(original, webpCandidate);
+  assert.equal(chosen.type, 'image/webp');
+  assert.equal(chosen.size, 80_000);
+
+  const inflatedSameType = new File([new Uint8Array(250_000)], 'banner.png', { type: 'image/png' });
+  const fallback = choosePreparedImage(original, inflatedSameType);
+  assert.equal(fallback, original);
 });
 
 test('resolveTemplateVariables suppresses empty wrapped parentheses like ({unit_3})', () => {
-  assert.equal(resolveTemplateVariables('({unit_1})', ROYAL_RESULT_SAMPLE_VARIABLES), '(Isfahan)');
+  assert.equal(resolveTemplateVariables('({unit_1})', { unit_1: 'Unit A' }), '(Unit A)');
   assert.equal(resolveTemplateVariables('({unit_3})', { unit_3: '' }), '');
   assert.equal(resolveTemplateVariables('({unit_3})', { unit_3: '   ' }), '');
+});
+
+test('sanitizeExportFilename and buildPdfBlobFromPages generate valid PNG/PDF outputs', async () => {
+  assert.equal(sanitizeExportFilename('  Pencil Drawing #1 (Senior) ', 'png'), 'pencil-drawing-1-senior.png');
+  assert.equal(sanitizeExportFilename('Festival Batch 2026', 'pdf'), 'festival-batch-2026.pdf');
+
+  // Minimal 1x1 transparent PNG data URL
+  const tinyPngDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+  const pdfBlob = await buildPdfBlobFromPages([
+    { dataUrl: tinyPngDataUrl, width: 1080, height: 1440 },
+    { dataUrl: tinyPngDataUrl, width: 1080, height: 1080 },
+  ]);
+  assert.ok(pdfBlob.size > 100);
+  const headerText = await pdfBlob.slice(0, 8).text();
+  assert.ok(headerText.startsWith('%PDF-'), `Expected %PDF- header, got: ${headerText}`);
 });

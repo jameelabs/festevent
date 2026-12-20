@@ -1,5 +1,5 @@
 import { coreColor } from '@/constants/coreTheme';
-import React from 'react';
+import React, { useState } from 'react';
 import { useTemplateStore } from '../Stores/templateStore';
 import { useLayerStore } from '../Stores/layerStore';
 import { apiClient } from '../../../../core/config/apiClient';
@@ -13,6 +13,7 @@ export default function PublishApproval() {
   const activeTemplate = useTemplateStore((s) => s.activeTemplate);
   const { user, role, is_superadmin, tenant_id } = useAuthStore();
   const enqueue = useOfflineStore((s) => s.enqueue);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // A template is only publishable if it has isPublishable:true AND a valid UUID
   const isPublishable =
@@ -60,7 +61,7 @@ export default function PublishApproval() {
     }
 
     setPublishStatus('pending_approval');
-    alert('Approval request sent to superior admin.');
+    setFeedback({ type: 'ok', text: 'Approval request sent to superior admin.' });
   };
 
   const handleDirectPublish = async () => {
@@ -93,12 +94,15 @@ export default function PublishApproval() {
     if (error) {
       console.error('[PublishApproval] Failed to publish template:', error);
       enqueue({ type: 'publish', payload: { template_id: activeTemplate.id, status: 'published' } });
-      alert('Failed to publish template: ' + error.message);
+      setFeedback({ type: 'err', text: `Failed to publish template: ${error.message}` });
       return;
     }
 
     setPublishStatus('published');
-    alert('✅ Template published successfully.\n\nUse the Results panel on the right dock to generate single posters or load up to 6 frames in Multi-Frame Grid.');
+    setFeedback({
+      type: 'ok',
+      text: 'Template published. Use the Results tab to generate single posters or batch frames.',
+    });
   };
 
   return (
@@ -133,6 +137,24 @@ export default function PublishApproval() {
           {publishStatus.replace('_', ' ').toUpperCase()}
         </span>
       </div>
+
+      {feedback && (
+        <div
+          role="status"
+          style={{
+            padding: '8px 10px',
+            borderRadius: 8,
+            marginBottom: 12,
+            fontSize: 12,
+            fontWeight: 600,
+            backgroundColor: feedback.type === 'ok' ? '#ECFDF5' : '#FEF2F2',
+            color: feedback.type === 'ok' ? '#065F46' : '#B91C1C',
+            border: `1px solid ${feedback.type === 'ok' ? '#A7F3D0' : '#FECACA'}`,
+          }}
+        >
+          {feedback.text}
+        </div>
+      )}
 
       <div style={styles.actions}>
         <button

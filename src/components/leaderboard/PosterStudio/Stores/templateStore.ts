@@ -7,11 +7,22 @@ import { useOfflineStore } from './offlineStore';
 import { db } from '../Database/db';
 import { splitEventName, TypographyMode } from '../Utils/eventNameSplitter';
 import { ResultNumberMode, NEXT_RESULT_MODE } from '../Utils/resultNumberPresets';
-import {
-  ROYAL_RESULT_SAMPLE_VARIABLES,
-  ROYAL_RESULT_TEMPLATE_ID,
-  createRoyalResultTemplate,
-} from '../Templates/royalResultTemplate';
+
+export const STARTER_MINIMAL_TEMPLATE_ID = 'starter-template';
+
+export const DEFAULT_SAMPLE_VARIABLES: TemplateVariables = {
+  festival_name: 'Festival Arts Meet',
+  event_name: 'Pencil Drawing',
+  category_name: 'Sub Junior',
+  category_name_ml: 'സബ് ജൂനിയർ',
+  result_no: '01',
+  name_1: 'First Place Winner',
+  unit_1: 'Team Alpha',
+  name_2: 'Second Place Winner',
+  unit_2: 'Team Beta',
+  name_3: 'Third Place Winner',
+  unit_3: 'Team Gamma',
+};
 
 export type { TypographyMode };
 
@@ -82,8 +93,8 @@ interface TemplateStore {
 
   // Actions
   loadStarterTemplate: () => void;
-  loadRoyalResultTemplate: () => void;
   resetLayersToStarter: () => void;
+  resetToTemplateDefault: () => Promise<void>;
   loadDraftOnStart: (templateId?: string) => Promise<void>;
   restorePosterDesign: (input: {
     template: TemplateData;
@@ -166,7 +177,7 @@ export const DEFAULT_STARTER_TEMPLATE: TemplateData = {
 };
 
 const DEFAULT_VARIABLES: TemplateVariables = {
-  ...ROYAL_RESULT_SAMPLE_VARIABLES,
+  ...DEFAULT_SAMPLE_VARIABLES,
 };
 
 /** Inject event_name_primary + event_name_secondary computed variables */
@@ -294,28 +305,66 @@ export const useTemplateStore = create<TemplateStore>((set, get) => ({
   }),
 
   loadStarterTemplate: () => {
+    const starterLayers = JSON.parse(JSON.stringify(DEFAULT_STARTER_TEMPLATE.layers)) as LayerData[];
     set({
-      activeTemplate: DEFAULT_STARTER_TEMPLATE,
-      hasUnsavedChanges: false,
-      stableLayout: JSON.parse(JSON.stringify(DEFAULT_STARTER_TEMPLATE.layers)),
-    });
-    useLayerStore.getState().setLayers(DEFAULT_STARTER_TEMPLATE.layers);
-  },
-
-  loadRoyalResultTemplate: () => {
-    const template = createRoyalResultTemplate();
-    const existingVars = get().variables;
-    const hasCustomVars = Boolean(existingVars && Object.values(existingVars).some((val) => Boolean(val)));
-    set((s) => ({
-      activeTemplate: template,
-      variables: hasCustomVars
-        ? withComputedVars({ ...ROYAL_RESULT_SAMPLE_VARIABLES, ...existingVars }, s.typographyMode)
-        : withComputedVars({ ...ROYAL_RESULT_SAMPLE_VARIABLES }, s.typographyMode),
+      activeTemplate: { ...DEFAULT_STARTER_TEMPLATE, layers: starterLayers },
       publishStatus: 'draft',
       hasUnsavedChanges: false,
-      stableLayout: JSON.parse(JSON.stringify(template.layers)),
-    }));
-    useLayerStore.getState().setLayers(template.layers);
+      stableLayout: JSON.parse(JSON.stringify(starterLayers)) as LayerData[],
+    });
+    useLayerStore.getState().setLayers(starterLayers);
+    useLayerStore.getState().clearSelection();
+  },
+
+  resetToTemplateDefault: async () => {
+    const current = get().activeTemplate;
+    useHistoryStore.getState().push(useLayerStore.getState().layers);
+    if (!current || current.isLocal || !current.id || current.id === STARTER_MINIMAL_TEMPLATE_ID) {
+      get().loadStarterTemplate();
+      return;
+    }
+
+    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(current.id);
+    await db.templates.delete(current.id).catch(() => {});
+
+    if (isUUID) {
+      const { data } = await apiClient
+        .from('poster_templates')
+        .select('*')
+        .eq('id', current.id)
+        .maybeSingle();
+
+      if (data && Array.isArray(data.layers)) {
+        const freshLayers = JSON.parse(JSON.stringify(data.layers)) as LayerData[];
+        set({
+          activeTemplate: {
+            id: data.id,
+            name: data.name,
+            background_url: data.background_url || '',
+            background_transform: data.background_transform || undefined,
+            width: data.width || 1080,
+            height: data.height || 1080,
+            aspect_ratio: data.aspect_ratio || '1:1',
+            layers: freshLayers,
+            schema_version: data.schema_version || '1.0',
+            template_version: data.version || 1,
+            status: (data.status as PublishStatus) || 'draft',
+            isLocal: false,
+            isPublishable: true,
+          },
+          hasUnsavedChanges: false,
+          stableLayout: JSON.parse(JSON.stringify(freshLayers)) as LayerData[],
+        });
+        useLayerStore.getState().setLayers(freshLayers);
+        useLayerStore.getState().clearSelection();
+        return;
+      }
+    }
+
+    const fallbackLayers = JSON.parse(JSON.stringify(current.layers || DEFAULT_STARTER_TEMPLATE.layers)) as LayerData[];
+    useLayerStore.getState().setLayers(fallbackLayers);
+    useLayerStore.getState().clearSelection();
+    set({ hasUnsavedChanges: false, stableLayout: JSON.parse(JSON.stringify(fallbackLayers)) as LayerData[] });
   },
 
   restorePosterDesign: (input) => {
@@ -374,12 +423,7 @@ export const useTemplateStore = create<TemplateStore>((set, get) => ({
     try {
       const targetId = templateId || get().activeTemplate?.id || 'demo-template-1';
       
-      if (targetId === ROYAL_RESULT_TEMPLATE_ID) {
-        get().loadRoyalResultTemplate();
-        return;
-      }
-
-      if (targetId === 'starter-template') {
+      if (targetId === STARTER_MINIMAL_TEMPLATE_ID || targetId === 'royal-result-editorial') {
         get().loadStarterTemplate();
         return;
       }
@@ -449,7 +493,7 @@ export const useTemplateStore = create<TemplateStore>((set, get) => ({
               },
               variables: hasVars
                 ? currentVars
-                : withComputedVars({ ...ROYAL_RESULT_SAMPLE_VARIABLES }, get().typographyMode),
+                : withComputedVars({ ...DEFAULT_SAMPLE_VARIABLES }, get().typographyMode),
               hasUnsavedChanges: false,
               stableLayout: loadedLayers
             });

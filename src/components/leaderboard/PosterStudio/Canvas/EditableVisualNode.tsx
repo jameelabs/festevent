@@ -191,8 +191,7 @@ function renderVectorShape(
     }
 
     case 'fountain-pen': {
-      // Normalized 240 x 250 vector fountain pen nib + sweeping ink flourish
-      // faithfully matching the Royal Result Editorial poster graphic.
+      // Normalized 240 x 250 vector fountain pen nib + sweeping ink flourish.
       const sx = w / 240;
       const sy = h / 250;
       const detailColor = stroke || '#0B2154';

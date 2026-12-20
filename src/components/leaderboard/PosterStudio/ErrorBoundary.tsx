@@ -10,6 +10,7 @@ interface State {
   hasError: boolean;
   error: Error | null;
   errorInfo: ErrorInfo | null;
+  copiedLogs: boolean;
 }
 
 export default class ErrorBoundary extends Component<Props, State> {
@@ -17,10 +18,11 @@ export default class ErrorBoundary extends Component<Props, State> {
     hasError: false,
     error: null,
     errorInfo: null,
+    copiedLogs: false,
   };
 
   public static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error, errorInfo: null };
+    return { hasError: true, error, errorInfo: null, copiedLogs: false };
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
@@ -42,8 +44,8 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   private copyLogs = () => {
     const logs = `Error: ${this.state.error?.message}\n\nStack: ${this.state.error?.stack}\n\nComponent Stack: ${this.state.errorInfo?.componentStack}`;
-    navigator.clipboard.writeText(logs);
-    alert('Logs copied to clipboard.');
+    void navigator.clipboard?.writeText(logs);
+    this.setState({ copiedLogs: true });
   };
 
   public render() {
@@ -57,7 +59,9 @@ export default class ErrorBoundary extends Component<Props, State> {
             </p>
             <div style={styles.actions}>
               <button onClick={this.handleReload} style={styles.primaryBtn}>Reload Studio</button>
-              <button onClick={this.copyLogs} style={styles.secondaryBtn}>Copy Error Logs</button>
+              <button onClick={this.copyLogs} style={styles.secondaryBtn}>
+                {this.state.copiedLogs ? 'Copied Error Logs' : 'Copy Error Logs'}
+              </button>
             </div>
             {this.state.error && (
               <pre style={styles.errorText}>{this.state.error.message}</pre>

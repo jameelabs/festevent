@@ -5,7 +5,8 @@ import ColorField from './fields/ColorField';
 import SliderField from './fields/SliderField';
 import { useLayerStore, type LayerData } from '../Stores/layerStore';
 import { useHistoryStore } from '../Stores/historyStore';
-import { uploadService } from '../../../../services/storage/uploadService';
+import { posterMediaLibraryService } from '../Services/posterMediaLibraryService';
+import { useQueryClient } from '@tanstack/react-query';
 import { Upload } from 'lucide-react';
 
 interface ShapeStyleBlockProps {
@@ -42,16 +43,8 @@ const SHAPE_OPTIONS: { value: NonNullable<LayerData['shapeKind']>; label: string
   { value: 'mic', label: 'Stage Microphone' },
 ];
 
-function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Could not read the selected image file.'));
-    reader.readAsDataURL(file);
-  });
-}
-
 export default function ShapeStyleBlock({ layer, festivalId, tenantId }: ShapeStyleBlockProps) {
+  const queryClient = useQueryClient();
   const { updateLayer, layers } = useLayerStore();
   const history = useHistoryStore();
   const replaceInputRef = useRef<HTMLInputElement>(null);
@@ -72,25 +65,12 @@ export default function ShapeStyleBlock({ layer, festivalId, tenantId }: ShapeSt
     setReplaceError('');
     setReplacing(true);
     try {
-      const ext = file.name.split('.').pop()?.toLowerCase() || 'png';
-      let nextSrc = '';
-      if (['jpg', 'jpeg', 'png', 'webp'].includes(ext)) {
-        try {
-          const uploaded = await uploadService.uploadTemplate(
-            file,
-            festivalId,
-            tenantId,
-            'graphics',
-            ext === 'jpeg' ? 'jpg' : ext,
-          );
-          nextSrc = `b2://${uploaded.object_key}`;
-        } catch {
-          nextSrc = await fileToDataUrl(file);
-        }
-      } else {
-        nextSrc = await fileToDataUrl(file);
-      }
-      commit({ src: nextSrc, name: file.name.replace(/\.[^.]+$/, '') || layer.name });
+      const { asset } = await posterMediaLibraryService.uploadAsset(file, 'icon', {
+        tenantId,
+        festivalId,
+      });
+      queryClient.invalidateQueries({ queryKey: ['poster-media-library', tenantId, festivalId] });
+      commit({ src: asset.src, name: asset.label || layer.name });
     } catch (err) {
       setReplaceError(err instanceof Error ? err.message : 'Failed to replace image.');
     } finally {

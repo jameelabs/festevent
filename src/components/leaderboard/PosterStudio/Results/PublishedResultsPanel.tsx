@@ -307,13 +307,16 @@ export default function PublishedResultsPanel({ festivalId, tenantId }: Publishe
     [itemGroups]
   );
 
+  const [batchNotice, setBatchNotice] = useState<string | null>(null);
+
   const handleLoadSixFrames = () => {
     const sourceList = filteredGroups.length > 0 && activeTab === 'pending' ? filteredGroups : pendingGroups;
     const picks = sourceList.slice(0, 6).map(toBatchFrameItem);
     if (picks.length === 0) {
-      alert('No pending items available to load into Multi-Frame Grid.');
+      setBatchNotice('No pending items available to load into Multi-Frame Grid.');
       return;
     }
+    setBatchNotice(null);
     setBatchItems(picks);
     setIsMultiFrameMode(true);
   };
@@ -354,6 +357,24 @@ export default function PublishedResultsPanel({ festivalId, tenantId }: Publishe
           </button>
         )}
       </div>
+
+      {batchNotice && (
+        <div
+          role="status"
+          style={{
+            margin: '0 10px 8px',
+            padding: '7px 10px',
+            borderRadius: 6,
+            backgroundColor: '#FFFBEB',
+            border: '1px solid #FDE68A',
+            color: '#92400E',
+            fontSize: 11,
+            fontWeight: 600,
+          }}
+        >
+          {batchNotice}
+        </div>
+      )}
 
       {/* Visibility Sub-Filter */}
       <div style={styles.filterRow}>
@@ -457,9 +478,10 @@ export default function PublishedResultsPanel({ festivalId, tenantId }: Publishe
                     onClick={(e) => {
                       e.stopPropagation();
                       if (!isInBatch && batchItems.length >= 6) {
-                        alert('Maximum 6 frames can be loaded simultaneously in Multi-Frame Grid.');
+                        setBatchNotice('Maximum 6 frames can be queued at once in Multi-Frame Grid.');
                         return;
                       }
+                      setBatchNotice(null);
                       toggleBatchItem(toBatchFrameItem(group));
                     }}
                     style={{

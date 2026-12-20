@@ -11,14 +11,12 @@ import {
   SlidersHorizontal,
   Copy,
   Save,
-  Sparkles,
   X,
 } from 'lucide-react';
-import { useTemplateStore } from '../Stores/templateStore';
+import { STARTER_MINIMAL_TEMPLATE_ID, useTemplateStore } from '../Stores/templateStore';
 import { useLayerStore } from '../Stores/layerStore';
 import { apiClient } from '../../../../core/config/apiClient';
 import { db } from '../Database/db';
-import { ROYAL_RESULT_TEMPLATE_ID, STARTER_MINIMAL_TEMPLATE_ID } from './royalResultTemplate';
 import {
   ALL_POSTER_DIMENSION_PRESETS,
   INSTAGRAM_POSTER_PRESETS,
@@ -65,9 +63,6 @@ export default function TemplatesPanel({
 
   const activeId = currentTemplateId || activeTemplate?.id || '';
 
-  const showRoyalBuiltIn =
-    !normalizedQuery ||
-    'royal result editorial zhelanie arts festival'.includes(normalizedQuery);
   const showStarterBuiltIn =
     !normalizedQuery || 'starter minimal template'.includes(normalizedQuery);
 
@@ -237,8 +232,8 @@ export default function TemplatesPanel({
         setConfirmDeleteId(null);
         setFeedback({ type: 'ok', text: `Deleted "${t.name || 'Template'}".` });
         if (isSelected) {
-          useTemplateStore.getState().loadRoyalResultTemplate();
-          onSelectTemplate(ROYAL_RESULT_TEMPLATE_ID);
+          useTemplateStore.getState().loadStarterTemplate();
+          onSelectTemplate(STARTER_MINIMAL_TEMPLATE_ID);
         }
       },
       onError: (err: any) => {
@@ -261,7 +256,7 @@ export default function TemplatesPanel({
             setSaveAsName(
               activeTemplate?.name && !activeTemplate.isLocal
                 ? `${activeTemplate.name} Copy`
-                : 'Royal Result Poster',
+                : 'Festival Result Poster',
             );
             setFeedback(null);
           }}
@@ -336,42 +331,8 @@ export default function TemplatesPanel({
 
       <div style={styles.list}>
         {/* Built-in Ready Templates */}
-        {(showRoyalBuiltIn || showStarterBuiltIn) && (
+        {showStarterBuiltIn && (
           <div style={styles.sectionLabel}>BUILT-IN TEMPLATES</div>
-        )}
-
-        {showRoyalBuiltIn && (
-          <div
-            style={{
-              ...styles.item,
-              borderColor: activeId === ROYAL_RESULT_TEMPLATE_ID ? '#2563EB' : '#E2E8F0',
-              backgroundColor: activeId === ROYAL_RESULT_TEMPLATE_ID ? '#EFF6FF' : '#FFFFFF',
-            }}
-          >
-            <button
-              type="button"
-              style={styles.selectItem}
-              onClick={() => {
-                useTemplateStore.getState().loadRoyalResultTemplate();
-                onSelectTemplate(ROYAL_RESULT_TEMPLATE_ID);
-              }}
-            >
-              <div
-                style={{
-                  ...styles.iconBox,
-                  background: 'linear-gradient(180deg, #0B2154 68%, #FFFFFF 68%)',
-                  border: '1px solid #3E5BF6',
-                }}
-              >
-                <Sparkles size={14} color="#F7E117" />
-              </div>
-              <div style={{ flex: 1, overflow: 'hidden' }}>
-                <div style={styles.name}>Royal Result Editorial</div>
-                <div style={styles.sub}>IG 3:4 · 1080×1440 · Navy & Gold</div>
-              </div>
-              {activeId === ROYAL_RESULT_TEMPLATE_ID && <Check size={16} color="#2563EB" />}
-            </button>
-          </div>
         )}
 
         {showStarterBuiltIn && (

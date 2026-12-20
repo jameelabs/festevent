@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
+import { Download, FileText, Share2, X } from 'lucide-react';
 import { useTemplateStore, BatchFrameItem } from '../Stores/templateStore';
 import { useLayerStore } from '../Stores/layerStore';
 import OffscreenRenderer from './OffscreenRenderer';
@@ -10,6 +11,17 @@ import { savePendingPosterDelivery } from '../Database/posterDeliveryRepository'
 import { createPosterOperationId, runPosterDelivery } from '../Services/posterDeliveryService';
 import { createPendingPosterDelivery, createPosterDesignSnapshot, measurePosterBlob } from '../Services/posterDeliveryFactory';
 import { getOfficialResultNumberLabel } from '../Results/resultGroupRules';
+import {
+  blobToDataUrl,
+  buildPdfBlobFromPages,
+  deliverExportBlob,
+  isIOSSafariBrowser,
+  isMobileTouchBrowser,
+  sanitizeExportFilename,
+  type ExportDeliveryResult,
+  type PdfPosterPage,
+} from '../Utils/posterExportHelper';
+import { formatAssetBytes } from '../Utils/imageCompressor';
 
 interface MultiFrameGridProps {
   festivalId: string;
@@ -39,6 +51,19 @@ interface PendingDelivery {
   ownerId: string;
 }
 
+interface BulkExportJob {
+  format: 'png' | 'pdf';
+  frames: BatchFrameItem[];
+  index: number;
+  width: number;
+  height: number;
+  backgroundUrl: string;
+  backgroundTransform: any;
+  baseLayers: any[];
+  pages: PdfPosterPage[];
+  readyFiles: ExportDeliveryResult[];
+}
+
 export default function MultiFrameGrid({ festivalId, tenantId, customFontReferences }: MultiFrameGridProps) {
   const { width } = useWindowDimensions();
   const queryClient = useQueryClient();
@@ -64,8 +89,14 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
   const [frameErrors, setFrameErrors] = useState<Record<string, string>>({});
   const [expandedEditIds, setExpandedEditIds] = useState<Record<string, boolean>>({});
   const [batchSummary, setBatchSummary] = useState<string | null>(null);
+  const [batchBannerError, setBatchBannerError] = useState<string | null>(null);
   const [batchRun, setBatchRun] = useState<{ frames: BatchRunFrame[]; ownerId: string } | null>(null);
   const [downloadRecoveries, setDownloadRecoveries] = useState<Record<string, { blob: Blob; filename: string }>>({});
+
+  // Bulk PNG / Multi-page PDF export state
+  const [bulkExportJob, setBulkExportJob] = useState<BulkExportJob | null>(null);
+  const [exportModalFiles, setExportModalFiles] = useState<ExportDeliveryResult[] | null>(null);
+  const bulkProcessingIndexRef = useRef<number | null>(null);
 
   const processingIndexRef = useRef<number | null>(null);
   const batchCountsRef = useRef({ published: 0, draft: 0, pending: 0, failed: 0 });
@@ -73,6 +104,8 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
   const activeUploadCountRef = useRef(0);
   const renderQueueCompleteRef = useRef(false);
   const batchFinalizedRef = useRef(false);
+
+  const isAnyExportBusy = isBatchRunning || bulkExportJob !== null;
 
   const finalizeBatchWhenIdle = useCallback(() => {
     if (batchFinalizedRef.current || !renderQueueCompleteRef.current || uploadQueueRef.current.length > 0 || activeUploadCountRef.current > 0) return;
@@ -88,7 +121,7 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
     }
     const { published, draft, pending, failed } = batchCountsRef.current;
     setBatchSummary(
-      `Completed: ${published} published, ${draft} draft, ${pending} saved locally for upload retry${failed > 0 ? `, ${failed} not saved` : ''}.`
+      `Completed: ${published} published, ${draft} draft, ${pending} saved locally for upload retry${failed > 0 ? `, ${failed} not saved` : ''}.`,
     );
   }, [bumpAssetsRefreshTick, festivalId, queryClient, tenantId]);
 
@@ -179,8 +212,106 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
     loadResultOverride(frame.resultId);
   };
 
+  const startBulkDownload = (format: 'png' | 'pdf') => {
+    if (!activeTemplate || batchItems.length === 0 || isAnyExportBusy) return;
+    setBatchBannerError(null);
+    setBatchSummary(null);
+    bulkProcessingIndexRef.current = null;
+    setBulkExportJob({
+      format,
+      frames: structuredClone(batchItems),
+      index: 0,
+      width: activeTemplate.width || 1080,
+      height: activeTemplate.height || 1080,
+      backgroundUrl: activeTemplate.background_url || '',
+      backgroundTransform: activeTemplate.background_transform || { scale: 1, x: 0, y: 0 },
+      baseLayers: structuredClone(useLayerStore.getState().layers),
+      pages: [],
+      readyFiles: [],
+    });
+  };
+
+  const handleBulkExportCapture = useCallback(
+    async (captureFunc: (ratio?: number, format?: 'image/jpeg' | 'image/png') => Promise<Blob>) => {
+      if (!bulkExportJob) return;
+      if (bulkProcessingIndexRef.current === bulkExportJob.index) return;
+      bulkProcessingIndexRef.current = bulkExportJob.index;
+
+      const currentFrame = bulkExportJob.frames[bulkExportJob.index];
+      if (!currentFrame) {
+        setBulkExportJob(null);
+        bulkProcessingIndexRef.current = null;
+        return;
+      }
+
+      try {
+        const exportRatio = isMobileTouchBrowser() ? 1.5 : 2;
+        const pngBlob = await captureFunc(exportRatio, 'image/png');
+        const nextPages = [...bulkExportJob.pages];
+        const nextReadyFiles = [...bulkExportJob.readyFiles];
+
+        if (bulkExportJob.format === 'pdf') {
+          const dataUrl = await blobToDataUrl(pngBlob);
+          nextPages.push({ dataUrl, width: bulkExportJob.width, height: bulkExportJob.height });
+        } else {
+          const label = currentFrame.variables.event_name || currentFrame.itemName || `poster-${bulkExportJob.index + 1}`;
+          const filename = sanitizeExportFilename(`${bulkExportJob.index + 1}-${label}`, 'png');
+          const result = await deliverExportBlob(pngBlob, filename, { preferShareOnMobile: false });
+          nextReadyFiles.push(result);
+        }
+
+        const nextIndex = bulkExportJob.index + 1;
+        if (nextIndex < bulkExportJob.frames.length) {
+          setBulkExportJob({
+            ...bulkExportJob,
+            index: nextIndex,
+            pages: nextPages,
+            readyFiles: nextReadyFiles,
+          });
+          return;
+        }
+
+        // Finished all frames
+        if (bulkExportJob.format === 'pdf') {
+          const pdfBlob = await buildPdfBlobFromPages(nextPages);
+          const pdfName = sanitizeExportFilename(`${activeTemplate?.name || 'festival-posters'}-${nextPages.length}-pages`, 'pdf');
+          const delivery = await deliverExportBlob(pdfBlob, pdfName, { preferShareOnMobile: true });
+          if (delivery.method === 'preview') {
+            setExportModalFiles([delivery]);
+            setBatchSummary(`Multi-page PDF (${nextPages.length} posters) is ready to save.`);
+          } else {
+            setBatchSummary(`Downloaded multi-page PDF (${nextPages.length} posters): ${delivery.filename}`);
+          }
+        } else {
+          const needsManualModal = isIOSSafariBrowser() || nextReadyFiles.some((f) => f.method === 'preview');
+          if (needsManualModal) {
+            setExportModalFiles(nextReadyFiles);
+            setBatchSummary(`Prepared ${nextReadyFiles.length} PNG poster(s). Tap each file below to save.`);
+          } else {
+            setBatchSummary(`Downloaded ${nextReadyFiles.length} PNG poster(s).`);
+          }
+        }
+
+        setBulkExportJob(null);
+        bulkProcessingIndexRef.current = null;
+      } catch (err) {
+        setBatchBannerError(err instanceof Error ? err.message : 'Bulk export failed. Please try again.');
+        setBulkExportJob(null);
+        bulkProcessingIndexRef.current = null;
+      }
+    },
+    [activeTemplate?.name, bulkExportJob],
+  );
+
+  const handleBulkExportError = useCallback((error: Error) => {
+    setBatchBannerError(`Bulk export render failed: ${error.message}`);
+    setBulkExportJob(null);
+    bulkProcessingIndexRef.current = null;
+  }, []);
+
   const startBatchGenerate = () => {
-    if (!activeTemplate || batchItems.length === 0 || isBatchRunning) return;
+    if (!activeTemplate || batchItems.length === 0 || isAnyExportBusy) return;
+    setBatchBannerError(null);
     try {
       const current = useTemplateStore.getState();
       const template = current.activeTemplate;
@@ -190,7 +321,7 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
         throw new Error('Sign in to the selected tenant before generating posters.');
       }
       if (!template.id || template.isLocal || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(template.id)) {
-        throw new Error('Save this template to the database before generating posters.');
+        throw new Error('Save this template to the database before generating and publishing posters.');
       }
       const scope: PosterDeliveryScope = { userId, tenantId, festivalId };
       const frozenLayers = useLayerStore.getState().layers;
@@ -228,7 +359,7 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
       setIsBatchRunning(true);
       setActiveExportIndex(0);
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Batch generation could not start.');
+      setBatchBannerError(error instanceof Error ? error.message : 'Batch generation could not start.');
     }
   };
 
@@ -315,12 +446,14 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
         finalizeBatchWhenIdle();
       }
     },
-    [activeExportIndex, activeTemplate, batchRun, enqueueDelivery, finalizeBatchWhenIdle, festivalId, tenantId]
+    [activeExportIndex, activeTemplate, batchRun, enqueueDelivery, finalizeBatchWhenIdle, festivalId, tenantId],
   );
 
   const activeRunFrame = isBatchRunning && activeExportIndex !== null
     ? batchRun?.frames[activeExportIndex] ?? null
     : null;
+
+  const activeBulkFrame = bulkExportJob ? bulkExportJob.frames[bulkExportJob.index] ?? null : null;
 
   const handleBatchRenderError = useCallback((error: Error) => {
     if (activeExportIndex === null || !batchRun || !activeRunFrame || processingIndexRef.current === activeExportIndex) return;
@@ -358,6 +491,22 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
     finalizeBatchWhenIdle();
   }, [activeExportIndex, activeRunFrame, batchRun, finalizeBatchWhenIdle, festivalId, tenantId]);
 
+  const handleShareReadyFile = async (file: ExportDeliveryResult) => {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+      try {
+        const shareObj = new File([file.blob], file.filename, { type: file.mimeType });
+        await navigator.share({ files: [shareObj], title: file.filename });
+        return;
+      } catch {
+        // User canceled or unsupported
+      }
+    }
+    const anchor = document.createElement('a');
+    anchor.href = file.objectUrl;
+    anchor.download = file.filename;
+    anchor.click();
+  };
+
   return (
     <div style={styles.container}>
       {/* Top Batch Header */}
@@ -365,43 +514,87 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
         <div>
           <div style={styles.titleRow}>
             <span style={styles.title}>Multi-Frame Batch Workspace ({batchItems.length}/6)</span>
-            <span style={styles.statBadgePub}>🌐 {publicCount} Auto-Publish</span>
-            <span style={styles.statBadgeDraft}>📝 {draftCount} Media Center Draft</span>
+            <span style={styles.statBadgePub}>{publicCount} Auto-Publish</span>
+            <span style={styles.statBadgeDraft}>{draftCount} Draft</span>
           </div>
           <div style={styles.subtitle}>
-            Public competition results auto-publish immediately; unpublished results save as drafts in Media Center.
+            Export all queued frames as PNGs or a multi-page PDF, or publish them to Media Center.
           </div>
         </div>
 
         <div style={styles.headerActions}>
           <button
+            type="button"
             onClick={() => setIsMultiFrameMode(false)}
-            disabled={isBatchRunning}
+            disabled={isAnyExportBusy}
             style={styles.backBtn}
           >
             Single Canvas
           </button>
           <button
+            type="button"
+            onClick={() => startBulkDownload('png')}
+            disabled={isAnyExportBusy || batchItems.length === 0}
+            style={{
+              ...styles.secondaryExportBtn,
+              opacity: isAnyExportBusy || batchItems.length === 0 ? 0.55 : 1,
+            }}
+          >
+            <Download size={14} />
+            {bulkExportJob?.format === 'png'
+              ? `PNG ${bulkExportJob.index + 1}/${bulkExportJob.frames.length}…`
+              : 'Export PNGs'}
+          </button>
+          <button
+            type="button"
+            onClick={() => startBulkDownload('pdf')}
+            disabled={isAnyExportBusy || batchItems.length === 0}
+            style={{
+              ...styles.secondaryExportBtn,
+              opacity: isAnyExportBusy || batchItems.length === 0 ? 0.55 : 1,
+            }}
+          >
+            <FileText size={14} />
+            {bulkExportJob?.format === 'pdf'
+              ? `PDF ${bulkExportJob.index + 1}/${bulkExportJob.frames.length}…`
+              : 'Export PDF'}
+          </button>
+          <button
+            type="button"
             onClick={startBatchGenerate}
-            disabled={isBatchRunning || batchItems.length === 0}
+            disabled={isAnyExportBusy || batchItems.length === 0}
             style={{
               ...styles.generateAllBtn,
-              opacity: isBatchRunning || batchItems.length === 0 ? 0.6 : 1,
+              opacity: isAnyExportBusy || batchItems.length === 0 ? 0.55 : 1,
             }}
           >
             {isBatchRunning
-              ? `Generating ${(activeExportIndex ?? 0) + 1} / ${batchItems.length}…`
-              : `🚀 Generate All ${batchItems.length} Frames`}
+              ? `Publishing ${(activeExportIndex ?? 0) + 1} / ${batchItems.length}…`
+              : `Publish All (${batchItems.length})`}
           </button>
         </div>
       </div>
 
-      {batchSummary && <div style={styles.summaryBanner}>✅ {batchSummary}</div>}
+      {batchBannerError && (
+        <div role="alert" style={styles.errorBanner}>
+          <span>{batchBannerError}</span>
+          <button
+            type="button"
+            onClick={() => setBatchBannerError(null)}
+            style={styles.dismissBtn}
+            aria-label="Dismiss error"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
+      {batchSummary && <div role="status" style={styles.summaryBanner}>{batchSummary}</div>}
 
       {batchItems.length === 0 ? (
         <div style={styles.emptyBox}>
           <p style={styles.emptyText}>
-            No frames loaded yet. Open the Results panel and click <strong>Load 6 Pending Frames</strong> or add individual items with <strong>+ Frame</strong>.
+            No frames queued yet. Open the <strong>Results</strong> tab and add competition items to batch-export or publish up to 6 posters at once.
           </p>
         </div>
       ) : (
@@ -415,10 +608,9 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
 
             return (
               <div key={frame.itemId} style={styles.card}>
-                {/* Card Header */}
                 <div style={styles.cardHeader}>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2, flexWrap: 'wrap' }}>
                       {frame.resultNoConflict ? (
                         <span style={styles.frameNoConflict} role="alert">Conflicting official numbers</span>
                       ) : (
@@ -432,11 +624,11 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
                       <span
                         style={{
                           ...styles.modePill,
-                          backgroundColor: frame.publicVisible ? 'var(--ps-success-soft)' : 'var(--ps-surface-muted)',
-                          color: frame.publicVisible ? 'var(--ps-success)' : 'var(--ps-muted)',
+                          backgroundColor: frame.publicVisible ? '#DCFCE7' : '#F1F5F9',
+                          color: frame.publicVisible ? '#15803D' : '#475569',
                         }}
                       >
-                        {frame.publicVisible ? '🌐 Auto-Publish' : '📝 Draft'}
+                        {frame.publicVisible ? 'Auto-Publish' : 'Draft'}
                       </span>
                       {status !== 'idle' && (
                         <span
@@ -444,37 +636,33 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
                             ...styles.runStatusPill,
                             backgroundColor:
                               status === 'error'
-                                ? 'var(--ps-danger-soft)'
-                                : status === 'rendering'
-                                ? 'var(--ps-accent-soft)'
+                                ? '#FEE2E2'
+                                : status === 'rendering' || status === 'uploading'
+                                ? '#EEF2FF'
                                 : status === 'pending'
-                                ? 'var(--ps-warning-soft)'
-                                : status === 'uploading'
-                                ? 'var(--ps-accent-soft)'
-                                : 'var(--ps-success-soft)',
+                                ? '#FEF3C7'
+                                : '#DCFCE7',
                             color:
                               status === 'error'
-                                ? 'var(--ps-danger)'
-                                : status === 'rendering'
-                                ? 'var(--ps-accent)'
+                                ? '#B91C1C'
+                                : status === 'rendering' || status === 'uploading'
+                                ? '#4338CA'
                                 : status === 'pending'
-                                ? 'var(--ps-warning)'
-                                : status === 'uploading'
-                                ? 'var(--ps-accent)'
-                                : 'var(--ps-success)',
+                                ? '#92400E'
+                                : '#15803D',
                           }}
                         >
                           {status === 'rendering'
-                            ? '⏳ Rendering…'
+                            ? 'Rendering…'
                             : status === 'published'
-                            ? '✓ Published'
+                            ? 'Published'
                             : status === 'draft'
-                            ? '✓ Draft Saved'
+                            ? 'Draft Saved'
                             : status === 'uploading'
                             ? 'Uploading…'
                             : status === 'pending'
-                            ? 'Saved locally · upload pending'
-                            : '✕ Error'}
+                            ? 'Upload pending'
+                            : 'Error'}
                         </span>
                       )}
                     </div>
@@ -484,7 +672,8 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
                   </div>
                   <div style={{ display: 'flex', gap: 4 }}>
                     <button
-                      disabled={isBatchRunning}
+                      type="button"
+                      disabled={isAnyExportBusy}
                       onClick={() =>
                         setExpandedEditIds((prev) => ({
                           ...prev,
@@ -494,10 +683,11 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
                       style={styles.smallBtn}
                       title="Quick edit text"
                     >
-                      {isEditing ? 'Hide Edit' : 'Edit Text'}
+                      {isEditing ? 'Hide' : 'Text'}
                     </button>
                     <button
-                      disabled={isBatchRunning}
+                      type="button"
+                      disabled={isAnyExportBusy}
                       onClick={() => handleEditSingle(frame)}
                       style={styles.smallBtn}
                       title="Open this frame on full Canvas"
@@ -505,10 +695,12 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
                       Canvas
                     </button>
                     <button
+                      type="button"
                       onClick={() => removeBatchItem(frame.itemId)}
-                      disabled={isBatchRunning}
+                      disabled={isAnyExportBusy}
                       style={styles.removeBtn}
                       title="Remove frame"
+                      aria-label={`Remove ${frame.itemName}`}
                     >
                       ×
                     </button>
@@ -517,19 +709,15 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
 
                 {errMsg && (
                   <div style={styles.errorText}>
-                    ⚠ {errMsg}
+                    {errMsg}
                     {downloadRecoveries[frame.itemId] && (
                       <button
-                        style={styles.smallBtn}
+                        type="button"
+                        style={{ ...styles.smallBtn, marginLeft: 8 }}
                         onClick={() => {
                           const recovery = downloadRecoveries[frame.itemId];
                           if (!recovery) return;
-                          const objectUrl = URL.createObjectURL(recovery.blob);
-                          const anchor = document.createElement('a');
-                          anchor.href = objectUrl;
-                          anchor.download = recovery.filename;
-                          anchor.click();
-                          window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+                          void deliverExportBlob(recovery.blob, recovery.filename);
                           setDownloadRecoveries((previous) => {
                             const { [frame.itemId]: _removed, ...remaining } = previous;
                             return remaining;
@@ -542,7 +730,6 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
                   </div>
                 )}
 
-                {/* Proportional Live Preview */}
                 <div style={styles.previewWrap}>
                   <OffscreenRenderer
                     key={`preview-${frame.itemId}`}
@@ -558,7 +745,6 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
                   />
                 </div>
 
-                {/* Compact Inline Editor */}
                 {isEditing && (
                   <div style={styles.inlineForm}>
                     <div style={styles.formRow2}>
@@ -566,7 +752,7 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
                         <label style={styles.fieldLabel}>No.</label>
                         <input
                           style={styles.input}
-                          disabled={isBatchRunning}
+                          disabled={isAnyExportBusy}
                           readOnly
                           aria-label={`Official public result number for ${frame.itemName}`}
                           value={frame.variables.result_no || ''}
@@ -576,7 +762,7 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
                         <label style={styles.fieldLabel}>Event Name</label>
                         <input
                           style={styles.input}
-                          disabled={isBatchRunning}
+                          disabled={isAnyExportBusy}
                           value={frame.variables.event_name || ''}
                           onChange={(e) =>
                             updateBatchItemVariables(frame.itemId, { event_name: e.target.value })
@@ -587,10 +773,10 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
                     {[1, 2, 3].map((rank) => (
                       <div key={rank} style={styles.formRow2}>
                         <div style={{ flex: 1 }}>
-                          <label style={styles.fieldLabel}>{rank}st/nd/rd Name</label>
+                          <label style={styles.fieldLabel}>Rank {rank} Name</label>
                           <input
                             style={styles.input}
-                            disabled={isBatchRunning}
+                            disabled={isAnyExportBusy}
                             value={frame.variables[`name_${rank}`] || ''}
                             onChange={(e) =>
                               updateBatchItemVariables(frame.itemId, {
@@ -603,7 +789,7 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
                           <label style={styles.fieldLabel}>Unit</label>
                           <input
                             style={styles.input}
-                            disabled={isBatchRunning}
+                            disabled={isAnyExportBusy}
                             value={frame.variables[`unit_${rank}`] || ''}
                             onChange={(e) =>
                               updateBatchItemVariables(frame.itemId, {
@@ -622,7 +808,7 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
         </div>
       )}
 
-      {/* Sequential Offscreen Renderer for Batch Generation */}
+      {/* Sequential Offscreen Renderer for Media Center Publishing */}
       {isBatchRunning && batchRun && activeRunFrame && (
         <OffscreenRenderer
           key={activeRunFrame.operationId}
@@ -638,6 +824,81 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
           onError={handleBatchRenderError}
         />
       )}
+
+      {/* Sequential Offscreen Renderer for Bulk PNG / PDF Export */}
+      {bulkExportJob && activeBulkFrame && (
+        <OffscreenRenderer
+          key={`bulk-export-${bulkExportJob.format}-${bulkExportJob.index}-${activeBulkFrame.itemId}`}
+          renderKey={`bulk-export-${bulkExportJob.format}-${bulkExportJob.index}-${activeBulkFrame.itemId}`}
+          layers={activeBulkFrame.customLayers || bulkExportJob.baseLayers}
+          variables={activeBulkFrame.variables}
+          width={bulkExportJob.width}
+          height={bulkExportJob.height}
+          backgroundUrl={bulkExportJob.backgroundUrl}
+          backgroundTransform={bulkExportJob.backgroundTransform}
+          customFontReferences={customFontReferences}
+          onReady={handleBulkExportCapture}
+          onError={handleBulkExportError}
+        />
+      )}
+
+      {/* Bulk Export Ready Modal (iOS Safari / Mobile Recovery) */}
+      {exportModalFiles && exportModalFiles.length > 0 && (
+        <div style={styles.modalBackdrop} onClick={() => setExportModalFiles(null)}>
+          <div
+            style={styles.modalBox}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bulk-export-ready-title"
+          >
+            <div style={styles.modalHeader}>
+              <h3 id="bulk-export-ready-title" style={styles.modalTitle}>
+                Export Ready ({exportModalFiles.length} {exportModalFiles.length === 1 ? 'file' : 'files'})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setExportModalFiles(null)}
+                style={styles.modalCloseBtn}
+                aria-label="Close export modal"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <p style={styles.modalSub}>
+              Tap Download or Share to save your exported poster files on this device.
+            </p>
+            <div style={styles.exportFileList}>
+              {exportModalFiles.map((file) => (
+                <div key={file.filename} style={styles.exportFileRow}>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={styles.exportFileName}>{file.filename}</div>
+                    <div style={styles.exportFileMeta}>{formatAssetBytes(file.blob.size)}</div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <a
+                      href={file.objectUrl}
+                      download={file.filename}
+                      style={styles.exportDownloadLink}
+                    >
+                      <Download size={14} /> Download
+                    </a>
+                    {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleShareReadyFile(file)}
+                        style={styles.exportShareBtn}
+                      >
+                        <Share2 size={14} /> Share
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -647,7 +908,7 @@ const styles: Record<string, React.CSSProperties> = {
     flex: 1,
     display: 'flex',
     flexDirection: 'column',
-    backgroundColor: 'var(--ps-app-bg)',
+    backgroundColor: '#EEF1F5',
     overflowY: 'auto',
     padding: 16,
     gap: 14,
@@ -659,9 +920,9 @@ const styles: Record<string, React.CSSProperties> = {
     flexWrap: 'wrap',
     gap: 12,
     padding: '12px 16px',
-    backgroundColor: 'var(--ps-surface)',
-    borderRadius: 10,
-    border: '1px solid var(--ps-border)',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    border: '1px solid #E2E8F0',
   },
   titleRow: {
     display: 'flex',
@@ -672,73 +933,118 @@ const styles: Record<string, React.CSSProperties> = {
   title: {
     fontSize: 15,
     fontWeight: 800,
-    color: 'var(--ps-text)',
+    color: '#0F172A',
   },
   subtitle: {
     fontSize: 12,
-    color: 'var(--ps-muted)',
+    color: '#64748B',
     marginTop: 4,
   },
   statBadgePub: {
     fontSize: 11,
     fontWeight: 700,
     padding: '2px 8px',
-    borderRadius: 999,
-    backgroundColor: 'var(--ps-success-soft)',
-    color: 'var(--ps-success)',
+    borderRadius: 6,
+    backgroundColor: '#DCFCE7',
+    color: '#15803D',
   },
   statBadgeDraft: {
     fontSize: 11,
     fontWeight: 700,
     padding: '2px 8px',
-    borderRadius: 999,
-    backgroundColor: 'var(--ps-surface-muted)',
-    color: 'var(--ps-muted)',
+    borderRadius: 6,
+    backgroundColor: '#F1F5F9',
+    color: '#475569',
   },
   headerActions: {
     display: 'flex',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
   backBtn: {
+    minHeight: 40,
     padding: '8px 14px',
-    borderRadius: 6,
-    border: '1px solid var(--ps-border-strong)',
-    backgroundColor: 'var(--ps-surface)',
-    color: 'var(--ps-text)',
+    borderRadius: 8,
+    border: '1px solid #CBD5E1',
+    backgroundColor: '#FFFFFF',
+    color: '#0F172A',
     fontSize: 12,
     fontWeight: 700,
     cursor: 'pointer',
+    touchAction: 'manipulation',
+  },
+  secondaryExportBtn: {
+    minHeight: 40,
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    padding: '8px 12px',
+    borderRadius: 8,
+    border: '1px solid #CBD5E1',
+    backgroundColor: '#F8FAFC',
+    color: '#0F172A',
+    fontSize: 12,
+    fontWeight: 700,
+    cursor: 'pointer',
+    touchAction: 'manipulation',
   },
   generateAllBtn: {
+    minHeight: 40,
     padding: '8px 16px',
-    borderRadius: 6,
+    borderRadius: 8,
     border: 'none',
-    backgroundColor: 'var(--ps-accent)',
+    backgroundColor: '#4F46E5',
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: 700,
     cursor: 'pointer',
+    touchAction: 'manipulation',
+  },
+  errorBanner: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    padding: '10px 14px',
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    border: '1px solid #FECACA',
+    color: '#B91C1C',
+    fontSize: 13,
+    fontWeight: 600,
+  },
+  dismissBtn: {
+    minWidth: 32,
+    minHeight: 32,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    border: 'none',
+    background: 'transparent',
+    color: '#B91C1C',
+    cursor: 'pointer',
   },
   summaryBanner: {
     padding: '10px 14px',
-    borderRadius: 8,
-    backgroundColor: 'var(--ps-accent-soft)',
-    border: '1px solid var(--ps-border)',
-    color: 'var(--ps-accent)',
+    borderRadius: 10,
+    backgroundColor: '#ECFDF5',
+    border: '1px solid #A7F3D0',
+    color: '#065F46',
     fontSize: 13,
     fontWeight: 600,
   },
   emptyBox: {
     padding: 40,
     textAlign: 'center',
-    backgroundColor: 'var(--ps-surface)',
-    borderRadius: 10,
-    border: '1px dashed var(--ps-border-strong)',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    border: '1px dashed #CBD5E1',
   },
   emptyText: {
     fontSize: 13,
-    color: 'var(--ps-muted)',
+    color: '#475569',
+    margin: 0,
   },
   grid: {
     display: 'grid',
@@ -748,9 +1054,9 @@ const styles: Record<string, React.CSSProperties> = {
   },
   card: {
     minWidth: 0,
-    backgroundColor: 'var(--ps-surface)',
-    border: '1px solid var(--ps-border)',
-    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    border: '1px solid #E2E8F0',
+    borderRadius: 12,
     padding: 12,
     display: 'flex',
     flexDirection: 'column',
@@ -765,68 +1071,73 @@ const styles: Record<string, React.CSSProperties> = {
   frameNo: {
     fontSize: 11,
     fontWeight: 800,
-    color: 'var(--ps-accent)',
+    color: '#4F46E5',
   },
   frameNoConflict: {
-    color: 'var(--ps-danger)',
-    backgroundColor: 'var(--ps-danger-soft)',
+    color: '#B91C1C',
+    backgroundColor: '#FEE2E2',
     fontSize: 10,
     fontWeight: 700,
-    padding: '3px 6px',
+    padding: '2px 6px',
     borderRadius: 4,
   },
   frameNoWarning: {
-    color: 'var(--ps-warning)',
-    backgroundColor: 'var(--ps-warning-soft)',
+    color: '#92400E',
+    backgroundColor: '#FEF3C7',
     fontSize: 10,
     fontWeight: 700,
-    padding: '3px 6px',
+    padding: '2px 6px',
     borderRadius: 4,
   },
   modePill: {
     fontSize: 10,
     fontWeight: 700,
     padding: '2px 6px',
-    borderRadius: 999,
+    borderRadius: 4,
   },
   runStatusPill: {
     fontSize: 10,
     fontWeight: 700,
     padding: '2px 6px',
-    borderRadius: 999,
+    borderRadius: 4,
   },
   cardTitle: {
     fontSize: 13,
     fontWeight: 700,
-    color: 'var(--ps-text)',
+    color: '#0F172A',
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
   },
   smallBtn: {
-    padding: '4px 8px',
-    borderRadius: 4,
-    border: '1px solid var(--ps-border)',
-    backgroundColor: 'var(--ps-surface-muted)',
-    color: 'var(--ps-text)',
-    fontSize: 10,
+    minHeight: 34,
+    padding: '4px 10px',
+    borderRadius: 6,
+    border: '1px solid #CBD5E1',
+    backgroundColor: '#F8FAFC',
+    color: '#0F172A',
+    fontSize: 11,
     fontWeight: 600,
     cursor: 'pointer',
+    touchAction: 'manipulation',
   },
   removeBtn: {
+    minWidth: 34,
+    minHeight: 34,
     padding: '2px 8px',
-    borderRadius: 4,
-    border: '1px solid var(--ps-danger-soft)',
-    backgroundColor: 'var(--ps-danger-soft)',
-    color: 'var(--ps-danger)',
-    fontSize: 14,
+    borderRadius: 6,
+    border: '1px solid #FECACA',
+    backgroundColor: '#FEF2F2',
+    color: '#DC2626',
+    fontSize: 15,
     fontWeight: 700,
     cursor: 'pointer',
+    touchAction: 'manipulation',
   },
   errorText: {
     fontSize: 11,
-    color: 'var(--ps-danger)',
-    backgroundColor: 'var(--ps-danger-soft)',
+    color: '#B91C1C',
+    backgroundColor: '#FEF2F2',
     padding: '6px 8px',
     borderRadius: 6,
   },
@@ -835,7 +1146,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'center',
     alignItems: 'center',
     padding: 8,
-    backgroundColor: 'var(--ps-canvas-surround)',
+    backgroundColor: '#F1F5F9',
     borderRadius: 8,
   },
   inlineForm: {
@@ -843,7 +1154,7 @@ const styles: Record<string, React.CSSProperties> = {
     flexDirection: 'column',
     gap: 6,
     paddingTop: 6,
-    borderTop: '1px solid var(--ps-border)',
+    borderTop: '1px solid #E2E8F0',
   },
   formRow2: {
     display: 'flex',
@@ -853,19 +1164,124 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'block',
     fontSize: 9,
     fontWeight: 700,
-    color: 'var(--ps-muted)',
+    color: '#64748B',
     textTransform: 'uppercase',
     marginBottom: 2,
   },
   input: {
     width: '100%',
     minHeight: 38,
-    padding: '5px 7px',
-    borderRadius: 4,
-    border: '1px solid var(--ps-border)',
-    backgroundColor: 'var(--ps-surface)',
-    color: 'var(--ps-text)',
-    fontSize: 11,
+    padding: '5px 8px',
+    borderRadius: 6,
+    border: '1px solid #CBD5E1',
+    backgroundColor: '#FFFFFF',
+    color: '#0F172A',
+    fontSize: 12,
     boxSizing: 'border-box',
+  },
+  modalBackdrop: {
+    position: 'fixed',
+    inset: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    zIndex: 9999,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  modalBox: {
+    width: '100%',
+    maxWidth: 460,
+    maxHeight: '80vh',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 18,
+    boxShadow: '0 20px 50px rgba(15, 23, 42, 0.25)',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 10,
+  },
+  modalHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  modalTitle: {
+    margin: 0,
+    fontSize: 16,
+    fontWeight: 700,
+    color: '#0F172A',
+  },
+  modalCloseBtn: {
+    minWidth: 40,
+    minHeight: 40,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    border: 'none',
+    background: 'transparent',
+    color: '#475569',
+    cursor: 'pointer',
+  },
+  modalSub: {
+    margin: 0,
+    fontSize: 12,
+    color: '#475569',
+  },
+  exportFileList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
+    overflowY: 'auto',
+    paddingRight: 2,
+  },
+  exportFileRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    padding: 10,
+    borderRadius: 10,
+    border: '1px solid #E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  exportFileName: {
+    fontSize: 12,
+    fontWeight: 700,
+    color: '#0F172A',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+  exportFileMeta: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  exportDownloadLink: {
+    minHeight: 38,
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 5,
+    padding: '6px 12px',
+    borderRadius: 8,
+    backgroundColor: '#4F46E5',
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: 700,
+    textDecoration: 'none',
+  },
+  exportShareBtn: {
+    minHeight: 38,
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 5,
+    padding: '6px 10px',
+    borderRadius: 8,
+    border: '1px solid #CBD5E1',
+    backgroundColor: '#FFFFFF',
+    color: '#0F172A',
+    fontSize: 12,
+    fontWeight: 700,
+    cursor: 'pointer',
   },
 };

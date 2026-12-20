@@ -185,7 +185,7 @@ async function prepareFonts(layers: readonly LayerData[], variables: Record<stri
 export interface OffscreenRendererProps {
   layers: any[];
   variables: Record<string, string | undefined>;
-  onReady?: (captureFunc: (ratio?: number) => Promise<Blob>) => void;
+  onReady?: (captureFunc: (ratio?: number, format?: 'image/jpeg' | 'image/png') => Promise<Blob>) => void;
   onError?: (error: Error) => void;
   onStatus?: (status: RenderStatus, message?: string) => void;
   width?: number;
@@ -361,23 +361,26 @@ export default function OffscreenRenderer({
         await new Promise<void>((resolve) => window.setTimeout(resolve, 30));
         if (cancelled || mountedSignatureRef.current !== renderSignature) return;
 
-        const capture = async (ratio?: number): Promise<Blob> => {
+        const capture = async (ratio?: number, format: 'image/jpeg' | 'image/png' = 'image/jpeg'): Promise<Blob> => {
           if (!stageRef.current) throw new Error('Poster renderer is no longer available. Reopen the canvas and retry.');
           const maxDim = Math.max(width, height, 1);
           const maxSafeRatio = 4096 / maxDim;
           const requestedRatio = ratio ?? Math.min(2, maxSafeRatio);
           const effectiveRatio = Math.max(Number.EPSILON, Math.min(requestedRatio, maxSafeRatio));
           const canvas = stageRef.current.toCanvas({ pixelRatio: effectiveRatio });
+          const quality = format === 'image/jpeg' ? 0.95 : undefined;
           if (typeof canvas.toBlob !== 'function') {
-            return dataUrlToBlob(canvas.toDataURL('image/jpeg', 0.95));
+            return dataUrlToBlob(canvas.toDataURL(format, quality));
           }
           const blob = await new Promise<Blob>((resolve, reject) => {
             canvas.toBlob((value: Blob | null) => {
               if (value) resolve(value);
               else reject(new Error('The browser could not encode the poster image. Retry the export.'));
-            }, 'image/jpeg', 0.95);
+            }, format, quality);
           });
-          if (blob.type !== 'image/jpeg') throw new Error('The browser did not produce a JPEG poster image. Retry the export.');
+          if (blob.type !== format) {
+            throw new Error(`The browser did not produce a ${format === 'image/png' ? 'PNG' : 'JPEG'} poster image. Retry the export.`);
+          }
           return blob;
         };
         if (onReadyRef.current) onReadyRef.current(capture);

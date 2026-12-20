@@ -6,48 +6,88 @@ import { useLayerStore } from '../Stores/layerStore';
 export default function VersionHistory() {
   const { versionHistory, activeTemplate, setActiveTemplate } = useTemplateStore();
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
+  const [confirmVersionId, setConfirmVersionId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const handleRestore = (versionId: string) => {
     const version = versionHistory.find((v) => v.id === versionId);
     if (!version || !activeTemplate) return;
 
-    if (window.confirm(`Restore template to version ${version.version_number}? Unsaved changes will be lost.`)) {
-      const restoredTemplate = { ...activeTemplate, layers: version.content };
-      setActiveTemplate(restoredTemplate);
-      // BUGFIX: also sync the canvas layer store so the canvas redraws
-      useLayerStore.getState().setLayers(version.content);
-      alert('✓ Version restored — canvas updated.');
-    }
+    const restoredTemplate = { ...activeTemplate, layers: version.content };
+    setActiveTemplate(restoredTemplate);
+    useLayerStore.getState().setLayers(version.content);
+    setConfirmVersionId(null);
+    setNotice(`Version v${version.version_number} restored.`);
   };
 
   return (
     <div style={styles.container}>
       <h3 style={styles.title}>Version History</h3>
-      
+      {notice && (
+        <div role="status" style={{ fontSize: 12, fontWeight: 600, color: '#065F46', backgroundColor: '#ECFDF5', padding: '6px 10px', borderRadius: 6, marginBottom: 10 }}>
+          {notice}
+        </div>
+      )}
+
       {versionHistory.length === 0 ? (
         <div style={styles.empty}>No saved versions yet.</div>
       ) : (
         <div style={styles.list}>
           {versionHistory.map((v) => (
-            <div 
-              key={v.id} 
+            <div
+              key={v.id}
               style={{
                 ...styles.versionCard,
                 borderColor: selectedVersion === v.id ? coreColor('#0284C7', 'border') : coreColor('#E2E8F0', 'border'),
                 backgroundColor: selectedVersion === v.id ? coreColor('#F0F9FF', 'infoSoft') : coreColor('#FFFFFF', 'surface'),
               }}
-              onClick={() => setSelectedVersion(v.id)}
+              onClick={() => {
+                setSelectedVersion(v.id);
+                setConfirmVersionId(null);
+              }}
             >
               <div style={styles.vHeader}>
                 <span style={styles.vNum}>v{v.version_number}</span>
                 <span style={styles.vDate}>{new Date(v.created_at).toLocaleString()}</span>
               </div>
               {v.label && <div style={styles.vLabel}>{v.label}</div>}
-              
+
               {selectedVersion === v.id && (
-                <button style={styles.restoreBtn} onClick={(e) => { e.stopPropagation(); handleRestore(v.id); }}>
-                  Restore this version
-                </button>
+                confirmVersionId === v.id ? (
+                  <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                    <button
+                      type="button"
+                      style={{ ...styles.restoreBtn, marginTop: 0 }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRestore(v.id);
+                      }}
+                    >
+                      Confirm Restore
+                    </button>
+                    <button
+                      type="button"
+                      style={{ ...styles.restoreBtn, marginTop: 0, backgroundColor: '#E2E8F0', color: '#334155' }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmVersionId(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    style={styles.restoreBtn}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setConfirmVersionId(v.id);
+                    }}
+                  >
+                    Restore this version
+                  </button>
+                )
               )}
             </div>
           ))}

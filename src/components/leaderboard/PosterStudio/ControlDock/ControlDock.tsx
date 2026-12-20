@@ -1,118 +1,132 @@
-import { coreColor } from '@/constants/coreTheme';
 import React, { useState } from 'react';
+import { Type, Upload, X, ChevronLeft } from 'lucide-react';
 import { useLayerStore } from '../Stores/layerStore';
 import { useTemplateStore } from '../Stores/templateStore';
 import { useHistoryStore } from '../Stores/historyStore';
-import TransformBlock from '../Properties/TransformBlock';
-import TypographyBlock from '../Properties/TypographyBlock';
-import EffectsBlock from '../Properties/EffectsBlock';
-import ShapeStyleBlock from '../Properties/ShapeStyleBlock';
 import CanvasSizeBlock from '../Properties/CanvasSizeBlock';
 import FontManagerPanel from '../Properties/FontManagerPanel';
+import MinimalLayerInspector from '../Properties/MinimalLayerInspector';
 import VariableBindingPanel from '../Variables/VariableBindingPanel';
 import LayersPanel from '../Layers/LayersPanel';
-import BackgroundBlock from '../Properties/BackgroundBlock';
 import PublishedResultsPanel from '../Results/PublishedResultsPanel';
 import TemplatesPanel from '../Templates/TemplatesPanel';
 import AssetsPanel from '../Assets/AssetsPanel';
-import { Type, Upload } from 'lucide-react';
+import UploadsLibraryPanel from '../Assets/UploadsLibraryPanel';
+import type { DockPanelType } from '../index';
 
 interface ControlDockProps {
-  activePanel: 'templates' | 'text' | 'assets' | 'layers' | 'background' | 'results' | 'properties' | null;
+  activePanel: DockPanelType;
   onClose: () => void;
+  onSelectPanel?: (panel: DockPanelType) => void;
   festivalId: string;
   tenantId: string;
   currentTemplateId: string;
   setCurrentTemplateId: (id: string) => void;
   setShowCreateModal: (show: boolean) => void;
   mobile?: boolean;
+  hideHeader?: boolean;
 }
 
 const TEXT_STYLE_PRESETS = [
   {
-    id: 'script-header',
-    label: 'Add Script Title',
-    preview: 'Result',
-    fontFamily: 'Great Vibes',
-    fontSize: 92,
-    fontWeight: 400,
-    fill: '#F7E117',
-    width: 440,
-    height: 116,
+    id: 'heading',
+    label: 'Add a heading',
+    preview: 'Competition Result',
+    fontFamily: 'Outfit',
+    fontSize: 56,
+    fontWeight: 800,
+    fill: '#0F172A',
+    width: 620,
+    height: 76,
+    previewSize: 18,
   },
   {
-    id: 'display-heading',
-    label: 'Add Bold Heading',
-    preview: 'Pencil Drawing',
-    fontFamily: 'Audiowide',
-    fontSize: 54,
-    fontWeight: 700,
-    fill: '#FFFFFF',
-    width: 580,
-    height: 80,
-  },
-  {
-    id: 'winner-name',
-    label: 'Add Winner Name',
-    preview: 'Abdul Salam Yaseen',
-    fontFamily: 'Righteous',
-    fontSize: 38,
-    fontWeight: 500,
-    fill: '#F7E117',
-    width: 540,
-    height: 54,
-  },
-  {
-    id: 'body-copy',
-    label: 'Add Subtitle / Venue',
-    preview: 'Festival Venue & Date',
-    fontFamily: 'Quicksand',
-    fontSize: 28,
+    id: 'subheading',
+    label: 'Add a subheading',
+    preview: 'Category · Sub-Junior',
+    fontFamily: 'Outfit',
+    fontSize: 34,
     fontWeight: 600,
-    fill: '#E6EEF9',
+    fill: '#334155',
     width: 520,
-    height: 44,
+    height: 52,
+    previewSize: 14,
   },
   {
-    id: 'malayalam-text',
-    label: 'Add Malayalam Text',
+    id: 'body',
+    label: 'Add body text',
+    preview: 'Venue, Date & Team Name',
+    fontFamily: 'Outfit',
+    fontSize: 26,
+    fontWeight: 400,
+    fill: '#475569',
+    width: 480,
+    height: 44,
+    previewSize: 12,
+  },
+  {
+    id: 'malayalam',
+    label: 'Add Malayalam text',
     preview: 'കലോത്സവം ഫലം',
     fontFamily: 'Noto Sans Malayalam',
     fontSize: 40,
     fontWeight: 700,
-    fill: '#FFFFFF',
+    fill: '#0F172A',
     width: 540,
     height: 62,
+    previewSize: 15,
   },
 ] as const;
+
+export function normalizePanelKey(panel: DockPanelType): Exclude<DockPanelType, 'assets'> {
+  if (panel === 'assets') return 'elements';
+  return panel;
+}
+
+export function getPanelTitle(panel: DockPanelType): string {
+  switch (normalizePanelKey(panel)) {
+    case 'templates':
+      return 'Templates';
+    case 'uploads':
+      return 'Uploads';
+    case 'text':
+      return 'Text';
+    case 'elements':
+      return 'Elements';
+    case 'results':
+      return 'Results';
+    case 'properties':
+      return 'Edit Element';
+    case 'layers':
+      return 'Layers';
+    case 'background':
+      return 'Canvas & Background';
+    default:
+      return 'Editor';
+  }
+}
 
 export default function ControlDock({
   activePanel,
   onClose,
+  onSelectPanel,
   festivalId,
   tenantId,
   currentTemplateId,
   setCurrentTemplateId,
   setShowCreateModal,
   mobile = false,
+  hideHeader = false,
 }: ControlDockProps) {
   const { selectedIds, layers, updateLayer } = useLayerStore();
   const { variables, activeTemplate } = useTemplateStore();
-  const selectedLayer = selectedIds.length === 1 ? layers.find((l) => l.id === selectedIds[0]) : null;
-  const closeButtonRef = React.useRef<HTMLButtonElement>(null);
+  const selectedLayer = selectedIds.length === 1 ? layers.find((l) => l.id === selectedIds[0]) || null : null;
   const [showFontManager, setShowFontManager] = useState(false);
 
-  React.useEffect(() => {
-    if (!mobile || typeof document === 'undefined') return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeButtonRef.current?.focus();
-    return () => previousFocus?.focus();
-  }, [mobile]);
-
-  if (!activePanel) return null;
+  const normalizedPanel = normalizePanelKey(activePanel);
+  if (!normalizedPanel) return null;
 
   const addStyledTextBox = (preset: {
-    label: string;
     preview: string;
     fontFamily: string;
     fontSize: number;
@@ -126,7 +140,7 @@ export default function ControlDock({
     const canvasW = activeTemplate?.width || 1080;
     const canvasH = activeTemplate?.height || 1440;
     const newId = `layer_text_${Date.now()}`;
-    const boxW = Math.min(preset.width, Math.round(canvasW * 0.8));
+    const boxW = Math.min(preset.width, Math.round(canvasW * 0.82));
     addLayer({
       id: newId,
       type: 'text',
@@ -145,7 +159,7 @@ export default function ControlDock({
       fontFamily: preset.fontFamily,
       fontWeight: preset.fontWeight,
       fill: preset.fill,
-      align: 'left',
+      align: 'center',
       lineHeight: 1.2,
       letterSpacing: 0,
       zIndex: ls.length > 0 ? Math.max(...ls.map((l) => l.zIndex)) + 1 : 1,
@@ -154,20 +168,21 @@ export default function ControlDock({
       lockProfile: 'editable',
     });
     setSelectedIds([newId]);
+    useTemplateStore.getState().markUnsaved();
   };
 
   const handleSelectCustomFont = (family: string) => {
     if (selectedLayer && selectedLayer.type === 'text') {
       useHistoryStore.getState().push(useLayerStore.getState().layers);
       updateLayer(selectedLayer.id, { fontFamily: family });
+      useTemplateStore.getState().markUnsaved();
     } else {
       addStyledTextBox({
-        label: family,
         preview: family,
         fontFamily: family,
         fontSize: 48,
         fontWeight: 700,
-        fill: '#FFFFFF',
+        fill: '#0F172A',
         width: 520,
         height: 68,
       });
@@ -175,67 +190,79 @@ export default function ControlDock({
     setShowFontManager(false);
   };
 
+  const handleOpenUploads = () => {
+    if (onSelectPanel) {
+      onSelectPanel('uploads');
+    }
+  };
+
   return (
     <>
-      <div
-        style={{ ...styles.dockContainer, ...(mobile ? styles.mobileDockContainer : {}) }}
-        role={mobile ? 'dialog' : undefined}
-        aria-modal={mobile ? false : undefined}
-        aria-labelledby={mobile ? 'poster-studio-mobile-panel-title' : undefined}
-      >
-        <div style={styles.dockHeader}>
-          <h3 id={mobile ? 'poster-studio-mobile-panel-title' : undefined} style={styles.dockTitle}>
-            {getPanelTitle(activePanel)}
-          </h3>
-          <button ref={closeButtonRef} onClick={onClose} style={styles.closeBtn} title="Close Panel" aria-label="Close panel">
-            ×
-          </button>
-        </div>
+      <div style={{ ...styles.dockContainer, ...(mobile ? styles.mobileDockContainer : {}) }}>
+        {!hideHeader && (
+          <div style={styles.dockHeader}>
+            <h3 style={styles.dockTitle}>{getPanelTitle(normalizedPanel)}</h3>
+            <button
+              type="button"
+              onClick={onClose}
+              style={styles.closeBtn}
+              title={mobile ? 'Close drawer' : 'Collapse sidebar'}
+              aria-label={mobile ? 'Close drawer' : 'Collapse sidebar'}
+            >
+              {mobile ? <X size={18} /> : <ChevronLeft size={18} />}
+            </button>
+          </div>
+        )}
+
         <div style={styles.dockContent}>
-          {activePanel === 'text' && (
-            <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {normalizedPanel === 'templates' && (
+            <TemplatesPanel
+              festivalId={festivalId}
+              tenantId={tenantId}
+              currentTemplateId={currentTemplateId}
+              onSelectTemplate={setCurrentTemplateId}
+              onCreateNew={() => setShowCreateModal(true)}
+            />
+          )}
+
+          {normalizedPanel === 'uploads' && (
+            <UploadsLibraryPanel festivalId={festivalId} tenantId={tenantId} />
+          )}
+
+          {normalizedPanel === 'text' && (
+            <div style={styles.textPanelWrap}>
+              {selectedLayer && selectedLayer.type === 'text' && (
+                <div style={styles.selectedCard}>
+                  <div style={styles.selectedCardHeading}>Selected Text</div>
+                  <MinimalLayerInspector
+                    layer={selectedLayer}
+                    festivalId={festivalId}
+                    tenantId={tenantId}
+                    onOpenUploads={handleOpenUploads}
+                  />
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() =>
                   addStyledTextBox({
-                    label: 'New Text',
-                    preview: 'New Text',
+                    preview: 'Add your text',
                     fontFamily: 'Outfit',
-                    fontSize: 40,
+                    fontSize: 42,
                     fontWeight: 700,
-                    fill: '#FFFFFF',
-                    width: 420,
-                    height: 58,
+                    fill: '#0F172A',
+                    width: 480,
+                    height: 60,
                   })
                 }
-                style={styles.ctaBtn}
+                style={styles.primaryCtaBtn}
               >
                 + Add a text box
               </button>
 
-              <div style={styles.customFontCard}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                  <Type size={14} color="#0284C7" />
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A' }}>
-                    Custom Fonts (.ttf, .otf, .woff2)
-                  </span>
-                </div>
-                <p style={{ margin: '0 0 10px', fontSize: 11, color: '#475569', lineHeight: 1.45 }}>
-                  Upload custom English or Malayalam fonts and apply them immediately to any poster text.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowFontManager(true)}
-                  style={styles.uploadFontBtn}
-                >
-                  <Upload size={13} /> Upload / Manage Custom Fonts
-                </button>
-              </div>
-
-              <div style={{ fontSize: 10, fontWeight: 700, color: '#94A3B8', letterSpacing: '0.07em' }}>
-                POSTER TEXT STYLES
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={styles.sectionLabel}>Text styles</div>
+              <div style={styles.presetList}>
                 {TEXT_STYLE_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
@@ -246,68 +273,98 @@ export default function ControlDock({
                     <span
                       style={{
                         fontFamily: preset.fontFamily,
-                        color: preset.fill,
-                        fontSize: preset.id === 'script-header' ? 24 : 16,
+                        fontSize: preset.previewSize,
                         fontWeight: preset.fontWeight,
-                        lineHeight: 1.2,
+                        color: '#0F172A',
+                        lineHeight: 1.25,
                       }}
                     >
                       {preset.preview}
                     </span>
-                    <span style={{ fontSize: 10, color: '#94A3B8' }}>
+                    <span style={styles.presetSub}>
                       {preset.label} · {preset.fontFamily}
                     </span>
                   </button>
                 ))}
               </div>
-            </div>
-          )}
 
-          {activePanel === 'properties' && selectedLayer && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              {selectedLayer.type === 'text' && <TypographyBlock layer={selectedLayer} />}
-              {(selectedLayer.type === 'shape' || selectedLayer.type === 'image') && (
-                <ShapeStyleBlock layer={selectedLayer} festivalId={festivalId} tenantId={tenantId} />
-              )}
-              <TransformBlock layer={selectedLayer} />
-              <EffectsBlock layer={selectedLayer} />
-              {selectedLayer.type === 'text' && <VariableBindingPanel variables={variables} />}
-            </div>
-          )}
-
-          {activePanel === 'properties' && !selectedLayer && (
-            <div style={{ padding: 16, color: coreColor('#94A3B8', 'textSubtle'), fontSize: 13 }}>
-              Select a text box, shape, graphic, or image on the canvas to edit its style and position.
-            </div>
-          )}
-
-          {activePanel === 'layers' && <LayersPanel />}
-
-          {activePanel === 'background' && (
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <CanvasSizeBlock />
-              <div style={{ padding: 16 }}>
-                <BackgroundBlock festivalId={festivalId} tenantId={tenantId} />
+              <div style={styles.customFontCard}>
+                <div style={styles.customFontHeader}>
+                  <Type size={14} color="#4F46E5" />
+                  <span style={styles.customFontTitle}>Custom Fonts (.ttf, .otf, .woff2)</span>
+                </div>
+                <p style={styles.customFontDesc}>
+                  Upload English or Malayalam fonts once and reuse them across festival posters.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowFontManager(true)}
+                  style={styles.secondaryBtn}
+                >
+                  <Upload size={14} /> Manage Custom Fonts
+                </button>
               </div>
             </div>
           )}
 
-          {activePanel === 'results' && (
+          {normalizedPanel === 'elements' && (
+            <div style={styles.elementsWrap}>
+              {selectedLayer && (selectedLayer.type === 'shape' || selectedLayer.type === 'image') && (
+                <div style={{ padding: '12px 14px 0' }}>
+                  <div style={styles.selectedCard}>
+                    <div style={styles.selectedCardHeading}>Selected Element</div>
+                    <MinimalLayerInspector
+                      layer={selectedLayer}
+                      festivalId={festivalId}
+                      tenantId={tenantId}
+                      onOpenUploads={handleOpenUploads}
+                    />
+                  </div>
+                </div>
+              )}
+              <AssetsPanel
+                festivalId={festivalId}
+                tenantId={tenantId}
+                onOpenUploads={handleOpenUploads}
+              />
+            </div>
+          )}
+
+          {normalizedPanel === 'results' && (
             <PublishedResultsPanel festivalId={festivalId} tenantId={tenantId} />
           )}
 
-          {activePanel === 'templates' && (
-            <TemplatesPanel
-              festivalId={festivalId}
-              tenantId={tenantId}
-              currentTemplateId={currentTemplateId}
-              onSelectTemplate={setCurrentTemplateId}
-              onCreateNew={() => setShowCreateModal(true)}
-            />
+          {normalizedPanel === 'properties' && (
+            <div style={styles.propertiesWrap}>
+              {selectedLayer ? (
+                <>
+                  <MinimalLayerInspector
+                    layer={selectedLayer}
+                    festivalId={festivalId}
+                    tenantId={tenantId}
+                    onOpenUploads={handleOpenUploads}
+                  />
+                  {selectedLayer.type === 'text' && (
+                    <div style={styles.bindingSection}>
+                      <VariableBindingPanel variables={variables} />
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div style={styles.emptySelection}>
+                  Tap or click any text, icon, image, or shape on the canvas to edit its style, size, opacity, and position.
+                </div>
+              )}
+            </div>
           )}
 
-          {activePanel === 'assets' && (
-            <AssetsPanel festivalId={festivalId} tenantId={tenantId} />
+          {normalizedPanel === 'layers' && <LayersPanel />}
+
+          {normalizedPanel === 'background' && (
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <CanvasSizeBlock />
+              <UploadsLibraryPanel festivalId={festivalId} tenantId={tenantId} />
+            </div>
           )}
         </div>
       </div>
@@ -323,112 +380,184 @@ export default function ControlDock({
   );
 }
 
-function getPanelTitle(panel: string) {
-  switch (panel) {
-    case 'templates': return 'Templates';
-    case 'text': return 'Text & Fonts';
-    case 'assets': return 'Elements & Images';
-    case 'layers': return 'Layers';
-    case 'background': return 'Canvas & Background';
-    case 'results': return 'Results';
-    case 'properties': return 'Properties';
-    default: return 'Settings';
-  }
-}
-
 const styles: Record<string, React.CSSProperties> = {
   dockContainer: {
-    width: 340,
+    width: 320,
     flexShrink: 0,
-    backgroundColor: coreColor('#171717', 'surfaceStrong'),
-    borderLeft: `1px solid ${coreColor('#2a2a2a', 'border')}`,
+    backgroundColor: '#FFFFFF',
+    borderRight: '1px solid #E2E8F0',
     display: 'flex',
     flexDirection: 'column',
     zIndex: 30,
+    minHeight: 0,
+  },
+  mobileDockContainer: {
+    width: '100%',
+    height: '100%',
+    borderRight: 'none',
+    backgroundColor: '#FFFFFF',
   },
   dockHeader: {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: '12px 16px',
-    borderBottom: `1px solid ${coreColor('#2a2a2a', 'border')}`,
+    padding: '10px 14px',
+    borderBottom: '1px solid #E2E8F0',
+    flexShrink: 0,
   },
   dockTitle: {
     fontSize: 13,
     fontWeight: 700,
-    color: coreColor('#E2E8F0', 'text'),
+    color: '#0F172A',
     margin: 0,
-    textTransform: 'uppercase',
-    letterSpacing: '0.5px',
+    letterSpacing: '0.01em',
   },
   closeBtn: {
-    background: 'none',
-    border: 'none',
-    color: coreColor('#94A3B8', 'textSubtle'),
-    fontSize: 20,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 36,
+    minHeight: 36,
+    borderRadius: 8,
+    border: '1px solid transparent',
+    backgroundColor: 'transparent',
+    color: '#64748B',
     cursor: 'pointer',
-    padding: '0 4px',
-    lineHeight: 1,
   },
   dockContent: {
     flex: 1,
     overflowY: 'auto',
     display: 'flex',
     flexDirection: 'column',
-  },
-  mobileDockContainer: {
-    width: '100%',
-    height: '100%',
     minHeight: 0,
-    borderLeft: 'none',
-    border: '1px solid var(--ps-border)',
-    borderRadius: 12,
-    overflow: 'hidden',
-    boxShadow: 'var(--ps-shadow)',
   },
-  ctaBtn: {
-    padding: '11px 16px',
-    borderRadius: 7,
+  textPanelWrap: {
+    padding: 14,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 12,
+  },
+  elementsWrap: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+  },
+  propertiesWrap: {
+    display: 'flex',
+    flexDirection: 'column',
+  },
+  selectedCard: {
+    borderRadius: 10,
+    border: '1px solid #E2E8F0',
+    backgroundColor: '#F8FAFC',
+    overflow: 'hidden',
+  },
+  selectedCardHeading: {
+    padding: '8px 12px',
+    fontSize: 11,
+    fontWeight: 700,
+    color: '#4F46E5',
+    backgroundColor: '#EEF2FF',
+    borderBottom: '1px solid #E2E8F0',
+    textTransform: 'uppercase',
+    letterSpacing: '0.05em',
+  },
+  primaryCtaBtn: {
+    width: '100%',
+    minHeight: 44,
+    padding: '10px 14px',
+    borderRadius: 8,
     border: 'none',
-    backgroundColor: coreColor('#0F766E', 'primary'),
-    color: coreColor('#FFFFFF', 'onPrimary'),
+    backgroundColor: '#4F46E5',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: 700,
     cursor: 'pointer',
-    width: '100%',
+    touchAction: 'manipulation',
   },
-  customFontCard: {
-    padding: 12,
-    borderRadius: 8,
-    backgroundColor: '#FFFFFF',
-    border: '1px solid #CBD5E1',
-  },
-  uploadFontBtn: {
-    width: '100%',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    padding: '8px 10px',
-    borderRadius: 6,
-    border: 'none',
-    backgroundColor: '#0284C7',
-    color: '#FFFFFF',
-    fontSize: 12,
+  sectionLabel: {
+    fontSize: 11,
     fontWeight: 700,
-    cursor: 'pointer',
+    color: '#64748B',
+    textTransform: 'uppercase',
+    letterSpacing: '0.05em',
+    marginTop: 2,
+  },
+  presetList: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
   },
   textPresetBtn: {
     width: '100%',
+    minHeight: 54,
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'flex-start',
-    gap: 4,
+    justifyContent: 'center',
+    gap: 3,
     padding: '10px 12px',
     borderRadius: 8,
-    border: '1px solid #1E293B',
-    backgroundColor: '#0B1633',
+    border: '1px solid #E2E8F0',
+    backgroundColor: '#F8FAFC',
     cursor: 'pointer',
     textAlign: 'left',
+    touchAction: 'manipulation',
+  },
+  presetSub: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  customFontCard: {
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    border: '1px solid #E2E8F0',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
+  },
+  customFontHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 6,
+  },
+  customFontTitle: {
+    fontSize: 12,
+    fontWeight: 700,
+    color: '#0F172A',
+  },
+  customFontDesc: {
+    margin: 0,
+    fontSize: 11,
+    color: '#475569',
+    lineHeight: 1.45,
+  },
+  secondaryBtn: {
+    width: '100%',
+    minHeight: 40,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    padding: '8px 12px',
+    borderRadius: 8,
+    border: '1px solid #CBD5E1',
+    backgroundColor: '#FFFFFF',
+    color: '#0F172A',
+    fontSize: 12,
+    fontWeight: 700,
+    cursor: 'pointer',
+    touchAction: 'manipulation',
+  },
+  bindingSection: {
+    borderTop: '1px solid #E2E8F0',
+    marginTop: 4,
+  },
+  emptySelection: {
+    padding: 20,
+    fontSize: 13,
+    color: '#64748B',
+    lineHeight: 1.5,
   },
 };

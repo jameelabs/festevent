@@ -2,9 +2,8 @@ import { coreColor, coreAlpha } from '@/constants/coreTheme';
 import { Modal } from '@/components/ui/CoreModal';
 import React, { useState, useCallback } from 'react';
 import { View, Text, Image, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Pressable } from 'react-native';
-import { X, UploadCloud, CheckCircle, Sparkles, LayoutTemplate, Square } from 'lucide-react-native';
+import { X, UploadCloud, CheckCircle, LayoutTemplate, Square } from 'lucide-react-native';
 import { apiClient } from '../../../../core/config/apiClient';
-import { uploadService } from '../../../../services/storage/uploadService';
 import { useTemplateStore, DEFAULT_STARTER_TEMPLATE } from '../Stores/templateStore';
 import { useLayerStore, type LayerData } from '../Stores/layerStore';
 import { useQueryClient } from '@tanstack/react-query';
@@ -16,7 +15,8 @@ import {
   resizeLayersForDimensions,
   validateCustomDimensions,
 } from '../Utils/posterDimensions';
-import { buildRoyalResultLayers } from '../Templates/royalResultTemplate';
+import { posterMediaLibraryService } from '../Services/posterMediaLibraryService';
+import { MAX_POSTER_ASSET_BYTES, validatePosterAssetFile } from '../Utils/imageCompressor';
 
 const colors = {
   navy: coreColor('#0B1F3A', 'primaryHover'),
@@ -35,7 +35,7 @@ const colors = {
 };
 
 type Step = 'form' | 'uploading' | 'saving' | 'success';
-type StarterLayoutKind = 'royal-result' | 'starter-minimal' | 'blank';
+type StarterLayoutKind = 'starter-minimal' | 'blank';
 
 interface Props {
   visible: boolean;
@@ -44,15 +44,6 @@ interface Props {
   onClose: () => void;
   /** Called with the newly created template ID so the caller can switch to it */
   onCreated: (templateId: string) => void;
-}
-
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Could not read the selected image.'));
-    reader.readAsDataURL(file);
-  });
 }
 
 export default function CreateTemplateModal({
@@ -70,10 +61,10 @@ export default function CreateTemplateModal({
   // Form state
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
-  const [starterLayout, setStarterLayout] = useState<StarterLayoutKind>('royal-result');
-  const [dimensionPresetId, setDimensionPresetId] = useState<string>('ig-tall-3-4');
+  const [starterLayout, setStarterLayout] = useState<StarterLayoutKind>('starter-minimal');
+  const [dimensionPresetId, setDimensionPresetId] = useState<string>('ig-square-1-1');
   const [customWidth, setCustomWidth] = useState('1080');
-  const [customHeight, setCustomHeight] = useState('1440');
+  const [customHeight, setCustomHeight] = useState('1080');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
@@ -105,10 +96,10 @@ export default function CreateTemplateModal({
     setError(null);
     setName('');
     setCategory('');
-    setStarterLayout('royal-result');
-    setDimensionPresetId('ig-tall-3-4');
+    setStarterLayout('starter-minimal');
+    setDimensionPresetId('ig-square-1-1');
     setCustomWidth('1080');
-    setCustomHeight('1440');
+    setCustomHeight('1080');
     setSelectedFile(null);
     setPreviewUrl(null);
     setCreatedId(null);
@@ -127,6 +118,12 @@ export default function CreateTemplateModal({
     input.onchange = (e: any) => {
       const file: File = e.target.files?.[0];
       if (!file) return;
+      try {
+        validatePosterAssetFile(file, { allowSvg: false, maxBytes: MAX_POSTER_ASSET_BYTES });
+      } catch (validationErr) {
+        setError(validationErr instanceof Error ? validationErr.message : 'File exceeds the 5 MB limit.');
+        return;
+      }
       setSelectedFile(file);
       setPreviewUrl(URL.createObjectURL(file));
       setError(null);
@@ -136,9 +133,6 @@ export default function CreateTemplateModal({
 
   const buildStarterLayers = (width: number, height: number): LayerData[] => {
     if (starterLayout === 'blank') return [];
-    if (starterLayout === 'royal-result') {
-      return resizeLayersForDimensions(buildRoyalResultLayers(), 1080, 1440, width, height);
-    }
     return resizeLayersForDimensions(
       DEFAULT_STARTER_TEMPLATE.layers.map((l) => ({ ...l })),
       1080,
@@ -167,21 +161,13 @@ export default function CreateTemplateModal({
       if (selectedFile) {
         setStep('uploading');
         setUploadProgress(0);
-        const ext = selectedFile.name.split('.').pop()?.toLowerCase() || 'jpg';
-        try {
-          const metadata = await uploadService.uploadTemplate(
-            selectedFile,
-            festivalId,
-            tenantId,
-            'background',
-            ext,
-            (p) => setUploadProgress(Math.round(p)),
-          );
-          bgUrl = `b2://${metadata.object_key}`;
-        } catch {
-          // Graceful fallback to embedded data URL if cloud storage is not configured
-          bgUrl = await readFileAsDataUrl(selectedFile);
-        }
+        const { asset } = await posterMediaLibraryService.uploadAsset(selectedFile, 'background', {
+          festivalId,
+          tenantId,
+          onProgress: (p) => setUploadProgress(Math.round(p)),
+        });
+        bgUrl = asset.src;
+        queryClient.invalidateQueries({ queryKey: ['poster-media-library', tenantId, festivalId] });
         setUploadProgress(100);
       }
 
@@ -329,7 +315,7 @@ export default function CreateTemplateModal({
                   style={styles.input}
                   value={name}
                   onChangeText={setName}
-                  placeholder="e.g. Zhelanie Result Poster IG 3:4"
+                  placeholder="e.g. Festival Result Poster IG 3:4"
                   placeholderTextColor={colors.muted}
                   maxLength={100}
                 />
@@ -339,16 +325,9 @@ export default function CreateTemplateModal({
                 <View style={styles.layoutRow}>
                   {[
                     {
-                      id: 'royal-result' as const,
-                      title: 'Royal Result',
-                      sub: 'Navy + Gold Editorial',
-                      icon: Sparkles,
-                      defaultPreset: 'ig-tall-3-4',
-                    },
-                    {
                       id: 'starter-minimal' as const,
                       title: 'Starter Minimal',
-                      sub: 'Clean text layout',
+                      sub: 'Clean result text layout',
                       icon: LayoutTemplate,
                       defaultPreset: 'ig-square-1-1',
                     },
@@ -483,10 +462,10 @@ export default function CreateTemplateModal({
                     <View style={styles.imagePlaceholder}>
                       <UploadCloud size={26} color={colors.muted} />
                       <Text style={styles.imagePlaceholderText}>
-                        Optional: upload a custom JPG / PNG / WEBP backdrop
+                        Optional: upload a custom JPG / PNG / WEBP backdrop (max 5 MB)
                       </Text>
                       <Text style={styles.imagePlaceholderSub}>
-                        Leave empty to use built-in editable colors & graphics
+                        Auto-compressed to WebP &amp; saved to your Uploads library
                       </Text>
                     </View>
                   )}

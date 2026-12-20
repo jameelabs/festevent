@@ -216,11 +216,11 @@ function EditableTextNode({ layer, isSelected, onSelect, onDragEnd, onTransformE
               ? ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'middle-left', 'middle-right', 'top-center', 'bottom-center']
               : undefined
           }
-          borderStroke="#0EA5E9"
+          borderStroke="#4F46E5"
           borderStrokeWidth={2}
-          anchorSize={10}
-          anchorCornerRadius={5}
-          anchorStroke="#0EA5E9"
+          anchorSize={typeof window !== 'undefined' && window.innerWidth < 1024 ? 16 : 10}
+          anchorCornerRadius={8}
+          anchorStroke="#4F46E5"
           anchorStrokeWidth={2}
           anchorFill="#FFFFFF"
           padding={8}
@@ -290,6 +290,20 @@ export default function StudioCanvas({ canvasWidth, canvasHeight, backgroundUrl,
     const timer = setTimeout(() => setHydrationComplete(true), 600);
     return () => clearTimeout(timer);
   }, []);
+
+  // Ensure touch-action: none is applied on Konva's generated container and canvas elements
+  // so mobile dragging never scrolls or refreshes the page.
+  useEffect(() => {
+    const stage = stageRef.current;
+    const konvaContainer = stage?.container?.() as HTMLElement | undefined;
+    if (!konvaContainer) return;
+    konvaContainer.style.touchAction = 'none';
+    const contentEl = konvaContainer.querySelector('.konvajs-content') as HTMLElement | null;
+    if (contentEl) contentEl.style.touchAction = 'none';
+    konvaContainer.querySelectorAll('canvas').forEach((canvasEl) => {
+      (canvasEl as HTMLElement).style.touchAction = 'none';
+    });
+  }, [dimensions.width, dimensions.height]);
 
   const handleStageMouseDown = useCallback((e: any) => {
     if (e.target !== e.target.getStage()) return;
@@ -442,8 +456,10 @@ export default function StudioCanvas({ canvasWidth, canvasHeight, backgroundUrl,
         width: '100%',
         height: '100%',
         touchAction: 'none',
+        overscrollBehavior: 'contain',
         userSelect: 'none',
-        position: 'relative'
+        WebkitUserSelect: 'none',
+        position: 'relative',
       }}
       onContextMenu={(e) => {
         e.preventDefault();

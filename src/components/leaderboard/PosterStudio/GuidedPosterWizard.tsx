@@ -9,13 +9,12 @@ import {
   Palette,
   Plus,
   Save,
-  Sparkles,
   Trophy,
   Type,
   Zap,
 } from 'lucide-react';
 import PublishedResultsPanel from './Results/PublishedResultsPanel';
-import { useTemplateStore } from './Stores/templateStore';
+import { STARTER_MINIMAL_TEMPLATE_ID, useTemplateStore } from './Stores/templateStore';
 import { useLayerStore } from './Stores/layerStore';
 import { useHistoryStore } from './Stores/historyStore';
 import {
@@ -25,7 +24,6 @@ import {
   formatAspectRatio,
   resizeLayersForDimensions,
 } from './Utils/posterDimensions';
-import { ROYAL_RESULT_TEMPLATE_ID } from './Templates/royalResultTemplate';
 import type { DockPanelType } from './index';
 
 export type GuidedStep = 1 | 2 | 3;
@@ -253,7 +251,7 @@ export default function GuidedPosterWizard({
   isGenerating,
   isDesktop,
 }: GuidedPosterWizardProps) {
-  const { activeTemplate, updateTemplateMeta, currentResultId, variables, loadRoyalResultTemplate } = useTemplateStore();
+  const { activeTemplate, updateTemplateMeta, currentResultId, variables, loadStarterTemplate } = useTemplateStore();
   const { layers, setLayers } = useLayerStore();
   const pushHistory = useHistoryStore((s) => s.push);
 
@@ -455,13 +453,13 @@ export default function GuidedPosterWizard({
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {/* Built-in Royal Result Template */}
+                {/* Built-in Starter Minimal Template */}
                 <button
                   type="button"
-                  data-testid="guided-template-royal"
+                  data-testid="guided-template-starter"
                   onClick={() => {
-                    loadRoyalResultTemplate();
-                    onSelectTemplate(ROYAL_RESULT_TEMPLATE_ID);
+                    loadStarterTemplate();
+                    onSelectTemplate(STARTER_MINIMAL_TEMPLATE_ID);
                   }}
                   style={{
                     display: 'flex',
@@ -469,8 +467,8 @@ export default function GuidedPosterWizard({
                     gap: 10,
                     padding: '10px 12px',
                     borderRadius: 12,
-                    border: `1.5px solid ${currentTemplateId === ROYAL_RESULT_TEMPLATE_ID ? '#4F46E5' : '#E6E9F0'}`,
-                    backgroundColor: currentTemplateId === ROYAL_RESULT_TEMPLATE_ID ? '#EEF2FF' : '#FFFFFF',
+                    border: `1.5px solid ${currentTemplateId === STARTER_MINIMAL_TEMPLATE_ID ? '#4F46E5' : '#E6E9F0'}`,
+                    backgroundColor: currentTemplateId === STARTER_MINIMAL_TEMPLATE_ID ? '#EEF2FF' : '#FFFFFF',
                     cursor: 'pointer',
                     textAlign: 'left',
                   }}
@@ -480,7 +478,7 @@ export default function GuidedPosterWizard({
                       width: 38,
                       height: 46,
                       borderRadius: 7,
-                      background: 'linear-gradient(180deg, #0D2B66 0%, #0D2B66 72%, #FFFFFF 72%, #FFFFFF 100%)',
+                      backgroundColor: '#F8FAFC',
                       border: '1px solid #CBD5E1',
                       flexShrink: 0,
                       display: 'flex',
@@ -488,11 +486,11 @@ export default function GuidedPosterWizard({
                       justifyContent: 'center',
                     }}
                   >
-                    <Sparkles size={14} color="#FDE047" />
+                    <LayoutTemplate size={15} color="#4F46E5" />
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>Zhelanie Royal Result</div>
-                    <div style={{ fontSize: 11, color: '#6B7280' }}>Navy &amp; Gold editorial result poster · Ready to publish</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>Starter Minimal</div>
+                    <div style={{ fontSize: 11, color: '#6B7280' }}>Clean result layout · Ready to customize</div>
                   </div>
                 </button>
 
@@ -627,7 +625,7 @@ export default function GuidedPosterWizard({
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
                 <span style={{ color: '#6B7280' }}>Template</span>
                 <strong style={{ color: '#111827', maxWidth: 185, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {activeTemplate?.name || 'Zhelanie Royal Result'}
+                  {activeTemplate?.name || 'Starter Template'}
                 </strong>
               </div>
             </div>
