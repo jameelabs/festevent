@@ -1718,3 +1718,636 @@ export function buildPublishedTalliedResultsCsv(input: {
   return `\uFEFF${lines.join('\r\n')}`;
 }
 
+export type MilestoneExportFormat = 'grand_total' | 'detailed';
+
+export interface MilestoneProgramItem {
+  order: number;
+  id: string;
+  item_code: string;
+  item_name: string;
+  category_name: string;
+  workflow_stage: WorkflowStage;
+  total_points: number;
+  winner_count: number;
+  entries: StagedWinnerEntry[];
+}
+
+export interface MilestoneTeamStanding {
+  rank: number;
+  organisation_id: string | null;
+  organisation_name: string;
+  total_points: number;
+  program_count: number;
+  winner_count: number;
+  first_count: number;
+  second_count: number;
+  third_count: number;
+  contributions: {
+    order: number;
+    item_code: string;
+    item_name: string;
+    category_name: string;
+    rank: number;
+    participant_name: string;
+    grade: string;
+    points: number;
+  }[];
+}
+
+export interface MilestoneReport {
+  requested_count: number;
+  included_count: number;
+  total_available_programs: number;
+  label: string;
+  programs: MilestoneProgramItem[];
+  standings: MilestoneTeamStanding[];
+  total_points: number;
+}
+
+function toTimestampMs(value?: string | null): number {
+  if (!value) return Number.MAX_SAFE_INTEGER;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER;
+}
+
+/**
+ * Orders published and active tallied programs deterministically so "After X Programs"
+ * always slices the first X programs in published/tallied order.
+ * Published programs come first (oldest published -> newest published),
+ * followed by active tally programs in tally_order.
+ */
+export function getOrderedTalliedAndPublishedPrograms(
+  programs: StagedProgramResult[],
+): StagedProgramResult[] {
+  const published = (programs ?? [])
+    .filter((p) => p.workflow_stage === 'published')
+    .sort((a, b) => {
+      const tA = toTimestampMs(a.reconciled_at || a.updated_at || a.created_at);
+      const tB = toTimestampMs(b.reconciled_at || b.updated_at || b.created_at);
+      if (tA !== tB) return tA - tB;
+      const codeCmp = (a.item_code || '').localeCompare(b.item_code || '', undefined, { numeric: true });
+      if (codeCmp !== 0) return codeCmp;
+      return (a.item_name || '').localeCompare(b.item_name || '');
+    });
+
+  const active = (programs ?? [])
+    .filter((p) => p.workflow_stage === 'active_tally')
+    .sort((a, b) => {
+      const oA = Number.isFinite(a.tally_order) && a.tally_order > 0 ? a.tally_order : Number.MAX_SAFE_INTEGER;
+      const oB = Number.isFinite(b.tally_order) && b.tally_order > 0 ? b.tally_order : Number.MAX_SAFE_INTEGER;
+      if (oA !== oB) return oA - oB;
+      const tA = toTimestampMs(a.moved_to_tally_at || a.updated_at || a.created_at);
+      const tB = toTimestampMs(b.moved_to_tally_at || b.updated_at || b.created_at);
+      if (tA !== tB) return tA - tB;
+      return (a.item_name || '').localeCompare(b.item_name || '');
+    });
+
+  return [...published, ...active];
+}
+
+/**
+ * Generates milestone preset counts in increments of 5 (5, 10, 15, ...),
+ * continuing automatically as the festival grows past 15 programs.
+ */
+export function getMilestonePresets(totalAvailablePrograms: number): number[] {
+  const safeTotal = Math.max(0, Math.floor(sanitizeNumber(totalAvailablePrograms, 0)));
+  const maxPreset = Math.max(15, Math.ceil(safeTotal / 5) * 5);
+  const presets: number[] = [];
+  for (let n = 5; n <= maxPreset; n += 5) {
+    presets.push(n);
+  }
+  return presets;
+}
+
+/**
+ * Computes ranked team standings cumulative up to the first `requestedCount`
+ * programs in published/tallied order.
+ */
+export function computeMilestoneStandings(
+  programs: StagedProgramResult[],
+  requestedCount: number,
+  allFestivalTeams?: FestivalTeamOption[],
+): MilestoneReport {
+  const ordered = getOrderedTalliedAndPublishedPrograms(programs);
+  const safeCount = Math.max(1, Math.floor(sanitizeNumber(requestedCount, 5)));
+  const sliced = ordered.slice(0, safeCount);
+  const teamNameById = buildTeamNameById(allFestivalTeams);
+
+  const byKey = new Map<
+    string,
+    {
+      organisation_id: string | null;
+      organisation_name: string;
+      total_points: number;
+      programOrders: Set<number>;
+      winner_count: number;
+      first_count: number;
+      second_count: number;
+      third_count: number;
+      contributions: MilestoneTeamStanding['contributions'];
+    }
+  >();
+  const idToKey = new Map<string, string>();
+
+  // Pre-seed every registered festival team so 0-point teams appear in milestone standings
+  for (const team of allFestivalTeams ?? []) {
+    const name = String(team?.name ?? '').trim();
+    if (!name || isPlaceholderTeamName(name)) continue;
+    const orgId = team?.id ? String(team.id).trim() || null : null;
+    const key = name.toLowerCase();
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        organisation_id: orgId,
+        organisation_name: name,
+        total_points: 0,
+        programOrders: new Set<number>(),
+        winner_count: 0,
+        first_count: 0,
+        second_count: 0,
+        third_count: 0,
+        contributions: [],
+      });
+      if (orgId) idToKey.set(orgId, key);
+    }
+  }
+
+  const reportPrograms: MilestoneProgramItem[] = [];
+  let grandTotalPoints = 0;
+
+  for (let i = 0; i < sliced.length; i++) {
+    const program = sliced[i];
+    const order = i + 1;
+    const sortedEntries = normalizeWinnerEntries(program.entries_json);
+    let programTotal = 0;
+
+    const resolvedEntries: StagedWinnerEntry[] = sortedEntries.map((entry) => {
+      const pts = roundPoints(Math.max(0, sanitizeNumber(entry.points, 0)));
+      programTotal = roundPoints(programTotal + pts);
+      grandTotalPoints = roundPoints(grandTotalPoints + pts);
+
+      const orgId = entry.organisation_id ? String(entry.organisation_id).trim() || null : null;
+      const rawOrgName = String(entry.organisation_name ?? '').trim();
+      const orgName =
+        (!isPlaceholderTeamName(rawOrgName) ? rawOrgName : '') ||
+        (orgId ? teamNameById.get(orgId) || '' : '') ||
+        'Unassigned';
+      if (orgId && !isPlaceholderTeamName(orgName) && !teamNameById.has(orgId)) {
+        teamNameById.set(orgId, orgName);
+      }
+
+      const existingKey = (orgId && idToKey.get(orgId)) || orgName.toLowerCase();
+      let bucket = byKey.get(existingKey);
+      if (!bucket) {
+        bucket = {
+          organisation_id: orgId,
+          organisation_name: orgName,
+          total_points: 0,
+          programOrders: new Set<number>(),
+          winner_count: 0,
+          first_count: 0,
+          second_count: 0,
+          third_count: 0,
+          contributions: [],
+        };
+        byKey.set(existingKey, bucket);
+        if (orgId) idToKey.set(orgId, existingKey);
+      } else if (isPlaceholderTeamName(bucket.organisation_name) && !isPlaceholderTeamName(orgName)) {
+        const nextKey = orgName.toLowerCase();
+        byKey.delete(existingKey);
+        bucket.organisation_name = orgName;
+        if (!bucket.organisation_id && orgId) bucket.organisation_id = orgId;
+        byKey.set(nextKey, bucket);
+        if (bucket.organisation_id) idToKey.set(bucket.organisation_id, nextKey);
+      }
+
+      bucket.total_points = roundPoints(bucket.total_points + pts);
+      bucket.programOrders.add(order);
+      bucket.winner_count += 1;
+      if (entry.rank === 1) bucket.first_count += 1;
+      else if (entry.rank === 2) bucket.second_count += 1;
+      else if (entry.rank === 3) bucket.third_count += 1;
+      bucket.contributions.push({
+        order,
+        item_code: program.item_code || '',
+        item_name: program.item_name,
+        category_name: program.category_name || 'General',
+        rank: entry.rank,
+        participant_name: entry.participant_name || bucket.organisation_name,
+        grade: entry.grade?.trim().toUpperCase() || '-',
+        points: pts,
+      });
+
+      return {
+        ...entry,
+        organisation_id: orgId || bucket.organisation_id,
+        organisation_name: bucket.organisation_name,
+        points: pts,
+      };
+    });
+
+    reportPrograms.push({
+      order,
+      id: program.id,
+      item_code: program.item_code || '',
+      item_name: program.item_name,
+      category_name: program.category_name || 'General',
+      workflow_stage: program.workflow_stage,
+      total_points: programTotal,
+      winner_count: resolvedEntries.length,
+      entries: resolvedEntries,
+    });
+  }
+
+  const sortedTeams = Array.from(byKey.values()).sort((a, b) => {
+    if (b.total_points !== a.total_points) return b.total_points - a.total_points;
+    if (b.first_count !== a.first_count) return b.first_count - a.first_count;
+    if (b.second_count !== a.second_count) return b.second_count - a.second_count;
+    if (b.third_count !== a.third_count) return b.third_count - a.third_count;
+    return a.organisation_name.localeCompare(b.organisation_name);
+  });
+
+  const standings: MilestoneTeamStanding[] = [];
+  let prevPts: number | null = null;
+  let currentRank = 0;
+  for (let i = 0; i < sortedTeams.length; i++) {
+    const team = sortedTeams[i];
+    if (prevPts === null || team.total_points !== prevPts) {
+      currentRank = i + 1;
+      prevPts = team.total_points;
+    }
+    standings.push({
+      rank: currentRank,
+      organisation_id: team.organisation_id,
+      organisation_name: team.organisation_name,
+      total_points: team.total_points,
+      program_count: team.programOrders.size,
+      winner_count: team.winner_count,
+      first_count: team.first_count,
+      second_count: team.second_count,
+      third_count: team.third_count,
+      contributions: team.contributions,
+    });
+  }
+
+  const label =
+    sliced.length < safeCount
+      ? `After ${safeCount} Programs (${sliced.length} available)`
+      : `After ${safeCount} ${safeCount === 1 ? 'Program' : 'Programs'}`;
+
+  return {
+    requested_count: safeCount,
+    included_count: sliced.length,
+    total_available_programs: ordered.length,
+    label,
+    programs: reportPrograms,
+    standings,
+    total_points: grandTotalPoints,
+  };
+}
+
+/**
+ * Exports a milestone report as an Excel-friendly CSV (UTF-8 BOM + formula-injection safe)
+ * in either `grand_total` (rankings & totals only) or `detailed` (totals + program breakdowns).
+ */
+export function buildMilestoneCsv(
+  report: MilestoneReport,
+  format: MilestoneExportFormat,
+  festivalName?: string,
+  exportedAt?: string,
+): string {
+  const lines: string[] = [];
+  const timestamp = exportedAt || new Date().toISOString();
+  const formatLabel = format === 'grand_total' ? 'GRAND TOTAL ONLY' : 'DETAILED PRINTOUT';
+
+  lines.push(['REPORT', `MILESTONE TEAM STANDINGS - ${formatLabel}`].map(escapeCsvCell).join(','));
+  if (festivalName) {
+    lines.push(['Festival', festivalName].map(escapeCsvCell).join(','));
+  }
+  lines.push(['Milestone', report.label].map(escapeCsvCell).join(','));
+  lines.push(['Programs Included', `${report.included_count} of ${report.total_available_programs}`].map(escapeCsvCell).join(','));
+  lines.push(['Total Points Counted', report.total_points].map(escapeCsvCell).join(','));
+  lines.push(['Exported At', timestamp].map(escapeCsvCell).join(','));
+  lines.push('');
+
+  lines.push(['SECTION', 'TEAM STANDINGS (HIGHEST TO LOWEST)'].map(escapeCsvCell).join(','));
+  lines.push(
+    ['Rank', 'Team / Unit', 'Total Marks / Points', 'Programs Counted', '1st Places', '2nd Places', '3rd Places']
+      .map(escapeCsvCell)
+      .join(','),
+  );
+  for (const team of report.standings) {
+    lines.push(
+      [
+        team.rank,
+        team.organisation_name,
+        team.total_points,
+        team.program_count,
+        team.first_count,
+        team.second_count,
+        team.third_count,
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+  }
+
+  if (format === 'detailed') {
+    lines.push('');
+    lines.push(['SECTION', 'INCLUDED PROGRAMS & POINT BREAKDOWN'].map(escapeCsvCell).join(','));
+    lines.push(
+      [
+        'Program #',
+        'Program Code',
+        'Program Name',
+        'Category',
+        'Status',
+        'Rank',
+        'Participant',
+        'Chest No',
+        'Team / Unit',
+        'Grade',
+        'Points',
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+    for (const program of report.programs) {
+      const statusLabel = program.workflow_stage === 'published' ? 'Published' : 'In Tally';
+      if (program.entries.length === 0) {
+        lines.push(
+          [
+            program.order,
+            program.item_code,
+            program.item_name,
+            program.category_name,
+            statusLabel,
+            '-',
+            '',
+            '',
+            '',
+            '-',
+            0,
+          ]
+            .map(escapeCsvCell)
+            .join(','),
+        );
+        continue;
+      }
+      for (const entry of program.entries) {
+        lines.push(
+          [
+            program.order,
+            program.item_code,
+            program.item_name,
+            program.category_name,
+            statusLabel,
+            entry.rank > 0 ? entry.rank : '-',
+            entry.participant_name,
+            entry.chest_number || '',
+            entry.organisation_name,
+            entry.grade || '-',
+            entry.points,
+          ]
+            .map(escapeCsvCell)
+            .join(','),
+        );
+      }
+    }
+  }
+
+  return `\uFEFF${lines.join('\r\n')}`;
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Generates an XSS-safe, print-ready A4 HTML document for the selected milestone
+ * in either `grand_total` or `detailed` format (suitable for iframe print / Save as PDF).
+ */
+export function buildMilestonePrintHtml(
+  report: MilestoneReport,
+  format: MilestoneExportFormat,
+  festivalName?: string,
+  exportedAt?: string,
+): string {
+  const title = festivalName?.trim() || 'Festival Leaderboard';
+  const formatTitle = format === 'grand_total' ? 'Grand Total Standings' : 'Detailed Milestone Report';
+  const dateLabel = exportedAt
+    ? new Date(exportedAt).toLocaleString()
+    : new Date().toLocaleString();
+
+  const teamRowsHtml = report.standings
+    .map(
+      (team) => `
+      <tr>
+        <td class="num rank ${team.rank === 1 ? 'rank-first' : ''}">#${team.rank}</td>
+        <td class="team">${escapeHtml(team.organisation_name)}</td>
+        <td class="num">${team.program_count}</td>
+        <td class="num">${team.first_count} / ${team.second_count} / ${team.third_count}</td>
+        <td class="num total">${team.total_points}</td>
+      </tr>`,
+    )
+    .join('');
+
+  const programsSectionHtml =
+    format === 'detailed'
+      ? `
+    <section class="section">
+      <h2>Included Programs &amp; Point Breakdown (${report.included_count})</h2>
+      ${
+        report.programs.length === 0
+          ? '<p class="empty">No published or tallied programs included in this milestone.</p>'
+          : report.programs
+              .map(
+                (prog) => `
+        <div class="program-block">
+          <div class="program-head">
+            <div>
+              <strong>#${prog.order} · ${prog.item_code ? `${escapeHtml(prog.item_code)} · ` : ''}${escapeHtml(prog.item_name)}</strong>
+              <span class="meta">${escapeHtml(prog.category_name)} · ${prog.total_points} pts</span>
+            </div>
+            <span class="badge ${prog.workflow_stage === 'published' ? 'badge-pub' : 'badge-tally'}">
+              ${prog.workflow_stage === 'published' ? 'Published' : 'In Tally'}
+            </span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th style="width:52px;">Rank</th>
+                <th>Participant</th>
+                <th>Team / Unit</th>
+                <th style="width:64px;text-align:center;">Grade</th>
+                <th style="width:72px;text-align:right;">Points</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                prog.entries.length === 0
+                  ? '<tr><td colspan="5" class="empty">No entries recorded.</td></tr>'
+                  : prog.entries
+                      .map(
+                        (e) => `
+                <tr>
+                  <td class="num">${e.rank > 0 ? `#${e.rank}` : '—'}</td>
+                  <td>${escapeHtml(e.participant_name)}${e.chest_number ? ` <span class="muted">(#${escapeHtml(e.chest_number)})</span>` : ''}</td>
+                  <td>${escapeHtml(e.organisation_name)}</td>
+                  <td style="text-align:center;">${escapeHtml(e.grade || '—')}</td>
+                  <td class="num bold">${e.points}</td>
+                </tr>`,
+                      )
+                      .join('')
+              }
+            </tbody>
+          </table>
+        </div>`,
+              )
+              .join('')
+      }
+    </section>`
+      : '';
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(title)} — ${escapeHtml(report.label)} (${escapeHtml(formatTitle)})</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #1e2433;
+      margin: 0;
+      padding: 20px;
+      background: #ffffff;
+    }
+    .header {
+      border-bottom: 2px solid #00854d;
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+    }
+    .kicker {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #00854d;
+      margin-bottom: 4px;
+    }
+    h1 { margin: 0; font-size: 22px; line-height: 1.2; }
+    .subtitle { margin: 4px 0 0; font-size: 13px; color: #5c667a; }
+    .header-meta { text-align: right; font-size: 11px; color: #64748b; }
+    .pill {
+      display: inline-block;
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-weight: 700;
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+    h2 { font-size: 14px; margin: 0 0 8px; color: #1e2433; text-transform: uppercase; letter-spacing: 0.04em; }
+    .section { margin-top: 22px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 7px 9px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; color: #475569; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .rank { text-align: left; font-weight: 700; width: 54px; }
+    .rank-first { color: #b45309; }
+    .team { font-weight: 600; }
+    .total { font-weight: 800; color: #065f46; font-size: 13px; }
+    .bold { font-weight: 700; }
+    .muted { color: #64748b; font-size: 11px; }
+    .empty { color: #64748b; font-style: italic; font-size: 12px; }
+    .program-block {
+      margin-bottom: 14px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      overflow: hidden;
+      break-inside: avoid;
+    }
+    .program-head {
+      background: #f8fafc;
+      padding: 8px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 12.5px;
+    }
+    .program-head .meta { display: block; font-size: 11px; color: #64748b; margin-top: 2px; }
+    .badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+    .badge-pub { background: #dcfce7; color: #166534; }
+    .badge-tally { background: #dbeafe; color: #1d4ed8; }
+    .footer {
+      margin-top: 20px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 10.5px;
+      color: #94a3b8;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div>
+      <div class="kicker">${escapeHtml(formatTitle)}</div>
+      <h1>${escapeHtml(title)}</h1>
+      <p class="subtitle">Programs counted: ${report.included_count} of ${report.total_available_programs} · Total points: ${report.total_points}</p>
+    </div>
+    <div class="header-meta">
+      <div class="pill">${escapeHtml(report.label)}</div>
+      <div>Generated ${escapeHtml(dateLabel)}</div>
+    </div>
+  </header>
+
+  <section>
+    <h2>Team Standings (Highest to Lowest)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:54px;">Rank</th>
+          <th>Team / Unit</th>
+          <th class="num" style="width:92px;">Programs</th>
+          <th class="num" style="width:96px;">1st / 2nd / 3rd</th>
+          <th class="num" style="width:100px;">Total Marks</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${teamRowsHtml || '<tr><td colspan="5" class="empty">No teams available for this milestone.</td></tr>'}
+      </tbody>
+    </table>
+  </section>
+
+  ${programsSectionHtml}
+
+  <footer class="footer">
+    <span>${escapeHtml(title)} · ${escapeHtml(report.label)}</span>
+    <span>${escapeHtml(formatTitle)}</span>
+  </footer>
+</body>
+</html>`;
+}
+
+

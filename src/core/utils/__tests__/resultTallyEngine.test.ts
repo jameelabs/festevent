@@ -3,13 +3,18 @@ import assert from 'node:assert/strict';
 import {
   SAMPLE_BULK_CSV,
   auditStagedProgram,
+  buildMilestoneCsv,
+  buildMilestonePrintHtml,
   buildPublishConfirmationSummary,
   buildPublishedTalliedResultsCsv,
   buildReconciliationCsv,
   computeActiveTally,
+  computeMilestoneStandings,
   computeProjectedTeamStandings,
   computePublishedTeamStandings,
   filterStagedPrograms,
+  getMilestonePresets,
+  getOrderedTalliedAndPublishedPrograms,
   groupFestivalResultsIntoDrafts,
   isPlaceholderTeamName,
   normalizeWinnerEntries,
@@ -608,5 +613,179 @@ test('computeProjectedTeamStandings, computePublishedTeamStandings, and computeA
   );
 });
 
+test('getMilestonePresets returns increments of 5 starting with 5, 10, 15 and scaling dynamically', () => {
+  assert.deepEqual(getMilestonePresets(0), [5, 10, 15]);
+  assert.deepEqual(getMilestonePresets(5), [5, 10, 15]);
+  assert.deepEqual(getMilestonePresets(15), [5, 10, 15]);
+  assert.deepEqual(getMilestonePresets(18), [5, 10, 15, 20]);
+  assert.deepEqual(getMilestonePresets(26), [5, 10, 15, 20, 25, 30]);
+});
 
+test('getOrderedTalliedAndPublishedPrograms orders published chronologically then active tally by tally_order', () => {
+  const waiting = makeProgram({ id: 'wait', workflow_stage: 'vault', item_name: 'Waiting Item' });
+  const pubNew = makeProgram({
+    id: 'pub-2',
+    workflow_stage: 'published',
+    item_name: 'Published Second',
+    reconciled_at: '2026-12-20T11:00:00.000Z',
+  });
+  const pubOld = makeProgram({
+    id: 'pub-1',
+    workflow_stage: 'published',
+    item_name: 'Published First',
+    reconciled_at: '2026-12-20T09:00:00.000Z',
+  });
+  const active2 = makeProgram({
+    id: 'act-2',
+    workflow_stage: 'active_tally',
+    tally_order: 2,
+    item_name: 'Active Second',
+  });
+  const active1 = makeProgram({
+    id: 'act-1',
+    workflow_stage: 'active_tally',
+    tally_order: 1,
+    item_name: 'Active First',
+  });
 
+  const ordered = getOrderedTalliedAndPublishedPrograms([waiting, active2, pubNew, active1, pubOld]);
+  assert.deepEqual(
+    ordered.map((p) => p.id),
+    ['pub-1', 'pub-2', 'act-1', 'act-2'],
+  );
+});
+
+test('computeMilestoneStandings slices first X programs, resolves real team names, and includes 0-point teams', () => {
+  const allFestivalTeams = [
+    { id: 'org-1', name: 'Isfahan' },
+    { id: 'org-2', name: 'Tibreez' },
+    { id: 'org-3', name: 'Cordoba' },
+    { id: 'org-4', name: 'Baghdad' },
+  ];
+  const p1 = makeProgram({
+    id: 'p1',
+    workflow_stage: 'published',
+    reconciled_at: '2026-12-20T08:00:00.000Z',
+    item_name: 'Program One',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: 'Ameen', organisation_id: 'org-1', organisation_name: 'Unassigned', grade: 'A+', points: 10 },
+    ],
+  });
+  const p2 = makeProgram({
+    id: 'p2',
+    workflow_stage: 'published',
+    reconciled_at: '2026-12-20T09:00:00.000Z',
+    item_name: 'Program Two',
+    entries_json: [
+      { id: 'e2', rank: 1, participant_name: 'Sinan', organisation_id: 'org-2', organisation_name: 'Tibreez', grade: 'A+', points: 15 },
+    ],
+  });
+  const p3 = makeProgram({
+    id: 'p3',
+    workflow_stage: 'active_tally',
+    tally_order: 1,
+    item_name: 'Program Three',
+    entries_json: [
+      { id: 'e3', rank: 1, participant_name: 'Faris', organisation_id: 'org-3', organisation_name: 'Cordoba', grade: 'A+', points: 25 },
+    ],
+  });
+  const p4 = makeProgram({
+    id: 'p4',
+    workflow_stage: 'vault',
+    item_name: 'Vault Ignored',
+    entries_json: [
+      { id: 'e4', rank: 1, participant_name: 'Zayd', organisation_id: 'org-4', organisation_name: 'Baghdad', grade: 'A+', points: 50 },
+    ],
+  });
+
+  // First 2 programs: Tibreez 15, Isfahan 10, Baghdad 0, Cordoba 0
+  const after2 = computeMilestoneStandings([p1, p2, p3, p4], 2, allFestivalTeams);
+  assert.equal(after2.included_count, 2);
+  assert.equal(after2.total_available_programs, 3);
+  assert.equal(after2.total_points, 25);
+  assert.equal(after2.label, 'After 2 Programs');
+  assert.deepEqual(
+    after2.standings.map((s) => [s.rank, s.organisation_name, s.total_points]),
+    [
+      [1, 'Tibreez', 15],
+      [2, 'Isfahan', 10],
+      [3, 'Baghdad', 0],
+      [3, 'Cordoba', 0],
+    ],
+  );
+  assert.equal(after2.standings.some((s) => s.organisation_name.toLowerCase().includes('unassigned')), false);
+
+  // Custom X=3 pulls in active_tally Program Three (Cordoba jumps to #1 with 25)
+  const after3 = computeMilestoneStandings([p1, p2, p3, p4], 3, allFestivalTeams);
+  assert.equal(after3.included_count, 3);
+  assert.equal(after3.standings[0].organisation_name, 'Cordoba');
+  assert.equal(after3.standings[0].total_points, 25);
+  assert.equal(after3.standings[0].contributions.length, 1);
+
+  // Requesting more than available reports "(3 available)"
+  const after5 = computeMilestoneStandings([p1, p2, p3, p4], 5, allFestivalTeams);
+  assert.equal(after5.included_count, 3);
+  assert.equal(after5.label, 'After 5 Programs (3 available)');
+});
+
+test('buildMilestoneCsv separates grand_total from detailed and neutralizes formula injection', () => {
+  const prog = makeProgram({
+    id: 'm1',
+    workflow_stage: 'published',
+    reconciled_at: '2026-12-20T09:00:00.000Z',
+    item_code: 'SJ-05',
+    item_name: 'Speech',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: '=EVIL()', organisation_id: 'org-1', organisation_name: 'Isfahan', grade: 'A+', points: 11 },
+    ],
+  });
+  const report = computeMilestoneStandings([prog], 5, [{ id: 'org-1', name: 'Isfahan' }]);
+
+  const grandCsv = buildMilestoneCsv(report, 'grand_total', 'Zhelanie Fest', '2026-12-20T12:00:00.000Z');
+  assert.ok(grandCsv.startsWith('\uFEFF'));
+  assert.ok(grandCsv.includes('GRAND TOTAL ONLY'));
+  assert.ok(grandCsv.includes('1,Isfahan,11,1,1,0,0'));
+  assert.equal(grandCsv.includes('INCLUDED PROGRAMS & POINT BREAKDOWN'), false);
+  assert.equal(grandCsv.includes('Speech'), false);
+
+  const detailedCsv = buildMilestoneCsv(report, 'detailed', 'Zhelanie Fest', '2026-12-20T12:00:00.000Z');
+  assert.ok(detailedCsv.startsWith('\uFEFF'));
+  assert.ok(detailedCsv.includes('DETAILED PRINTOUT'));
+  assert.ok(detailedCsv.includes('INCLUDED PROGRAMS & POINT BREAKDOWN'));
+  assert.ok(detailedCsv.includes('Speech'));
+  assert.ok(detailedCsv.includes("'=EVIL()"));
+});
+
+test('buildMilestonePrintHtml renders grand_total vs detailed formats and escapes XSS payloads', () => {
+  const prog = makeProgram({
+    id: 'h1',
+    workflow_stage: 'published',
+    reconciled_at: '2026-12-20T09:00:00.000Z',
+    item_code: 'JR-09',
+    item_name: 'Quiz <img src=x onerror=alert(1)>',
+    entries_json: [
+      {
+        id: 'e1',
+        rank: 1,
+        participant_name: '<script>alert(1)</script>',
+        organisation_id: 'org-1',
+        organisation_name: 'Isfahan & Co',
+        grade: 'A+',
+        points: 11,
+      },
+    ],
+  });
+  const report = computeMilestoneStandings([prog], 5);
+
+  const grandHtml = buildMilestonePrintHtml(report, 'grand_total', 'Fest 2026', '2026-12-20T12:00:00.000Z');
+  assert.ok(grandHtml.includes('Grand Total Standings'));
+  assert.ok(grandHtml.includes('Isfahan &amp; Co'));
+  assert.equal(grandHtml.includes('Included Programs &amp; Point Breakdown'), false);
+
+  const detailedHtml = buildMilestonePrintHtml(report, 'detailed', 'Fest 2026', '2026-12-20T12:00:00.000Z');
+  assert.ok(detailedHtml.includes('Detailed Milestone Report'));
+  assert.ok(detailedHtml.includes('Included Programs &amp; Point Breakdown (1)'));
+  assert.ok(detailedHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(detailedHtml.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.equal(detailedHtml.includes('<script>alert(1)</script>'), false);
+});

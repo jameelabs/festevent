@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   useWindowDimensions,
   View,
@@ -18,6 +19,7 @@ import {
   Download,
   Edit3,
   Globe,
+  Printer,
   RotateCcw,
   Sparkles,
   Trophy,
@@ -25,7 +27,12 @@ import {
 import { ui } from '@/constants/designSystem';
 import {
   buildPublishConfirmationSummary,
+  computeMilestoneStandings,
+  getMilestonePresets,
   type ActiveTallyComputation,
+  type FestivalTeamOption,
+  type MilestoneExportFormat,
+  type MilestoneReport,
   type ProjectedScoreboardResult,
   type PublicBaselineTeam,
   type StagedProgramResult,
@@ -33,6 +40,8 @@ import {
 
 interface ActiveTallyPanelProps {
   activePrograms: StagedProgramResult[];
+  allPrograms?: StagedProgramResult[];
+  festivalTeams?: FestivalTeamOption[];
   tally: ActiveTallyComputation;
   projected: ProjectedScoreboardResult;
   baselineTeams: PublicBaselineTeam[];
@@ -44,11 +53,15 @@ interface ActiveTallyPanelProps {
   onEditProgram: (program: StagedProgramResult) => void;
   onExportCsv: () => void;
   onDownloadPublished?: () => void;
+  onPrintMilestone?: (report: MilestoneReport, format: MilestoneExportFormat) => void;
+  onDownloadMilestoneCsv?: (report: MilestoneReport, format: MilestoneExportFormat) => void;
   onReturnAllToWaiting: () => void;
 }
 
 export function ActiveTallyPanel({
   activePrograms,
+  allPrograms,
+  festivalTeams,
   tally,
   projected,
   baselineTeams,
@@ -60,6 +73,8 @@ export function ActiveTallyPanel({
   onEditProgram,
   onExportCsv,
   onDownloadPublished,
+  onPrintMilestone,
+  onDownloadMilestoneCsv,
   onReturnAllToWaiting,
 }: ActiveTallyPanelProps) {
   const { width } = useWindowDimensions();
@@ -73,10 +88,45 @@ export function ActiveTallyPanel({
   const [expandedProgramId, setExpandedProgramId] = useState<string | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [confirmPublishTargets, setConfirmPublishTargets] = useState<StagedProgramResult[] | null>(null);
+  const [showMilestonePanel, setShowMilestonePanel] = useState(false);
+  const [milestoneCount, setMilestoneCount] = useState<number>(5);
+  const [customMilestoneInput, setCustomMilestoneInput] = useState<string>('');
+  const [milestoneFormat, setMilestoneFormat] = useState<MilestoneExportFormat>('grand_total');
+
+  const milestoneSource = allPrograms ?? activePrograms;
+  const totalMilestoneAvailable = useMemo(
+    () =>
+      milestoneSource.filter(
+        (p) => p.workflow_stage === 'published' || p.workflow_stage === 'active_tally',
+      ).length,
+    [milestoneSource],
+  );
+  const milestonePresets = useMemo(
+    () => getMilestonePresets(totalMilestoneAvailable),
+    [totalMilestoneAvailable],
+  );
+  const milestoneReport = useMemo(
+    () => computeMilestoneStandings(milestoneSource, milestoneCount, festivalTeams),
+    [milestoneSource, milestoneCount, festivalTeams],
+  );
 
   const confirmSummary = confirmPublishTargets
     ? buildPublishConfirmationSummary(confirmPublishTargets, baselineTeams)
     : '';
+
+  const handleSelectPreset = (preset: number) => {
+    setMilestoneCount(preset);
+    setCustomMilestoneInput('');
+  };
+
+  const handleCustomMilestoneChange = (text: string) => {
+    const cleaned = text.replace(/[^0-9]/g, '');
+    setCustomMilestoneInput(cleaned);
+    const parsed = parseInt(cleaned, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      setMilestoneCount(parsed);
+    }
+  };
 
   return (
     <View style={styles.container} testID="active-tally-section">
@@ -193,21 +243,199 @@ export function ActiveTallyPanel({
       {/* Active Tally Top Widget: All Teams & Total Marks Sorted Highest → Lowest */}
       <View style={styles.scoreboardCard} testID="active-tally-unit-standings">
         <View style={styles.scoreboardHeader}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <Text style={styles.scoreboardTitle}>
-              All Teams Standings ({projected.rows.length})
+          <View style={{ flex: 1, minWidth: 180, gap: 3 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <Text style={styles.scoreboardTitle}>
+                All Teams Standings ({projected.rows.length})
+              </Text>
+              <View style={styles.sortOrderBadge}>
+                <Text style={styles.sortOrderBadgeText}>Highest → Lowest</Text>
+              </View>
+            </View>
+            <Text style={styles.scoreboardMeta}>
+              Public: {projected.total_current_points} pts
+              {projected.total_added_points > 0
+                ? `  ·  Added: +${projected.total_added_points} pts  ·  Total: ${projected.total_projected_points} pts`
+                : '  ·  Updates live as you add programs'}
             </Text>
-            <View style={styles.sortOrderBadge}>
-              <Text style={styles.sortOrderBadgeText}>Highest → Lowest</Text>
+          </View>
+
+          {(onPrintMilestone || onDownloadMilestoneCsv) && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Milestone Printout and Download"
+              onPress={() => setShowMilestonePanel((prev) => !prev)}
+              style={[
+                styles.milestoneToggleBtn,
+                showMilestonePanel && styles.milestoneToggleBtnActive,
+              ]}
+              testID="milestone-printout-toggle"
+            >
+              <Printer size={14} color={showMilestonePanel ? '#FFFFFF' : '#3730A3'} />
+              <Text
+                style={[
+                  styles.milestoneToggleText,
+                  showMilestonePanel && styles.milestoneToggleTextActive,
+                ]}
+              >
+                Print / Download
+              </Text>
+              {showMilestonePanel ? (
+                <ChevronUp size={13} color="#FFFFFF" />
+              ) : (
+                <ChevronDown size={13} color="#3730A3" />
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* Inline Milestone Printout / Download Drawer */}
+        {showMilestonePanel && (
+          <View style={styles.milestoneDrawer} testID="milestone-printout-panel">
+            <View style={styles.milestoneGroup}>
+              <Text style={styles.milestoneLabel}>
+                1. Choose Milestone ({totalMilestoneAvailable}{' '}
+                {totalMilestoneAvailable === 1 ? 'program' : 'programs'} available)
+              </Text>
+              <View style={styles.milestonePresetRow}>
+                {milestonePresets.map((preset) => {
+                  const active = !customMilestoneInput && milestoneCount === preset;
+                  return (
+                    <TouchableOpacity
+                      key={preset}
+                      accessibilityRole="button"
+                      accessibilityLabel={`After ${preset} Programs`}
+                      onPress={() => handleSelectPreset(preset)}
+                      style={[styles.milestoneChip, active && styles.milestoneChipActive]}
+                      testID={`milestone-preset-${preset}`}
+                    >
+                      <Text
+                        style={[
+                          styles.milestoneChipText,
+                          active && styles.milestoneChipTextActive,
+                        ]}
+                      >
+                        After {preset}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+                <View style={styles.milestoneCustomWrap}>
+                  <Text style={styles.milestoneCustomPrefix}>After</Text>
+                  <TextInput
+                    accessibilityLabel="Custom program milestone count"
+                    value={customMilestoneInput}
+                    onChangeText={handleCustomMilestoneChange}
+                    placeholder="X"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="number-pad"
+                    style={styles.milestoneCustomInput}
+                    testID="milestone-custom-input"
+                  />
+                  <Text style={styles.milestoneCustomPrefix}>programs</Text>
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.milestoneGroup}>
+              <Text style={styles.milestoneLabel}>2. Choose Export Format</Text>
+              <View style={styles.milestoneFormatRow}>
+                <TouchableOpacity
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: milestoneFormat === 'grand_total' }}
+                  onPress={() => setMilestoneFormat('grand_total')}
+                  style={[
+                    styles.milestoneFormatCard,
+                    milestoneFormat === 'grand_total' && styles.milestoneFormatCardActive,
+                  ]}
+                  testID="milestone-format-grand-total"
+                >
+                  <Text
+                    style={[
+                      styles.milestoneFormatTitle,
+                      milestoneFormat === 'grand_total' && styles.milestoneFormatTitleActive,
+                    ]}
+                  >
+                    Grand Total Only
+                  </Text>
+                  <Text style={styles.milestoneFormatSub}>
+                    Team rankings and cumulative totals only
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: milestoneFormat === 'detailed' }}
+                  onPress={() => setMilestoneFormat('detailed')}
+                  style={[
+                    styles.milestoneFormatCard,
+                    milestoneFormat === 'detailed' && styles.milestoneFormatCardActive,
+                  ]}
+                  testID="milestone-format-detailed"
+                >
+                  <Text
+                    style={[
+                      styles.milestoneFormatTitle,
+                      milestoneFormat === 'detailed' && styles.milestoneFormatTitleActive,
+                    ]}
+                  >
+                    Detailed Printout
+                  </Text>
+                  <Text style={styles.milestoneFormatSub}>
+                    Rankings, totals &amp; every included program
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <View style={styles.milestonePreviewBar} testID="milestone-preview-summary">
+              <Text style={styles.milestonePreviewText}>
+                <Text style={styles.milestonePreviewStrong}>{milestoneReport.label}</Text>
+                {' · '}
+                {milestoneReport.included_count} of {milestoneReport.total_available_programs}{' '}
+                counted · {milestoneReport.total_points} pts
+                {milestoneReport.standings[0]
+                  ? ` · Leader: ${milestoneReport.standings[0].organisation_name} (${milestoneReport.standings[0].total_points} pts)`
+                  : ''}
+              </Text>
+            </View>
+
+            <View style={styles.milestoneActionRow}>
+              {onPrintMilestone && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Print or Save Milestone PDF"
+                  disabled={milestoneReport.included_count === 0}
+                  onPress={() => onPrintMilestone(milestoneReport, milestoneFormat)}
+                  style={[
+                    styles.milestonePrintBtn,
+                    milestoneReport.included_count === 0 && styles.disabledBtn,
+                  ]}
+                  testID="milestone-print-btn"
+                >
+                  <Printer size={14} color="#FFFFFF" />
+                  <Text style={styles.milestonePrintBtnText}>Print / Save PDF</Text>
+                </TouchableOpacity>
+              )}
+              {onDownloadMilestoneCsv && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Download Milestone CSV"
+                  disabled={milestoneReport.included_count === 0}
+                  onPress={() => onDownloadMilestoneCsv(milestoneReport, milestoneFormat)}
+                  style={[
+                    styles.milestoneCsvBtn,
+                    milestoneReport.included_count === 0 && styles.disabledBtn,
+                  ]}
+                  testID="milestone-csv-btn"
+                >
+                  <Download size={14} color="#3730A3" />
+                  <Text style={styles.milestoneCsvBtnText}>Download CSV</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
-          <Text style={styles.scoreboardMeta}>
-            Public: {projected.total_current_points} pts
-            {projected.total_added_points > 0
-              ? `  ·  Added: +${projected.total_added_points} pts  ·  Total: ${projected.total_projected_points} pts`
-              : '  ·  Updates live as you add programs'}
-          </Text>
-        </View>
+        )}
 
         {projected.rows.length === 0 ? (
           <View style={styles.emptyBoard}>
@@ -614,13 +842,14 @@ export function ActiveTallyPanel({
 
                     <TouchableOpacity
                       accessibilityRole="button"
-                      accessibilityLabel={`Remove ${program.item_name} from Tally`}
+                      accessibilityLabel={`Move ${program.item_name} back to Waiting List`}
                       disabled={isBusy}
                       onPress={() => onReturnToWaiting(program)}
                       style={styles.removeBtn}
+                      testID={`return-to-waiting-${program.id}`}
                     >
                       <ArrowLeft size={13} color="#475569" />
-                      <Text style={styles.removeBtnText}>Remove</Text>
+                      <Text style={styles.removeBtnText}>Back to Waiting</Text>
                     </TouchableOpacity>
                   </View>
 
@@ -715,6 +944,8 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
+    maxWidth: '100%',
+    flexShrink: 1,
   },
   downloadPublishedBtn: {
     height: 40,
@@ -1301,5 +1532,184 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit_400Regular',
     fontSize: 12,
     color: '#1E2433',
+  },
+  milestoneToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 34,
+    paddingHorizontal: 11,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    backgroundColor: '#EEF2FF',
+  },
+  milestoneToggleBtnActive: {
+    backgroundColor: '#4338CA',
+    borderColor: '#4338CA',
+  },
+  milestoneToggleText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#3730A3',
+  },
+  milestoneToggleTextActive: {
+    color: '#FFFFFF',
+  },
+  milestoneDrawer: {
+    backgroundColor: '#F8FAFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E0E7FF',
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    gap: 12,
+  },
+  milestoneGroup: {
+    gap: 6,
+  },
+  milestoneLabel: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#334155',
+  },
+  milestonePresetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 7,
+  },
+  milestoneChip: {
+    height: 32,
+    paddingHorizontal: 11,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+  },
+  milestoneChipActive: {
+    backgroundColor: '#4338CA',
+    borderColor: '#4338CA',
+  },
+  milestoneChipText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12,
+    color: '#334155',
+  },
+  milestoneChipTextActive: {
+    color: '#FFFFFF',
+  },
+  milestoneCustomWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    height: 32,
+    paddingHorizontal: 9,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  milestoneCustomPrefix: {
+    fontFamily: 'Outfit_500Medium',
+    fontSize: 12,
+    color: '#64748B',
+  },
+  milestoneCustomInput: {
+    width: 42,
+    height: 24,
+    borderBottomWidth: 1,
+    borderBottomColor: '#94A3B8',
+    textAlign: 'center',
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12.5,
+    color: '#1E2433',
+    paddingVertical: 0,
+  },
+  milestoneFormatRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  milestoneFormatCard: {
+    flex: 1,
+    minWidth: 160,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 2,
+  },
+  milestoneFormatCardActive: {
+    borderColor: '#4338CA',
+    backgroundColor: '#EEF2FF',
+  },
+  milestoneFormatTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12.5,
+    color: '#1E2433',
+  },
+  milestoneFormatTitleActive: {
+    color: '#3730A3',
+  },
+  milestoneFormatSub: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 11.5,
+    color: '#64748B',
+  },
+  milestonePreviewBar: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E0E7FF',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  milestonePreviewText: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12,
+    color: '#475569',
+    lineHeight: 17,
+  },
+  milestonePreviewStrong: {
+    fontFamily: 'Outfit_700Bold',
+    color: '#1E2433',
+  },
+  milestoneActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  milestonePrintBtn: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 9,
+    backgroundColor: '#4338CA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  milestonePrintBtnText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12.5,
+    color: '#FFFFFF',
+  },
+  milestoneCsvBtn: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  milestoneCsvBtnText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12.5,
+    color: '#3730A3',
   },
 });

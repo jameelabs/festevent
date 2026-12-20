@@ -36,14 +36,19 @@ import { useFestival } from '@/core/hooks/useFestival';
 import { useResultVisibility } from '@/core/hooks/useResultVisibility';
 import { useAuthStore } from '@/core/store/authStore';
 import {
+  buildMilestoneCsv,
+  buildMilestonePrintHtml,
   buildPublishedTalliedResultsCsv,
   buildReconciliationCsv,
   computeActiveTally,
   computeProjectedTeamStandings,
   computePublishedTeamStandings,
   filterStagedPrograms,
+  getOrderedTalliedAndPublishedPrograms,
   isPlaceholderTeamName,
   resolveStagedProgramsTeamNames,
+  type MilestoneExportFormat,
+  type MilestoneReport,
   type ParticipantDirectoryEntry,
   type PublicBaselineTeam,
   type StagedProgramDraft,
@@ -59,7 +64,6 @@ import {
 import { ActiveTallyPanel } from '@/components/leaderboard/ActiveTallyPanel';
 
 type MobilePane = 'saved' | 'tally';
-type LeftListTab = 'waiting' | 'published';
 
 function getSourceLabel(program: StagedProgramResult): string {
   if (program.source_type === 'festival_results') return 'From Programs';
@@ -80,9 +84,10 @@ export default function ResultTallyAndPublishScreen() {
 
   // UI state
   const [mobilePane, setMobilePane] = useState<MobilePane>('saved');
-  const [leftTab, setLeftTab] = useState<LeftListTab>('waiting');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [publishedSearch, setPublishedSearch] = useState('');
+  const [publishedCategory, setPublishedCategory] = useState('ALL');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [pendingUnpublishId, setPendingUnpublishId] = useState<string | null>(null);
@@ -267,29 +272,56 @@ export default function ResultTallyAndPublishScreen() {
   );
 
   const publishedProgramsAll = useMemo(
-    () => allPrograms.filter((p) => p.workflow_stage === 'published'),
+    () =>
+      getOrderedTalliedAndPublishedPrograms(allPrograms).filter(
+        (p) => p.workflow_stage === 'published',
+      ),
     [allPrograms],
   );
 
-  const leftListSource = leftTab === 'waiting' ? waitingProgramsAll : publishedProgramsAll;
-
-  const categories = useMemo(() => {
+  const waitingCategories = useMemo(() => {
     const set = new Set<string>();
-    for (const p of leftListSource) {
+    for (const p of waitingProgramsAll) {
       if (p.category_name) set.add(p.category_name);
     }
     return ['ALL', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
-  }, [leftListSource]);
+  }, [waitingProgramsAll]);
 
-  const filteredLeftPrograms = useMemo(
+  const filteredWaitingPrograms = useMemo(
     () =>
       filterStagedPrograms(allPrograms, {
-        stage: leftTab === 'waiting' ? 'vault' : 'published',
+        stage: 'vault',
         search: searchQuery,
         category: selectedCategory,
       }),
-    [allPrograms, leftTab, searchQuery, selectedCategory],
+    [allPrograms, searchQuery, selectedCategory],
   );
+
+  const publishedCategories = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of publishedProgramsAll) {
+      if (p.category_name) set.add(p.category_name);
+    }
+    return ['ALL', ...Array.from(set).sort((a, b) => a.localeCompare(b))];
+  }, [publishedProgramsAll]);
+
+  const filteredPublishedPrograms = useMemo(() => {
+    const needle = publishedSearch.trim().toLowerCase();
+    return publishedProgramsAll.filter((p) => {
+      if (publishedCategory !== 'ALL' && p.category_name !== publishedCategory) return false;
+      if (!needle) return true;
+      const inMeta =
+        p.item_name.toLowerCase().includes(needle) ||
+        p.item_code.toLowerCase().includes(needle) ||
+        p.category_name.toLowerCase().includes(needle);
+      if (inMeta) return true;
+      return (p.entries_json ?? []).some(
+        (e) =>
+          (e.participant_name || '').toLowerCase().includes(needle) ||
+          (e.organisation_name || '').toLowerCase().includes(needle),
+      );
+    });
+  }, [publishedProgramsAll, publishedSearch, publishedCategory]);
 
   const activeTally = useMemo(
     () => computeActiveTally(allPrograms, orgsQuery.data ?? []),
@@ -345,10 +377,9 @@ export default function ResultTallyAndPublishScreen() {
         user?.id ?? null,
       );
       await queryClient.invalidateQueries({ queryKey });
-      setLeftTab('waiting');
       setFeedbackBanner({
         tone: 'success',
-        message: `Saved ${inserted.length} ${inserted.length === 1 ? 'program result' : 'program results'}. Click "+ Add to Tally" to check team points.`,
+        message: `Saved ${inserted.length} ${inserted.length === 1 ? 'program result' : 'program results'} to Waiting List. Click "+ Add to Tally" to check team points.`,
       });
     } finally {
       setSavingModal(false);
@@ -370,18 +401,34 @@ export default function ResultTallyAndPublishScreen() {
   };
 
   const handleAddToTally = async (program: StagedProgramResult) => {
+    const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
+    const maxOrder = activePrograms.reduce((max, p) => Math.max(max, p.tally_order || 0), 0);
+    const nextOrder = maxOrder + 1;
+    // Optimistically update stage so team points and rankings update instantly
+    queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
+      (old ?? []).map((p) =>
+        p.id === program.id
+          ? {
+              ...p,
+              workflow_stage: 'active_tally',
+              tally_order: nextOrder,
+              moved_to_tally_at: new Date().toISOString(),
+            }
+          : p,
+      ),
+    );
     setBusyId(program.id);
     try {
-      const maxOrder = activePrograms.reduce((max, p) => Math.max(max, p.tally_order || 0), 0);
-      await resultTallyService.moveToActiveTally(program.id, maxOrder + 1);
+      await resultTallyService.moveToActiveTally(program.id, nextOrder);
       await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Added "${program.item_name}" (+${program.total_points} pts) to the Live Team Points preview.`,
+        message: `Added "${program.item_name}" (+${program.total_points} pts) to Active Tally. Team standings updated.`,
         undoProgramId: program.id,
         undoAction: 'return_to_waiting',
       });
     } catch (err: any) {
+      if (previous) queryClient.setQueryData(queryKey, previous);
       setFeedbackBanner({
         tone: 'error',
         message: err?.message || 'Could not add program to tally.',
@@ -392,20 +439,34 @@ export default function ResultTallyAndPublishScreen() {
   };
 
   const handleReturnToWaiting = async (program: StagedProgramResult) => {
+    const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
+    // Optimistically deduct program points immediately from active tally totals
+    queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
+      (old ?? []).map((p) =>
+        p.id === program.id
+          ? {
+              ...p,
+              workflow_stage: 'vault',
+              tally_order: 0,
+            }
+          : p,
+      ),
+    );
     setBusyId(program.id);
     try {
       await resultTallyService.returnToVault(program.id);
       await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Moved "${program.item_name}" back to Waiting. Team points updated.`,
+        message: `Moved "${program.item_name}" back to Waiting List (−${program.total_points} pts deducted from active tally).`,
         undoProgramId: program.id,
         undoAction: 'move_to_tally',
       });
     } catch (err: any) {
+      if (previous) queryClient.setQueryData(queryKey, previous);
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not remove program from tally.',
+        message: err?.message || 'Could not move program back to Waiting List.',
       });
     } finally {
       setBusyId(null);
@@ -414,6 +475,19 @@ export default function ResultTallyAndPublishScreen() {
 
   const handleReturnAllToWaiting = async () => {
     if (activePrograms.length === 0) return;
+    const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
+    const activeIds = new Set(activePrograms.map((p) => p.id));
+    queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
+      (old ?? []).map((p) =>
+        activeIds.has(p.id)
+          ? {
+              ...p,
+              workflow_stage: 'vault',
+              tally_order: 0,
+            }
+          : p,
+      ),
+    );
     setBusyId('__all__');
     try {
       for (const prog of activePrograms) {
@@ -422,9 +496,10 @@ export default function ResultTallyAndPublishScreen() {
       await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Moved all ${activePrograms.length} programs back to Waiting.`,
+        message: `Moved all ${activePrograms.length} programs back to Waiting List.`,
       });
     } catch (err: any) {
+      if (previous) queryClient.setQueryData(queryKey, previous);
       setFeedbackBanner({
         tone: 'error',
         message: err?.message || 'Could not move programs back.',
@@ -568,20 +643,108 @@ export default function ResultTallyAndPublishScreen() {
     }
   };
 
-  const renderSavedPane = () => (
+  const handleDownloadMilestoneCsv = (
+    report: MilestoneReport,
+    format: MilestoneExportFormat,
+  ) => {
+    if (report.included_count === 0) return;
+    const csv = buildMilestoneCsv(
+      report,
+      format,
+      activeFestival?.name || 'Festival Results',
+    );
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const slug = format === 'grand_total' ? 'grand-total' : 'detailed';
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `standings-after-${report.included_count}-programs-${slug}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setFeedbackBanner({
+        tone: 'success',
+        message: `Downloaded ${format === 'grand_total' ? 'Grand Total Only' : 'Detailed Printout'} CSV for ${report.label}.`,
+      });
+    }
+  };
+
+  const handlePrintMilestone = (
+    report: MilestoneReport,
+    format: MilestoneExportFormat,
+  ) => {
+    if (report.included_count === 0) return;
+    const html = buildMilestonePrintHtml(
+      report,
+      format,
+      activeFestival?.name || 'Festival Leaderboard',
+    );
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      try {
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        iframe.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(iframe);
+        const doc = iframe.contentDocument || iframe.contentWindow?.document;
+        if (doc) {
+          doc.open();
+          doc.write(html);
+          doc.close();
+          window.setTimeout(() => {
+            try {
+              iframe.contentWindow?.focus();
+              iframe.contentWindow?.print();
+            } finally {
+              window.setTimeout(() => {
+                if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+              }, 1500);
+            }
+          }, 180);
+        }
+        setFeedbackBanner({
+          tone: 'success',
+          message: `Opened ${format === 'grand_total' ? 'Grand Total Only' : 'Detailed Printout'} for ${report.label}.`,
+        });
+      } catch {
+        const slug = format === 'grand_total' ? 'grand-total' : 'detailed';
+        const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `standings-after-${report.included_count}-programs-${slug}.html`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        setFeedbackBanner({
+          tone: 'success',
+          message: `Saved printable report HTML for ${report.label}.`,
+        });
+      }
+    }
+  };
+
+  const renderWaitingPane = () => (
     <View style={styles.leftCard} testID="presaved-vault-section">
       {/* Header */}
       <View style={styles.leftHeader}>
-        <View style={{ flex: 1, minWidth: 220 }}>
-          <Text style={styles.leftTitle}>Uploaded Program Results</Text>
+        <View style={{ flex: 1, minWidth: 200 }}>
+          <Text style={styles.leftTitle}>Waiting List ({waitingProgramsAll.length})</Text>
           <Text style={styles.leftSubtitle}>
-            Results saved in Programs appear here automatically so you can check team points first.
+            Saved &amp; uploaded results waiting to be added into the Active Tally.
           </Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 6 }}>
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Refresh uploaded program results"
+            accessibilityLabel="Refresh waiting list"
             onPress={() => void stagedQuery.refetch()}
             style={styles.iconActionBtn}
           >
@@ -599,70 +762,14 @@ export default function ResultTallyAndPublishScreen() {
         </View>
       </View>
 
-      {/* Waiting vs Published Switcher */}
-      <View style={styles.tabRow}>
-        <TouchableOpacity
-          accessibilityRole="tab"
-          accessibilityState={{ selected: leftTab === 'waiting' }}
-          onPress={() => {
-            setLeftTab('waiting');
-            setSelectedCategory('ALL');
-          }}
-          style={[styles.tabBtn, leftTab === 'waiting' && styles.tabBtnActive]}
-          testID="tab-waiting-programs"
-        >
-          <Text style={[styles.tabText, leftTab === 'waiting' && styles.tabTextActive]}>
-            Waiting to Tally ({waitingProgramsAll.length})
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          accessibilityRole="tab"
-          accessibilityState={{ selected: leftTab === 'published' }}
-          onPress={() => {
-            setLeftTab('published');
-            setSelectedCategory('ALL');
-          }}
-          style={[styles.tabBtn, leftTab === 'published' && styles.tabBtnPublishedActive]}
-          testID="tab-published-programs"
-        >
-          <Globe size={13} color={leftTab === 'published' ? '#FFFFFF' : '#00854D'} />
-          <Text style={[styles.tabText, leftTab === 'published' && styles.tabTextActive]}>
-            Published ({publishedProgramsAll.length})
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Download Published Tallied Results Bar (visible in Published tab) */}
-      {leftTab === 'published' && (publishedProgramsAll.length > 0 || baselineTeams.length > 0) && (
-        <View style={styles.publishedDownloadBar}>
-          <View style={{ flex: 1, minWidth: 160 }}>
-            <Text style={styles.publishedDownloadTitle}>Save Ranked Published Results</Text>
-            <Text style={styles.publishedDownloadSub}>
-              Includes all teams sorted highest → lowest and every published program winner in rank order.
-            </Text>
-          </View>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Download Published Tallied Results"
-            onPress={handleDownloadPublishedResults}
-            style={styles.publishedDownloadBtn}
-            testID="download-published-results-btn"
-          >
-            <Download size={14} color="#FFFFFF" />
-            <Text style={styles.publishedDownloadBtnText}>Download Published Results</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
       {/* Search Bar */}
       <View style={styles.searchBox}>
         <Search size={15} color="#64748B" />
         <TextInput
-          accessibilityLabel="Search saved program results"
+          accessibilityLabel="Search waiting program results"
           value={searchQuery}
           onChangeText={setSearchQuery}
-          placeholder="Search program, winner, or team..."
+          placeholder="Search waiting program, winner, or team..."
           placeholderTextColor="#94A3B8"
           style={styles.searchInput}
         />
@@ -678,9 +785,9 @@ export default function ResultTallyAndPublishScreen() {
       </View>
 
       {/* Category Filter */}
-      {categories.length > 1 && (
+      {waitingCategories.length > 1 && (
         <View style={styles.categoryRow}>
-          {categories.map((cat) => {
+          {waitingCategories.map((cat) => {
             const active = selectedCategory === cat;
             return (
               <TouchableOpacity
@@ -698,11 +805,11 @@ export default function ResultTallyAndPublishScreen() {
         </View>
       )}
 
-      {/* Program List */}
+      {/* Waiting Program List */}
       {stagedQuery.isLoading ? (
         <View style={styles.loadingState}>
           <ActivityIndicator size="small" color={ui.colors.primary} />
-          <Text style={styles.loadingText}>Loading uploaded program results...</Text>
+          <Text style={styles.loadingText}>Loading waiting list...</Text>
         </View>
       ) : stagedQuery.isError ? (
         <View style={styles.errorState}>
@@ -720,26 +827,20 @@ export default function ResultTallyAndPublishScreen() {
             <Text style={styles.retryBtnText}>Try Again</Text>
           </TouchableOpacity>
         </View>
-      ) : filteredLeftPrograms.length === 0 ? (
+      ) : filteredWaitingPrograms.length === 0 ? (
         <View style={styles.emptyCard}>
           <FolderOpen size={24} color="#64748B" />
           <Text style={styles.emptyTitle}>
-            {leftTab === 'waiting'
-              ? waitingProgramsAll.length === 0
-                ? 'No programs waiting to be tallied'
-                : 'No matching programs found'
-              : publishedProgramsAll.length === 0
-                ? 'No programs published yet'
-                : 'No published programs match your search'}
+            {waitingProgramsAll.length === 0
+              ? 'No programs in the Waiting List'
+              : 'No matching programs found'}
           </Text>
           <Text style={styles.emptySub}>
-            {leftTab === 'waiting' && waitingProgramsAll.length === 0
+            {waitingProgramsAll.length === 0
               ? 'Save results from Programs or Result Entry using "Save to Tally" and they will automatically appear right here.'
-              : leftTab === 'published' && publishedProgramsAll.length === 0
-                ? 'Once you add programs to the tally and click "Publish to Public", they will appear here.'
-                : 'Clear your search or switch category to view all programs.'}
+              : 'Clear your search or switch category to view all waiting programs.'}
           </Text>
-          {leftTab === 'waiting' && waitingProgramsAll.length === 0 && (
+          {waitingProgramsAll.length === 0 && (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
               <TouchableOpacity
                 accessibilityRole="button"
@@ -762,17 +863,15 @@ export default function ResultTallyAndPublishScreen() {
         </View>
       ) : (
         <View style={{ gap: 10 }}>
-          {filteredLeftPrograms.map((program) => {
+          {filteredWaitingPrograms.map((program) => {
             const isExpanded = expandedId === program.id;
             const isConfirmingDelete = pendingDeleteId === program.id;
-            const isConfirmingUnpublish = pendingUnpublishId === program.id;
             const isBusy = busyId === program.id || publishing;
-            const isPublished = program.workflow_stage === 'published';
 
             return (
               <View
                 key={program.id}
-                style={[styles.programCard, isPublished && styles.programCardPublished]}
+                style={styles.programCard}
                 testID={`vault-program-${program.id}`}
               >
                 <View style={styles.cardTop}>
@@ -789,33 +888,25 @@ export default function ResultTallyAndPublishScreen() {
                     </Text>
                   </View>
 
-                  {!isPublished ? (
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel={`Add ${program.item_name} to Tally`}
-                      disabled={isBusy}
-                      onPress={() => void handleAddToTally(program)}
-                      style={styles.addToTallyBtn}
-                      testID={`add-to-tally-${program.id}`}
-                    >
-                      {isBusy ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
-                      ) : (
-                        <>
-                          <Plus size={14} color="#FFFFFF" />
-                          <Text style={styles.addToTallyText}>Add to Tally</Text>
-                        </>
-                      )}
-                    </TouchableOpacity>
-                  ) : (
-                    <View style={styles.liveBadge}>
-                      <View style={styles.liveDot} />
-                      <Text style={styles.liveBadgeText}>Live</Text>
-                    </View>
-                  )}
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={`Add ${program.item_name} to Tally`}
+                    disabled={isBusy}
+                    onPress={() => void handleAddToTally(program)}
+                    style={styles.addToTallyBtn}
+                    testID={`add-to-tally-${program.id}`}
+                  >
+                    {isBusy ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : (
+                      <>
+                        <Plus size={14} color="#FFFFFF" />
+                        <Text style={styles.addToTallyText}>Add to Tally</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
                 </View>
 
-                {/* Clean Winner Preview Lines */}
                 <View style={styles.winnerLines}>
                   {program.entries_json.slice(0, 3).map((e) => (
                     <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
@@ -834,13 +925,258 @@ export default function ResultTallyAndPublishScreen() {
                   )}
                 </View>
 
-                {/* Inline Unpublish Confirmation */}
-                {isPublished && isConfirmingUnpublish && (
+                <View style={styles.cardFooter}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={`View winners for ${program.item_name}`}
+                    onPress={() => setExpandedId(isExpanded ? null : program.id)}
+                    style={styles.subtleBtn}
+                  >
+                    <Text style={styles.subtleBtnText}>
+                      {isExpanded ? 'Hide Winners' : `View Winners (${program.winner_count})`}
+                    </Text>
+                    {isExpanded ? (
+                      <ChevronUp size={13} color="#475569" />
+                    ) : (
+                      <ChevronDown size={13} color="#475569" />
+                    )}
+                  </TouchableOpacity>
+
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Edit ${program.item_name}`}
+                      onPress={() => openModal('single', program)}
+                      style={styles.subtleBtn}
+                    >
+                      <Edit3 size={13} color="#475569" />
+                      <Text style={styles.subtleBtnText}>Edit</Text>
+                    </TouchableOpacity>
+
+                    {!isConfirmingDelete ? (
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete ${program.item_name}`}
+                        onPress={() => setPendingDeleteId(program.id)}
+                        style={styles.subtleDeleteBtn}
+                      >
+                        <Trash2 size={13} color="#B91C1C" />
+                      </TouchableOpacity>
+                    ) : (
+                      <View style={styles.inlineDeleteRow}>
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          onPress={() => setPendingDeleteId(null)}
+                          style={styles.subtleBtn}
+                        >
+                          <Text style={styles.subtleBtnText}>Cancel</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          accessibilityLabel={`Confirm delete ${program.item_name}`}
+                          onPress={() => void handleDeleteProgram(program)}
+                          style={styles.confirmDeleteBtn}
+                        >
+                          <Text style={styles.confirmDeleteText}>Delete</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </View>
+                </View>
+
+                {isExpanded && (
+                  <View style={styles.expandedTable}>
+                    {program.entries_json.map((e) => (
+                      <View key={e.id} style={styles.detailRow}>
+                        <Text style={[styles.vtd, { width: 38, fontFamily: 'Outfit_700Bold' }]}>
+                          {e.rank > 0 ? `#${e.rank}` : '—'}
+                        </Text>
+                        <Text style={[styles.vtd, { flex: 1.3 }]}>
+                          {e.participant_name || '—'}
+                          {e.chest_number ? ` (#${e.chest_number})` : ''}
+                        </Text>
+                        <Text style={[styles.vtd, { flex: 1 }]}>
+                          {e.organisation_name || 'Unassigned'}
+                        </Text>
+                        <Text style={[styles.vtd, { width: 40, textAlign: 'center' }]}>
+                          {e.grade || '—'}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.vtd,
+                            styles.tabularNum,
+                            { width: 54, textAlign: 'right', fontFamily: 'Outfit_700Bold' },
+                          ]}
+                        >
+                          {e.points} pts
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+
+  const renderPublishedArea = () => (
+    <View style={styles.sectionShellPublished} testID="published-area-section">
+      <View style={styles.sectionBanner}>
+        <View style={{ flex: 1, minWidth: 220 }}>
+          <View style={styles.sectionBadgeRow}>
+            <View style={styles.sectionBadgePublished}>
+              <Globe size={12} color="#065F46" />
+              <Text style={styles.sectionBadgePublishedText}>Published Area</Text>
+            </View>
+            <Text style={styles.sectionCountText}>
+              {publishedProgramsAll.length}{' '}
+              {publishedProgramsAll.length === 1 ? 'program' : 'programs'} live on public leaderboard
+            </Text>
+          </View>
+          <Text style={styles.sectionSubtitle}>
+            Completed tallies synced to the database and visible to the public. Included first in milestone printouts.
+          </Text>
+        </View>
+
+        {(publishedProgramsAll.length > 0 || baselineTeams.length > 0) && (
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Download Published Tallied Results"
+            onPress={handleDownloadPublishedResults}
+            style={styles.publishedDownloadBtn}
+            testID="download-published-results-btn"
+          >
+            <Download size={14} color="#FFFFFF" />
+            <Text style={styles.publishedDownloadBtnText}>Download Published Results</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {publishedProgramsAll.length > 0 && (
+        <View style={styles.publishedFilterRow}>
+          <View style={[styles.searchBox, { flex: 1, minWidth: 220 }]}>
+            <Search size={15} color="#64748B" />
+            <TextInput
+              accessibilityLabel="Search published programs"
+              value={publishedSearch}
+              onChangeText={setPublishedSearch}
+              placeholder="Search published program, winner, or team..."
+              placeholderTextColor="#94A3B8"
+              style={styles.searchInput}
+            />
+            {!!publishedSearch && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Clear published search"
+                onPress={() => setPublishedSearch('')}
+              >
+                <X size={14} color="#64748B" />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {publishedCategories.length > 1 && (
+            <View style={styles.categoryRow}>
+              {publishedCategories.map((cat) => {
+                const active = publishedCategory === cat;
+                return (
+                  <TouchableOpacity
+                    key={cat}
+                    accessibilityRole="button"
+                    onPress={() => setPublishedCategory(cat)}
+                    style={[styles.catChip, active && styles.catChipPublishedActive]}
+                  >
+                    <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
+                      {cat === 'ALL' ? 'All Categories' : cat}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+        </View>
+      )}
+
+      {publishedProgramsAll.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Globe size={24} color="#00854D" />
+          <Text style={styles.emptyTitle}>No programs published yet</Text>
+          <Text style={styles.emptySub}>
+            Move programs from the Waiting List into the Active Tally above, verify team totals, and click &ldquo;Publish All to Public&rdquo; to display them here.
+          </Text>
+        </View>
+      ) : filteredPublishedPrograms.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Globe size={22} color="#64748B" />
+          <Text style={styles.emptyTitle}>No published programs match your filter</Text>
+          <Text style={styles.emptySub}>
+            Clear your search or choose All Categories to view all published programs.
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.publishedGrid}>
+          {filteredPublishedPrograms.map((program) => {
+            const publishOrder = publishedProgramsAll.findIndex((p) => p.id === program.id) + 1;
+            const isExpanded = expandedId === program.id;
+            const isConfirmingUnpublish = pendingUnpublishId === program.id;
+            const isBusy = busyId === program.id || publishing;
+
+            return (
+              <View
+                key={program.id}
+                style={[
+                  styles.programCard,
+                  styles.programCardPublished,
+                  isSplitDesktop && styles.publishedGridCardDesktop,
+                ]}
+                testID={`published-program-${program.id}`}
+              >
+                <View style={styles.cardTop}>
+                  <View style={{ flex: 1, minWidth: 150 }}>
+                    <Text style={styles.programTitle} numberOfLines={2}>
+                      #{publishOrder} · {program.item_code ? `${program.item_code} · ` : ''}
+                      {program.item_name}
+                    </Text>
+                    <Text style={styles.programMeta}>
+                      {program.category_name} · {program.winner_count}{' '}
+                      {program.winner_count === 1 ? 'winner' : 'winners'} ·{' '}
+                      <Text style={styles.metaPtsStrong}>{program.total_points} pts</Text>
+                    </Text>
+                  </View>
+
+                  <View style={styles.liveBadge}>
+                    <View style={styles.liveDot} />
+                    <Text style={styles.liveBadgeText}>Live</Text>
+                  </View>
+                </View>
+
+                <View style={styles.winnerLines}>
+                  {program.entries_json.slice(0, 3).map((e) => (
+                    <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
+                      <Text style={styles.winnerRank}>
+                        {e.rank > 0 ? `#${e.rank}` : '•'}
+                      </Text>{' '}
+                      {e.participant_name || e.organisation_name}
+                      {e.organisation_name ? ` (${e.organisation_name})` : ''} ·{' '}
+                      <Text style={styles.winnerPts}>{e.points} pts</Text>
+                    </Text>
+                  ))}
+                  {program.entries_json.length > 3 && (
+                    <Text style={styles.moreText}>
+                      +{program.entries_json.length - 3} more winners
+                    </Text>
+                  )}
+                </View>
+
+                {isConfirmingUnpublish && (
                   <View style={styles.inlineConfirm}>
                     <Text style={styles.inlineConfirmText}>
                       Hide &ldquo;{program.item_name}&rdquo; from the Public Leaderboard and move it back to private Tally?
                     </Text>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                       <TouchableOpacity
                         accessibilityRole="button"
                         onPress={() => setPendingUnpublishId(null)}
@@ -859,7 +1195,6 @@ export default function ResultTallyAndPublishScreen() {
                   </View>
                 )}
 
-                {/* Secondary Footer Actions */}
                 <View style={styles.cardFooter}>
                   <TouchableOpacity
                     accessibilityRole="button"
@@ -877,60 +1212,17 @@ export default function ResultTallyAndPublishScreen() {
                     )}
                   </TouchableOpacity>
 
-                  {isPublished ? (
-                    !isConfirmingUnpublish && (
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel={`Move ${program.item_name} back to Tally`}
-                        disabled={isBusy}
-                        onPress={() => setPendingUnpublishId(program.id)}
-                        style={styles.subtleBtn}
-                      >
-                        <RotateCcw size={13} color="#475569" />
-                        <Text style={styles.subtleBtnText}>Move Back to Tally</Text>
-                      </TouchableOpacity>
-                    )
-                  ) : (
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel={`Edit ${program.item_name}`}
-                        onPress={() => openModal('single', program)}
-                        style={styles.subtleBtn}
-                      >
-                        <Edit3 size={13} color="#475569" />
-                        <Text style={styles.subtleBtnText}>Edit</Text>
-                      </TouchableOpacity>
-
-                      {!isConfirmingDelete ? (
-                        <TouchableOpacity
-                          accessibilityRole="button"
-                          accessibilityLabel={`Delete ${program.item_name}`}
-                          onPress={() => setPendingDeleteId(program.id)}
-                          style={styles.subtleDeleteBtn}
-                        >
-                          <Trash2 size={13} color="#B91C1C" />
-                        </TouchableOpacity>
-                      ) : (
-                        <View style={styles.inlineDeleteRow}>
-                          <TouchableOpacity
-                            accessibilityRole="button"
-                            onPress={() => setPendingDeleteId(null)}
-                            style={styles.subtleBtn}
-                          >
-                            <Text style={styles.subtleBtnText}>Cancel</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel={`Confirm delete ${program.item_name}`}
-                            onPress={() => void handleDeleteProgram(program)}
-                            style={styles.confirmDeleteBtn}
-                          >
-                            <Text style={styles.confirmDeleteText}>Delete</Text>
-                          </TouchableOpacity>
-                        </View>
-                      )}
-                    </View>
+                  {!isConfirmingUnpublish && (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Move ${program.item_name} back to Tally`}
+                      disabled={isBusy}
+                      onPress={() => setPendingUnpublishId(program.id)}
+                      style={styles.subtleBtn}
+                    >
+                      <RotateCcw size={13} color="#475569" />
+                      <Text style={styles.subtleBtnText}>Move Back to Tally</Text>
+                    </TouchableOpacity>
                   )}
                 </View>
 
@@ -981,7 +1273,7 @@ export default function ResultTallyAndPublishScreen() {
             <Text style={[styles.stepNumText, activeStep === 1 && styles.stepNumTextActive]}>1</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.stepTitle}>Pick Saved Program</Text>
+            <Text style={styles.stepTitle}>Pick from Waiting List</Text>
             <Text style={styles.stepDesc}>
               {waitingProgramsAll.length} waiting from Programs
             </Text>
@@ -1001,7 +1293,7 @@ export default function ResultTallyAndPublishScreen() {
             <Text style={styles.stepDesc}>
               {activePrograms.length > 0
                 ? `+${projectedScoreboard.total_added_points} pts across ${projectedScoreboard.teams_gaining_points} teams`
-                : 'Points update live as you add'}
+                : 'Updates live & supports rollback'}
             </Text>
           </View>
         </View>
@@ -1013,7 +1305,7 @@ export default function ResultTallyAndPublishScreen() {
             <Text style={[styles.stepNumText, activeStep === 3 && styles.stepNumTextActive]}>3</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.stepTitle}>Publish to Public</Text>
+            <Text style={styles.stepTitle}>Publish to Published Area</Text>
             <Text style={styles.stepDesc}>
               {publishedProgramsAll.length} already live on leaderboard
             </Text>
@@ -1062,89 +1354,120 @@ export default function ResultTallyAndPublishScreen() {
         </View>
       )}
 
-      {/* Mobile / Narrow Pane Switcher */}
-      {!isSplitDesktop && (
-        <View style={styles.mobileSwitchRow}>
-          <TouchableOpacity
-            accessibilityRole="tab"
-            accessibilityState={{ selected: mobilePane === 'saved' }}
-            onPress={() => setMobilePane('saved')}
-            style={[styles.mobileSwitchBtn, mobilePane === 'saved' && styles.mobileSwitchBtnActive]}
-          >
-            <FolderOpen size={15} color={mobilePane === 'saved' ? '#FFFFFF' : '#475569'} />
-            <Text
-              style={[
-                styles.mobileSwitchText,
-                mobilePane === 'saved' && styles.mobileSwitchTextActive,
-              ]}
-            >
-              Saved Results ({waitingProgramsAll.length})
+      {/* AREA 1: Staging & Publishing Area (Waiting List + Active Tally & Publishing Controls) */}
+      <View style={styles.sectionShellStaging} testID="staging-publishing-area">
+        <View style={styles.sectionBanner}>
+          <View style={{ flex: 1, minWidth: 220 }}>
+            <View style={styles.sectionBadgeRow}>
+              <View style={styles.sectionBadgeStaging}>
+                <Trophy size={12} color="#3730A3" />
+                <Text style={styles.sectionBadgeStagingText}>Staging &amp; Publishing Area</Text>
+              </View>
+              <Text style={styles.sectionCountText}>
+                {waitingProgramsAll.length} waiting · {activePrograms.length} in active tally
+              </Text>
+            </View>
+            <Text style={styles.sectionSubtitle}>
+              Move programs between the Waiting List and Active Tally to verify live team totals before publishing.
             </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            accessibilityRole="tab"
-            accessibilityState={{ selected: mobilePane === 'tally' }}
-            onPress={() => setMobilePane('tally')}
-            style={[
-              styles.mobileSwitchBtn,
-              mobilePane === 'tally' && styles.mobileSwitchBtnActiveGreen,
-            ]}
-          >
-            <Trophy size={15} color={mobilePane === 'tally' ? '#FFFFFF' : '#475569'} />
-            <Text
-              style={[
-                styles.mobileSwitchText,
-                mobilePane === 'tally' && styles.mobileSwitchTextActive,
-              ]}
-            >
-              Team Points ({activePrograms.length})
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* Main Asymmetric Split Workspace (~42% Saved / ~58% Live Team Points & Publish) */}
-      {isSplitDesktop ? (
-        <View style={styles.splitWorkspace}>
-          <View style={styles.leftPane}>{renderSavedPane()}</View>
-          <View style={styles.rightPane}>
-            <ActiveTallyPanel
-              activePrograms={activePrograms}
-              tally={activeTally}
-              projected={projectedScoreboard}
-              baselineTeams={baselineTeams}
-              publishedCount={publishedProgramsAll.length}
-              busyId={busyId}
-              publishing={publishing}
-              onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
-              onPublishPrograms={(list) => void handlePublishPrograms(list)}
-              onEditProgram={(p) => openModal('single', p)}
-              onExportCsv={handleExportTallyCsv}
-              onDownloadPublished={handleDownloadPublishedResults}
-              onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
-            />
           </View>
         </View>
-      ) : mobilePane === 'saved' ? (
-        renderSavedPane()
-      ) : (
-        <ActiveTallyPanel
-          activePrograms={activePrograms}
-          tally={activeTally}
-          projected={projectedScoreboard}
-          baselineTeams={baselineTeams}
-          publishedCount={publishedProgramsAll.length}
-          busyId={busyId}
-          publishing={publishing}
-          onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
-          onPublishPrograms={(list) => void handlePublishPrograms(list)}
-          onEditProgram={(p) => openModal('single', p)}
-          onExportCsv={handleExportTallyCsv}
-          onDownloadPublished={handleDownloadPublishedResults}
-          onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
-        />
-      )}
+
+        {/* Mobile / Narrow Pane Switcher inside Staging Area */}
+        {!isSplitDesktop && (
+          <View style={styles.mobileSwitchRow}>
+            <TouchableOpacity
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mobilePane === 'saved' }}
+              onPress={() => setMobilePane('saved')}
+              style={[styles.mobileSwitchBtn, mobilePane === 'saved' && styles.mobileSwitchBtnActive]}
+            >
+              <FolderOpen size={15} color={mobilePane === 'saved' ? '#FFFFFF' : '#475569'} />
+              <Text
+                style={[
+                  styles.mobileSwitchText,
+                  mobilePane === 'saved' && styles.mobileSwitchTextActive,
+                ]}
+              >
+                Waiting List ({waitingProgramsAll.length})
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              accessibilityRole="tab"
+              accessibilityState={{ selected: mobilePane === 'tally' }}
+              onPress={() => setMobilePane('tally')}
+              style={[
+                styles.mobileSwitchBtn,
+                mobilePane === 'tally' && styles.mobileSwitchBtnActiveGreen,
+              ]}
+            >
+              <Trophy size={15} color={mobilePane === 'tally' ? '#FFFFFF' : '#475569'} />
+              <Text
+                style={[
+                  styles.mobileSwitchText,
+                  mobilePane === 'tally' && styles.mobileSwitchTextActive,
+                ]}
+              >
+                Active Tally ({activePrograms.length})
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Asymmetric Split Workspace (~42% Waiting List / ~58% Active Tally & Publishing) */}
+        {isSplitDesktop ? (
+          <View style={styles.splitWorkspace}>
+            <View style={styles.leftPane}>{renderWaitingPane()}</View>
+            <View style={styles.rightPane}>
+              <ActiveTallyPanel
+                activePrograms={activePrograms}
+                allPrograms={allPrograms}
+                festivalTeams={orgsQuery.data ?? []}
+                tally={activeTally}
+                projected={projectedScoreboard}
+                baselineTeams={baselineTeams}
+                publishedCount={publishedProgramsAll.length}
+                busyId={busyId}
+                publishing={publishing}
+                onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
+                onPublishPrograms={(list) => void handlePublishPrograms(list)}
+                onEditProgram={(p) => openModal('single', p)}
+                onExportCsv={handleExportTallyCsv}
+                onDownloadPublished={handleDownloadPublishedResults}
+                onPrintMilestone={handlePrintMilestone}
+                onDownloadMilestoneCsv={handleDownloadMilestoneCsv}
+                onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
+              />
+            </View>
+          </View>
+        ) : mobilePane === 'saved' ? (
+          renderWaitingPane()
+        ) : (
+          <ActiveTallyPanel
+            activePrograms={activePrograms}
+            allPrograms={allPrograms}
+            festivalTeams={orgsQuery.data ?? []}
+            tally={activeTally}
+            projected={projectedScoreboard}
+            baselineTeams={baselineTeams}
+            publishedCount={publishedProgramsAll.length}
+            busyId={busyId}
+            publishing={publishing}
+            onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
+            onPublishPrograms={(list) => void handlePublishPrograms(list)}
+            onEditProgram={(p) => openModal('single', p)}
+            onExportCsv={handleExportTallyCsv}
+            onDownloadPublished={handleDownloadPublishedResults}
+            onPrintMilestone={handlePrintMilestone}
+            onDownloadMilestoneCsv={handleDownloadMilestoneCsv}
+            onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
+          />
+        )}
+      </View>
+
+      {/* AREA 2: Published Area (All Published Programs / Tallies) */}
+      {renderPublishedArea()}
 
       {/* Optional Manual Entry / Sheet Paste / Edit Modal */}
       <PreSaveResultsModal
@@ -1769,5 +2092,97 @@ const styles = StyleSheet.create({
   },
   tabularNum: {
     fontVariant: ['tabular-nums'],
+  },
+  sectionShellStaging: {
+    backgroundColor: '#F8FAFF',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E0E7FF',
+    padding: 14,
+    gap: 14,
+  },
+  sectionShellPublished: {
+    backgroundColor: '#F4FCF8',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    padding: 16,
+    gap: 14,
+  },
+  sectionBanner: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  sectionBadgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sectionBadgeStaging: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#EEF2FF',
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  sectionBadgeStagingText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12.5,
+    color: '#3730A3',
+  },
+  sectionBadgePublished: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#DCFCE7',
+    borderWidth: 1,
+    borderColor: '#86EFAC',
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  sectionBadgePublishedText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12.5,
+    color: '#065F46',
+  },
+  sectionCountText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12.5,
+    color: '#475569',
+  },
+  sectionSubtitle: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12.5,
+    color: '#5C667A',
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  publishedFilterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 10,
+  },
+  catChipPublishedActive: {
+    backgroundColor: '#00854D',
+    borderColor: '#00854D',
+  },
+  publishedGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  publishedGridCardDesktop: {
+    width: '49%',
+    minWidth: 320,
   },
 });
