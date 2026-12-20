@@ -778,6 +778,36 @@ CREATE TABLE IF NOT EXISTS public_snapshot_revisions (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+CREATE TABLE IF NOT EXISTS staged_program_results (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  festival_id TEXT NOT NULL,
+  item_id TEXT,
+  item_code TEXT DEFAULT '',
+  item_name TEXT NOT NULL,
+  item_name_ml TEXT DEFAULT '',
+  category_name TEXT DEFAULT 'General',
+  is_group INTEGER NOT NULL DEFAULT 0,
+  entries_json TEXT NOT NULL DEFAULT '[]',
+  total_points REAL NOT NULL DEFAULT 0,
+  winner_count INTEGER NOT NULL DEFAULT 0,
+  workflow_stage TEXT NOT NULL DEFAULT 'vault',
+  tally_order INTEGER NOT NULL DEFAULT 0,
+  reconciliation_status TEXT NOT NULL DEFAULT 'pending',
+  reconciliation_notes TEXT DEFAULT '',
+  source_type TEXT NOT NULL DEFAULT 'manual',
+  batch_label TEXT DEFAULT '',
+  created_by TEXT,
+  moved_to_tally_at TEXT,
+  reconciled_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_staged_program_results_scope
+  ON staged_program_results(tenant_id, festival_id, workflow_stage);
+
+
 -- ============================================================================
 -- 8. NOTIFICATIONS, OPERATIONS, SMART ANNOUNCER & STORAGE
 -- ============================================================================

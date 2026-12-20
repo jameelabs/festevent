@@ -1,0 +1,288 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  SAMPLE_BULK_CSV,
+  auditStagedProgram,
+  buildReconciliationCsv,
+  computeActiveTally,
+  filterStagedPrograms,
+  groupFestivalResultsIntoDrafts,
+  normalizeWinnerEntries,
+  parseBulkResultsInput,
+  summarizeProgramEntries,
+  type StagedProgramResult,
+} from '../resultTallyEngine';
+import type { FestivalResult } from '../../../services/resultVisibilityService';
+
+function makeProgram(overrides: Partial<StagedProgramResult> = {}): StagedProgramResult {
+  const entries = overrides.entries_json ?? [
+    {
+      id: 'w1',
+      rank: 1,
+      participant_name: 'Abdul Salam',
+      chest_number: '101',
+      organisation_id: 'org-1',
+      organisation_name: 'Isfahan',
+      grade: 'A+',
+      points: 11,
+      score: 92,
+    },
+    {
+      id: 'w2',
+      rank: 2,
+      participant_name: 'Sinan Pakara',
+      chest_number: '104',
+      organisation_id: 'org-2',
+      organisation_name: 'Tibreez',
+      grade: 'A',
+      points: 7,
+      score: 84,
+    },
+  ];
+  const summary = summarizeProgramEntries(entries);
+  return {
+    id: overrides.id ?? 'prog-1',
+    tenant_id: 'tenant-1',
+    festival_id: 'fest-1',
+    item_id: 'item-1',
+    item_code: 'SJ-01',
+    item_name: 'Pencil Drawing',
+    item_name_ml: '',
+    category_name: 'Sub Junior',
+    is_group: false,
+    entries_json: entries,
+    total_points: summary.total_points,
+    winner_count: summary.winner_count,
+    workflow_stage: 'vault',
+    tally_order: 0,
+    reconciliation_status: 'pending',
+    reconciliation_notes: '',
+    source_type: 'manual',
+    batch_label: 'Batch A',
+    created_by: 'admin-1',
+    moved_to_tally_at: null,
+    reconciled_at: null,
+    created_at: '2026-12-20T08:00:00.000Z',
+    updated_at: '2026-12-20T08:00:00.000Z',
+    ...overrides,
+  };
+}
+
+test('parseBulkResultsInput groups multi-row CSV into distinct programs cleanly', () => {
+  const result = parseBulkResultsInput(SAMPLE_BULK_CSV, 'Day 1 Batch');
+  assert.equal(result.errors.length, 0);
+  assert.equal(result.programs.length, 4);
+  assert.equal(result.rowCount, 12);
+
+  const pencil = result.programs.find((p) => p.item_code === 'SJ-01');
+  assert.ok(pencil);
+  assert.equal(pencil.item_name, 'Pencil Drawing');
+  assert.equal(pencil.category_name, 'Sub Junior');
+  assert.equal(pencil.batch_label, 'Day 1 Batch');
+  assert.equal(pencil.entries.length, 3);
+  assert.equal(pencil.entries[0].rank, 1);
+  assert.equal(pencil.entries[0].organisation_name, 'Isfahan');
+  assert.equal(pencil.entries[0].points, 11);
+});
+
+test('parseBulkResultsInput supports TSV paste and JSON array import', () => {
+  const tsv = [
+    'Code\tProgram\tCategory\tRank\tParticipant\tUnit\tGrade\tPoints',
+    'SR-10\tEssay Writing\tSenior\t1st\tAmeen\tCordoba\tA+\t11',
+    'SR-10\tEssay Writing\tSenior\t2nd\tFaris\tIsfahan\tA\t7',
+  ].join('\n');
+
+  const tsvRes = parseBulkResultsInput(tsv);
+  assert.equal(tsvRes.errors.length, 0);
+  assert.equal(tsvRes.programs.length, 1);
+  assert.equal(tsvRes.programs[0].entries[0].rank, 1);
+  assert.equal(tsvRes.programs[0].entries[1].rank, 2);
+
+  const jsonRes = parseBulkResultsInput(
+    JSON.stringify([
+      {
+        item_code: 'JR-02',
+        item_name: 'Quiz',
+        category_name: 'Junior',
+        entries: [{ rank: 1, participant_name: 'Nafih', organisation_name: 'Tibreez', grade: 'A+', points: 11 }],
+      },
+    ]),
+  );
+  assert.equal(jsonRes.errors.length, 0);
+  assert.equal(jsonRes.programs.length, 1);
+  assert.equal(jsonRes.programs[0].entries[0].points, 11);
+});
+
+test('computeActiveTally tallies strictly active_tally programs and ignores vaulted programs', () => {
+  const vaulted = makeProgram({ id: 'p-vault', workflow_stage: 'vault', item_name: 'Vaulted Item' });
+  const active1 = makeProgram({
+    id: 'p-act-1',
+    workflow_stage: 'active_tally',
+    tally_order: 1,
+    reconciliation_status: 'verified',
+  });
+  const active2 = makeProgram({
+    id: 'p-act-2',
+    workflow_stage: 'active_tally',
+    tally_order: 2,
+    item_code: 'JR-04',
+    item_name: 'Elocution',
+    category_name: 'Junior',
+    reconciliation_status: 'flagged',
+    entries_json: [
+      {
+        id: 'w3',
+        rank: 1,
+        participant_name: 'Zayd',
+        organisation_id: 'org-2',
+        organisation_name: 'Tibreez',
+        grade: 'A+',
+        points: 11,
+      },
+      {
+        id: 'w4',
+        rank: 2,
+        participant_name: 'Nihad',
+        organisation_id: 'org-3',
+        organisation_name: 'Cordoba',
+        grade: 'A',
+        points: 7,
+      },
+    ],
+  });
+
+  const tally = computeActiveTally([vaulted, active1, active2]);
+  assert.equal(tally.summary.active_programs, 2);
+  assert.equal(tally.summary.verified_programs, 1);
+  assert.equal(tally.summary.flagged_programs, 1);
+  assert.equal(tally.summary.pending_programs, 0);
+  assert.equal(tally.summary.total_points, 36);
+
+  // Tibreez: 7 (from active1) + 11 (from active2) = 18
+  // Isfahan: 11 (from active1 only; vaulted must NOT be counted!)
+  // Cordoba: 7 (from active2)
+  assert.equal(tally.unitStandings.length, 3);
+  assert.equal(tally.unitStandings[0].organisation_name, 'Tibreez');
+  assert.equal(tally.unitStandings[0].total_points, 18);
+  assert.equal(tally.unitStandings[0].rank, 1);
+  assert.equal(tally.unitStandings[0].program_count, 2);
+  assert.equal(tally.unitStandings[1].organisation_name, 'Isfahan');
+  assert.equal(tally.unitStandings[1].total_points, 11);
+  assert.equal(tally.unitStandings[1].rank, 2);
+  assert.equal(tally.unitStandings[2].organisation_name, 'Cordoba');
+  assert.equal(tally.unitStandings[2].total_points, 7);
+});
+
+test('auditStagedProgram detects duplicate ranks, missing unit, and zero-point top winners', () => {
+  const issues = auditStagedProgram({
+    is_group: false,
+    reconciliation_status: 'flagged',
+    entries_json: [
+      { id: '1', rank: 1, participant_name: 'A', organisation_name: 'Isfahan', grade: 'A+', points: 11 },
+      { id: '2', rank: 1, participant_name: '', organisation_name: '', grade: 'A', points: 0 },
+    ],
+  });
+
+  const codes = new Set(issues.map((i) => i.code));
+  assert.ok(codes.has('DUPLICATE_RANK'));
+  assert.ok(codes.has('MISSING_UNIT'));
+  assert.ok(codes.has('MISSING_PARTICIPANT'));
+  assert.ok(codes.has('NON_POSITIVE_POINTS'));
+  assert.ok(codes.has('FLAGGED'));
+});
+
+test('filterStagedPrograms searches across program name, code, winner, and unit', () => {
+  const p1 = makeProgram({ id: '1', workflow_stage: 'vault', item_name: 'Pencil Drawing', category_name: 'Sub Junior' });
+  const p2 = makeProgram({
+    id: '2',
+    workflow_stage: 'vault',
+    item_code: 'SR-09',
+    item_name: 'Mapilappattu',
+    category_name: 'Senior',
+    entries_json: [{ id: 'x', rank: 1, participant_name: 'Hisham', organisation_name: 'Cordoba', grade: 'A+', points: 11 }],
+  });
+
+  assert.equal(filterStagedPrograms([p1, p2], { stage: 'vault', search: 'cordoba' }).length, 1);
+  assert.equal(filterStagedPrograms([p1, p2], { stage: 'vault', category: 'Sub Junior' }).length, 1);
+  assert.equal(filterStagedPrograms([p1, p2], { stage: 'active_tally' }).length, 0);
+});
+
+test('groupFestivalResultsIntoDrafts groups flat FestivalResult rows by item_id', () => {
+  const rows: FestivalResult[] = [
+    {
+      id: 'r1',
+      festival_id: 'f1',
+      item_id: 'i1',
+      item_name: 'Speech',
+      item_code: 'SP-01',
+      category_code: 'Senior',
+      participant_name: 'Salman',
+      chest_number: '301',
+      organisation_id: 'o1',
+      organisation_name: 'Baghdad',
+      rank: 1,
+      grade: 'A+',
+      points_awarded: 11,
+      total_score: 90,
+      result_status: 'ready',
+      public_visible: false,
+      is_group: false,
+    },
+    {
+      id: 'r2',
+      festival_id: 'f1',
+      item_id: 'i1',
+      item_name: 'Speech',
+      item_code: 'SP-01',
+      category_code: 'Senior',
+      participant_name: 'Fayis',
+      chest_number: '302',
+      organisation_id: 'o2',
+      organisation_name: 'Isfahan',
+      rank: 2,
+      grade: 'A',
+      points_awarded: 7,
+      total_score: 82,
+      result_status: 'ready',
+      public_visible: false,
+      is_group: false,
+    },
+  ];
+
+  const drafts = groupFestivalResultsIntoDrafts(rows);
+  assert.equal(drafts.length, 1);
+  assert.equal(drafts[0].entries.length, 2);
+  assert.equal(drafts[0].entries[0].participant_name, 'Salman');
+});
+
+test('buildReconciliationCsv neutralizes formula injection and includes standings + programs', () => {
+  const active = makeProgram({
+    id: 'p1',
+    workflow_stage: 'active_tally',
+    tally_order: 1,
+    reconciliation_notes: '=SUM(A1:A5)',
+    entries_json: [
+      { id: '1', rank: 1, participant_name: '+Dangerous', organisation_name: 'Isfahan', grade: 'A+', points: 11 },
+    ],
+  });
+  const tally = computeActiveTally([active]);
+  const csv = buildReconciliationCsv([active], tally.unitStandings);
+
+  assert.ok(csv.includes('UNIT STANDINGS TALLY'));
+  assert.ok(csv.includes('ACTIVE TALLY PROGRAM RECONCILIATION'));
+  assert.ok(csv.includes("'=SUM(A1:A5)"));
+  assert.ok(csv.includes("'+Dangerous"));
+});
+
+test('normalizeWinnerEntries filters blank or untouched starter rows and clamps negative points', () => {
+  const entries = normalizeWinnerEntries([
+    { rank: 2, participant_name: 'B', organisation_name: 'U2', grade: 'a', points: -5 },
+    { rank: 0, participant_name: '', organisation_name: '', grade: '', points: 0 },
+    { rank: 3, participant_name: '', organisation_name: '', grade: 'B', points: 4 },
+    { rank: 1, participant_name: 'A', organisation_name: 'U1', grade: 'a+', points: 11 },
+  ]);
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].rank, 1);
+  assert.equal(entries[0].grade, 'A+');
+  assert.equal(entries[1].points, 0);
+});

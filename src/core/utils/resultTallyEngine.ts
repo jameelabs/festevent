@@ -1,0 +1,856 @@
+import type { FestivalResult } from '../../services/resultVisibilityService';
+
+export type WorkflowStage = 'vault' | 'active_tally';
+export type ReconciliationStatus = 'pending' | 'verified' | 'flagged';
+export type SourceType = 'manual' | 'bulk_import' | 'festival_results';
+
+export interface StagedWinnerEntry {
+  id: string;
+  rank: number;
+  participant_name: string;
+  chest_number?: string;
+  organisation_id?: string | null;
+  organisation_name: string;
+  grade: string;
+  points: number;
+  score?: number | null;
+}
+
+export interface StagedProgramResult {
+  id: string;
+  tenant_id: string;
+  festival_id: string;
+  item_id: string | null;
+  item_code: string;
+  item_name: string;
+  item_name_ml: string;
+  category_name: string;
+  is_group: boolean;
+  entries_json: StagedWinnerEntry[];
+  total_points: number;
+  winner_count: number;
+  workflow_stage: WorkflowStage;
+  tally_order: number;
+  reconciliation_status: ReconciliationStatus;
+  reconciliation_notes: string;
+  source_type: SourceType;
+  batch_label: string;
+  created_by: string | null;
+  moved_to_tally_at: string | null;
+  reconciled_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StagedProgramDraft {
+  item_id?: string | null;
+  item_code: string;
+  item_name: string;
+  item_name_ml?: string;
+  category_name: string;
+  is_group?: boolean;
+  entries: StagedWinnerEntry[];
+  source_type?: SourceType;
+  batch_label?: string;
+  reconciliation_notes?: string;
+}
+
+export interface ProgramAuditIssue {
+  severity: 'warning' | 'error';
+  code:
+    | 'NO_ENTRIES'
+    | 'MISSING_UNIT'
+    | 'MISSING_PARTICIPANT'
+    | 'DUPLICATE_RANK'
+    | 'NON_POSITIVE_POINTS'
+    | 'FLAGGED';
+  message: string;
+}
+
+export interface UnitContributionItem {
+  staged_id: string;
+  item_code: string;
+  item_name: string;
+  category_name: string;
+  rank: number;
+  participant_name: string;
+  grade: string;
+  points: number;
+  reconciliation_status: ReconciliationStatus;
+}
+
+export interface UnitTallyRow {
+  rank: number;
+  organisation_id: string | null;
+  organisation_name: string;
+  total_points: number;
+  program_count: number;
+  winner_count: number;
+  first_count: number;
+  second_count: number;
+  third_count: number;
+  grade_counts: Record<string, number>;
+  contributions: UnitContributionItem[];
+}
+
+export interface ActiveTallySummary {
+  active_programs: number;
+  verified_programs: number;
+  flagged_programs: number;
+  pending_programs: number;
+  total_points: number;
+  total_winners: number;
+  unit_count: number;
+  total_issues: number;
+}
+
+export interface ActiveTallyComputation {
+  unitStandings: UnitTallyRow[];
+  summary: ActiveTallySummary;
+  issuesByProgramId: Record<string, ProgramAuditIssue[]>;
+}
+
+export interface StagedProgramFilterOptions {
+  stage?: WorkflowStage;
+  search?: string;
+  category?: string;
+  reconciliationStatus?: ReconciliationStatus | 'all';
+}
+
+export interface BulkParseResult {
+  programs: StagedProgramDraft[];
+  errors: string[];
+  rowCount: number;
+}
+
+export const SAMPLE_BULK_CSV = [
+  'Program Code,Program Name,Category,Rank,Participant,Chest No,Unit,Grade,Points',
+  'SJ-01,Pencil Drawing,Sub Junior,1,Abdul Salam Yaseen,101,Isfahan,A+,11',
+  'SJ-01,Pencil Drawing,Sub Junior,2,Sinan Pakara,104,Tibreez,A,7',
+  'SJ-01,Pencil Drawing,Sub Junior,3,Faris Ezhur,109,Isfahan,B,4',
+  'JR-04,Elocution Malayalam,Junior,1,Muhammed Nafih,205,Cordoba,A+,11',
+  'JR-04,Elocution Malayalam,Junior,2,Ameen Rashad,212,Isfahan,A,7',
+  'JR-04,Elocution Malayalam,Junior,3,Zayd Kareem,218,Tibreez,A,5',
+  'SR-09,Mapilappattu,Senior,1,Hisham K,302,Tibreez,A+,11',
+  'SR-09,Mapilappattu,Senior,2,Salman Faris,311,Cordoba,A,7',
+  'SR-09,Mapilappattu,Senior,3,Nihad P,315,Baghdad,B,4',
+  'GN-12,Duff Muttu,General,1,Baghdad Team A,401,Baghdad,A+,16',
+  'GN-12,Duff Muttu,General,2,Isfahan Team A,402,Isfahan,A,10',
+  'GN-12,Duff Muttu,General,3,Cordoba Team A,403,Cordoba,B,6',
+].join('\n');
+
+let localIdSeq = 0;
+
+export function makeEntryId(prefix = 'entry'): string {
+  localIdSeq += 1;
+  return `${prefix}-${Date.now().toString(36)}-${localIdSeq.toString(36)}`;
+}
+
+export function sanitizeNumber(value: unknown, fallback = 0): number {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : fallback;
+  }
+  if (typeof value === 'string') {
+    const cleaned = value.trim().replace(/[^0-9.-]/g, '');
+    if (!cleaned) return fallback;
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  return fallback;
+}
+
+export function parseRankNumber(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.max(0, Math.floor(value));
+  }
+  const str = String(value ?? '').trim().toLowerCase();
+  if (!str) return 0;
+  const match = str.match(/\d+/);
+  if (!match) return 0;
+  const parsed = Number(match[0]);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : 0;
+}
+
+export function normalizeWinnerEntries(
+  rawEntries: Partial<StagedWinnerEntry>[] | null | undefined,
+): StagedWinnerEntry[] {
+  if (!Array.isArray(rawEntries)) return [];
+  const normalized: StagedWinnerEntry[] = [];
+
+  for (let i = 0; i < rawEntries.length; i++) {
+    const item = rawEntries[i];
+    if (!item || typeof item !== 'object') continue;
+    const participantName = String(item.participant_name ?? '').trim();
+    const orgName = String(item.organisation_name ?? '').trim();
+    const grade = String(item.grade ?? '').trim().toUpperCase();
+    const rank = parseRankNumber(item.rank);
+    const points = Math.max(0, Math.round(sanitizeNumber(item.points, 0) * 100) / 100);
+    const chestNumber = String(item.chest_number ?? '').trim();
+    const score =
+      item.score === null || item.score === undefined || item.score === ('' as unknown)
+        ? null
+        : sanitizeNumber(item.score, 0);
+
+    // Skip blank or untouched starter rows that have no participant, unit, or chest identifier
+    if (!participantName && !orgName && !chestNumber) {
+      continue;
+    }
+
+    normalized.push({
+      id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : makeEntryId('w'),
+      rank,
+      participant_name: participantName,
+      chest_number: chestNumber,
+      organisation_id: typeof item.organisation_id === 'string' && item.organisation_id.trim() ? item.organisation_id.trim() : null,
+      organisation_name: orgName,
+      grade,
+      points,
+      score,
+    });
+  }
+
+  return normalized.sort((a, b) => {
+    const aRank = a.rank > 0 ? a.rank : 999;
+    const bRank = b.rank > 0 ? b.rank : 999;
+    if (aRank !== bRank) return aRank - bRank;
+    if (b.points !== a.points) return b.points - a.points;
+    return a.participant_name.localeCompare(b.participant_name);
+  });
+}
+
+export function summarizeProgramEntries(entries: StagedWinnerEntry[]): {
+  total_points: number;
+  winner_count: number;
+} {
+  const total = entries.reduce((sum, entry) => sum + Math.max(0, sanitizeNumber(entry.points, 0)), 0);
+  return {
+    total_points: Math.round(total * 100) / 100,
+    winner_count: entries.length,
+  };
+}
+
+export function auditStagedProgram(program: Pick<StagedProgramResult, 'entries_json' | 'reconciliation_status' | 'is_group'>): ProgramAuditIssue[] {
+  const issues: ProgramAuditIssue[] = [];
+  const entries = Array.isArray(program.entries_json) ? program.entries_json : [];
+
+  if (entries.length === 0) {
+    issues.push({
+      severity: 'error',
+      code: 'NO_ENTRIES',
+      message: 'No winner or grade entries recorded for this program.',
+    });
+    return issues;
+  }
+
+  const rankCounts = new Map<number, number>();
+  let missingUnitCount = 0;
+  let missingParticipantCount = 0;
+  let zeroPointRankedCount = 0;
+
+  for (const entry of entries) {
+    if (!entry.organisation_name || !entry.organisation_name.trim()) {
+      missingUnitCount += 1;
+    }
+    if (!program.is_group && (!entry.participant_name || !entry.participant_name.trim())) {
+      missingParticipantCount += 1;
+    }
+    if (entry.rank > 0 && entry.rank <= 3) {
+      rankCounts.set(entry.rank, (rankCounts.get(entry.rank) ?? 0) + 1);
+      if (sanitizeNumber(entry.points, 0) <= 0) {
+        zeroPointRankedCount += 1;
+      }
+    }
+  }
+
+  for (const [rank, count] of rankCounts.entries()) {
+    if (count > 1) {
+      issues.push({
+        severity: 'warning',
+        code: 'DUPLICATE_RANK',
+        message: `Rank #${rank} appears ${count} times (confirm if intentional tie).`,
+      });
+    }
+  }
+
+  if (missingUnitCount > 0) {
+    issues.push({
+      severity: 'warning',
+      code: 'MISSING_UNIT',
+      message: `${missingUnitCount} ${missingUnitCount === 1 ? 'entry is' : 'entries are'} missing a Unit/Team name.`,
+    });
+  }
+
+  if (missingParticipantCount > 0) {
+    issues.push({
+      severity: 'warning',
+      code: 'MISSING_PARTICIPANT',
+      message: `${missingParticipantCount} ${missingParticipantCount === 1 ? 'entry is' : 'entries are'} missing a participant name.`,
+    });
+  }
+
+  if (zeroPointRankedCount > 0) {
+    issues.push({
+      severity: 'warning',
+      code: 'NON_POSITIVE_POINTS',
+      message: `${zeroPointRankedCount} top-ranked ${zeroPointRankedCount === 1 ? 'winner has' : 'winners have'} 0 points.`,
+    });
+  }
+
+  if (program.reconciliation_status === 'flagged') {
+    issues.push({
+      severity: 'warning',
+      code: 'FLAGGED',
+      message: 'Flagged for reconciliation review.',
+    });
+  }
+
+  return issues;
+}
+
+export function computeActiveTally(programs: StagedProgramResult[]): ActiveTallyComputation {
+  const activePrograms = programs.filter((p) => p.workflow_stage === 'active_tally');
+  const unitMap = new Map<
+    string,
+    {
+      organisation_id: string | null;
+      organisation_name: string;
+      total_points: number;
+      programIds: Set<string>;
+      winner_count: number;
+      first_count: number;
+      second_count: number;
+      third_count: number;
+      grade_counts: Record<string, number>;
+      contributions: UnitContributionItem[];
+    }
+  >();
+
+  const issuesByProgramId: Record<string, ProgramAuditIssue[]> = {};
+  let verifiedPrograms = 0;
+  let flaggedPrograms = 0;
+  let pendingPrograms = 0;
+  let totalPoints = 0;
+  let totalWinners = 0;
+  let totalIssues = 0;
+
+  for (const program of activePrograms) {
+    if (program.reconciliation_status === 'verified') verifiedPrograms += 1;
+    else if (program.reconciliation_status === 'flagged') flaggedPrograms += 1;
+    else pendingPrograms += 1;
+
+    const issues = auditStagedProgram(program);
+    issuesByProgramId[program.id] = issues;
+    totalIssues += issues.length;
+
+    const entries = Array.isArray(program.entries_json) ? program.entries_json : [];
+    for (const entry of entries) {
+      const pts = Math.max(0, sanitizeNumber(entry.points, 0));
+      totalPoints += pts;
+      totalWinners += 1;
+
+      const unitLabel = entry.organisation_name?.trim() || 'Unassigned Unit';
+      const key = unitLabel.toLowerCase();
+      let bucket = unitMap.get(key);
+      if (!bucket) {
+        bucket = {
+          organisation_id: entry.organisation_id ?? null,
+          organisation_name: unitLabel,
+          total_points: 0,
+          programIds: new Set<string>(),
+          winner_count: 0,
+          first_count: 0,
+          second_count: 0,
+          third_count: 0,
+          grade_counts: {},
+          contributions: [],
+        };
+        unitMap.set(key, bucket);
+      }
+
+      bucket.total_points = Math.round((bucket.total_points + pts) * 100) / 100;
+      bucket.programIds.add(program.id);
+      bucket.winner_count += 1;
+      if (entry.rank === 1) bucket.first_count += 1;
+      else if (entry.rank === 2) bucket.second_count += 1;
+      else if (entry.rank === 3) bucket.third_count += 1;
+
+      const grade = entry.grade?.trim().toUpperCase();
+      if (grade) {
+        bucket.grade_counts[grade] = (bucket.grade_counts[grade] ?? 0) + 1;
+      }
+
+      bucket.contributions.push({
+        staged_id: program.id,
+        item_code: program.item_code || '',
+        item_name: program.item_name,
+        category_name: program.category_name || 'General',
+        rank: entry.rank,
+        participant_name: entry.participant_name || unitLabel,
+        grade: grade || '-',
+        points: pts,
+        reconciliation_status: program.reconciliation_status,
+      });
+    }
+  }
+
+  const sortedUnits = Array.from(unitMap.values()).sort((a, b) => {
+    if (b.total_points !== a.total_points) return b.total_points - a.total_points;
+    if (b.first_count !== a.first_count) return b.first_count - a.first_count;
+    if (b.second_count !== a.second_count) return b.second_count - a.second_count;
+    if (b.third_count !== a.third_count) return b.third_count - a.third_count;
+    return a.organisation_name.localeCompare(b.organisation_name);
+  });
+
+  const unitStandings: UnitTallyRow[] = [];
+  let prevPoints: number | null = null;
+  let currentRank = 0;
+
+  for (let i = 0; i < sortedUnits.length; i++) {
+    const u = sortedUnits[i];
+    if (prevPoints === null || u.total_points !== prevPoints) {
+      currentRank = i + 1;
+      prevPoints = u.total_points;
+    }
+    unitStandings.push({
+      rank: currentRank,
+      organisation_id: u.organisation_id,
+      organisation_name: u.organisation_name,
+      total_points: u.total_points,
+      program_count: u.programIds.size,
+      winner_count: u.winner_count,
+      first_count: u.first_count,
+      second_count: u.second_count,
+      third_count: u.third_count,
+      grade_counts: u.grade_counts,
+      contributions: u.contributions.sort((a, b) => b.points - a.points || a.item_name.localeCompare(b.item_name)),
+    });
+  }
+
+  return {
+    unitStandings,
+    summary: {
+      active_programs: activePrograms.length,
+      verified_programs: verifiedPrograms,
+      flagged_programs: flaggedPrograms,
+      pending_programs: pendingPrograms,
+      total_points: Math.round(totalPoints * 100) / 100,
+      total_winners: totalWinners,
+      unit_count: unitStandings.length,
+      total_issues: totalIssues,
+    },
+    issuesByProgramId,
+  };
+}
+
+export function filterStagedPrograms(
+  programs: StagedProgramResult[],
+  options: StagedProgramFilterOptions,
+): StagedProgramResult[] {
+  const search = (options.search ?? '').trim().toLowerCase();
+  const category = (options.category ?? '').trim();
+  const status = options.reconciliationStatus ?? 'all';
+
+  return programs
+    .filter((program) => {
+      if (options.stage && program.workflow_stage !== options.stage) return false;
+      if (category && category !== 'ALL' && program.category_name !== category) return false;
+      if (status !== 'all' && program.reconciliation_status !== status) return false;
+      if (search) {
+        const haystack = [
+          program.item_code,
+          program.item_name,
+          program.item_name_ml,
+          program.category_name,
+          program.batch_label,
+          program.reconciliation_notes,
+          ...(program.entries_json ?? []).flatMap((e) => [
+            e.participant_name,
+            e.organisation_name,
+            e.chest_number ?? '',
+            e.grade,
+          ]),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(search)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (options.stage === 'active_tally') {
+        if (a.tally_order !== b.tally_order) return a.tally_order - b.tally_order;
+      }
+      return String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at));
+    });
+}
+
+function splitDelimitedLine(line: string, delimiter: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      cells.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function detectDelimiter(headerLine: string): string {
+  const tabs = (headerLine.match(/\t/g) ?? []).length;
+  const commas = (headerLine.match(/,/g) ?? []).length;
+  const pipes = (headerLine.match(/\|/g) ?? []).length;
+  if (tabs >= commas && tabs >= pipes && tabs > 0) return '\t';
+  if (pipes > commas && pipes > 0) return '|';
+  return ',';
+}
+
+type ColumnKey =
+  | 'item_code'
+  | 'item_name'
+  | 'category_name'
+  | 'rank'
+  | 'participant_name'
+  | 'chest_number'
+  | 'organisation_name'
+  | 'grade'
+  | 'points'
+  | 'score'
+  | 'is_group';
+
+function matchHeaderColumn(rawHeader: string): ColumnKey | null {
+  const h = rawHeader.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+  if (/^(program |item )?code$/.test(h)) return 'item_code';
+  if (/^(program|item|event|competition)( name| title)?$/.test(h)) return 'item_name';
+  if (/^(category|section|division|cat)$/.test(h)) return 'category_name';
+  if (/^(rank|pos|position|place|prize)$/.test(h)) return 'rank';
+  if (/^(participant|student|winner|candidate|name)( name)?$/.test(h)) return 'participant_name';
+  if (/^(chest|chest no|chest number|code no|reg no)$/.test(h)) return 'chest_number';
+  if (/^(unit|team|org|organisation|organization|campus|school|college|house)( name)?$/.test(h)) return 'organisation_name';
+  if (/^(grade|grp grade)$/.test(h)) return 'grade';
+  if (/^(points|pts|point|awarded points)$/.test(h)) return 'points';
+  if (/^(score|marks|mark|total marks)$/.test(h)) return 'score';
+  if (/^(group|is group|type)$/.test(h)) return 'is_group';
+  return null;
+}
+
+export function parseBulkResultsInput(rawText: string, batchLabel = ''): BulkParseResult {
+  const trimmed = (rawText ?? '').trim();
+  if (!trimmed) {
+    return { programs: [], errors: ['Paste CSV, spreadsheet rows, or JSON to preview.'], rowCount: 0 };
+  }
+
+  // JSON array support
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown[];
+      if (!Array.isArray(parsed)) {
+        return { programs: [], errors: ['JSON input must be an array of program results.'], rowCount: 0 };
+      }
+      const programs: StagedProgramDraft[] = [];
+      const errors: string[] = [];
+      for (let i = 0; i < parsed.length; i++) {
+        const obj = parsed[i] as Record<string, unknown>;
+        const itemName = String(obj?.item_name ?? obj?.program ?? obj?.name ?? '').trim();
+        if (!itemName) {
+          errors.push(`JSON item #${i + 1} is missing item_name.`);
+          continue;
+        }
+        const entries = normalizeWinnerEntries(
+          Array.isArray(obj.entries)
+            ? (obj.entries as Partial<StagedWinnerEntry>[])
+            : Array.isArray(obj.entries_json)
+              ? (obj.entries_json as Partial<StagedWinnerEntry>[])
+              : [],
+        );
+        programs.push({
+          item_code: String(obj.item_code ?? obj.code ?? '').trim(),
+          item_name: itemName,
+          item_name_ml: String(obj.item_name_ml ?? '').trim(),
+          category_name: String(obj.category_name ?? obj.category ?? 'General').trim() || 'General',
+          is_group: Boolean(obj.is_group),
+          entries,
+          source_type: 'bulk_import',
+          batch_label: batchLabel.trim(),
+        });
+      }
+      return { programs, errors, rowCount: parsed.length };
+    } catch {
+      return { programs: [], errors: ['Invalid JSON syntax. Check brackets and quotes.'], rowCount: 0 };
+    }
+  }
+
+  const lines = trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  if (lines.length === 0) {
+    return { programs: [], errors: ['No rows found.'], rowCount: 0 };
+  }
+
+  const delimiter = detectDelimiter(lines[0]);
+  const firstRowCells = splitDelimitedLine(lines[0], delimiter);
+  const matchedHeaders = firstRowCells.map(matchHeaderColumn);
+  const hasHeaderRow = matchedHeaders.filter(Boolean).length >= 2;
+
+  const colIndex: Partial<Record<ColumnKey, number>> = {};
+  if (hasHeaderRow) {
+    matchedHeaders.forEach((key, idx) => {
+      if (key && colIndex[key] === undefined) {
+        colIndex[key] = idx;
+      }
+    });
+  } else {
+    // Positional fallback: Code, Program, Category, Rank, Participant, Chest No, Unit, Grade, Points
+    colIndex.item_code = 0;
+    colIndex.item_name = 1;
+    colIndex.category_name = 2;
+    colIndex.rank = 3;
+    colIndex.participant_name = 4;
+    colIndex.chest_number = 5;
+    colIndex.organisation_name = 6;
+    colIndex.grade = 7;
+    colIndex.points = 8;
+  }
+
+  const dataLines = hasHeaderRow ? lines.slice(1) : lines;
+  const grouped = new Map<string, StagedProgramDraft>();
+  const errors: string[] = [];
+
+  for (let i = 0; i < dataLines.length; i++) {
+    const rowNo = hasHeaderRow ? i + 2 : i + 1;
+    const cells = splitDelimitedLine(dataLines[i], delimiter);
+    const getCell = (key: ColumnKey): string => {
+      const idx = colIndex[key];
+      return idx !== undefined && idx < cells.length ? cells[idx].trim() : '';
+    };
+
+    const itemCode = getCell('item_code');
+    const itemName = getCell('item_name');
+    const categoryName = getCell('category_name') || 'General';
+    const participantName = getCell('participant_name');
+    const chestNumber = getCell('chest_number');
+    const organisationName = getCell('organisation_name');
+    const grade = getCell('grade').toUpperCase();
+    const rank = parseRankNumber(getCell('rank'));
+    const points = sanitizeNumber(getCell('points'), 0);
+    const scoreRaw = getCell('score');
+    const score = scoreRaw ? sanitizeNumber(scoreRaw, 0) : null;
+    const groupCell = getCell('is_group').toLowerCase();
+    const isGroup = groupCell === 'true' || groupCell === '1' || groupCell === 'yes' || groupCell === 'group';
+
+    if (!itemName) {
+      errors.push(`Row ${rowNo}: Program Name is required.`);
+      continue;
+    }
+
+    const groupKey = `${itemCode.toLowerCase()}::${itemName.toLowerCase()}::${categoryName.toLowerCase()}`;
+    let draft = grouped.get(groupKey);
+    if (!draft) {
+      draft = {
+        item_code: itemCode,
+        item_name: itemName,
+        category_name: categoryName,
+        is_group: isGroup,
+        entries: [],
+        source_type: 'bulk_import',
+        batch_label: batchLabel.trim(),
+      };
+      grouped.set(groupKey, draft);
+    } else if (isGroup) {
+      draft.is_group = true;
+    }
+
+    draft.entries.push({
+      id: makeEntryId(`r${rowNo}`),
+      rank,
+      participant_name: participantName,
+      chest_number: chestNumber,
+      organisation_id: null,
+      organisation_name: organisationName,
+      grade,
+      points,
+      score,
+    });
+  }
+
+  const programs = Array.from(grouped.values()).map((draft) => ({
+    ...draft,
+    entries: normalizeWinnerEntries(draft.entries),
+  }));
+
+  return {
+    programs,
+    errors,
+    rowCount: dataLines.length,
+  };
+}
+
+export function groupFestivalResultsIntoDrafts(results: FestivalResult[]): StagedProgramDraft[] {
+  const byItem = new Map<string, StagedProgramDraft>();
+
+  for (const r of results) {
+    const itemKey = r.item_id || `${r.item_code || ''}::${r.item_name || ''}`;
+    if (!itemKey) continue;
+
+    let draft = byItem.get(itemKey);
+    if (!draft) {
+      draft = {
+        item_id: r.item_id || null,
+        item_code: r.item_code || '',
+        item_name: r.item_name || 'Untitled Program',
+        item_name_ml: r.item_name_ml || '',
+        category_name: r.category_code || 'General',
+        is_group: Boolean(r.is_group),
+        entries: [],
+        source_type: 'festival_results',
+        batch_label: 'Festival Results Snapshot',
+      };
+      byItem.set(itemKey, draft);
+    }
+
+    draft.entries.push({
+      id: r.id || makeEntryId('fr'),
+      rank: parseRankNumber(r.rank),
+      participant_name: r.is_group
+        ? r.organisation_name || r.participant_name || 'Group Team'
+        : r.participant_name || (r.chest_number ? `Chest #${r.chest_number}` : 'Participant'),
+      chest_number: r.chest_number || '',
+      organisation_id: r.organisation_id || null,
+      organisation_name: r.organisation_name || 'Unassigned',
+      grade: (r.grade || '').toUpperCase(),
+      points: sanitizeNumber(r.points_awarded, 0),
+      score: r.total_score ?? null,
+    });
+  }
+
+  return Array.from(byItem.values())
+    .map((draft) => ({
+      ...draft,
+      entries: normalizeWinnerEntries(draft.entries),
+    }))
+    .sort((a, b) => a.item_name.localeCompare(b.item_name));
+}
+
+function escapeCsvCell(value: unknown): string {
+  const raw = String(value ?? '');
+  // Neutralize spreadsheet formula injection (=, +, -, @, tab, carriage return)
+  const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\r\n]/.test(neutralized)) {
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  }
+  return neutralized;
+}
+
+export function buildReconciliationCsv(
+  activePrograms: StagedProgramResult[],
+  unitStandings: UnitTallyRow[],
+): string {
+  const lines: string[] = [];
+
+  lines.push('SECTION,UNIT STANDINGS TALLY');
+  lines.push(
+    ['Rank', 'Unit / Team', 'Total Points', 'Programs Counted', 'Winners', '1st', '2nd', '3rd']
+      .map(escapeCsvCell)
+      .join(','),
+  );
+  for (const unit of unitStandings) {
+    lines.push(
+      [
+        unit.rank,
+        unit.organisation_name,
+        unit.total_points,
+        unit.program_count,
+        unit.winner_count,
+        unit.first_count,
+        unit.second_count,
+        unit.third_count,
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+  }
+
+  lines.push('');
+  lines.push('SECTION,ACTIVE TALLY PROGRAM RECONCILIATION');
+  lines.push(
+    [
+      'Order',
+      'Program Code',
+      'Program Name',
+      'Category',
+      'Reconciliation Status',
+      'Rank',
+      'Participant',
+      'Chest No',
+      'Unit / Team',
+      'Grade',
+      'Points',
+      'Reconciliation Notes',
+    ]
+      .map(escapeCsvCell)
+      .join(','),
+  );
+
+  for (let i = 0; i < activePrograms.length; i++) {
+    const program = activePrograms[i];
+    const entries = program.entries_json ?? [];
+    if (entries.length === 0) {
+      lines.push(
+        [
+          i + 1,
+          program.item_code,
+          program.item_name,
+          program.category_name,
+          program.reconciliation_status,
+          '',
+          '',
+          '',
+          '',
+          '',
+          0,
+          program.reconciliation_notes,
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+      );
+      continue;
+    }
+    for (const entry of entries) {
+      lines.push(
+        [
+          i + 1,
+          program.item_code,
+          program.item_name,
+          program.category_name,
+          program.reconciliation_status,
+          entry.rank > 0 ? entry.rank : '-',
+          entry.participant_name,
+          entry.chest_number || '',
+          entry.organisation_name,
+          entry.grade,
+          entry.points,
+          program.reconciliation_notes,
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+      );
+    }
+  }
+
+  return lines.join('\r\n');
+}

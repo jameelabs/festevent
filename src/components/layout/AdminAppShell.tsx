@@ -210,6 +210,11 @@ const navItems: NavItem[] = [
         match: (path) => path.includes("/settings/leaderboard/item-results"),
       },
       {
+        label: "Result Vault & Tally",
+        path: "/(admin)/settings/leaderboard/result-tally",
+        match: (path) => path.includes("/settings/leaderboard/result-tally"),
+      },
+      {
         label: "Individual Rankings",
         path: "/(admin)/settings/leaderboard/individual-rankings",
         match: (path) =>
@@ -1012,7 +1017,7 @@ function TabletMenuSheet({ visible, onClose, pathname, items, onSidebar, onReque
     'Schedule & Venues': CalendarDays, 'Auto-Schedule & Conflicts': Sparkles,
     'Team Leader Management': UserRoundCog, 'Smart Announcer': Mic, 'Festival Viewer': Eye,
     'Unit Rankings': BarChart3, 'Leaderboard Controls': SlidersHorizontal,
-    'Item Results': ClipboardList, 'Individual Rankings': Medal, 'Poster Studio': Image,
+    'Item Results': ClipboardList, 'Result Vault & Tally': ListChecks, 'Individual Rankings': Medal, 'Poster Studio': Image,
     'Media Center': Images, 'Festival Calendar': Calendar, 'Categories': Tag, 'Item Activation': ListChecks, 'Competitions (Item Activation)': ListChecks, 'Competitions': ListChecks,
     'Points & Grading': Calculator, 'Scoring Rules': Scale, 'Appearance': Palette,
     'AI Settings & API Keys': KeyRound,

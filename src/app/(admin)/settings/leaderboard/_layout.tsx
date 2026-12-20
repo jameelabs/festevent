@@ -19,6 +19,7 @@ import {
   Activity,
   ArrowLeft,
   BarChart3,
+  ClipboardCheck,
   Eye,
   Image,
   Download,
@@ -79,7 +80,7 @@ const Sidebar = ({
 }: {
   compact: boolean;
   onClose?: () => void;
-  activeItem: 'unit' | 'item' | 'individual' | 'poster' | 'media-center' | 'controls';
+  activeItem: 'unit' | 'item' | 'result-tally' | 'individual' | 'poster' | 'media-center' | 'controls';
 }) => {
   const router = useRouter();
 
@@ -135,6 +136,17 @@ const Sidebar = ({
           >
             <ListFilter size={20} color={ui.colors.onPrimary} />
             {!compact && <Text style={activeItem === 'item' ? styles.navTextActive : styles.navTextInactive}>Item Results</Text>}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => {
+              router.push('/(admin)/settings/leaderboard/result-tally');
+              onClose?.();
+            }}
+            style={[styles.navItem, activeItem === 'result-tally' && styles.navItemActive, compact && styles.navItemCompact]}
+          >
+            <ClipboardCheck size={20} color={ui.colors.onPrimary} />
+            {!compact && <Text style={activeItem === 'result-tally' ? styles.navTextActive : styles.navTextInactive}>Result Vault & Tally</Text>}
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -230,6 +242,7 @@ export default function LeaderboardLayout() {
 
   const activeItem = useMemo(() => {
     if (pathname.includes('individual-rankings')) return 'individual';
+    if (pathname.includes('result-tally')) return 'result-tally';
     if (pathname.includes('item-results')) return 'item';
     if (pathname.includes('poster-studio')) return 'poster';
     if (pathname.includes('media-center')) return 'media-center';
@@ -291,6 +304,7 @@ export default function LeaderboardLayout() {
 
   const pageTitle = useMemo(() => {
     if (activeItem === 'individual') return 'Individual Rankings';
+    if (activeItem === 'result-tally') return 'Result Vault & Tally';
     if (activeItem === 'item') return 'Item Results';
     if (activeItem === 'controls') return 'Leaderboard Controls';
     return 'Unit Rankings';
@@ -311,9 +325,9 @@ export default function LeaderboardLayout() {
               <TouchableOpacity onPress={() => router.push('/(admin)')} style={styles.menuButton}>
                 <ArrowLeft size={21} color={coreColor(colors.navy, 'primaryText')} />
               </TouchableOpacity>
-              <View>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.eyebrow}>Festevent</Text>
-                <Text style={styles.pageTitle}>{pageTitle}</Text>
+                <Text style={styles.pageTitle} numberOfLines={1}>{pageTitle}</Text>
               </View>
             </View>
             <View style={styles.headerActions}>
@@ -343,7 +357,7 @@ export default function LeaderboardLayout() {
             </Text>
           )}
 
-          {!(activeItem === 'item' && itemResultsView === 'table') && <ScrollView
+          {!(activeItem === 'item' && itemResultsView === 'table') && activeItem !== 'result-tally' && <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.metricsGrid}
@@ -402,6 +416,9 @@ export default function LeaderboardLayout() {
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => router.push('/(admin)/settings/leaderboard/item-results')} style={[styles.mobileNavTab, activeItem === 'item' && styles.mobileNavTabActive]}>
                   <Text style={[styles.mobileNavText, activeItem === 'item' && styles.mobileNavTextActive]}>Item Results</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => router.push('/(admin)/settings/leaderboard/result-tally')} style={[styles.mobileNavTab, activeItem === 'result-tally' && styles.mobileNavTabActive]}>
+                  <Text style={[styles.mobileNavText, activeItem === 'result-tally' && styles.mobileNavTextActive]}>Result Vault & Tally</Text>
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => router.push('/(admin)/settings/leaderboard/individual-rankings')} style={[styles.mobileNavTab, activeItem === 'individual' && styles.mobileNavTabActive]}>
                   <Text style={[styles.mobileNavText, activeItem === 'individual' && styles.mobileNavTextActive]}>Individual Rankings</Text>

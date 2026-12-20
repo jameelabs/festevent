@@ -45,6 +45,7 @@ const ALLOWED_TABLES = new Set([
   'grace_submissions',
   'festival_appeals',
   'results',
+  'staged_program_results',
   'festival_leaderboard_settings',
   'poster_templates',
   'generated_assets',
@@ -110,6 +111,7 @@ const JSON_COLUMNS = new Set([
   'event_metadata',
   'skip_reasons',
   'report_json',
+  'entries_json',
 ]);
 
 const BOOLEAN_COLUMNS = new Set([
@@ -188,7 +190,28 @@ const AUTH_REQUIRED_READ_TABLES = new Set([
   'participant_unit_audit_logs',
   'smart_announcer_credentials',
   'smart_announcer_sessions',
+  'staged_program_results',
 ]);
+
+const ADMIN_SCOPED_TABLES = new Set([
+  'staged_program_results',
+]);
+
+const ALLOWED_ADMIN_ROLES = new Set([
+  'superadmin',
+  'super_admin',
+  'tenant_admin',
+  'admin',
+  'festival_admin',
+  'controller',
+  'coordinator',
+]);
+
+function hasAdminTableAccess(user: AppContext['Variables']['user']): boolean {
+  if (!user) return false;
+  if (user.is_superadmin) return true;
+  return ALLOWED_ADMIN_ROLES.has(String(user.role || '').trim().toLowerCase());
+}
 
 function assertValidTable(table: string): string {
   if (table === 'system_api_keys') {
@@ -730,8 +753,12 @@ function parseQueryPayload(c: { req: { query: (k: string) => string | undefined 
 dbRoutes.get('/:table', async (c) => {
   try {
     const table = assertValidTable(c.req.param('table'));
-    if (AUTH_REQUIRED_READ_TABLES.has(table) && !c.get('user')) {
+    const authUser = c.get('user');
+    if (AUTH_REQUIRED_READ_TABLES.has(table) && !authUser) {
       return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: `Authentication required to read ${table}.` } }, 401);
+    }
+    if (ADMIN_SCOPED_TABLES.has(table) && !hasAdminTableAccess(authUser)) {
+      return c.json({ data: null, error: { code: 'FORBIDDEN', message: `Admin access required to read ${table}.` } }, 403);
     }
     await ensureTableSchema(c.env.DB, table);
     const q = parseQueryPayload(c);
@@ -748,6 +775,14 @@ dbRoutes.get('/:table', async (c) => {
       }
       const clause = buildFilterClause(f, bindings);
       if (clause) whereClauses.push(clause);
+    }
+
+    if (ADMIN_SCOPED_TABLES.has(table) && authUser && !authUser.is_superadmin) {
+      if (!authUser.tenant_id) {
+        return c.json({ data: null, error: { code: 'FORBIDDEN', message: 'Tenant context required.' } }, 403);
+      }
+      whereClauses.push(`"tenant_id" = ?`);
+      bindings.push(authUser.tenant_id);
     }
 
     const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
@@ -857,6 +892,9 @@ dbRoutes.post('/:table', async (c) => {
     if (!authUser) {
       return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication required to modify records.' } }, 401);
     }
+    if (ADMIN_SCOPED_TABLES.has(table) && !hasAdminTableAccess(authUser)) {
+      return c.json({ data: null, error: { code: 'FORBIDDEN', message: `Admin access required to write ${table}.` } }, 403);
+    }
 
     const statements: D1PreparedStatement[] = [];
     const now = new Date().toISOString();
@@ -865,6 +903,19 @@ dbRoutes.post('/:table', async (c) => {
       const row: Record<string, unknown> = { ...rawRow };
       if (!row.id && table !== 'tenant_feature_settings' && table !== 'storage_objects') {
         row.id = generateUuid();
+      }
+      if (table === 'staged_program_results') {
+        if (!authUser.is_superadmin) {
+          if (!authUser.tenant_id) {
+            return c.json({ data: null, error: { code: 'FORBIDDEN', message: 'Tenant context required.' } }, 403);
+          }
+          row.tenant_id = authUser.tenant_id;
+        } else if (!row.tenant_id && authUser.tenant_id) {
+          row.tenant_id = authUser.tenant_id;
+        }
+        if (!row.created_by) row.created_by = authUser.id;
+        if (!row.created_at) row.created_at = now;
+        row.updated_at = now;
       }
       if (table === 'festival_calendar' && !row.created_at) {
         row.created_at = now;
@@ -1048,6 +1099,9 @@ async function handleDbUpdate(c: Context<AppContext>) {
     if (!authUser) {
       return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication required to update records.' } }, 401);
     }
+    if (ADMIN_SCOPED_TABLES.has(table) && !hasAdminTableAccess(authUser)) {
+      return c.json({ data: null, error: { code: 'FORBIDDEN', message: `Admin access required to update ${table}.` } }, 403);
+    }
     await ensureTableSchema(c.env.DB, table);
     const body = (await c.req.json().catch(() => ({}))) as {
       values?: Record<string, unknown>;
@@ -1058,6 +1112,12 @@ async function handleDbUpdate(c: Context<AppContext>) {
     };
 
     const updates = { ...(body.values ?? {}) };
+    if (table === 'staged_program_results') {
+      if (!authUser.is_superadmin) {
+        delete updates.tenant_id;
+      }
+      updates.updated_at = new Date().toISOString();
+    }
     if (table === 'scoring_criteria') {
       if (!updates.scoring_rule_id && typeof updates.rule_id === 'string' && updates.rule_id.trim()) {
         updates.scoring_rule_id = updates.rule_id;
@@ -1097,6 +1157,13 @@ async function handleDbUpdate(c: Context<AppContext>) {
     }
     if (whereClauses.length === 0) {
       return c.json({ data: null, error: { code: 'MISSING_FILTER', message: 'Update requires at least one filter' } }, 400);
+    }
+    if (ADMIN_SCOPED_TABLES.has(table) && !authUser.is_superadmin) {
+      if (!authUser.tenant_id) {
+        return c.json({ data: null, error: { code: 'FORBIDDEN', message: 'Tenant context required.' } }, 403);
+      }
+      whereClauses.push(`"tenant_id" = ?`);
+      bindings.push(authUser.tenant_id);
     }
 
     const sql = `UPDATE "${table}" SET ${setSql} WHERE ${whereClauses.join(' AND ')} RETURNING *`;
@@ -1155,6 +1222,9 @@ dbRoutes.delete('/:table', async (c) => {
     if (!authUser) {
       return c.json({ data: null, error: { code: 'UNAUTHORIZED', message: 'Authentication required to delete records.' } }, 401);
     }
+    if (ADMIN_SCOPED_TABLES.has(table) && !hasAdminTableAccess(authUser)) {
+      return c.json({ data: null, error: { code: 'FORBIDDEN', message: `Admin access required to delete ${table}.` } }, 403);
+    }
     await ensureTableSchema(c.env.DB, table);
     const body = (await c.req.json().catch(() => ({}))) as {
       filters?: FilterItem[];
@@ -1170,6 +1240,13 @@ dbRoutes.delete('/:table', async (c) => {
     }
     if (whereClauses.length === 0) {
       return c.json({ data: null, error: { code: 'MISSING_FILTER', message: 'Delete requires at least one filter' } }, 400);
+    }
+    if (ADMIN_SCOPED_TABLES.has(table) && !authUser.is_superadmin) {
+      if (!authUser.tenant_id) {
+        return c.json({ data: null, error: { code: 'FORBIDDEN', message: 'Tenant context required.' } }, 403);
+      }
+      whereClauses.push(`"tenant_id" = ?`);
+      bindings.push(authUser.tenant_id);
     }
 
     const sql = `DELETE FROM "${table}" WHERE ${whereClauses.join(' AND ')} RETURNING *`;

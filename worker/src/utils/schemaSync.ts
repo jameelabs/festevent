@@ -10,6 +10,37 @@ export interface UniqueIndexSpec {
   columns: string[];
 }
 
+export const TABLE_CREATE_MIGRATIONS: Record<string, string[]> = {
+  staged_program_results: [
+    `CREATE TABLE IF NOT EXISTS staged_program_results (
+      id TEXT PRIMARY KEY,
+      tenant_id TEXT NOT NULL,
+      festival_id TEXT NOT NULL,
+      item_id TEXT,
+      item_code TEXT DEFAULT '',
+      item_name TEXT NOT NULL,
+      item_name_ml TEXT DEFAULT '',
+      category_name TEXT DEFAULT 'General',
+      is_group INTEGER NOT NULL DEFAULT 0,
+      entries_json TEXT NOT NULL DEFAULT '[]',
+      total_points REAL NOT NULL DEFAULT 0,
+      winner_count INTEGER NOT NULL DEFAULT 0,
+      workflow_stage TEXT NOT NULL DEFAULT 'vault',
+      tally_order INTEGER NOT NULL DEFAULT 0,
+      reconciliation_status TEXT NOT NULL DEFAULT 'pending',
+      reconciliation_notes TEXT DEFAULT '',
+      source_type TEXT NOT NULL DEFAULT 'manual',
+      batch_label TEXT DEFAULT '',
+      created_by TEXT,
+      moved_to_tally_at TEXT,
+      reconciled_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_staged_program_results_scope ON staged_program_results(tenant_id, festival_id, workflow_stage)`,
+  ],
+};
+
 export const TABLE_COLUMN_MIGRATIONS: Record<string, ColumnMigrationSpec[]> = {
   festival_calendar: [
     { name: 'general_category_enabled', definition: 'INTEGER NOT NULL DEFAULT 1' },
@@ -271,6 +302,26 @@ export const TABLE_COLUMN_MIGRATIONS: Record<string, ColumnMigrationSpec[]> = {
     { name: 'created_by', definition: 'TEXT' },
     { name: 'created_at', definition: `TEXT DEFAULT ''` },
   ],
+  staged_program_results: [
+    { name: 'item_id', definition: 'TEXT' },
+    { name: 'item_code', definition: `TEXT DEFAULT ''` },
+    { name: 'item_name_ml', definition: `TEXT DEFAULT ''` },
+    { name: 'category_name', definition: `TEXT DEFAULT 'General'` },
+    { name: 'is_group', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'entries_json', definition: `TEXT NOT NULL DEFAULT '[]'` },
+    { name: 'total_points', definition: 'REAL NOT NULL DEFAULT 0' },
+    { name: 'winner_count', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'workflow_stage', definition: `TEXT NOT NULL DEFAULT 'vault'` },
+    { name: 'tally_order', definition: 'INTEGER NOT NULL DEFAULT 0' },
+    { name: 'reconciliation_status', definition: `TEXT NOT NULL DEFAULT 'pending'` },
+    { name: 'reconciliation_notes', definition: `TEXT DEFAULT ''` },
+    { name: 'source_type', definition: `TEXT NOT NULL DEFAULT 'manual'` },
+    { name: 'batch_label', definition: `TEXT DEFAULT ''` },
+    { name: 'created_by', definition: 'TEXT' },
+    { name: 'moved_to_tally_at', definition: 'TEXT' },
+    { name: 'reconciled_at', definition: 'TEXT' },
+    { name: 'updated_at', definition: `TEXT DEFAULT ''` },
+  ],
 };
 
 export const TABLE_UNIQUE_INDEX_MIGRATIONS: Record<string, UniqueIndexSpec[]> = {
@@ -300,6 +351,7 @@ export function resetSchemaSyncCache(): void {
 export function isMissingSchemaFeatureError(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err ?? '');
   return (
+    /no such table/i.test(message) ||
     /no such column/i.test(message) ||
     /has no column named/i.test(message) ||
     /ON CONFLICT clause does not match any PRIMARY KEY or UNIQUE constraint/i.test(message)
@@ -335,9 +387,10 @@ export async function ensureTableSchema(
   table: string,
   force = false,
 ): Promise<void> {
+  const createStatements = TABLE_CREATE_MIGRATIONS[table];
   const columnSpecs = TABLE_COLUMN_MIGRATIONS[table];
   const indexSpecs = TABLE_UNIQUE_INDEX_MIGRATIONS[table];
-  if (!columnSpecs && !indexSpecs) return;
+  if (!createStatements && !columnSpecs && !indexSpecs) return;
 
   if (!force && syncedTables.has(table)) return;
   if (!force && inFlightSync.has(table)) {
@@ -347,6 +400,11 @@ export async function ensureTableSchema(
 
   const run = (async () => {
     try {
+      if (createStatements && createStatements.length > 0) {
+        for (const ddl of createStatements) {
+          await db.prepare(ddl).run();
+        }
+      }
       if (columnSpecs && columnSpecs.length > 0) {
         const info = await db.prepare(`PRAGMA table_info('${table}')`).all<{ name: string }>();
         const existingCols = new Set((info.results ?? []).map((col) => String(col.name)));
@@ -402,6 +460,7 @@ export async function ensureAllSchemas(
 
   const allTables = Array.from(
     new Set([
+      ...Object.keys(TABLE_CREATE_MIGRATIONS),
       ...Object.keys(TABLE_COLUMN_MIGRATIONS),
       ...Object.keys(TABLE_UNIQUE_INDEX_MIGRATIONS),
     ]),
