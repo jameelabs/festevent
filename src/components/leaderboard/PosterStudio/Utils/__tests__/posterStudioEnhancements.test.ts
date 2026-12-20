@@ -20,8 +20,17 @@ import {
 } from '../imageCompressor';
 import {
   buildPdfBlobFromPages,
+  buildZipBlobFromFiles,
   sanitizeExportFilename,
 } from '../posterExportHelper';
+import {
+  POSTER_STUDIO_TOUR_STEPS,
+  getTourStorageKey,
+  hasCompletedOrSkippedAdminTour,
+  resetAdminTourState,
+  saveAdminTourState,
+  type StorageLike,
+} from '../../Tour/tourConfig';
 
 test('Instagram poster presets cover 3:4, 4:5, 1:1, 9:16, and 1.91:1', () => {
   const ratios = INSTAGRAM_POSTER_PRESETS.map((p) => p.aspectRatio);
@@ -189,3 +198,67 @@ test('sanitizeExportFilename and buildPdfBlobFromPages generate valid PNG/PDF ou
   const headerText = await pdfBlob.slice(0, 8).text();
   assert.ok(headerText.startsWith('%PDF-'), `Expected %PDF- header, got: ${headerText}`);
 });
+
+test('buildZipBlobFromFiles produces a valid PKZIP archive with embedded filenames', async () => {
+  assert.equal(sanitizeExportFilename('Festival Batch 2026', 'zip'), 'festival-batch-2026.zip');
+  const zipBlob = buildZipBlobFromFiles([
+    { filename: 'poster-01.png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]) },
+    { filename: 'poster-02.png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x01, 0x02]) },
+  ]);
+  assert.equal(zipBlob.type, 'application/zip');
+  const bytes = new Uint8Array(await zipBlob.arrayBuffer());
+  // Local file header signature PK\x03\x04
+  assert.equal(bytes[0], 0x50);
+  assert.equal(bytes[1], 0x4b);
+  assert.equal(bytes[2], 0x03);
+  assert.equal(bytes[3], 0x04);
+  const rawAscii = new TextDecoder('latin1').decode(bytes);
+  assert.ok(rawAscii.includes('poster-01.png'));
+  assert.ok(rawAscii.includes('poster-02.png'));
+  assert.ok(rawAscii.includes('PK\x05\x06'), 'Expected ZIP End of Central Directory signature');
+});
+
+test('Admin User Tour covers all 3 workflows and persists completion/skip state per admin user', () => {
+  const groups = new Set(POSTER_STUDIO_TOUR_STEPS.map((step) => step.group));
+  assert.equal(groups.has('template-setup'), true);
+  assert.equal(groups.has('bulk-generation'), true);
+  assert.equal(groups.has('share-download'), true);
+
+  for (const step of POSTER_STUDIO_TOUR_STEPS) {
+    assert.ok(step.id.length > 0);
+    assert.ok(step.target.length > 0);
+    assert.ok(step.title.length > 0);
+    assert.ok(step.description.length > 0);
+  }
+
+  // Verify share & download steps explicitly document Poster Studio + Media Center / Published Results
+  const shareSteps = POSTER_STUDIO_TOUR_STEPS.filter((step) => step.group === 'share-download');
+  const combinedShareCopy = shareSteps
+    .map((s) => `${s.description} ${(s.locations || []).join(' ')}`)
+    .join(' ');
+  assert.ok(/PNG/i.test(combinedShareCopy));
+  assert.ok(/PDF/i.test(combinedShareCopy));
+  assert.ok(/ZIP/i.test(combinedShareCopy));
+  assert.ok(/WhatsApp/i.test(combinedShareCopy));
+  assert.ok(/Media Center/i.test(combinedShareCopy));
+
+  // Verify persistence per user with in-memory StorageLike
+  const store = new Map<string, string>();
+  const mockStorage: StorageLike = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => { store.set(key, value); },
+    removeItem: (key) => { store.delete(key); },
+  };
+
+  assert.equal(hasCompletedOrSkippedAdminTour('admin-1', mockStorage), false);
+  saveAdminTourState('skipped', 'admin-1', mockStorage);
+  assert.equal(hasCompletedOrSkippedAdminTour('admin-1', mockStorage), true);
+  assert.equal(hasCompletedOrSkippedAdminTour('admin-2', mockStorage), false);
+  assert.ok(store.has(getTourStorageKey('admin-1')));
+
+  resetAdminTourState('admin-1', mockStorage);
+  assert.equal(hasCompletedOrSkippedAdminTour('admin-1', mockStorage), false);
+  saveAdminTourState('completed', 'admin-1', mockStorage);
+  assert.equal(hasCompletedOrSkippedAdminTour('admin-1', mockStorage), true);
+});
+

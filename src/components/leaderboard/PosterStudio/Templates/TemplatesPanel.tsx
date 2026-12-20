@@ -243,7 +243,7 @@ export default function TemplatesPanel({
   };
 
   return (
-    <div style={styles.root}>
+    <div data-tour="templates-panel" style={styles.root}>
       <div style={styles.header}>
         <button type="button" onClick={onCreateNew} style={styles.createBtn}>
           <Plus size={15} />

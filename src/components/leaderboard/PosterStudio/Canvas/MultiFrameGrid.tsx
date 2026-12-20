@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useRef } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import { Download, FileText, Share2, X } from 'lucide-react';
+import { Archive, Download, FileText, Share2, X } from 'lucide-react';
 import { useTemplateStore, BatchFrameItem } from '../Stores/templateStore';
 import { useLayerStore } from '../Stores/layerStore';
 import OffscreenRenderer from './OffscreenRenderer';
@@ -14,12 +14,14 @@ import { getOfficialResultNumberLabel } from '../Results/resultGroupRules';
 import {
   blobToDataUrl,
   buildPdfBlobFromPages,
+  buildZipBlobFromFiles,
   deliverExportBlob,
   isIOSSafariBrowser,
   isMobileTouchBrowser,
   sanitizeExportFilename,
   type ExportDeliveryResult,
   type PdfPosterPage,
+  type ZipFileEntry,
 } from '../Utils/posterExportHelper';
 import { formatAssetBytes } from '../Utils/imageCompressor';
 
@@ -52,7 +54,7 @@ interface PendingDelivery {
 }
 
 interface BulkExportJob {
-  format: 'png' | 'pdf';
+  format: 'png' | 'pdf' | 'zip';
   frames: BatchFrameItem[];
   index: number;
   width: number;
@@ -61,6 +63,7 @@ interface BulkExportJob {
   backgroundTransform: any;
   baseLayers: any[];
   pages: PdfPosterPage[];
+  zipEntries: ZipFileEntry[];
   readyFiles: ExportDeliveryResult[];
 }
 
@@ -212,7 +215,7 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
     loadResultOverride(frame.resultId);
   };
 
-  const startBulkDownload = (format: 'png' | 'pdf') => {
+  const startBulkDownload = (format: 'png' | 'pdf' | 'zip') => {
     if (!activeTemplate || batchItems.length === 0 || isAnyExportBusy) return;
     setBatchBannerError(null);
     setBatchSummary(null);
@@ -227,6 +230,7 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
       backgroundTransform: activeTemplate.background_transform || { scale: 1, x: 0, y: 0 },
       baseLayers: structuredClone(useLayerStore.getState().layers),
       pages: [],
+      zipEntries: [],
       readyFiles: [],
     });
   };
@@ -248,15 +252,19 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
         const exportRatio = isMobileTouchBrowser() ? 1.5 : 2;
         const pngBlob = await captureFunc(exportRatio, 'image/png');
         const nextPages = [...bulkExportJob.pages];
+        const nextZipEntries = [...bulkExportJob.zipEntries];
         const nextReadyFiles = [...bulkExportJob.readyFiles];
+        const label = currentFrame.variables.event_name || currentFrame.itemName || `poster-${bulkExportJob.index + 1}`;
+        const frameFilename = sanitizeExportFilename(`${bulkExportJob.index + 1}-${label}`, 'png');
 
         if (bulkExportJob.format === 'pdf') {
           const dataUrl = await blobToDataUrl(pngBlob);
           nextPages.push({ dataUrl, width: bulkExportJob.width, height: bulkExportJob.height });
+        } else if (bulkExportJob.format === 'zip') {
+          const buffer = await pngBlob.arrayBuffer();
+          nextZipEntries.push({ filename: frameFilename, data: new Uint8Array(buffer) });
         } else {
-          const label = currentFrame.variables.event_name || currentFrame.itemName || `poster-${bulkExportJob.index + 1}`;
-          const filename = sanitizeExportFilename(`${bulkExportJob.index + 1}-${label}`, 'png');
-          const result = await deliverExportBlob(pngBlob, filename, { preferShareOnMobile: false });
+          const result = await deliverExportBlob(pngBlob, frameFilename, { preferShareOnMobile: false });
           nextReadyFiles.push(result);
         }
 
@@ -266,6 +274,7 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
             ...bulkExportJob,
             index: nextIndex,
             pages: nextPages,
+            zipEntries: nextZipEntries,
             readyFiles: nextReadyFiles,
           });
           return;
@@ -281,6 +290,16 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
             setBatchSummary(`Multi-page PDF (${nextPages.length} posters) is ready to save.`);
           } else {
             setBatchSummary(`Downloaded multi-page PDF (${nextPages.length} posters): ${delivery.filename}`);
+          }
+        } else if (bulkExportJob.format === 'zip') {
+          const zipBlob = buildZipBlobFromFiles(nextZipEntries);
+          const zipName = sanitizeExportFilename(`${activeTemplate?.name || 'festival-posters'}-${nextZipEntries.length}-posters`, 'zip');
+          const delivery = await deliverExportBlob(zipBlob, zipName, { preferShareOnMobile: true });
+          if (delivery.method === 'preview') {
+            setExportModalFiles([delivery]);
+            setBatchSummary(`ZIP bundle (${nextZipEntries.length} posters) is ready to save.`);
+          } else {
+            setBatchSummary(`Downloaded ZIP bundle (${nextZipEntries.length} posters): ${delivery.filename}`);
           }
         } else {
           const needsManualModal = isIOSSafariBrowser() || nextReadyFiles.some((f) => f.method === 'preview');
@@ -522,7 +541,7 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
           </div>
         </div>
 
-        <div style={styles.headerActions}>
+        <div data-tour="batch-exports" style={styles.headerActions}>
           <button
             type="button"
             onClick={() => setIsMultiFrameMode(false)}
@@ -530,6 +549,20 @@ export default function MultiFrameGrid({ festivalId, tenantId, customFontReferen
             style={styles.backBtn}
           >
             Single Canvas
+          </button>
+          <button
+            type="button"
+            onClick={() => startBulkDownload('zip')}
+            disabled={isAnyExportBusy || batchItems.length === 0}
+            style={{
+              ...styles.secondaryExportBtn,
+              opacity: isAnyExportBusy || batchItems.length === 0 ? 0.55 : 1,
+            }}
+          >
+            <Archive size={14} />
+            {bulkExportJob?.format === 'zip'
+              ? `ZIP ${bulkExportJob.index + 1}/${bulkExportJob.frames.length}…`
+              : 'Export ZIP'}
           </button>
           <button
             type="button"

@@ -357,7 +357,7 @@ export default function UploadsLibraryPanel({ festivalId, tenantId }: UploadsLib
   const isUploading = uploadingKind !== null;
 
   return (
-    <div style={styles.root}>
+    <div data-tour="uploads-panel" style={styles.root}>
       {/* Hidden File Inputs */}
       <input
         ref={bgInputRef}

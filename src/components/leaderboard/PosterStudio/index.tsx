@@ -9,11 +9,13 @@ import {
   Download,
   FileText,
   Grid,
+  HelpCircle,
   Layers,
   LayoutGrid,
   LayoutTemplate,
   Magnet,
   Maximize2,
+  MessageCircle,
   MoreHorizontal,
   PanelLeftClose,
   PanelLeftOpen,
@@ -86,6 +88,12 @@ import {
   type ExportDeliveryResult,
 } from './Utils/posterExportHelper';
 import { formatAssetBytes } from './Utils/imageCompressor';
+import PosterStudioTour from './Tour/PosterStudioTour';
+import {
+  hasCompletedOrSkippedAdminTour,
+  saveAdminTourState,
+  type AdminTourStep,
+} from './Tour/tourConfig';
 
 export type DockPanelType =
   | 'templates'
@@ -133,7 +141,7 @@ interface PosterGenerationContext {
 
 interface SingleExportJob {
   id: string;
-  format: 'png' | 'pdf';
+  format: 'png' | 'pdf' | 'share';
   layers: LayerData[];
   variables: Record<string, string | undefined>;
   width: number;
@@ -230,6 +238,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
   const [exportPreview, setExportPreview] = useState<ExportDeliveryResult | null>(null);
   const [downloadRecovery, setDownloadRecovery] = useState<{ blob: Blob; filename: string } | null>(null);
   const [posterCustomFontReferences, setPosterCustomFontReferences] = useState<PosterAssetReference[]>([]);
+  const [isTourOpen, setIsTourOpen] = useState(false);
 
   // Media Center re-edit state
   const [editLoadState, setEditLoadState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
@@ -255,6 +264,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
   const editLoadTokenRef = useRef(0);
   const restoredDesignSignatureRef = useRef<string | null>(null);
   const deliveryOwnerIdRef = useRef<string | null>(null);
+  const tourAutoCheckedRef = useRef(false);
   const { contextMenu, openMenu: openContextMenu, closeMenu: closeContextMenu } = useContextMenu();
   const [currentTemplateId, setCurrentTemplateId] = useState('');
 
@@ -270,12 +280,31 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
 
   // Automatically open MobileBottomSheet to MinimalLayerInspector when a user taps a layer on mobile
   useEffect(() => {
-    if (isDesktop) return;
+    if (isDesktop || isTourOpen) return;
     if (selectedLayerId) {
       setMobileSheetTab(null);
       setMobileSheetOpen(true);
     }
-  }, [isDesktop, selectedLayerId]);
+  }, [isDesktop, isTourOpen, selectedLayerId]);
+
+  // Auto-launch Admin User Tour once on first visit (persisted per user in localStorage)
+  useEffect(() => {
+    if (tourAutoCheckedRef.current) return;
+    if (editRouteKey || !activeTemplate) return;
+    tourAutoCheckedRef.current = true;
+    if (!hasCompletedOrSkippedAdminTour(authUserId)) {
+      setIsTourOpen(true);
+    }
+  }, [activeTemplate, authUserId, editRouteKey]);
+
+  // Revoke temporary preview URLs when exportPreview changes or unmounts
+  useEffect(() => {
+    if (!exportPreview?.objectUrl) return;
+    const urlToRevoke = exportPreview.objectUrl;
+    return () => {
+      URL.revokeObjectURL(urlToRevoke);
+    };
+  }, [exportPreview?.objectUrl]);
 
   // Initial template selection (DB template or Starter Minimal; never Royal Result)
   useEffect(() => {
@@ -729,6 +758,74 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
     }
   }, [isDesktop]);
 
+  // Ensure target controls are mounted & visible before each Admin Tour step highlights them
+  const handlePrepareTourStep = useCallback((step: AdminTourStep) => {
+    setIsMultiFrameMode(false);
+    setIsExportMenuOpen(false);
+    setIsMoreMenuOpen(false);
+    setShowResizePopover(false);
+    setShowResetConfirm(false);
+
+    if (step.surface === 'templates' || step.surface === 'uploads' || step.surface === 'results') {
+      if (isDesktop) {
+        setActiveDockPanel(step.surface);
+        setIsSidebarOpen(true);
+      } else {
+        setMobileSheetTab(step.surface);
+        setMobileSheetOpen(true);
+      }
+      return;
+    }
+
+    if (step.surface === 'inspector') {
+      const layerState = useLayerStore.getState();
+      if (layerState.selectedIds.length === 0 && layerState.layers.length > 0) {
+        const preferred =
+          layerState.layers.find((l) => l.isVisible && l.type === 'text')
+          ?? layerState.layers.find((l) => l.isVisible)
+          ?? layerState.layers[0];
+        if (preferred) {
+          layerState.setSelectedIds([preferred.id]);
+        }
+      }
+      if (isDesktop) {
+        setActiveDockPanel('properties');
+        setIsSidebarOpen(true);
+      } else {
+        setMobileSheetTab(null);
+        setMobileSheetOpen(true);
+      }
+      return;
+    }
+
+    if (step.surface === 'canvas') {
+      if (isDesktop) {
+        setIsSidebarOpen(false);
+      } else {
+        setMobileSheetOpen(false);
+        setMobileSheetTab(null);
+      }
+      return;
+    }
+
+    if (step.surface === 'header') {
+      if (!isDesktop) {
+        setMobileSheetOpen(false);
+        setMobileSheetTab(null);
+      }
+    }
+  }, [isDesktop, setIsMultiFrameMode]);
+
+  const handleCompleteTour = useCallback(() => {
+    saveAdminTourState('completed', authUserId);
+    setIsTourOpen(false);
+  }, [authUserId]);
+
+  const handleSkipTour = useCallback(() => {
+    saveAdminTourState('skipped', authUserId);
+    setIsTourOpen(false);
+  }, [authUserId]);
+
   // Close popovers on outside click / Escape
   useEffect(() => {
     if (!isExportMenuOpen && !isMoreMenuOpen && !showResizePopover && !showResetConfirm) return;
@@ -995,8 +1092,8 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
     setIsSaving(false);
   };
 
-  // Start clean high-res single PNG or PDF export via OffscreenRenderer
-  const startSingleFileExport = useCallback((format: 'png' | 'pdf') => {
+  // Start clean high-res single PNG, PDF, or Share export via OffscreenRenderer
+  const startSingleFileExport = useCallback((format: 'png' | 'pdf' | 'share') => {
     setIsExportMenuOpen(false);
     if (!activeTemplate) {
       setStudioNotice({ type: 'err', text: 'Load or create a template before exporting.' });
@@ -1034,9 +1131,37 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
       try {
         const ratio = isMobileTouchBrowser() ? 1.5 : 2;
         const pngBlob = await captureFunc(ratio, 'image/png');
-        let exportBlob = pngBlob;
-        const filename = sanitizeExportFilename(singleExportJob.baseName, singleExportJob.format);
+        const ext = singleExportJob.format === 'pdf' ? 'pdf' : 'png';
+        const filename = sanitizeExportFilename(singleExportJob.baseName, ext);
 
+        if (singleExportJob.format === 'share') {
+          if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && typeof File !== 'undefined') {
+            const shareFile = new File([pngBlob], filename, { type: 'image/png' });
+            const canShareFiles =
+              typeof navigator.canShare !== 'function' || navigator.canShare({ files: [shareFile] });
+            if (canShareFiles) {
+              try {
+                await navigator.share({ files: [shareFile], title: filename });
+                setStudioNotice({ type: 'ok', text: `Shared "${filename}".` });
+                return;
+              } catch (err) {
+                if (err instanceof Error && err.name === 'AbortError') return;
+              }
+            }
+          }
+          const objectUrl = URL.createObjectURL(pngBlob);
+          setExportPreview({
+            method: 'preview',
+            filename,
+            mimeType: 'image/png',
+            blob: pngBlob,
+            objectUrl,
+          });
+          setStudioNotice({ type: 'ok', text: `Poster ready: use WhatsApp, Share, or Download below.` });
+          return;
+        }
+
+        let exportBlob = pngBlob;
         if (singleExportJob.format === 'pdf') {
           const dataUrl = await blobToDataUrl(pngBlob);
           exportBlob = await buildPdfBlobFromPages([
@@ -1357,7 +1482,20 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
             )}
           </div>
 
-          <div style={styles.topbarRight}>
+          <div style={isDesktop ? styles.topbarRight : styles.topbarRightMobile}>
+            {/* Admin User Tour Replay Trigger */}
+            <button
+              type="button"
+              data-tour="tour-replay"
+              onClick={() => setIsTourOpen(true)}
+              aria-label="Take Poster Studio Tour"
+              title="Take Poster Studio Tour"
+              style={isDesktop ? styles.ghostActionBtn : styles.iconOnlyBtnCompact}
+            >
+              <HelpCircle size={isDesktop ? 15 : 17} />
+              {isDesktop && <span>Take Tour</span>}
+            </button>
+
             {/* Global Undo / Redo */}
             <button
               type="button"
@@ -1368,7 +1506,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
               disabled={!canUndo}
               aria-label="Undo"
               title="Undo (Ctrl+Z)"
-              style={{ ...styles.iconOnlyBtn, opacity: canUndo ? 1 : 0.38 }}
+              style={{ ...(isDesktop ? styles.iconOnlyBtn : styles.iconOnlyBtnCompact), opacity: canUndo ? 1 : 0.38 }}
             >
               <Undo size={17} />
             </button>
@@ -1381,7 +1519,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
               disabled={!canRedo}
               aria-label="Redo"
               title="Redo (Ctrl+Y)"
-              style={{ ...styles.iconOnlyBtn, opacity: canRedo ? 1 : 0.38 }}
+              style={{ ...(isDesktop ? styles.iconOnlyBtn : styles.iconOnlyBtnCompact), opacity: canRedo ? 1 : 0.38 }}
             >
               <Redo size={17} />
             </button>
@@ -1431,6 +1569,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
             {isDesktop && activeTemplate && (
               <button
                 type="button"
+                data-tour="batch-toggle"
                 onClick={() => {
                   if (!isMultiFrameMode && batchItems.length === 0) {
                     setActiveDockPanel('results');
@@ -1453,9 +1592,10 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
             {!editRouteKey && (
               <button
                 type="button"
+                data-tour="save-template"
                 onClick={() => void handleSave()}
                 disabled={isSaving}
-                style={styles.saveBtn}
+                style={isDesktop ? styles.saveBtn : styles.saveBtnCompact}
                 title="Save template changes"
               >
                 <Save size={15} />
@@ -1463,10 +1603,11 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
               </button>
             )}
 
-            {/* Export Menu (PNG, PDF, Publish) */}
+            {/* Export Menu (PNG, PDF, Share, Publish) */}
             <div ref={exportMenuRef} style={{ position: 'relative' }}>
               <button
                 type="button"
+                data-tour="export-menu"
                 aria-haspopup="menu"
                 aria-expanded={isExportMenuOpen}
                 onClick={() => {
@@ -1474,7 +1615,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                   setIsExportMenuOpen((prev) => !prev);
                 }}
                 disabled={Boolean(singleExportJob) || isGenerating}
-                style={styles.exportPrimaryBtn}
+                style={isDesktop ? styles.exportPrimaryBtn : styles.exportPrimaryBtnCompact}
               >
                 <Download size={15} />
                 <span>
@@ -1484,11 +1625,11 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                     ? 'Publishing…'
                     : 'Export'}
                 </span>
-                <ChevronDown size={14} />
+                {isDesktop && <ChevronDown size={14} />}
               </button>
 
               {isExportMenuOpen && (
-                <div role="menu" aria-label="Export options" style={{ ...styles.dropdownMenu, minWidth: 220 }}>
+                <div role="menu" aria-label="Export options" style={{ ...styles.dropdownMenu, minWidth: 230 }}>
                   <button
                     type="button"
                     role="menuitem"
@@ -1511,6 +1652,18 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
                       <span style={styles.dropdownItemTitle}>Download PDF</span>
                       <span style={styles.dropdownItemSub}>Print-ready single page PDF</span>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => startSingleFileExport('share')}
+                    style={styles.dropdownItem}
+                  >
+                    <Share2 size={15} color="#16A34A" />
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+                      <span style={styles.dropdownItemTitle}>Share Poster</span>
+                      <span style={styles.dropdownItemSub}>WhatsApp or native share sheet</span>
                     </div>
                   </button>
 
@@ -1560,6 +1713,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
             <div ref={moreMenuRef} style={{ position: 'relative' }}>
               <button
                 type="button"
+                data-tour="more-menu"
                 aria-haspopup="menu"
                 aria-expanded={isMoreMenuOpen}
                 aria-label="More options"
@@ -1567,7 +1721,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                   setIsExportMenuOpen(false);
                   setIsMoreMenuOpen((prev) => !prev);
                 }}
-                style={styles.iconOnlyBtn}
+                style={isDesktop ? styles.iconOnlyBtn : styles.iconOnlyBtnCompact}
                 title="More options"
               >
                 <MoreHorizontal size={18} />
@@ -1804,6 +1958,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                       <button
                         key={panel}
                         type="button"
+                        data-tour={`tab-${panel}`}
                         onClick={() => handleDesktopTabClick(panel)}
                         aria-pressed={active}
                         style={{ ...styles.railBtn, ...(active ? styles.railBtnActive : {}) }}
@@ -1822,6 +1977,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                       <button
                         key={panel}
                         type="button"
+                        data-tour={`tab-${panel}`}
                         onClick={() => handleDesktopTabClick(panel)}
                         aria-pressed={active}
                         style={{ ...styles.railBtn, ...(active ? styles.railBtnActive : {}) }}
@@ -1931,6 +2087,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
             ) : (
               <div
                 data-testid="studio-canvas-stage"
+                data-tour="canvas-stage"
                 style={{
                   ...styles.canvasWrapper,
                   paddingBottom: !isDesktop && mobileSheetOpen ? '44vh' : 0,
@@ -2020,6 +2177,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                   <button
                     key={panel}
                     type="button"
+                    data-tour={`tab-${panel}`}
                     onClick={() => handleMobileTabClick(panel)}
                     aria-pressed={active}
                     style={{
@@ -2235,6 +2393,14 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                   </button>
                 )}
                 <a
+                  href={`https://wa.me/?text=${encodeURIComponent(`Festival poster ready: ${exportPreview.filename}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={styles.modalWhatsAppLink}
+                >
+                  <MessageCircle size={14} /> WhatsApp
+                </a>
+                <a
                   href={exportPreview.objectUrl}
                   download={exportPreview.filename}
                   style={styles.modalPrimaryLink}
@@ -2307,6 +2473,14 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
             onError={handleSingleExportError}
           />
         )}
+        {/* ---- INTERACTIVE ADMIN USER TOUR ---- */}
+        <PosterStudioTour
+          isOpen={isTourOpen}
+          isDesktop={isDesktop}
+          onPrepareStep={handlePrepareTourStep}
+          onComplete={handleCompleteTour}
+          onSkip={handleSkipTour}
+        />
       </div>
     </ErrorBoundary>
   );
@@ -2365,6 +2539,12 @@ const styles: Record<string, React.CSSProperties> = {
     display: 'flex',
     alignItems: 'center',
     gap: 6,
+    flexShrink: 0,
+  },
+  topbarRightMobile: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 3,
     flexShrink: 0,
   },
   divider: {
@@ -2427,6 +2607,20 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
     touchAction: 'manipulation',
   },
+  iconOnlyBtnCompact: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 34,
+    minHeight: 40,
+    padding: 0,
+    borderRadius: 8,
+    border: '1px solid transparent',
+    backgroundColor: 'transparent',
+    color: '#334155',
+    cursor: 'pointer',
+    touchAction: 'manipulation',
+  },
   sizeBtn: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -2481,6 +2675,22 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
     touchAction: 'manipulation',
   },
+  saveBtnCompact: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 36,
+    minHeight: 38,
+    padding: '0 8px',
+    borderRadius: 8,
+    border: '1px solid #CBD5E1',
+    backgroundColor: '#FFFFFF',
+    color: '#0F172A',
+    fontSize: 12,
+    fontWeight: 700,
+    cursor: 'pointer',
+    touchAction: 'manipulation',
+  },
   exportPrimaryBtn: {
     display: 'inline-flex',
     alignItems: 'center',
@@ -2496,6 +2706,40 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     cursor: 'pointer',
     whiteSpace: 'nowrap',
+    touchAction: 'manipulation',
+  },
+  exportPrimaryBtnCompact: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: 38,
+    padding: '0 9px',
+    borderRadius: 8,
+    border: 'none',
+    backgroundColor: '#4F46E5',
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: 700,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+    touchAction: 'manipulation',
+  },
+  modalWhatsAppLink: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 40,
+    padding: '0 14px',
+    borderRadius: 8,
+    border: '1px solid #BBF7D0',
+    backgroundColor: '#F0FDF4',
+    color: '#15803D',
+    fontSize: 13,
+    fontWeight: 700,
+    textDecoration: 'none',
+    cursor: 'pointer',
     touchAction: 'manipulation',
   },
   saveStatus: {

@@ -150,7 +150,7 @@ export default function MinimalLayerInspector({
   const detectedScript = detectScript(resolvedText || layer.text || '');
 
   return (
-    <div style={{ ...styles.root, padding: compact ? '10px 12px 18px' : '12px 14px 24px' }}>
+    <div data-tour="layer-inspector" style={{ ...styles.root, padding: compact ? '10px 12px 18px' : '12px 14px 24px' }}>
       {/* Header strip */}
       <div style={styles.layerBar}>
         <div style={{ minWidth: 0, flex: 1 }}>

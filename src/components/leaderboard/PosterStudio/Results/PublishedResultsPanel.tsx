@@ -343,7 +343,7 @@ export default function PublishedResultsPanel({ festivalId, tenantId }: Publishe
       </div>
 
       {/* Multi-Frame Quick Actions */}
-      <div style={styles.batchActionsBar}>
+      <div data-tour="results-batch-actions" style={styles.batchActionsBar}>
         <button onClick={handleLoadSixFrames} style={styles.loadBatchBtn}>
           ⚡ Load {Math.min(6, Math.max(1, pendingGroups.length))} Pending Frames
         </button>
