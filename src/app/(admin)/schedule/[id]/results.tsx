@@ -1218,7 +1218,7 @@ export default function ResultsPage() {
         {published && forceRepublishConfirmed && (
           <View className="bg-core-danger-soft-red-50 border border-core-danger-soft-red-200 p-2 rounded-xl mb-2 flex-row items-center justify-center">
             <Text className="font-poppins-bold text-[11px] text-core-danger-red-600 text-center">
-              Republishing unlocked. Click Confirm &amp; Send to Tally or Publish Now to save updates.
+              Republishing unlocked. Click Save to Tally or Publish Now to save updates.
             </Text>
           </View>
         )}
@@ -1241,6 +1241,7 @@ export default function ResultsPage() {
 
           <TouchableOpacity
             accessibilityRole="button"
+            accessibilityLabel="Save to Tally"
             testID="confirm-send-to-tally-btn"
             onPress={() => { void handlePublish('tally'); }}
             disabled={saving || ((mode === 'direct' && !directEntryEnabled) || (mode === 'marks' && !judgePortalEnabled)) || (!hasAtLeastOneResult && !((mode === 'direct' || mode === 'marks') && registrations.length > 0))}
@@ -1253,7 +1254,7 @@ export default function ResultsPage() {
               <>
                 <Send size={15} color="#FFFFFF" />
                 <Text className="font-poppins-bold text-sm text-white">
-                  Confirm &amp; Send to Tally Area
+                  Save to Tally
                 </Text>
               </>
             )}
@@ -1372,7 +1373,7 @@ export default function ResultsPage() {
                 className={`flex-1 h-11 rounded-xl items-center justify-center ${saving ? 'bg-slate-400' : 'bg-amber-700'}`}
               >
                 <Text className="font-poppins-bold text-white">
-                  {pendingTargetStage === 'tally' ? 'Confirm & Send to Tally' : 'Confirm & Publish Live'}
+                  {pendingTargetStage === 'tally' ? 'Save to Tally' : 'Confirm & Publish Live'}
                 </Text>
               </TouchableOpacity>
             </View>

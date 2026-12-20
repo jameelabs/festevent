@@ -120,6 +120,22 @@ export interface PublicBaselineTeam {
   result_count?: number;
 }
 
+export interface FestivalTeamOption {
+  id?: string | null;
+  name: string;
+}
+
+export interface PublishedTeamStandingRow {
+  rank: number;
+  organisation_id: string | null;
+  organisation_name: string;
+  total_points: number;
+  first_count: number;
+  second_count: number;
+  third_count: number;
+  result_count: number;
+}
+
 export interface ProjectedTeamRow {
   organisation_id: string | null;
   organisation_name: string;
@@ -494,6 +510,7 @@ function roundPoints(value: number): number {
 export function computeProjectedTeamStandings(
   baselineTeams: PublicBaselineTeam[],
   programs: StagedProgramResult[],
+  allFestivalTeams?: FestivalTeamOption[],
 ): ProjectedScoreboardResult {
   const activePrograms = programs.filter((p) => p.workflow_stage === 'active_tally');
 
@@ -608,7 +625,30 @@ export function computeProjectedTeamStandings(
     }
   }
 
-  // 3. Rank projected standings
+  // 2b. Ensure every registered festival team appears in the Active Tally standings (even at 0 marks)
+  for (const team of allFestivalTeams ?? []) {
+    const teamName = String(team?.name ?? '').trim();
+    if (!teamName) continue;
+    const teamId = team?.id ? String(team.id) : null;
+    const existingKey = (teamId && idToKey.get(teamId)) || teamName.toLowerCase();
+    if (!byKey.has(existingKey)) {
+      byKey.set(existingKey, {
+        organisation_id: teamId,
+        organisation_name: teamName,
+        current_points: 0,
+        current_rank: null,
+        added_points: 0,
+        programIds: new Set<string>(),
+        first_count: 0,
+        second_count: 0,
+        third_count: 0,
+        contributions: [],
+      });
+      if (teamId) idToKey.set(teamId, existingKey);
+    }
+  }
+
+  // 3. Rank projected standings (strictly descending: highest total marks to lowest)
   const sorted = Array.from(byKey.values()).sort((a, b) => {
     const aProj = roundPoints(a.current_points + a.added_points);
     const bProj = roundPoints(b.current_points + b.added_points);
@@ -1125,3 +1165,238 @@ export function buildReconciliationCsv(
 
   return lines.join('\r\n');
 }
+
+/**
+ * Computes the ranked overall team standings (highest to lowest total marks)
+ * for all published tallied results, ensuring every festival team is represented.
+ */
+export function computePublishedTeamStandings(
+  baselineTeams: PublicBaselineTeam[],
+  publishedPrograms: StagedProgramResult[],
+  allFestivalTeams?: FestivalTeamOption[],
+): PublishedTeamStandingRow[] {
+  const byKey = new Map<
+    string,
+    {
+      organisation_id: string | null;
+      organisation_name: string;
+      total_points: number;
+      first_count: number;
+      second_count: number;
+      third_count: number;
+      result_count: number;
+    }
+  >();
+  const idToKey = new Map<string, string>();
+
+  const hasBaselinePoints = (baselineTeams ?? []).some(
+    (t) => sanitizeNumber(t.total_points, 0) > 0 || sanitizeNumber(t.result_count, 0) > 0,
+  );
+
+  for (const t of baselineTeams ?? []) {
+    const name = String(t?.organisation_name ?? '').trim();
+    if (!name) continue;
+    const orgId = t.organisation_id ? String(t.organisation_id) : null;
+    const key = name.toLowerCase();
+    byKey.set(key, {
+      organisation_id: orgId,
+      organisation_name: name,
+      total_points: roundPoints(Math.max(0, sanitizeNumber(t.total_points, 0))),
+      first_count: Math.max(0, Math.floor(sanitizeNumber(t.first_place_count, 0))),
+      second_count: Math.max(0, Math.floor(sanitizeNumber(t.second_place_count, 0))),
+      third_count: Math.max(0, Math.floor(sanitizeNumber(t.third_place_count, 0))),
+      result_count: Math.max(0, Math.floor(sanitizeNumber(t.result_count, 0))),
+    });
+    if (orgId) idToKey.set(orgId, key);
+  }
+
+  // Include published programs not already aggregated in D1 baseline (e.g. manual-only published programs or empty baseline)
+  const publishedOnly = (publishedPrograms ?? []).filter((p) => p.workflow_stage === 'published');
+  for (const program of publishedOnly) {
+    if (hasBaselinePoints && program.item_id) continue;
+    for (const entry of program.entries_json ?? []) {
+      const orgName = String(entry.organisation_name ?? '').trim() || 'Unassigned Team';
+      const orgId = entry.organisation_id ? String(entry.organisation_id) : null;
+      const key = (orgId && idToKey.get(orgId)) || orgName.toLowerCase();
+      let bucket = byKey.get(key);
+      if (!bucket) {
+        bucket = {
+          organisation_id: orgId,
+          organisation_name: orgName,
+          total_points: 0,
+          first_count: 0,
+          second_count: 0,
+          third_count: 0,
+          result_count: 0,
+        };
+        byKey.set(key, bucket);
+        if (orgId) idToKey.set(orgId, key);
+      }
+      bucket.total_points = roundPoints(bucket.total_points + Math.max(0, sanitizeNumber(entry.points, 0)));
+      bucket.result_count += 1;
+      if (entry.rank === 1) bucket.first_count += 1;
+      else if (entry.rank === 2) bucket.second_count += 1;
+      else if (entry.rank === 3) bucket.third_count += 1;
+    }
+  }
+
+  // Include any remaining registered festival teams with 0 marks
+  for (const team of allFestivalTeams ?? []) {
+    const name = String(team?.name ?? '').trim();
+    if (!name) continue;
+    const orgId = team?.id ? String(team.id) : null;
+    const key = (orgId && idToKey.get(orgId)) || name.toLowerCase();
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        organisation_id: orgId,
+        organisation_name: name,
+        total_points: 0,
+        first_count: 0,
+        second_count: 0,
+        third_count: 0,
+        result_count: 0,
+      });
+      if (orgId) idToKey.set(orgId, key);
+    }
+  }
+
+  const sorted = Array.from(byKey.values()).sort((a, b) => {
+    if (b.total_points !== a.total_points) return b.total_points - a.total_points;
+    if (b.first_count !== a.first_count) return b.first_count - a.first_count;
+    if (b.second_count !== a.second_count) return b.second_count - a.second_count;
+    if (b.third_count !== a.third_count) return b.third_count - a.third_count;
+    return a.organisation_name.localeCompare(b.organisation_name);
+  });
+
+  const ranked: PublishedTeamStandingRow[] = [];
+  let prevPts: number | null = null;
+  let rank = 0;
+  for (let i = 0; i < sorted.length; i++) {
+    const item = sorted[i];
+    if (prevPts === null || item.total_points !== prevPts) {
+      rank = i + 1;
+      prevPts = item.total_points;
+    }
+    ranked.push({
+      rank,
+      organisation_id: item.organisation_id,
+      organisation_name: item.organisation_name,
+      total_points: item.total_points,
+      first_count: item.first_count,
+      second_count: item.second_count,
+      third_count: item.third_count,
+      result_count: item.result_count,
+    });
+  }
+  return ranked;
+}
+
+/**
+ * Builds an Excel-friendly (UTF-8 BOM) CSV of published tallied results
+ * containing:
+ * 1) Overall Team Standings strictly sorted highest to lowest total marks, and
+ * 2) Published Program Results with winners ordered strictly by rank (#1, #2, #3...).
+ */
+export function buildPublishedTalliedResultsCsv(input: {
+  festivalName?: string;
+  publishedPrograms: StagedProgramResult[];
+  teamStandings: PublishedTeamStandingRow[];
+  exportedAt?: string;
+}): string {
+  const lines: string[] = [];
+  const exportedAt = input.exportedAt || new Date().toISOString();
+  const orderedPrograms = [...(input.publishedPrograms ?? [])]
+    .filter((p) => p.workflow_stage === 'published')
+    .sort((a, b) => {
+      const catCmp = (a.category_name || '').localeCompare(b.category_name || '');
+      if (catCmp !== 0) return catCmp;
+      const codeCmp = (a.item_code || '').localeCompare(b.item_code || '', undefined, { numeric: true });
+      if (codeCmp !== 0) return codeCmp;
+      return (a.item_name || '').localeCompare(b.item_name || '');
+    });
+
+  lines.push(['REPORT', 'PUBLISHED TALLIED RESULTS (RANKED ORDER)'].map(escapeCsvCell).join(','));
+  if (input.festivalName) {
+    lines.push(['Festival', input.festivalName].map(escapeCsvCell).join(','));
+  }
+  lines.push(['Exported At', exportedAt].map(escapeCsvCell).join(','));
+  lines.push(['Published Programs', orderedPrograms.length].map(escapeCsvCell).join(','));
+  lines.push(['Total Teams', input.teamStandings.length].map(escapeCsvCell).join(','));
+  lines.push('');
+
+  lines.push(['SECTION', 'OVERALL TEAM STANDINGS (HIGHEST TO LOWEST)'].map(escapeCsvCell).join(','));
+  lines.push(
+    ['Rank', 'Team / Unit', 'Total Marks / Points', '1st Places', '2nd Places', '3rd Places', 'Published Entries']
+      .map(escapeCsvCell)
+      .join(','),
+  );
+  for (const team of input.teamStandings) {
+    lines.push(
+      [
+        team.rank,
+        team.organisation_name,
+        team.total_points,
+        team.first_count,
+        team.second_count,
+        team.third_count,
+        team.result_count,
+      ]
+        .map(escapeCsvCell)
+        .join(','),
+    );
+  }
+
+  lines.push('');
+  lines.push(['SECTION', 'PUBLISHED PROGRAM RESULTS (RANKED ORDER)'].map(escapeCsvCell).join(','));
+  lines.push(
+    [
+      'Program #',
+      'Program Code',
+      'Program Name',
+      'Category',
+      'Rank',
+      'Participant',
+      'Chest No',
+      'Team / Unit',
+      'Grade',
+      'Points',
+    ]
+      .map(escapeCsvCell)
+      .join(','),
+  );
+
+  for (let i = 0; i < orderedPrograms.length; i++) {
+    const program = orderedPrograms[i];
+    const sortedEntries = normalizeWinnerEntries(program.entries_json);
+    if (sortedEntries.length === 0) {
+      lines.push(
+        [i + 1, program.item_code, program.item_name, program.category_name, '-', '', '', '', '', 0]
+          .map(escapeCsvCell)
+          .join(','),
+      );
+      continue;
+    }
+    for (const entry of sortedEntries) {
+      lines.push(
+        [
+          i + 1,
+          program.item_code,
+          program.item_name,
+          program.category_name,
+          entry.rank > 0 ? entry.rank : '-',
+          entry.participant_name,
+          entry.chest_number || '',
+          entry.organisation_name,
+          entry.grade || '-',
+          entry.points,
+        ]
+          .map(escapeCsvCell)
+          .join(','),
+      );
+    }
+  }
+
+  // Prefix UTF-8 BOM so Microsoft Excel / Google Sheets preserve Unicode/Malayalam text cleanly
+  return `\uFEFF${lines.join('\r\n')}`;
+}
+

@@ -411,10 +411,19 @@ storageRoutes.post('/presign', async (c) => {
   return c.json(result.payload, result.status);
 });
 
-storageRoutes.put('/object/*', async (c) => {
+function safeDecodeStorageKey(pathname: string, prefix: string): string {
+  const sliced = pathname.startsWith(prefix) ? pathname.slice(prefix.length) : '';
+  try {
+    return decodeURIComponent(sliced);
+  } catch {
+    return '';
+  }
+}
+
+async function handleObjectUpload(c: any) {
   const prefix = '/api/storage/object/';
   const url = new URL(c.req.url);
-  const rawKey = decodeURIComponent(url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) : '');
+  const rawKey = safeDecodeStorageKey(url.pathname, prefix);
   const objectKey = normalizeStorageKey(rawKey);
   if (!objectKey) return c.json({ error: 'Invalid or missing object key' }, 400);
 
@@ -520,12 +529,15 @@ storageRoutes.put('/object/*', async (c) => {
     },
     200,
   );
-});
+}
+
+storageRoutes.put('/object/*', handleObjectUpload);
+storageRoutes.post('/object/*', handleObjectUpload);
 
 storageRoutes.get('/object/*', async (c) => {
   const prefix = '/api/storage/object/';
   const path = new URL(c.req.url).pathname;
-  const rawKey = decodeURIComponent(path.startsWith(prefix) ? path.slice(prefix.length) : '');
+  const rawKey = safeDecodeStorageKey(path, prefix);
   const objectKey = normalizeStorageKey(rawKey);
   if (!objectKey) return c.json({ error: 'Invalid or missing object key' }, 400);
 
@@ -621,7 +633,7 @@ storageRoutes.delete('/object/*', async (c) => {
   }
   const prefix = '/api/storage/object/';
   const path = new URL(c.req.url).pathname;
-  const rawKey = decodeURIComponent(path.startsWith(prefix) ? path.slice(prefix.length) : '');
+  const rawKey = safeDecodeStorageKey(path, prefix);
   const objectKey = normalizeStorageKey(rawKey);
   if (!objectKey) return c.json({ error: 'Invalid or missing object key' }, 400);
   if (!(await canManageObject(c.env, c.get('user'), objectKey))) {

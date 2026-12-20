@@ -866,8 +866,11 @@ export async function handlePublishResultsClosingJudgeCodes(
 
   const targetStage = String(params.p_target_stage ?? 'public').trim().toLowerCase() === 'tally' ? 'tally' : 'public';
   const makePublic = targetStage === 'public';
+  const publishedFlag = makePublic ? 1 : 0;
   const publicVisibleFlag = makePublic ? 1 : 0;
   const resultStatusValue = makePublic ? 'published' : 'draft';
+  const publishedAtValue = makePublic ? now : null;
+  const publishedByValue = makePublic ? actor.id : null;
 
   for (const row of rowsToPersist) {
     const existing = await db
@@ -897,7 +900,7 @@ export async function handlePublishResultsClosingJudgeCodes(
                rank = ?,
                grade = ?,
                points_awarded = ?,
-               published = 1,
+               published = ?,
                published_at = ?,
                published_by = ?,
                result_status = ?,
@@ -913,8 +916,9 @@ export async function handlePublishResultsClosingJudgeCodes(
           row.rank,
           row.grade,
           row.points_awarded,
-          now,
-          actor.id,
+          publishedFlag,
+          publishedAtValue,
+          publishedByValue,
           resultStatusValue,
           publicVisibleFlag,
           row.points_config_version,
@@ -931,7 +935,7 @@ export async function handlePublishResultsClosingJudgeCodes(
              total_score, rank, grade, points_awarded,
              published, published_at, published_by, result_status, public_visible,
              points_config_version, points_calculation, audit_log, created_at, updated_at
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           generateUuid(),
@@ -944,8 +948,9 @@ export async function handlePublishResultsClosingJudgeCodes(
           row.rank,
           row.grade,
           row.points_awarded,
-          now,
-          actor.id,
+          publishedFlag,
+          publishedAtValue,
+          publishedByValue,
           resultStatusValue,
           publicVisibleFlag,
           row.points_config_version,

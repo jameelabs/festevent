@@ -490,7 +490,7 @@ export function PaperResultEntryModal({
             <View className="mb-2.5 rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2">
               <Text className="font-poppins text-[11px] text-slate-700">
                 <Text className="font-poppins-bold text-slate-900">Recommended: </Text>
-                Click <Text className="font-poppins-bold text-blue-700">Save to Tally Area</Text> to store this program privately and see live team point changes before publishing to the public.
+                Click <Text className="font-poppins-bold text-blue-700">Save to Tally</Text> to send this program to the Tally Area and preview live team points before publishing to the public.
               </Text>
             </View>
           )}
@@ -504,7 +504,7 @@ export function PaperResultEntryModal({
                   onPress={() => void handleSave(false)}
                   disabled={saving || filledCount === 0}
                   accessibilityRole="button"
-                  accessibilityLabel="Save results to Tally Area"
+                  accessibilityLabel="Save to Tally"
                   testID="save-to-tally-area-btn"
                   className={`h-9 flex-row items-center gap-1.5 rounded-lg px-4 ${
                     saving || filledCount === 0 ? 'bg-button-primary/40' : 'bg-button-primary'
@@ -512,7 +512,7 @@ export function PaperResultEntryModal({
                 >
                   <FileText size={14} color={ui.colors.buttonForeground} />
                   <Text className="font-poppins-bold text-xs text-button-foreground">
-                    {saving ? 'Saving…' : 'Save to Tally Area'}
+                    {saving ? 'Saving…' : 'Save to Tally'}
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity

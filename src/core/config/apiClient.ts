@@ -1,6 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { isAuthRejectedError, isSessionAccessTokenExpired } from '../utils/sessionUtils';
+import {
+  buildStorageUploadAttempts,
+  executeResilientStorageUpload,
+  materializeUploadPayload,
+} from '../../providers/storage/uploadResilience';
 
 const SESSION_STORAGE_KEY = 'festevent_auth_session_v1';
 
@@ -914,15 +919,31 @@ export const apiClient = {
           try {
             const key = normalize(path);
             const encoded = key.split('/').map(encodeURIComponent).join('/');
-            const res = await apiFetch<any>(`/api/storage/object/${encoded}`, {
-              method: 'PUT',
-              headers: {
-                'Content-Type': options?.contentType || 'application/octet-stream',
-                ...(options?.upsert === false ? { 'If-None-Match': '*' } : {}),
-              },
-              body: file as any,
-              signal: options?.signal,
+            const payloadBytes = await materializeUploadPayload(file);
+            const windowOrigin =
+              Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin
+                ? window.location.origin
+                : null;
+            const attempts = buildStorageUploadAttempts({
+              primaryBaseUrl: base,
+              encodedKey: encoded,
+              windowOrigin,
             });
+            const headers: Record<string, string> = {
+              'Content-Type': options?.contentType || 'application/octet-stream',
+              ...(options?.upsert === false ? { 'If-None-Match': '*' } : {}),
+            };
+            const res = await executeResilientStorageUpload(
+              attempts,
+              (attempt) =>
+                apiFetch<any>(attempt.url, {
+                  method: attempt.method,
+                  headers,
+                  body: payloadBytes as any,
+                  signal: options?.signal,
+                }),
+              options?.signal,
+            );
             if (!res.ok) {
               return {
                 data: null,

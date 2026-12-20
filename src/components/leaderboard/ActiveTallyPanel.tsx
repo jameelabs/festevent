@@ -36,12 +36,14 @@ interface ActiveTallyPanelProps {
   tally: ActiveTallyComputation;
   projected: ProjectedScoreboardResult;
   baselineTeams: PublicBaselineTeam[];
+  publishedCount?: number;
   busyId: string | null;
   publishing: boolean;
   onReturnToWaiting: (program: StagedProgramResult) => void;
   onPublishPrograms: (programs: StagedProgramResult[]) => void;
   onEditProgram: (program: StagedProgramResult) => void;
   onExportCsv: () => void;
+  onDownloadPublished?: () => void;
   onReturnAllToWaiting: () => void;
 }
 
@@ -50,12 +52,14 @@ export function ActiveTallyPanel({
   tally,
   projected,
   baselineTeams,
+  publishedCount = 0,
   busyId,
   publishing,
   onReturnToWaiting,
   onPublishPrograms,
   onEditProgram,
   onExportCsv,
+  onDownloadPublished,
   onReturnAllToWaiting,
 }: ActiveTallyPanelProps) {
   const { width } = useWindowDimensions();
@@ -90,30 +94,46 @@ export function ActiveTallyPanel({
           </Text>
         </View>
 
-        {activePrograms.length > 0 && (
+        {(activePrograms.length > 0 || (onDownloadPublished && (publishedCount > 0 || baselineTeams.length > 0))) && (
           <View style={styles.headerActions}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={`Publish All ${activePrograms.length} Tallied Programs to Public`}
-              disabled={publishing || busyId !== null}
-              onPress={() => {
-                setConfirmClearAll(false);
-                setConfirmPublishTargets(activePrograms);
-              }}
-              style={[styles.publishAllBtn, (publishing || busyId !== null) && styles.disabledBtn]}
-              testID="publish-all-tally-btn"
-            >
-              {publishing ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <>
-                  <Globe size={15} color="#FFFFFF" />
-                  <Text style={styles.publishAllBtnText}>
-                    Publish All to Public ({activePrograms.length})
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
+            {onDownloadPublished && (publishedCount > 0 || baselineTeams.length > 0) && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Download Published Results CSV in Ranked Order"
+                onPress={onDownloadPublished}
+                style={styles.downloadPublishedBtn}
+                testID="download-published-results-top-btn"
+              >
+                <Download size={14} color="#065F46" />
+                <Text style={styles.downloadPublishedBtnText}>
+                  Download Published
+                </Text>
+              </TouchableOpacity>
+            )}
+            {activePrograms.length > 0 && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Publish All ${activePrograms.length} Tallied Programs to Public`}
+                disabled={publishing || busyId !== null}
+                onPress={() => {
+                  setConfirmClearAll(false);
+                  setConfirmPublishTargets(activePrograms);
+                }}
+                style={[styles.publishAllBtn, (publishing || busyId !== null) && styles.disabledBtn]}
+                testID="publish-all-tally-btn"
+              >
+                {publishing ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <>
+                    <Globe size={15} color="#FFFFFF" />
+                    <Text style={styles.publishAllBtnText}>
+                      Publish All to Public ({activePrograms.length})
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            )}
           </View>
         )}
       </View>
@@ -170,24 +190,31 @@ export function ActiveTallyPanel({
         </View>
       )}
 
-      {/* Live Dynamic Team Scoreboard (Focal Anchor) */}
+      {/* Active Tally Top Widget: All Teams & Total Marks Sorted Highest → Lowest */}
       <View style={styles.scoreboardCard} testID="active-tally-unit-standings">
         <View style={styles.scoreboardHeader}>
-          <Text style={styles.scoreboardTitle}>Team Points Preview</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <Text style={styles.scoreboardTitle}>
+              All Teams Standings ({projected.rows.length})
+            </Text>
+            <View style={styles.sortOrderBadge}>
+              <Text style={styles.sortOrderBadgeText}>Highest → Lowest</Text>
+            </View>
+          </View>
           <Text style={styles.scoreboardMeta}>
             Public: {projected.total_current_points} pts
             {projected.total_added_points > 0
-              ? `  ·  Added: +${projected.total_added_points} pts  ·  New Total: ${projected.total_projected_points} pts`
-              : '  ·  No new programs added yet'}
+              ? `  ·  Added: +${projected.total_added_points} pts  ·  Total: ${projected.total_projected_points} pts`
+              : '  ·  Updates live as you add programs'}
           </Text>
         </View>
 
         {projected.rows.length === 0 ? (
           <View style={styles.emptyBoard}>
             <Trophy size={22} color="#94A3B8" />
-            <Text style={styles.emptyBoardTitle}>No team points yet</Text>
+            <Text style={styles.emptyBoardTitle}>No teams or points yet</Text>
             <Text style={styles.emptyBoardSub}>
-              Click &ldquo;+ Add to Tally&rdquo; on any uploaded program on the left to watch team scores calculate live here.
+              Click &ldquo;+ Add to Tally&rdquo; on any uploaded program on the left to watch all team marks calculate and sort live here.
             </Text>
           </View>
         ) : (
@@ -197,13 +224,13 @@ export function ActiveTallyPanel({
                 <Text style={[styles.th, { width: colRankW }]}>Rank</Text>
                 <Text style={[styles.th, { flex: 1 }]}>Team</Text>
                 <Text style={[styles.th, styles.tabularNum, { width: colCurrW, textAlign: 'right' }]}>
-                  Current
+                  Published
                 </Text>
                 <Text style={[styles.th, styles.tabularNum, { width: colAddW, textAlign: 'right' }]}>
-                  Added
+                  In Tally
                 </Text>
                 <Text style={[styles.th, styles.tabularNum, { width: colTotalW, textAlign: 'right' }]}>
-                  New Total
+                  Total Marks
                 </Text>
               </View>
             )}
@@ -685,8 +712,25 @@ const styles = StyleSheet.create({
   },
   headerActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
+  },
+  downloadPublishedBtn: {
+    height: 40,
+    paddingHorizontal: 13,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    backgroundColor: '#ECFDF5',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  downloadPublishedBtnText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12.5,
+    color: '#065F46',
   },
   publishAllBtn: {
     height: 40,
@@ -806,6 +850,19 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit_700Bold',
     fontSize: 14,
     color: '#1E2433',
+  },
+  sortOrderBadge: {
+    backgroundColor: '#EEF2FF',
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    borderRadius: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  sortOrderBadgeText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 10.5,
+    color: '#4338CA',
   },
   scoreboardMeta: {
     fontFamily: 'Outfit_400Regular',

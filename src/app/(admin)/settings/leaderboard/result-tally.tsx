@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Download,
   Edit3,
   FolderOpen,
   Globe,
@@ -35,9 +36,11 @@ import { useFestival } from '@/core/hooks/useFestival';
 import { useResultVisibility } from '@/core/hooks/useResultVisibility';
 import { useAuthStore } from '@/core/store/authStore';
 import {
+  buildPublishedTalliedResultsCsv,
   buildReconciliationCsv,
   computeActiveTally,
   computeProjectedTeamStandings,
+  computePublishedTeamStandings,
   filterStagedPrograms,
   type PublicBaselineTeam,
   type StagedProgramDraft,
@@ -216,8 +219,13 @@ export default function ResultTallyAndPublishScreen() {
   const activeTally = useMemo(() => computeActiveTally(allPrograms), [allPrograms]);
 
   const projectedScoreboard = useMemo(
-    () => computeProjectedTeamStandings(baselineTeams, allPrograms),
-    [baselineTeams, allPrograms],
+    () => computeProjectedTeamStandings(baselineTeams, allPrograms, orgsQuery.data ?? []),
+    [baselineTeams, allPrograms, orgsQuery.data],
+  );
+
+  const publishedTeamStandings = useMemo(
+    () => computePublishedTeamStandings(baselineTeams, publishedProgramsAll, orgsQuery.data ?? []),
+    [baselineTeams, publishedProgramsAll, orgsQuery.data],
   );
 
   const existingItemNames = useMemo(
@@ -436,7 +444,7 @@ export default function ResultTallyAndPublishScreen() {
     if (activePrograms.length === 0) return;
     const csv = buildReconciliationCsv(activePrograms, activeTally.unitStandings);
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
@@ -448,6 +456,36 @@ export default function ResultTallyAndPublishScreen() {
       setFeedbackBanner({
         tone: 'success',
         message: `Downloaded tally sheet for ${activePrograms.length} programs.`,
+      });
+    }
+  };
+
+  const handleDownloadPublishedResults = () => {
+    if (publishedProgramsAll.length === 0 && publishedTeamStandings.length === 0) {
+      setFeedbackBanner({
+        tone: 'error',
+        message: 'No published tallied results are available to download yet.',
+      });
+      return;
+    }
+    const csv = buildPublishedTalliedResultsCsv({
+      festivalName: activeFestival?.name || 'Festival Results',
+      publishedPrograms: publishedProgramsAll,
+      teamStandings: publishedTeamStandings,
+    });
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `published-tallied-results-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setFeedbackBanner({
+        tone: 'success',
+        message: `Downloaded ranked published results (${publishedTeamStandings.length} ${publishedTeamStandings.length === 1 ? 'team' : 'teams'}, ${publishedProgramsAll.length} published ${publishedProgramsAll.length === 1 ? 'program' : 'programs'}).`,
       });
     }
   };
@@ -516,6 +554,28 @@ export default function ResultTallyAndPublishScreen() {
           </Text>
         </TouchableOpacity>
       </View>
+
+      {/* Download Published Tallied Results Bar (visible in Published tab) */}
+      {leftTab === 'published' && (publishedProgramsAll.length > 0 || baselineTeams.length > 0) && (
+        <View style={styles.publishedDownloadBar}>
+          <View style={{ flex: 1, minWidth: 160 }}>
+            <Text style={styles.publishedDownloadTitle}>Save Ranked Published Results</Text>
+            <Text style={styles.publishedDownloadSub}>
+              Includes all teams sorted highest → lowest and every published program winner in rank order.
+            </Text>
+          </View>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Download Published Tallied Results"
+            onPress={handleDownloadPublishedResults}
+            style={styles.publishedDownloadBtn}
+            testID="download-published-results-btn"
+          >
+            <Download size={14} color="#FFFFFF" />
+            <Text style={styles.publishedDownloadBtnText}>Download Published Results</Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Search Bar */}
       <View style={styles.searchBox}>
@@ -596,7 +656,7 @@ export default function ResultTallyAndPublishScreen() {
           </Text>
           <Text style={styles.emptySub}>
             {leftTab === 'waiting' && waitingProgramsAll.length === 0
-              ? 'Save results from Programs using "Save to Tally Area" and they will automatically appear right here.'
+              ? 'Save results from Programs or Result Entry using "Save to Tally" and they will automatically appear right here.'
               : leftTab === 'published' && publishedProgramsAll.length === 0
                 ? 'Once you add programs to the tally and click "Publish to Public", they will appear here.'
                 : 'Clear your search or switch category to view all programs.'}
@@ -976,12 +1036,14 @@ export default function ResultTallyAndPublishScreen() {
               tally={activeTally}
               projected={projectedScoreboard}
               baselineTeams={baselineTeams}
+              publishedCount={publishedProgramsAll.length}
               busyId={busyId}
               publishing={publishing}
               onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
               onPublishPrograms={(list) => void handlePublishPrograms(list)}
               onEditProgram={(p) => openModal('single', p)}
               onExportCsv={handleExportTallyCsv}
+              onDownloadPublished={handleDownloadPublishedResults}
               onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
             />
           </View>
@@ -994,12 +1056,14 @@ export default function ResultTallyAndPublishScreen() {
           tally={activeTally}
           projected={projectedScoreboard}
           baselineTeams={baselineTeams}
+          publishedCount={publishedProgramsAll.length}
           busyId={busyId}
           publishing={publishing}
           onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
           onPublishPrograms={(list) => void handlePublishPrograms(list)}
           onEditProgram={(p) => openModal('single', p)}
           onExportCsv={handleExportTallyCsv}
+          onDownloadPublished={handleDownloadPublishedResults}
           onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
         />
       )}
@@ -1255,6 +1319,45 @@ const styles = StyleSheet.create({
     color: '#475569',
   },
   tabTextActive: {
+    color: '#FFFFFF',
+  },
+  publishedDownloadBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  publishedDownloadTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: '#065F46',
+  },
+  publishedDownloadSub: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 11.5,
+    color: '#047857',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  publishedDownloadBtn: {
+    height: 36,
+    paddingHorizontal: 13,
+    borderRadius: 9,
+    backgroundColor: '#00854D',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  publishedDownloadBtnText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
     color: '#FFFFFF',
   },
   searchBox: {

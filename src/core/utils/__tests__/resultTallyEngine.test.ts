@@ -4,9 +4,11 @@ import {
   SAMPLE_BULK_CSV,
   auditStagedProgram,
   buildPublishConfirmationSummary,
+  buildPublishedTalliedResultsCsv,
   buildReconciliationCsv,
   computeActiveTally,
   computeProjectedTeamStandings,
+  computePublishedTeamStandings,
   filterStagedPrograms,
   groupFestivalResultsIntoDrafts,
   normalizeWinnerEntries,
@@ -375,4 +377,89 @@ test('buildPublishConfirmationSummary explains single and bulk publishing in pla
   assert.ok(singleSummary.includes('#1'));
   assert.ok(singleSummary.includes('29 pts'));
 });
+
+test('computeProjectedTeamStandings includes all festival teams (even 0-point teams) sorted descending highest to lowest', () => {
+  const baseline: PublicBaselineTeam[] = [
+    { organisation_id: 'org-1', organisation_name: 'Isfahan', total_points: 15, first_place_count: 1 },
+  ];
+  const allFestivalTeams = [
+    { id: 'org-1', name: 'Isfahan' },
+    { id: 'org-2', name: 'Tibreez' },
+    { id: 'org-3', name: 'Cordoba' },
+    { id: 'org-4', name: 'Baghdad' },
+  ];
+  const activeProg = makeProgram({
+    id: 'p-1',
+    workflow_stage: 'active_tally',
+    entries_json: [
+      { id: 'e1', rank: 1, participant_name: 'Sinan', organisation_id: 'org-2', organisation_name: 'Tibreez', grade: 'A+', points: 25 },
+    ],
+  });
+
+  const projected = computeProjectedTeamStandings(baseline, [activeProg], allFestivalTeams);
+  assert.equal(projected.rows.length, 4);
+  assert.deepEqual(
+    projected.rows.map((r) => [r.organisation_name, r.projected_points]),
+    [
+      ['Tibreez', 25],
+      ['Isfahan', 15],
+      ['Baghdad', 0],
+      ['Cordoba', 0],
+    ],
+  );
+  assert.equal(projected.rows[0].projected_rank, 1);
+  assert.equal(projected.rows[1].projected_rank, 2);
+  assert.equal(projected.rows[2].projected_rank, 3);
+  assert.equal(projected.rows[3].projected_rank, 3);
+});
+
+test('computePublishedTeamStandings and buildPublishedTalliedResultsCsv export strictly ranked teams and winners safely', () => {
+  const baseline: PublicBaselineTeam[] = [
+    { organisation_id: 'org-2', organisation_name: 'Tibreez', total_points: 45, first_place_count: 3, result_count: 4 },
+    { organisation_id: 'org-1', organisation_name: 'Isfahan', total_points: 60, first_place_count: 4, result_count: 5 },
+  ];
+  const allTeams = [
+    { id: 'org-1', name: 'Isfahan' },
+    { id: 'org-2', name: 'Tibreez' },
+    { id: 'org-3', name: 'Cordoba' },
+  ];
+  const publishedProgram = makeProgram({
+    id: 'pub-1',
+    workflow_stage: 'published',
+    item_code: 'SJ-02',
+    item_name: 'Story Telling',
+    category_name: 'Sub Junior',
+    entries_json: [
+      { id: 'w2', rank: 2, participant_name: '=EvilFormula', organisation_id: 'org-2', organisation_name: 'Tibreez', grade: 'A', points: 7 },
+      { id: 'w1', rank: 1, participant_name: 'Ameen', organisation_id: 'org-1', organisation_name: 'Isfahan', grade: 'A+', points: 11 },
+    ],
+  });
+
+  const standings = computePublishedTeamStandings(baseline, [publishedProgram], allTeams);
+  assert.deepEqual(
+    standings.map((s) => [s.rank, s.organisation_name, s.total_points]),
+    [
+      [1, 'Isfahan', 60],
+      [2, 'Tibreez', 45],
+      [3, 'Cordoba', 0],
+    ],
+  );
+
+  const csv = buildPublishedTalliedResultsCsv({
+    festivalName: 'Zhelanie Arts Fest',
+    publishedPrograms: [publishedProgram],
+    teamStandings: standings,
+    exportedAt: '2026-12-20T10:00:00.000Z',
+  });
+
+  assert.ok(csv.startsWith('\uFEFF'), 'CSV should start with UTF-8 BOM for Excel');
+  assert.ok(csv.includes('OVERALL TEAM STANDINGS (HIGHEST TO LOWEST)'));
+  assert.ok(csv.includes('PUBLISHED PROGRAM RESULTS (RANKED ORDER)'));
+  assert.ok(csv.includes("'=EvilFormula"), 'Formula injection must be neutralized');
+  // Rank 1 (Ameen) must appear before Rank 2 (=EvilFormula)
+  assert.ok(csv.indexOf('1,Ameen') < csv.indexOf("2,'=EvilFormula"));
+  // Rank 1 team (Isfahan) must appear before Rank 2 team (Tibreez)
+  assert.ok(csv.indexOf('1,Isfahan,60') < csv.indexOf('2,Tibreez,45'));
+});
+
 

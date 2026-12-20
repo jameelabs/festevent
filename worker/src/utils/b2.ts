@@ -100,13 +100,26 @@ export async function fetchB2Object(
   }
   const startedAt = performance.now();
   try {
-    const signedRequest = await getB2Client(env).sign(url, {
-      method,
-      headers,
-      ...(requestBody ? { body: requestBody } : {}),
-      redirect: 'error',
-    });
-    return await fetch(signedRequest);
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const signedRequest = await getB2Client(env).sign(url, {
+          method,
+          headers,
+          ...(requestBody ? { body: requestBody } : {}),
+          redirect: 'error',
+        });
+        const response = await fetch(signedRequest);
+        if (response.ok || (response.status < 500 && response.status !== 429) || attempt === 1) {
+          return response;
+        }
+      } catch (err) {
+        lastError = err;
+        if (attempt === 1) throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    throw lastError instanceof Error ? lastError : new Error('Backblaze B2 request failed.');
   } finally {
     if (env.__requestMetrics) {
       env.__requestMetrics.b2Ms += performance.now() - startedAt;
