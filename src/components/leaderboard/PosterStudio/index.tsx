@@ -64,12 +64,16 @@ import { getPosterGenerationSnapshot } from './Database/posterGenerationClient';
 import { createPosterOperationId, runPosterDelivery } from './Services/posterDeliveryService';
 import { createPendingPosterDelivery, createPosterDesignSnapshot, measurePosterBlob, stablePosterAssetReference } from './Services/posterDeliveryFactory';
 import { posterStudioThemeStyle } from './theme';
+import { ROYAL_RESULT_TEMPLATE_ID } from './Templates/royalResultTemplate';
+import { primeLocalCustomFonts, readLocalCustomFonts, subscribeCustomFontsChanged } from './Utils/localCustomFonts';
+import { findMatchingDimensionPreset } from './Utils/posterDimensions';
 
 import { useQueryClient } from '@tanstack/react-query';
 import { 
   ArrowLeft, Palette, Maximize2, Eye, Save, Zap, Send, 
   MoreHorizontal, Grid, Magnet, Square, Ruler, RotateCcw, 
-  LayoutTemplate, Type, Image, Trophy, Undo, Redo, Sparkles, ChevronDown, Layers, SlidersHorizontal
+  LayoutTemplate, Type, Image, Trophy, Undo, Redo, Sparkles, ChevronDown, Layers, SlidersHorizontal,
+  Copy, Trash2
 } from 'lucide-react';
 
 interface PosterStudioProps {
@@ -141,6 +145,9 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
   const [showVersionHistory, setShowVersionHistory] = useState(false);
   const [showPublish, setShowPublish] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showSaveAsModal, setShowSaveAsModal] = useState(false);
+  const [saveAsTemplateName, setSaveAsTemplateName] = useState('Royal Result Poster');
+  const [studioNotice, setStudioNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [showResizePopover, setShowResizePopover] = useState(false);
   const [isDebug, setIsDebug] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -161,6 +168,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const viewMenuRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const resizeMenuRef = useRef<HTMLDivElement>(null);
   const { contextMenu, openMenu: openContextMenu, closeMenu: closeContextMenu } = useContextMenu();
   const bgInputRef = useRef<HTMLInputElement>(null);
   const [bgUploadProgress, setBgUploadProgress] = useState<number | null>(null);
@@ -189,13 +197,18 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
 
     if (dbTemplates.length === 0) {
       const state = useTemplateStore.getState();
-      if (!state.activeTemplate || state.activeTemplate.id !== 'starter-template') {
-        state.loadStarterTemplate();
+      if (!state.activeTemplate) {
+        state.loadRoyalResultTemplate();
+        setCurrentTemplateId(ROYAL_RESULT_TEMPLATE_ID);
       }
     } else if (dbTemplates.length > 0 && !currentTemplateId) {
       const lastId = localStorage.getItem('posterStudio_lastTemplateId');
-      const exists = lastId && dbTemplates.find((t: any) => t.id === lastId);
-      setCurrentTemplateId(exists ? lastId : dbTemplates[0].id!);
+      if (lastId === ROYAL_RESULT_TEMPLATE_ID || lastId === 'starter-template') {
+        setCurrentTemplateId(lastId);
+      } else {
+        const exists = lastId && dbTemplates.find((t: any) => t.id === lastId);
+        setCurrentTemplateId(exists ? lastId : dbTemplates[0].id!);
+      }
     }
   }, [dbTemplates, currentTemplateId, editRouteKey]);
 
@@ -552,29 +565,54 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
     return () => { cancelled = true; };
   }, [editRouteKey, editLoadState, editSourceSnapshot, authUserId, tenantId, festivalId, generationId, isOnline]);
 
-  // Load the custom-font manifest at startup. Font binaries are fetched only
-  // when a font is selected or needed by the poster being rendered.
+  // Load the custom-font manifest at startup and prime locally installed fonts.
   useEffect(() => {
-    setPosterCustomFontReferences([]);
-    if (!tenantId) return;
+    void primeLocalCustomFonts();
     let cancelled = false;
+
     const loadCustomFontReferences = async () => {
-      try {
-        const fonts = await fontService.getFonts(tenantId, festivalId);
-        if (cancelled) return;
-        setPosterCustomFontReferences(fonts.flatMap((font: any) => {
-          const metadata = font.metadata as FontMetadata | null;
-          const reference = stablePosterAssetReference(font.file_url);
-          return metadata?.family && reference
-            ? [{ ...reference, assetId: font.id, fontFamily: metadata.family }]
-            : [];
-        }));
-      } catch (e) {
-        if (!cancelled) console.error('Failed to load custom font references:', e);
+      const refs: PosterAssetReference[] = [];
+      const seenFamilies = new Set<string>();
+
+      if (tenantId) {
+        try {
+          const fonts = await fontService.getFonts(tenantId, festivalId);
+          if (cancelled) return;
+          fonts.forEach((font: any) => {
+            const metadata = font.metadata as FontMetadata | null;
+            const reference = stablePosterAssetReference(font.file_url);
+            if (metadata?.family && reference) {
+              seenFamilies.add(metadata.family.toLowerCase());
+              refs.push({ ...reference, assetId: font.id, fontFamily: metadata.family });
+            }
+          });
+        } catch (e) {
+          if (!cancelled) console.error('Failed to load custom font references:', e);
+        }
       }
+
+      readLocalCustomFonts().forEach((localFont) => {
+        if (seenFamilies.has(localFont.family.toLowerCase())) return;
+        seenFamilies.add(localFont.family.toLowerCase());
+        refs.push({
+          assetId: localFont.id,
+          assetKey: localFont.dataUrl,
+          fontFamily: localFont.family,
+        });
+      });
+
+      if (!cancelled) setPosterCustomFontReferences(refs);
     };
+
     void loadCustomFontReferences();
-    return () => { cancelled = true; };
+    const unsubscribe = subscribeCustomFontsChanged(() => {
+      void primeLocalCustomFonts();
+      void loadCustomFontReferences();
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, [tenantId, festivalId]);
 
   const handleToolClick = useCallback((panel: DockPanelType) => {
@@ -603,16 +641,18 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
   }, [isDockOpen]);
 
   useEffect(() => {
-    if (!isViewMenuOpen && !isMoreMenuOpen) return;
+    if (!isViewMenuOpen && !isMoreMenuOpen && !showResizePopover) return;
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (!viewMenuRef.current?.contains(target)) setIsViewMenuOpen(false);
       if (!moreMenuRef.current?.contains(target)) setIsMoreMenuOpen(false);
+      if (!resizeMenuRef.current?.contains(target)) setShowResizePopover(false);
     };
     const handleMenuKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setIsViewMenuOpen(false);
         setIsMoreMenuOpen(false);
+        setShowResizePopover(false);
       }
     };
     document.addEventListener('pointerdown', handlePointerDown);
@@ -621,7 +661,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
       document.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('keydown', handleMenuKeyDown);
     };
-  }, [isViewMenuOpen, isMoreMenuOpen]);
+  }, [isViewMenuOpen, isMoreMenuOpen, showResizePopover]);
 
   // ── Result Number Typography Mode Switcher ──────────
   const handleResultModeSwitch = () => {
@@ -700,7 +740,11 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
   }, [setIsOnline]);
 
   const canvasW = activeTemplate?.width || 1080;
-  const canvasH = activeTemplate?.height || 1080;
+  const canvasH = activeTemplate?.height || 1440;
+  const activeDimPreset = findMatchingDimensionPreset(canvasW, canvasH, activeTemplate?.aspect_ratio);
+  const activeDimLabel = activeDimPreset
+    ? `${activeDimPreset.shortLabel} · ${canvasW}×${canvasH}`
+    : `${activeTemplate?.aspect_ratio || `${canvasW}×${canvasH}`} · ${canvasW}×${canvasH}`;
 
   // Status bar text
   const saveStatus = !isOnline
@@ -1103,6 +1147,33 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
         </div>
       )}
 
+      {/* ---- INLINE STUDIO NOTICE ---- */}
+      {studioNotice && (
+        <div
+          role="status"
+          style={{
+            padding: '8px 16px',
+            fontSize: 12,
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            backgroundColor: studioNotice.type === 'ok' ? '#064E3B' : '#7F1D1D',
+            color: studioNotice.type === 'ok' ? '#A7F3D0' : '#FECACA',
+          }}
+        >
+          <span>{studioNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setStudioNotice(null)}
+            style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 14, fontWeight: 700 }}
+            aria-label="Dismiss notice"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       {/* ---- TOPBAR ---- */}
       <div style={styles.topbar}>
         {/* Row 1: Brand + template name + status */}
@@ -1205,12 +1276,14 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
             
             {/* Canvas Resize Button */}
             {activeTemplate && (
-              <div style={{ position: 'relative' }}>
+              <div ref={resizeMenuRef} style={{ position: 'relative' }}>
                 <button
-                  onClick={() => setShowResizePopover(!showResizePopover)}
+                  type="button"
+                  onClick={() => setShowResizePopover((prev) => !prev)}
+                  data-testid="poster-resize-button"
                   style={{
                     marginLeft: '8px',
-                    padding: '4px 10px',
+                    padding: '5px 10px',
                     backgroundColor: showResizePopover ? coreColor('#334155', 'surfaceStrong') : 'transparent',
                     color: coreColor('#E2E8F0', 'text'),
                     border: `1px solid ${coreColor('#475569', 'border')}`,
@@ -1220,10 +1293,11 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 6
+                    gap: 6,
+                    whiteSpace: 'nowrap',
                   }}
                 >
-                  <Maximize2 size={14} /> Resize
+                  <Maximize2 size={14} /> {activeDimLabel}
                 </button>
                 {showResizePopover && (
                   <div style={{
@@ -1232,13 +1306,15 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                     left: 0,
                     marginTop: 8,
                     background: coreColor('#F8FAFC', 'surfaceStrong'),
-                    borderRadius: 8,
-                    boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
+                    borderRadius: 10,
+                    boxShadow: '0 14px 32px rgba(0,0,0,0.45)',
                     zIndex: 1000,
                     border: `1px solid ${coreColor('#CBD5E1', 'border')}`,
-                    width: 320
+                    width: 340,
+                    maxHeight: '78vh',
+                    overflowY: 'auto'
                   }}>
-                    <CanvasSizeBlock />
+                    <CanvasSizeBlock onResized={() => setShowResizePopover(false)} />
                   </div>
                 )}
               </div>
@@ -1291,72 +1367,56 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
             {!currentResultId && !editRouteKey && (
               <button
                 onClick={async () => {
+                  const isBuiltInOrLocal =
+                    !activeTemplate?.isPublishable ||
+                    !activeTemplate?.id ||
+                    activeTemplate.id === 'starter-template' ||
+                    activeTemplate.id === ROYAL_RESULT_TEMPLATE_ID;
+
+                  if (isBuiltInOrLocal) {
+                    setSaveAsTemplateName(
+                      activeTemplate?.name && activeTemplate.name !== 'Starter Template'
+                        ? activeTemplate.name
+                        : 'Royal Result Poster',
+                    );
+                    setShowSaveAsModal(true);
+                    return;
+                  }
+
                   setIsSaving(true);
+                  setStudioNotice(null);
                   await saveDraft();
-                  
+
                   const currentLayers = useLayerStore.getState().layers;
                   const currentBg = activeTemplate?.background_url || '';
-                  
-                  if (activeTemplate?.isPublishable && activeTemplate.id && activeTemplate.id !== 'starter-template') {
-                    const updatePayload: Record<string, any> = {
-                      layers: currentLayers,
-                      background_url: currentBg,
-                      background_transform: activeTemplate.background_transform || null,
-                      width: activeTemplate.width,
-                      height: activeTemplate.height,
-                      aspect_ratio: activeTemplate.aspect_ratio,
-                    };
-                    let { error: updateError } = await apiClient
+
+                  const updatePayload: Record<string, any> = {
+                    layers: currentLayers,
+                    background_url: currentBg,
+                    background_transform: activeTemplate.background_transform || null,
+                    width: activeTemplate.width,
+                    height: activeTemplate.height,
+                    aspect_ratio: activeTemplate.aspect_ratio,
+                  };
+                  let { error: updateError } = await apiClient
+                    .from('poster_templates')
+                    .update(updatePayload)
+                    .eq('id', activeTemplate.id);
+                  if (updateError && (updateError.code === '42703' || updateError.message?.includes('background_transform'))) {
+                    delete updatePayload.background_transform;
+                    ({ error: updateError } = await apiClient
                       .from('poster_templates')
                       .update(updatePayload)
-                      .eq('id', activeTemplate.id);
-                    if (updateError && (updateError.code === '42703' || updateError.message?.includes('background_transform'))) {
-                      delete updatePayload.background_transform;
-                      ({ error: updateError } = await apiClient
-                        .from('poster_templates')
-                        .update(updatePayload)
-                        .eq('id', activeTemplate.id));
-                    }
-                    if (updateError) {
-                      alert('Failed to save template: ' + updateError.message);
-                      setIsSaving(false);
-                      return;
-                    }
-                    queryClient.invalidateQueries({ queryKey: ['poster-templates', festivalId] });
-                  } else {
-                    const templateName = window.prompt('Enter a name to save this new template:', 'Custom Template');
-                    if (templateName) {
-                      const newId = crypto.randomUUID();
-                      const { error } = await apiClient
-                        .from('poster_templates')
-                        .insert({
-                          id: newId,
-                          tenant_id: tenantId,
-                          festival_id: festivalId,
-                          name: templateName,
-                          background_url: currentBg,
-                          width: activeTemplate?.width || 1080,
-                          height: activeTemplate?.height || 1080,
-                          aspect_ratio: activeTemplate?.aspect_ratio || '1:1',
-                          layers: currentLayers,
-                          is_active: true,
-                          status: 'draft'
-                        });
-                      if (!error) {
-                        useTemplateStore.getState().setActiveTemplate({
-                          ...activeTemplate!,
-                          id: newId,
-                          name: templateName,
-                          isPublishable: true,
-                          isLocal: false
-                        });
-                        queryClient.invalidateQueries({ queryKey: ['poster-templates', festivalId] });
-                      } else {
-                        alert('Failed to save template: ' + error.message);
-                      }
-                    }
+                      .eq('id', activeTemplate.id));
                   }
+                  if (updateError) {
+                    setStudioNotice({ type: 'err', text: 'Failed to save template: ' + updateError.message });
+                    setIsSaving(false);
+                    return;
+                  }
+                  queryClient.invalidateQueries({ queryKey: ['poster-templates', festivalId] });
                   useTemplateStore.getState().markSaved();
+                  setStudioNotice({ type: 'ok', text: `Saved "${activeTemplate.name}" changes.` });
                   setIsSaving(false);
                 }}
                 disabled={isSaving}
@@ -1441,8 +1501,8 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
                       const firstTemplate = dbTemplates[0];
                       await useTemplateStore.getState().loadDraftOnStart(firstTemplate.id);
                     } else {
-                      useLayerStore.getState().setLayers([]);
-                      useTemplateStore.getState().setActiveTemplate(null);
+                      useTemplateStore.getState().loadRoyalResultTemplate();
+                      setCurrentTemplateId(ROYAL_RESULT_TEMPLATE_ID);
                     }
                     useTemplateStore.getState().markSaved();
                   }}
@@ -1507,7 +1567,7 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
               onClick={() => handleToolClick('assets')}
             >
               <div style={styles.ribbonIcon}><Image size={20} /></div>
-              <span style={styles.ribbonLabel}>Assets</span>
+              <span style={styles.ribbonLabel}>Elements</span>
             </button>
             <button 
               style={{ ...styles.ribbonBtn, ...(activeDockPanel === 'layers' && isDockOpen ? styles.ribbonBtnActive : {}) }}
@@ -1537,10 +1597,76 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
         <div style={styles.canvasArea}>
           {/* ---- CANVA STYLE FLOATING CONTEXT TOOLBAR ---- */}
           {activeTemplate && !isMultiFrameMode && (
-            <div style={{...styles.contextToolbarPill, display: selectedLayer && selectedLayer.type === 'text' ? 'flex' : 'none'}}>
+            <div style={{...styles.contextToolbarPill, display: selectedLayer ? 'flex' : 'none'}}>
               {selectedLayer && selectedLayer.type === 'text' && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                   <TextToolbar onOpenProperties={() => handleToolClick('properties')} />
+                </div>
+              )}
+              {selectedLayer && (selectedLayer.type === 'shape' || selectedLayer.type === 'image') && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {selectedLayer.name}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleToolClick('properties')}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      padding: '5px 10px',
+                      borderRadius: 6,
+                      border: 'none',
+                      backgroundColor: '#0284C7',
+                      color: '#FFFFFF',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <SlidersHorizontal size={13} /> Style & Color
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDuplicateLayer}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '5px 8px',
+                      borderRadius: 6,
+                      border: '1px solid #CBD5E1',
+                      backgroundColor: '#FFFFFF',
+                      color: '#334155',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                    title="Duplicate element"
+                  >
+                    <Copy size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeleteLayer}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '5px 8px',
+                      borderRadius: 6,
+                      border: '1px solid #FECACA',
+                      backgroundColor: '#FEF2F2',
+                      color: '#DC2626',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                    title="Delete element"
+                  >
+                    <Trash2 size={13} />
+                  </button>
                 </div>
               )}
             </div>
@@ -1761,6 +1887,110 @@ export default function PosterStudio({ festivalId, tenantId }: PosterStudioProps
             setShowCreateModal(false);
           }}
         />
+      )}
+
+      {/* ---- SAVE TEMPLATE AS MODAL (NO window.prompt) ---- */}
+      {showSaveAsModal && (
+        <div style={styles.modalBackdrop} onClick={() => setShowSaveAsModal(false)}>
+          <div style={styles.modalBox} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="save-template-modal-title">
+            <h3 id="save-template-modal-title" style={styles.modalTitle}>Save as Festival Template</h3>
+            <p style={{ margin: '8px 0 12px', fontSize: 12, color: '#475569', lineHeight: 1.5 }}>
+              Save this {activeDimLabel} design to your festival templates so you can reuse, edit, or publish posters from it.
+            </p>
+            <input
+              type="text"
+              value={saveAsTemplateName}
+              onChange={(e) => setSaveAsTemplateName(e.target.value)}
+              placeholder="e.g. Zhelanie Result Poster IG 3:4"
+              aria-label="Template name"
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                padding: '9px 12px',
+                borderRadius: 8,
+                border: '1px solid #CBD5E1',
+                backgroundColor: '#FFFFFF',
+                color: '#0F172A',
+                fontSize: 13,
+                marginBottom: 16,
+              }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => setShowSaveAsModal(false)}
+                style={styles.modalBtn}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={async () => {
+                  const trimmed = saveAsTemplateName.trim();
+                  if (!trimmed) {
+                    setStudioNotice({ type: 'err', text: 'Please enter a template name.' });
+                    return;
+                  }
+                  setIsSaving(true);
+                  setStudioNotice(null);
+                  const currentLayers = useLayerStore.getState().layers;
+                  const currentBg = activeTemplate?.background_url || '';
+                  const newId = crypto.randomUUID();
+                  const { error } = await apiClient
+                    .from('poster_templates')
+                    .insert({
+                      id: newId,
+                      tenant_id: tenantId,
+                      festival_id: festivalId,
+                      name: trimmed,
+                      background_url: currentBg,
+                      width: activeTemplate?.width || 1080,
+                      height: activeTemplate?.height || 1440,
+                      aspect_ratio: activeTemplate?.aspect_ratio || '3:4',
+                      layers: currentLayers,
+                      schema_version: '1.0',
+                      version: 1,
+                      is_active: true,
+                      status: 'draft',
+                    });
+                  if (!error) {
+                    useTemplateStore.getState().setActiveTemplate({
+                      ...(activeTemplate || {
+                        name: trimmed,
+                        background_url: currentBg,
+                        width: 1080,
+                        height: 1440,
+                        aspect_ratio: '3:4',
+                        layers: currentLayers,
+                        schema_version: '1.0',
+                        template_version: 1,
+                        status: 'draft' as const,
+                      }),
+                      id: newId,
+                      name: trimmed,
+                      layers: currentLayers,
+                      isPublishable: true,
+                      isLocal: false,
+                    });
+                    setCurrentTemplateId(newId);
+                    localStorage.setItem('posterStudio_lastTemplateId', newId);
+                    queryClient.invalidateQueries({ queryKey: ['poster-templates', festivalId] });
+                    useTemplateStore.getState().markSaved();
+                    setShowSaveAsModal(false);
+                    setStudioNotice({ type: 'ok', text: `Saved "${trimmed}" to festival templates.` });
+                  } else {
+                    setStudioNotice({ type: 'err', text: 'Failed to save template: ' + error.message });
+                  }
+                  setIsSaving(false);
+                }}
+                style={styles.emptyStateCta}
+              >
+                {isSaving ? 'Saving...' : 'Save Template'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {downloadRecovery && (

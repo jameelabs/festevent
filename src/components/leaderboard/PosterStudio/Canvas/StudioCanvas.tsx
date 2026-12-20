@@ -16,6 +16,7 @@ import { getTextLayerBackgroundRenderProps, getTextLayerRenderProps } from '../U
 import { getGroupBounds, getRenderableLayers } from '../Utils/layerTree';
 import { EditableVisualNode, GroupSelectionNode } from './EditableVisualNode';
 import { useResolvedImageUrl } from '../../../../core/hooks/useResolvedImageUrl';
+import { EN_FONTS, ML_FONTS, clearMetricsCache, loadFont } from '../Utils/fontLoader';
 
 interface StudioCanvasProps {
   canvasWidth: number;
@@ -86,14 +87,30 @@ function EditableTextNode({ layer, isSelected, onSelect, onDragEnd, onTransformE
   const trRef = useRef<any>(null);
   const { variables } = useTemplateStore();
 
-  const [fontsLoaded, setFontsLoaded] = useState(false);
+  const [fontRevision, setFontRevision] = useState(0);
+  const fontsLoaded = fontRevision > 0;
 
   useEffect(() => {
-    if (document.fonts) {
-      document.fonts.ready.then(() => setFontsLoaded(true));
-    } else {
-      setFontsLoaded(true);
-    }
+    let active = true;
+    const family = layer.fontFamily;
+    const known = family ? [...ML_FONTS, ...EN_FONTS].find((f) => f.family === family) : undefined;
+    const readyPromise = known
+      ? loadFont(known).then(() => (document.fonts ? document.fonts.ready : undefined))
+      : document.fonts
+        ? document.fonts.ready
+        : Promise.resolve();
+    readyPromise.then(() => {
+      if (!active) return;
+      clearMetricsCache();
+      setFontRevision((prev) => prev + 1);
+      requestAnimationFrame(() => {
+        if (!active) return;
+        shapeRef.current?.getLayer()?.batchDraw();
+      });
+    });
+    return () => {
+      active = false;
+    };
   }, [layer.fontFamily]);
 
   const textProps = getTextLayerRenderProps(layer, variables, fontsLoaded);

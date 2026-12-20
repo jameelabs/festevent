@@ -1,5 +1,17 @@
 import React, { useEffect, useRef } from 'react';
-import { Ellipse, Group, Image as KonvaImage, Rect, Text, Transformer } from 'react-konva';
+import {
+  Circle as KonvaCircle,
+  Ellipse,
+  Group,
+  Image as KonvaImage,
+  Line,
+  Path,
+  Rect,
+  RegularPolygon,
+  Star,
+  Text,
+  Transformer,
+} from 'react-konva';
 import useImage from 'use-image';
 import type { LayerData } from '../Stores/layerStore';
 import { useResolvedImageUrl } from '../../../../core/hooks/useResolvedImageUrl';
@@ -14,6 +26,308 @@ interface EditableVisualNodeProps {
   onContextMenu?: (event: any) => void;
   resolvedSource?: string;
   onAssetStatus?: (id: string, status: 'loading' | 'loaded' | 'failed') => void;
+}
+
+function renderVectorShape(
+  layer: LayerData,
+  effectProps: {
+    shadowColor?: string;
+    shadowBlur: number;
+    shadowOffsetX: number;
+    shadowOffsetY: number;
+  },
+) {
+  const w = Math.max(4, layer.width);
+  const h = Math.max(4, layer.height);
+  const fill = layer.fill || '#CBD5E1';
+  const stroke = layer.stroke || undefined;
+  const strokeWidth = layer.strokeWidth || 0;
+  const kind = layer.shapeKind || 'rect';
+
+  switch (kind) {
+    case 'circle':
+      return (
+        <Ellipse
+          x={w / 2}
+          y={h / 2}
+          radiusX={Math.max(1, w / 2)}
+          radiusY={Math.max(1, h / 2)}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          {...effectProps}
+        />
+      );
+
+    case 'ring': {
+      const ringStroke = Math.max(2, strokeWidth || Math.round(Math.min(w, h) * 0.1));
+      return (
+        <Ellipse
+          x={w / 2}
+          y={h / 2}
+          radiusX={Math.max(2, w / 2 - ringStroke / 2)}
+          radiusY={Math.max(2, h / 2 - ringStroke / 2)}
+          fill="rgba(0,0,0,0)"
+          stroke={stroke || fill}
+          strokeWidth={ringStroke}
+          {...effectProps}
+        />
+      );
+    }
+
+    case 'concentric-2':
+    case 'concentric-3': {
+      const outerStroke = Math.max(1.5, strokeWidth || Math.min(w, h) * 0.055);
+      const outerR = Math.max(2, Math.min(w, h) / 2 - outerStroke / 2);
+      const innerFactor = kind === 'concentric-2' ? 0.72 : 0.48;
+      return (
+        <>
+          <KonvaCircle
+            x={w / 2}
+            y={h / 2}
+            radius={outerR}
+            fill="rgba(0,0,0,0)"
+            stroke={stroke || fill}
+            strokeWidth={outerStroke}
+            {...effectProps}
+          />
+          <KonvaCircle
+            x={w / 2}
+            y={h / 2}
+            radius={Math.max(2, outerR * innerFactor)}
+            fill={fill}
+          />
+        </>
+      );
+    }
+
+    case 'line':
+      return (
+        <Rect
+          x={0}
+          y={Math.max(0, h / 2 - Math.max(2, h) / 2)}
+          width={w}
+          height={Math.max(2, h)}
+          fill={fill}
+          cornerRadius={layer.cornerRadius ?? Math.round(Math.min(w, h) / 2)}
+          {...effectProps}
+        />
+      );
+
+    case 'star': {
+      const outerR = Math.max(4, Math.min(w, h) / 2);
+      return (
+        <Star
+          x={w / 2}
+          y={h / 2}
+          numPoints={5}
+          innerRadius={outerR * 0.44}
+          outerRadius={outerR}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          {...effectProps}
+        />
+      );
+    }
+
+    case 'triangle': {
+      const radius = Math.max(4, Math.min(w, h) / 2);
+      return (
+        <RegularPolygon
+          x={w / 2}
+          y={h * 0.58}
+          sides={3}
+          radius={radius}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          {...effectProps}
+        />
+      );
+    }
+
+    case 'badge': {
+      const outerR = Math.max(6, Math.min(w, h) / 2);
+      return (
+        <>
+          <Star
+            x={w / 2}
+            y={h / 2}
+            numPoints={12}
+            innerRadius={outerR * 0.82}
+            outerRadius={outerR}
+            fill={fill}
+            stroke={stroke}
+            strokeWidth={strokeWidth}
+            {...effectProps}
+          />
+          <KonvaCircle
+            x={w / 2}
+            y={h / 2}
+            radius={outerR * 0.64}
+            fill="rgba(255,255,255,0.16)"
+            stroke={stroke || '#FFFFFF'}
+            strokeWidth={Math.max(1.5, outerR * 0.04)}
+          />
+        </>
+      );
+    }
+
+    case 'ribbon': {
+      const sx = w / 240;
+      const sy = h / 72;
+      return (
+        <Group scaleX={sx} scaleY={sy}>
+          <Path
+            data="M 0 12 L 240 12 L 222 36 L 240 60 L 0 60 L 18 36 Z"
+            fill={fill}
+            stroke={stroke}
+            strokeWidth={strokeWidth}
+            {...effectProps}
+          />
+        </Group>
+      );
+    }
+
+    case 'fountain-pen': {
+      // Normalized 240 x 250 vector fountain pen nib + sweeping ink flourish
+      // faithfully matching the Royal Result Editorial poster graphic.
+      const sx = w / 240;
+      const sy = h / 250;
+      const detailColor = stroke || '#0B2154';
+      return (
+        <Group scaleX={sx} scaleY={sy}>
+          {/* Sweeping calligraphy flourish stroke beneath the nib */}
+          <Path
+            data="M 38 175 C 24 196, 52 212, 96 196 C 144 178, 198 142, 224 140 C 234 140, 232 152, 212 168"
+            stroke={fill}
+            strokeWidth={5.5}
+            lineCap="round"
+            fill="rgba(0,0,0,0)"
+            {...effectProps}
+          />
+          {/* Nib ferrule / rectangular collar at top-right */}
+          <Path
+            data="M 122 24 L 154 0 L 200 32 L 169 57 Z"
+            fill={fill}
+            stroke={detailColor}
+            strokeWidth={2}
+            lineJoin="round"
+            {...effectProps}
+          />
+          {/* Main flared golden fountain pen nib pointing down-left */}
+          <Path
+            data="M 118 34 L 166 68 C 145 96, 134 114, 134 134 C 102 146, 68 158, 30 178 C 46 136, 57 98, 54 68 C 78 60, 99 49, 118 34 Z"
+            fill={fill}
+            stroke={detailColor}
+            strokeWidth={2}
+            lineJoin="round"
+            {...effectProps}
+          />
+          {/* Ink slit from nib tip to breather hole */}
+          <Line
+            points={[32, 175, 102, 106]}
+            stroke={detailColor}
+            strokeWidth={4.5}
+            lineCap="round"
+          />
+          {/* Central breather hole */}
+          <KonvaCircle
+            x={106}
+            y={102}
+            radius={12}
+            fill={detailColor}
+          />
+        </Group>
+      );
+    }
+
+    case 'trophy': {
+      const sx = w / 200;
+      const sy = h / 200;
+      return (
+        <Group scaleX={sx} scaleY={sy}>
+          {/* Trophy handles */}
+          <Path
+            data="M 52 38 C 20 38, 18 82, 46 96 C 54 100, 62 98, 66 94"
+            stroke={fill}
+            strokeWidth={11}
+            lineCap="round"
+            fill="rgba(0,0,0,0)"
+            {...effectProps}
+          />
+          <Path
+            data="M 148 38 C 180 38, 182 82, 154 96 C 146 100, 138 98, 134 94"
+            stroke={fill}
+            strokeWidth={11}
+            lineCap="round"
+            fill="rgba(0,0,0,0)"
+            {...effectProps}
+          />
+          {/* Trophy cup body */}
+          <Path
+            data="M 50 22 L 150 22 L 142 86 C 138 114, 120 130, 100 130 C 80 130, 62 114, 58 86 Z"
+            fill={fill}
+            stroke={stroke}
+            strokeWidth={strokeWidth}
+            {...effectProps}
+          />
+          {/* Stem + Pedestal */}
+          <Rect x={90} y={128} width={20} height={32} fill={fill} />
+          <Rect x={62} y={156} width={76} height={14} cornerRadius={4} fill={fill} />
+          <Rect x={48} y={170} width={104} height={16} cornerRadius={6} fill={fill} />
+        </Group>
+      );
+    }
+
+    case 'mic': {
+      const sx = w / 200;
+      const sy = h / 200;
+      return (
+        <Group scaleX={sx} scaleY={sy}>
+          {/* Mic capsule */}
+          <Rect
+            x={72}
+            y={18}
+            width={56}
+            height={92}
+            cornerRadius={28}
+            fill={fill}
+            stroke={stroke}
+            strokeWidth={strokeWidth}
+            {...effectProps}
+          />
+          {/* Cradle U-arc */}
+          <Path
+            data="M 52 86 C 52 126, 74 140, 100 140 C 126 140, 148 126, 148 86"
+            stroke={fill}
+            strokeWidth={10}
+            lineCap="round"
+            fill="rgba(0,0,0,0)"
+          />
+          {/* Stand */}
+          <Rect x={94} y={140} width={12} height={34} fill={fill} />
+          <Rect x={62} y={172} width={76} height={12} cornerRadius={6} fill={fill} />
+        </Group>
+      );
+    }
+
+    case 'rounded-rect':
+    case 'rect':
+    default:
+      return (
+        <Rect
+          width={w}
+          height={h}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          cornerRadius={layer.cornerRadius ?? (kind === 'rounded-rect' ? 16 : 0)}
+          {...effectProps}
+        />
+      );
+  }
 }
 
 export function EditableVisualNode({
@@ -74,28 +388,7 @@ export function EditableVisualNode({
 
   const renderer = layer.type === 'shape' ? (
     <Group ref={nodeRef} {...commonProps}>
-      {layer.shapeKind === 'circle' ? (
-        <Ellipse
-          x={layer.width / 2}
-          y={layer.height / 2}
-          radiusX={Math.max(1, layer.width / 2)}
-          radiusY={Math.max(1, layer.height / 2)}
-          fill={layer.fill || '#CBD5E1'}
-          stroke={layer.stroke || undefined}
-          strokeWidth={layer.strokeWidth || 0}
-          {...effectProps}
-        />
-      ) : (
-        <Rect
-          width={layer.width}
-          height={layer.height}
-          fill={layer.fill || '#CBD5E1'}
-          stroke={layer.stroke || undefined}
-          strokeWidth={layer.strokeWidth || 0}
-          cornerRadius={layer.cornerRadius || 0}
-          {...effectProps}
-        />
-      )}
+      {renderVectorShape(layer, effectProps)}
     </Group>
   ) : image ? (
     <Group

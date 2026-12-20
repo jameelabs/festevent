@@ -7,6 +7,11 @@ import { useOfflineStore } from './offlineStore';
 import { db } from '../Database/db';
 import { splitEventName, TypographyMode } from '../Utils/eventNameSplitter';
 import { ResultNumberMode, NEXT_RESULT_MODE } from '../Utils/resultNumberPresets';
+import {
+  ROYAL_RESULT_SAMPLE_VARIABLES,
+  ROYAL_RESULT_TEMPLATE_ID,
+  createRoyalResultTemplate,
+} from '../Templates/royalResultTemplate';
 
 export type { TypographyMode };
 
@@ -77,6 +82,7 @@ interface TemplateStore {
 
   // Actions
   loadStarterTemplate: () => void;
+  loadRoyalResultTemplate: () => void;
   resetLayersToStarter: () => void;
   loadDraftOnStart: (templateId?: string) => Promise<void>;
   restorePosterDesign: (input: {
@@ -160,16 +166,7 @@ export const DEFAULT_STARTER_TEMPLATE: TemplateData = {
 };
 
 const DEFAULT_VARIABLES: TemplateVariables = {
-  event_name: 'BOOK TEST',
-  category_name: 'Lower Primary',
-  category_name_ml: 'ലോവർ പ്രൈമറി',
-  result_no: '128',
-  name_1: 'SHAMIL',
-  unit_1: 'Team A',
-  name_2: 'NOUFAL',
-  unit_2: 'Team B',
-  name_3: 'YASIN',
-  unit_3: 'Team C',
+  ...ROYAL_RESULT_SAMPLE_VARIABLES,
 };
 
 /** Inject event_name_primary + event_name_secondary computed variables */
@@ -297,8 +294,28 @@ export const useTemplateStore = create<TemplateStore>((set, get) => ({
   }),
 
   loadStarterTemplate: () => {
-    set({ activeTemplate: DEFAULT_STARTER_TEMPLATE, hasUnsavedChanges: false });
+    set({
+      activeTemplate: DEFAULT_STARTER_TEMPLATE,
+      hasUnsavedChanges: false,
+      stableLayout: JSON.parse(JSON.stringify(DEFAULT_STARTER_TEMPLATE.layers)),
+    });
     useLayerStore.getState().setLayers(DEFAULT_STARTER_TEMPLATE.layers);
+  },
+
+  loadRoyalResultTemplate: () => {
+    const template = createRoyalResultTemplate();
+    const existingVars = get().variables;
+    const hasCustomVars = Boolean(existingVars && Object.values(existingVars).some((val) => Boolean(val)));
+    set((s) => ({
+      activeTemplate: template,
+      variables: hasCustomVars
+        ? withComputedVars({ ...ROYAL_RESULT_SAMPLE_VARIABLES, ...existingVars }, s.typographyMode)
+        : withComputedVars({ ...ROYAL_RESULT_SAMPLE_VARIABLES }, s.typographyMode),
+      publishStatus: 'draft',
+      hasUnsavedChanges: false,
+      stableLayout: JSON.parse(JSON.stringify(template.layers)),
+    }));
+    useLayerStore.getState().setLayers(template.layers);
   },
 
   restorePosterDesign: (input) => {
@@ -357,6 +374,11 @@ export const useTemplateStore = create<TemplateStore>((set, get) => ({
     try {
       const targetId = templateId || get().activeTemplate?.id || 'demo-template-1';
       
+      if (targetId === ROYAL_RESULT_TEMPLATE_ID) {
+        get().loadRoyalResultTemplate();
+        return;
+      }
+
       if (targetId === 'starter-template') {
         get().loadStarterTemplate();
         return;
@@ -406,6 +428,8 @@ export const useTemplateStore = create<TemplateStore>((set, get) => ({
           } else if (data) {
             // Upgrade old default layers to new starter typography
             const loadedLayers = upgradeOldDefaultLayers(data.layers || []);
+            const currentVars = get().variables;
+            const hasVars = Boolean(currentVars && Object.values(currentVars).some((v) => Boolean(v)));
             set({
               activeTemplate: {
                 id: data.id,
@@ -423,7 +447,9 @@ export const useTemplateStore = create<TemplateStore>((set, get) => ({
                 isLocal: false,
                 isPublishable: true,
               },
-              variables: {},
+              variables: hasVars
+                ? currentVars
+                : withComputedVars({ ...ROYAL_RESULT_SAMPLE_VARIABLES }, get().typographyMode),
               hasUnsavedChanges: false,
               stableLayout: loadedLayers
             });

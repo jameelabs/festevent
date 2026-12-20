@@ -8,6 +8,15 @@ import { LayerData } from '../Stores/layerStore';
 export function resolveTemplateVariables(text: string | undefined, variables: TemplateVariables): string {
   if (!text) return '';
   if (!variables) return text;
+  const trimmed = text.trim();
+  const wrappedMatch = trimmed.match(/^\(\{([^}]+)\}\)$/);
+  if (wrappedMatch) {
+    const key = wrappedMatch[1];
+    if (variables[key] !== undefined) {
+      const value = String(variables[key]).trim();
+      return value ? `(${value})` : '';
+    }
+  }
   return text.replace(/\{([^}]+)\}/g, (_, key) => {
     return variables[key] !== undefined ? String(variables[key]) : `{${key}}`;
   });

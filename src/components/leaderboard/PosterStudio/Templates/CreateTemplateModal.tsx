@@ -2,13 +2,21 @@ import { coreColor, coreAlpha } from '@/constants/coreTheme';
 import { Modal } from '@/components/ui/CoreModal';
 import React, { useState, useCallback } from 'react';
 import { View, Text, Image, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView, Pressable } from 'react-native';
-import { X, UploadCloud, CheckCircle, Image as ImageIcon } from 'lucide-react-native';
+import { X, UploadCloud, CheckCircle, Sparkles, LayoutTemplate, Square } from 'lucide-react-native';
 import { apiClient } from '../../../../core/config/apiClient';
 import { uploadService } from '../../../../services/storage/uploadService';
-import { useTemplateStore } from '../Stores/templateStore';
-import { useLayerStore } from '../Stores/layerStore';
-import { DEFAULT_STARTER_TEMPLATE } from '../Stores/templateStore';
+import { useTemplateStore, DEFAULT_STARTER_TEMPLATE } from '../Stores/templateStore';
+import { useLayerStore, type LayerData } from '../Stores/layerStore';
 import { useQueryClient } from '@tanstack/react-query';
+import {
+  ALL_POSTER_DIMENSION_PRESETS,
+  INSTAGRAM_POSTER_PRESETS,
+  OTHER_POSTER_PRESETS,
+  formatAspectRatio,
+  resizeLayersForDimensions,
+  validateCustomDimensions,
+} from '../Utils/posterDimensions';
+import { buildRoyalResultLayers } from '../Templates/royalResultTemplate';
 
 const colors = {
   navy: coreColor('#0B1F3A', 'primaryHover'),
@@ -26,14 +34,8 @@ const colors = {
   orange: coreColor('#F97316', 'warning'),
 };
 
-const ASPECT_OPTIONS = [
-  { label: '1:1 Post', value: '1:1', width: 1080, height: 1080 },
-  { label: '4:5 Portrait', value: '4:5', width: 1080, height: 1350 },
-  { label: '9:16 Story', value: '9:16', width: 1080, height: 1920 },
-  { label: '16:9 Landscape', value: '16:9', width: 1920, height: 1080 },
-];
-
 type Step = 'form' | 'uploading' | 'saving' | 'success';
+type StarterLayoutKind = 'royal-result' | 'starter-minimal' | 'blank';
 
 interface Props {
   visible: boolean;
@@ -42,6 +44,15 @@ interface Props {
   onClose: () => void;
   /** Called with the newly created template ID so the caller can switch to it */
   onCreated: (templateId: string) => void;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read the selected image.'));
+    reader.readAsDataURL(file);
+  });
 }
 
 export default function CreateTemplateModal({
@@ -59,13 +70,34 @@ export default function CreateTemplateModal({
   // Form state
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
-  const [aspectRatio, setAspectRatio] = useState('1:1');
+  const [starterLayout, setStarterLayout] = useState<StarterLayoutKind>('royal-result');
+  const [dimensionPresetId, setDimensionPresetId] = useState<string>('ig-tall-3-4');
+  const [customWidth, setCustomWidth] = useState('1080');
+  const [customHeight, setCustomHeight] = useState('1440');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [createdId, setCreatedId] = useState<string | null>(null);
 
-  const getDimensions = () =>
-    ASPECT_OPTIONS.find((o) => o.value === aspectRatio) || ASPECT_OPTIONS[0];
+  const resolveDimensions = useCallback(() => {
+    if (dimensionPresetId === 'custom') {
+      const check = validateCustomDimensions(Number(customWidth), Number(customHeight));
+      if (!check.valid) return { valid: false as const, error: check.error };
+      return {
+        valid: true as const,
+        width: check.width,
+        height: check.height,
+        aspectRatio: formatAspectRatio(check.width, check.height),
+      };
+    }
+    const preset =
+      ALL_POSTER_DIMENSION_PRESETS.find((p) => p.id === dimensionPresetId) || INSTAGRAM_POSTER_PRESETS[0];
+    return {
+      valid: true as const,
+      width: preset.width,
+      height: preset.height,
+      aspectRatio: preset.aspectRatio,
+    };
+  }, [dimensionPresetId, customWidth, customHeight]);
 
   const reset = () => {
     setStep('form');
@@ -73,7 +105,10 @@ export default function CreateTemplateModal({
     setError(null);
     setName('');
     setCategory('');
-    setAspectRatio('1:1');
+    setStarterLayout('royal-result');
+    setDimensionPresetId('ig-tall-3-4');
+    setCustomWidth('1080');
+    setCustomHeight('1440');
     setSelectedFile(null);
     setPreviewUrl(null);
     setCreatedId(null);
@@ -90,13 +125,27 @@ export default function CreateTemplateModal({
     input.type = 'file';
     input.accept = 'image/jpeg,image/png,image/webp';
     input.onchange = (e: any) => {
-      const file: File = e.target.files[0];
+      const file: File = e.target.files?.[0];
       if (!file) return;
       setSelectedFile(file);
       setPreviewUrl(URL.createObjectURL(file));
       setError(null);
     };
     input.click();
+  };
+
+  const buildStarterLayers = (width: number, height: number): LayerData[] => {
+    if (starterLayout === 'blank') return [];
+    if (starterLayout === 'royal-result') {
+      return resizeLayersForDimensions(buildRoyalResultLayers(), 1080, 1440, width, height);
+    }
+    return resizeLayersForDimensions(
+      DEFAULT_STARTER_TEMPLATE.layers.map((l) => ({ ...l })),
+      1080,
+      1080,
+      width,
+      height,
+    );
   };
 
   const handleCreate = useCallback(async () => {
@@ -106,34 +155,39 @@ export default function CreateTemplateModal({
       setError('Please enter a template name.');
       return;
     }
-    if (!selectedFile) {
-      setError('Please select a background image.');
+
+    const dims = resolveDimensions();
+    if (!dims.valid) {
+      setError(dims.error);
       return;
     }
 
     try {
-      // ── STEP 1: Upload image to R2 ────────────────────────────────
-      setStep('uploading');
-      setUploadProgress(0);
+      let bgUrl = '';
+      if (selectedFile) {
+        setStep('uploading');
+        setUploadProgress(0);
+        const ext = selectedFile.name.split('.').pop()?.toLowerCase() || 'jpg';
+        try {
+          const metadata = await uploadService.uploadTemplate(
+            selectedFile,
+            festivalId,
+            tenantId,
+            'background',
+            ext,
+            (p) => setUploadProgress(Math.round(p)),
+          );
+          bgUrl = `b2://${metadata.object_key}`;
+        } catch {
+          // Graceful fallback to embedded data URL if cloud storage is not configured
+          bgUrl = await readFileAsDataUrl(selectedFile);
+        }
+        setUploadProgress(100);
+      }
 
-      const ext = selectedFile.name.split('.').pop()?.toLowerCase() || 'jpg';
-      const metadata = await uploadService.uploadTemplate(
-        selectedFile,
-        festivalId,
-        tenantId,
-        'background',
-        ext,
-        (p) => setUploadProgress(Math.round(p)),
-      );
-      const bgUrl = `b2://${metadata.object_key}`;
-      setUploadProgress(100);
-
-      // ── STEP 2: Build template record with UUID ───────────────────
       setStep('saving');
       const templateId = crypto.randomUUID();
-      const dims = getDimensions();
-
-      const defaultLayers = DEFAULT_STARTER_TEMPLATE.layers.map((l) => ({ ...l }));
+      const initialLayers = buildStarterLayers(dims.width, dims.height);
 
       const insertPayload = {
         id: templateId,
@@ -143,10 +197,10 @@ export default function CreateTemplateModal({
         background_url: bgUrl,
         width: dims.width,
         height: dims.height,
-        aspect_ratio: dims.value,
+        aspect_ratio: dims.aspectRatio,
         version: 1,
         field_mappings: {},
-        layers: defaultLayers,
+        layers: initialLayers,
         schema_version: '1.0',
         status: 'draft',
         is_active: true,
@@ -161,22 +215,21 @@ export default function CreateTemplateModal({
 
       queryClient.invalidateQueries({ queryKey: ['poster-templates', festivalId] });
 
-      // ── STEP 3: Load into Poster Studio store ─────────────────────
       useTemplateStore.getState().setActiveTemplate({
         id: templateId,
         name: name.trim(),
         background_url: bgUrl,
         width: dims.width,
         height: dims.height,
-        aspect_ratio: dims.value,
-        layers: defaultLayers,
+        aspect_ratio: dims.aspectRatio,
+        layers: initialLayers,
         schema_version: '1.0',
         template_version: 1,
         status: 'draft',
         isLocal: false,
         isPublishable: true,
       });
-      useLayerStore.getState().setLayers(defaultLayers);
+      useLayerStore.getState().setLayers(initialLayers);
 
       setCreatedId(templateId);
       setStep('success');
@@ -184,7 +237,7 @@ export default function CreateTemplateModal({
       setError(err.message || 'An unexpected error occurred.');
       setStep('form');
     }
-  }, [name, selectedFile, aspectRatio, category, festivalId, tenantId]);
+  }, [name, selectedFile, resolveDimensions, starterLayout, category, festivalId, tenantId, queryClient]);
 
   const handleOpenInStudio = () => {
     if (createdId) onCreated(createdId);
@@ -203,10 +256,10 @@ export default function CreateTemplateModal({
 
           {/* ── Header ── */}
           <View style={styles.header}>
-            <View>
-              <Text style={styles.headerTitle}>Create Database Template</Text>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={styles.headerTitle}>Set Up New Poster Template</Text>
               <Text style={styles.headerSub}>
-                Upload a background image → insert into Festevent D1 → ready to publish
+                Choose a layout & Instagram poster size — background image is optional
               </Text>
             </View>
             {step === 'form' && (
@@ -222,21 +275,19 @@ export default function CreateTemplateModal({
             {step === 'success' && (
               <View style={styles.successCard}>
                 <CheckCircle size={52} color={colors.green} />
-                <Text style={styles.successTitle}>Template Created!</Text>
+                <Text style={styles.successTitle}>Template Ready!</Text>
                 <Text style={styles.successSub}>
-                  <Text style={styles.bold}>{name}</Text> has been saved to Festevent D1 with a unique UUID.
-                  {'\n'}It is now available in the Poster Studio dropdown under{' '}
-                  <Text style={styles.bold}>Custom Database Templates</Text>.
+                  <Text style={styles.bold}>{name}</Text> has been set up and saved to your festival templates.
                 </Text>
                 <View style={styles.idBox}>
-                  <Text style={styles.idLabel}>Template UUID</Text>
+                  <Text style={styles.idLabel}>Template ID</Text>
                   <Text style={styles.idValue} selectable>{createdId}</Text>
                 </View>
                 <TouchableOpacity style={styles.btnPrimary} onPress={handleOpenInStudio}>
-                  <Text style={styles.btnPrimaryText}>🎨 Open in Poster Studio</Text>
+                  <Text style={styles.btnPrimaryText}>Open in Poster Studio</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.btnGhost} onPress={() => { reset(); }}>
-                  <Text style={styles.btnGhostText}>Create Another Template</Text>
+                <TouchableOpacity style={styles.btnGhost} onPress={reset}>
+                  <Text style={styles.btnGhostText}>Set Up Another Template</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -247,8 +298,8 @@ export default function CreateTemplateModal({
                 <ActivityIndicator size="large" color={coreColor(colors.teal, 'primaryText')} />
                 <Text style={styles.progressTitle}>
                   {step === 'uploading'
-                    ? `Uploading to Backblaze B2… ${uploadProgress}%`
-                    : 'Saving template to Festevent D1…'}
+                    ? `Uploading background image… ${uploadProgress}%`
+                    : 'Saving template setup…'}
                 </Text>
                 {step === 'uploading' && (
                   <View style={styles.progressBarTrack}>
@@ -257,8 +308,8 @@ export default function CreateTemplateModal({
                 )}
                 <Text style={styles.progressSub}>
                   {step === 'uploading'
-                    ? 'Uploading background image via presigned R2 URL'
-                    : 'Generating UUID and inserting into poster_templates'}
+                    ? 'Preparing background media for Poster Studio'
+                    : 'Creating template record and sizing all layers'}
                 </Text>
               </View>
             )}
@@ -272,8 +323,150 @@ export default function CreateTemplateModal({
                   </View>
                 )}
 
-                {/* Background Image Picker */}
-                <Text style={styles.fieldLabel}>Background Image *</Text>
+                {/* Template Name */}
+                <Text style={styles.fieldLabel}>Template Name *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="e.g. Zhelanie Result Poster IG 3:4"
+                  placeholderTextColor={colors.muted}
+                  maxLength={100}
+                />
+
+                {/* Starting Layout */}
+                <Text style={[styles.fieldLabel, { marginTop: 14 }]}>Starting Layout</Text>
+                <View style={styles.layoutRow}>
+                  {[
+                    {
+                      id: 'royal-result' as const,
+                      title: 'Royal Result',
+                      sub: 'Navy + Gold Editorial',
+                      icon: Sparkles,
+                      defaultPreset: 'ig-tall-3-4',
+                    },
+                    {
+                      id: 'starter-minimal' as const,
+                      title: 'Starter Minimal',
+                      sub: 'Clean text layout',
+                      icon: LayoutTemplate,
+                      defaultPreset: 'ig-square-1-1',
+                    },
+                    {
+                      id: 'blank' as const,
+                      title: 'Blank Canvas',
+                      sub: 'Build from scratch',
+                      icon: Square,
+                      defaultPreset: dimensionPresetId,
+                    },
+                  ].map((opt) => {
+                    const active = starterLayout === opt.id;
+                    const Icon = opt.icon;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        style={[styles.layoutCard, active && styles.aspectBtnActive]}
+                        onPress={() => {
+                          setStarterLayout(opt.id);
+                          if (opt.id !== 'blank') setDimensionPresetId(opt.defaultPreset);
+                        }}
+                      >
+                        <Icon size={16} color={active ? coreColor(colors.teal, 'primaryText') : colors.muted} />
+                        <Text style={[styles.aspectBtnText, active && styles.aspectBtnTextActive]}>
+                          {opt.title}
+                        </Text>
+                        <Text style={styles.aspectDims}>{opt.sub}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* Instagram Poster Dimensions */}
+                <Text style={[styles.fieldLabel, { marginTop: 14 }]}>Instagram Poster Dimensions</Text>
+                <View style={styles.aspectRow}>
+                  {INSTAGRAM_POSTER_PRESETS.map((opt) => {
+                    const active = dimensionPresetId === opt.id;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        style={[styles.aspectBtn, active && styles.aspectBtnActive]}
+                        onPress={() => setDimensionPresetId(opt.id)}
+                      >
+                        <Text style={[styles.aspectBtnText, active && styles.aspectBtnTextActive]}>
+                          {opt.shortLabel}
+                        </Text>
+                        <Text style={[styles.aspectDims, active && { color: coreColor(colors.teal, 'primaryText') }]}>
+                          {opt.width}×{opt.height}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* Other & Custom Dimensions */}
+                <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Other & Custom Sizes</Text>
+                <View style={styles.aspectRow}>
+                  {OTHER_POSTER_PRESETS.map((opt) => {
+                    const active = dimensionPresetId === opt.id;
+                    return (
+                      <TouchableOpacity
+                        key={opt.id}
+                        style={[styles.aspectBtn, active && styles.aspectBtnActive]}
+                        onPress={() => setDimensionPresetId(opt.id)}
+                      >
+                        <Text style={[styles.aspectBtnText, active && styles.aspectBtnTextActive]}>
+                          {opt.label}
+                        </Text>
+                        <Text style={[styles.aspectDims, active && { color: coreColor(colors.teal, 'primaryText') }]}>
+                          {opt.width}×{opt.height}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                  <TouchableOpacity
+                    style={[styles.aspectBtn, dimensionPresetId === 'custom' && styles.aspectBtnActive]}
+                    onPress={() => setDimensionPresetId('custom')}
+                  >
+                    <Text style={[styles.aspectBtnText, dimensionPresetId === 'custom' && styles.aspectBtnTextActive]}>
+                      Custom px
+                    </Text>
+                    <Text style={[styles.aspectDims, dimensionPresetId === 'custom' && { color: coreColor(colors.teal, 'primaryText') }]}>
+                      W × H
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {dimensionPresetId === 'custom' && (
+                  <View style={styles.customSizeRow}>
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={customWidth}
+                      onChangeText={setCustomWidth}
+                      keyboardType="numeric"
+                      placeholder="Width (px)"
+                      placeholderTextColor={colors.muted}
+                    />
+                    <Text style={{ fontWeight: '700', color: colors.muted }}>×</Text>
+                    <TextInput
+                      style={[styles.input, { flex: 1 }]}
+                      value={customHeight}
+                      onChangeText={setCustomHeight}
+                      keyboardType="numeric"
+                      placeholder="Height (px)"
+                      placeholderTextColor={colors.muted}
+                    />
+                  </View>
+                )}
+
+                {/* Optional Background Image Picker */}
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+                  <Text style={styles.fieldLabel}>Background Image (optional)</Text>
+                  {selectedFile && (
+                    <TouchableOpacity onPress={() => { setSelectedFile(null); setPreviewUrl(null); }}>
+                      <Text style={{ fontSize: 11, color: colors.red, fontWeight: '700' }}>Remove image</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
                 <TouchableOpacity style={styles.imagePickerBox} onPress={pickFile}>
                   {previewUrl ? (
                     <View style={styles.previewContainer}>
@@ -283,16 +476,18 @@ export default function CreateTemplateModal({
                         style={{ width: '100%', height: '100%', resizeMode: 'cover', borderRadius: 10 }}
                       />
                       <View style={styles.previewOverlay}>
-                        <Text style={styles.previewChangeText}>Tap to change</Text>
+                        <Text style={styles.previewChangeText}>Tap to change background</Text>
                       </View>
                     </View>
                   ) : (
                     <View style={styles.imagePlaceholder}>
-                      <UploadCloud size={32} color={colors.muted} />
+                      <UploadCloud size={26} color={colors.muted} />
                       <Text style={styles.imagePlaceholderText}>
-                        Tap to select JPG / PNG / WEBP
+                        Optional: upload a custom JPG / PNG / WEBP backdrop
                       </Text>
-                      <Text style={styles.imagePlaceholderSub}>Max 25 MB</Text>
+                      <Text style={styles.imagePlaceholderSub}>
+                        Leave empty to use built-in editable colors & graphics
+                      </Text>
                     </View>
                   )}
                 </TouchableOpacity>
@@ -300,68 +495,22 @@ export default function CreateTemplateModal({
                   <Text style={styles.fileName}>📎 {selectedFile.name}</Text>
                 )}
 
-                {/* Template Name */}
-                <Text style={[styles.fieldLabel, { marginTop: 16 }]}>Template Name *</Text>
-                <TextInput
-                  style={styles.input}
-                  value={name}
-                  onChangeText={setName}
-                  placeholder="e.g. Story Blue Gradient"
-                  placeholderTextColor={colors.muted}
-                  maxLength={100}
-                />
-
-                {/* Aspect Ratio */}
-                <Text style={[styles.fieldLabel, { marginTop: 16 }]}>Aspect Ratio</Text>
-                <View style={styles.aspectRow}>
-                  {ASPECT_OPTIONS.map((opt) => (
-                    <TouchableOpacity
-                      key={opt.value}
-                      style={[styles.aspectBtn, aspectRatio === opt.value && styles.aspectBtnActive]}
-                      onPress={() => setAspectRatio(opt.value)}
-                    >
-                      <Text style={[styles.aspectBtnText, aspectRatio === opt.value && styles.aspectBtnTextActive]}>
-                        {opt.label}
-                      </Text>
-                      <Text style={[styles.aspectDims, aspectRatio === opt.value && { color: coreColor(colors.teal, 'primaryText') }]}>
-                        {opt.width}×{opt.height}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
                 {/* Category (optional) */}
-                <Text style={[styles.fieldLabel, { marginTop: 16 }]}>Category (optional)</Text>
+                <Text style={[styles.fieldLabel, { marginTop: 14 }]}>Category Tag (optional)</Text>
                 <TextInput
                   style={styles.input}
                   value={category}
                   onChangeText={setCategory}
-                  placeholder="e.g. Qawwali, Sports, Academic"
+                  placeholder="e.g. Sub Junior, Stage, General Results"
                   placeholderTextColor={colors.muted}
                   maxLength={60}
                 />
 
-                {/* Flow summary */}
-                <View style={styles.flowSummary}>
-                  <Text style={styles.flowTitle}>What will happen:</Text>
-                  {[
-                    '1. Background image → R2 presigned upload',
-                    '2. crypto.randomUUID() → unique template ID',
-                    '3. Insert row into Festevent D1 poster_templates',
-                    '4. isPublishable: true → Publish button unlocked',
-                    '5. Template appears in Poster Studio dropdown',
-                  ].map((line) => (
-                    <Text key={line} style={styles.flowLine}>
-                      {line}
-                    </Text>
-                  ))}
-                </View>
-
                 {/* Actions */}
                 <TouchableOpacity style={styles.btnPrimary} onPress={handleCreate}>
-                  <UploadCloud size={18} color={coreColor("#fff", 'onPrimary')} />
+                  <UploadCloud size={18} color={coreColor('#fff', 'onPrimary')} />
                   <Text style={[styles.btnPrimaryText, { marginLeft: 8 }]}>
-                    Create Database Template
+                    Save & Open Template
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.btnGhost} onPress={handleClose}>
@@ -386,7 +535,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     width: '100%',
-    maxWidth: 520,
+    maxWidth: 560,
     backgroundColor: colors.card,
     borderRadius: 20,
     shadowColor: '#000',
@@ -409,13 +558,13 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '800',
     color: coreColor(colors.navy, 'primaryText'),
-    fontFamily: "Outfit_700Bold",
+    fontFamily: 'Outfit_700Bold',
   },
   headerSub: {
     fontSize: 12,
     color: colors.muted,
     marginTop: 2,
-    fontFamily: "Outfit_400Regular",
+    fontFamily: 'Outfit_400Regular',
   },
   closeBtn: {
     padding: 6,
@@ -438,18 +587,18 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 13,
     color: colors.red,
-    fontFamily: "Outfit_400Regular",
+    fontFamily: 'Outfit_400Regular',
   },
   fieldLabel: {
     fontSize: 12,
     fontWeight: '700',
     color: colors.text,
     marginBottom: 6,
-    fontFamily: "Outfit_700Bold",
+    fontFamily: 'Outfit_700Bold',
     letterSpacing: 0.2,
   },
   imagePickerBox: {
-    height: 180,
+    height: 128,
     borderRadius: 12,
     borderWidth: 2,
     borderStyle: 'dashed',
@@ -473,40 +622,58 @@ const styles = StyleSheet.create({
   previewChangeText: {
     color: coreColor('#fff', 'onPrimary'),
     fontSize: 12,
-    fontFamily: "Outfit_700Bold",
+    fontFamily: 'Outfit_700Bold',
   },
   imagePlaceholder: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 5,
+    paddingHorizontal: 14,
   },
   imagePlaceholderText: {
-    fontSize: 13,
+    fontSize: 12,
     color: colors.muted,
-    fontFamily: "Outfit_400Regular",
+    fontFamily: 'Outfit_400Regular',
+    textAlign: 'center',
   },
   imagePlaceholderSub: {
     fontSize: 11,
     color: coreColor('#94A3B8', 'textSubtle'),
-    fontFamily: "Outfit_400Regular",
+    fontFamily: 'Outfit_400Regular',
+    textAlign: 'center',
   },
   fileName: {
     fontSize: 11,
     color: colors.muted,
     marginTop: 4,
-    fontFamily: "Outfit_400Regular",
+    fontFamily: 'Outfit_400Regular',
   },
   input: {
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 10,
-    height: 44,
+    height: 42,
     paddingHorizontal: 14,
     fontSize: 14,
     color: colors.text,
     backgroundColor: coreColor('#FFFFFF', 'surface'),
-    fontFamily: "Outfit_400Regular",
+    fontFamily: 'Outfit_400Regular',
+  },
+  layoutRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  layoutCard: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    backgroundColor: coreColor('#FFFFFF', 'surface'),
+    alignItems: 'center',
+    gap: 3,
   },
   aspectRow: {
     flexDirection: 'row',
@@ -514,9 +681,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   aspectBtn: {
-    flex: 1,
-    minWidth: 100,
-    paddingVertical: 10,
+    flexGrow: 1,
+    minWidth: 94,
+    paddingVertical: 9,
     paddingHorizontal: 8,
     borderRadius: 10,
     borderWidth: 1.5,
@@ -526,13 +693,13 @@ const styles = StyleSheet.create({
   },
   aspectBtnActive: {
     borderColor: colors.teal,
-    backgroundColor: `${coreAlpha(colors.teal, 0.0784313725490196)}`,
+    backgroundColor: `${coreAlpha(colors.teal, 0.08)}`,
   },
   aspectBtnText: {
     fontSize: 12,
     fontWeight: '700',
     color: colors.muted,
-    fontFamily: "Outfit_700Bold",
+    fontFamily: 'Outfit_700Bold',
   },
   aspectBtnTextActive: {
     color: coreColor(colors.teal, 'primaryText'),
@@ -540,34 +707,17 @@ const styles = StyleSheet.create({
   aspectDims: {
     fontSize: 10,
     color: coreColor('#94A3B8', 'textSubtle'),
-    fontFamily: "Outfit_400Regular",
-    marginTop: 2,
+    fontFamily: 'Outfit_400Regular',
+    marginTop: 1,
   },
-  flowSummary: {
-    backgroundColor: coreColor('#F0FDF4', 'successSoft'),
-    borderWidth: 1,
-    borderColor: coreColor('#BBF7D0', 'border'),
-    borderRadius: 10,
-    padding: 14,
-    marginTop: 12,
-    marginBottom: 4,
-    gap: 4,
-  },
-  flowTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: coreColor(colors.teal, 'primaryText'),
-    fontFamily: "Outfit_700Bold",
-    marginBottom: 4,
-  },
-  flowLine: {
-    fontSize: 11,
-    color: coreColor('#166534', 'success'),
-    fontFamily: "Outfit_400Regular",
-    lineHeight: 18,
+  customSizeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
   },
   btnPrimary: {
-    height: 48,
+    height: 46,
     borderRadius: 12,
     backgroundColor: colors.navy,
     flexDirection: 'row',
@@ -579,21 +729,20 @@ const styles = StyleSheet.create({
     color: coreColor('#FFFFFF', 'onPrimary'),
     fontSize: 14,
     fontWeight: '700',
-    fontFamily: "Outfit_700Bold",
+    fontFamily: 'Outfit_700Bold',
   },
   btnGhost: {
-    height: 44,
+    height: 40,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 8,
+    marginTop: 6,
   },
   btnGhostText: {
     color: colors.muted,
     fontSize: 13,
-    fontFamily: "Outfit_400Regular",
+    fontFamily: 'Outfit_400Regular',
   },
-  // Progress card
   progressCard: {
     alignItems: 'center',
     paddingVertical: 40,
@@ -603,13 +752,13 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: colors.text,
-    fontFamily: "Outfit_700Bold",
+    fontFamily: 'Outfit_700Bold',
     textAlign: 'center',
   },
   progressSub: {
     fontSize: 12,
     color: colors.muted,
-    fontFamily: "Outfit_400Regular",
+    fontFamily: 'Outfit_400Regular',
     textAlign: 'center',
   },
   progressBarTrack: {
@@ -624,7 +773,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.teal,
     borderRadius: 99,
   },
-  // Success card
   successCard: {
     alignItems: 'center',
     paddingVertical: 24,
@@ -634,12 +782,12 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '900',
     color: coreColor(colors.navy, 'primaryText'),
-    fontFamily: "Outfit_700Bold",
+    fontFamily: 'Outfit_700Bold',
   },
   successSub: {
     fontSize: 13,
     color: colors.muted,
-    fontFamily: "Outfit_400Regular",
+    fontFamily: 'Outfit_400Regular',
     textAlign: 'center',
     lineHeight: 20,
   },
@@ -660,14 +808,14 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     color: colors.muted,
-    fontFamily: "Outfit_700Bold",
+    fontFamily: 'Outfit_700Bold',
     letterSpacing: 1,
     textTransform: 'uppercase',
   },
   idValue: {
     fontSize: 11,
     color: coreColor(colors.teal, 'primaryText'),
-    fontFamily: "Outfit_400Regular",
+    fontFamily: 'Outfit_400Regular',
     letterSpacing: 0.5,
   },
 });

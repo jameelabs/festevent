@@ -49,6 +49,8 @@ export const EN_FONTS: FontDefinition[] = [
   { family: 'Archivo', category: 'Sans / Modern', weights: '300,400,500,600,700' },
   
   // Display / Poster
+  { family: 'Audiowide', category: 'Display / Poster', weights: '400' },
+  { family: 'Righteous', category: 'Display / Poster', weights: '400' },
   { family: 'Bebas Neue', category: 'Display / Poster', weights: '400' },
   { family: 'Anton', category: 'Display / Poster', weights: '400' },
   { family: 'Archivo Black', category: 'Display / Poster', weights: '400' },
@@ -57,7 +59,16 @@ export const EN_FONTS: FontDefinition[] = [
   { family: 'Barlow Condensed', category: 'Display / Poster', weights: '300,400,500,600,700' },
   { family: 'Teko', category: 'Display / Poster', weights: '300,400,500,600,700' },
   { family: 'Exo 2', category: 'Display / Poster', weights: '300,400,500,600,700' },
+  { family: 'Syne', category: 'Display / Poster', weights: '400,600,700' },
+  { family: 'Fredoka', category: 'Display / Poster', weights: '400,500,600,700' },
   { family: 'Abril Fatface', category: 'Display / Poster', weights: '400' },
+
+  // Script / Calligraphy
+  { family: 'Great Vibes', category: 'Script / Calligraphy', weights: '400' },
+  { family: 'Dancing Script', category: 'Script / Calligraphy', weights: '400,600,700' },
+  { family: 'Alex Brush', category: 'Script / Calligraphy', weights: '400' },
+  { family: 'Pacifico', category: 'Script / Calligraphy', weights: '400' },
+  { family: 'Sacramento', category: 'Script / Calligraphy', weights: '400' },
   
   // Serif / Elegant
   { family: 'Playfair Display', category: 'Serif / Elegant', weights: '400,500,600,700' },
@@ -179,10 +190,17 @@ async function loadGoogleFontViaCss2(font: FontDefinition): Promise<'loaded' | '
   const primaryWeight = weights.includes(400) ? 400 : weights[0];
   const sampleText = getFontLoadSampleText(font.category);
 
-  // Fast path: already available in document.fonts (e.g. bundled Poppins/Inter/Montserrat or cached)
-  if (document.fonts && typeof document.fonts.check === 'function') {
+  // Fast path: only skip stylesheet injection if an actual FontFace for this family is already loaded.
+  // Note: document.fonts.check() returns true for completely unregistered families per CSS Font Loading spec!
+  if (document.fonts && typeof document.fonts[Symbol.iterator] === 'function') {
     try {
-      if (document.fonts.check(`${primaryWeight} 24px "${font.family}"`, sampleText)) {
+      const targetFamily = font.family.toLowerCase();
+      const hasLoadedFace = Array.from(document.fonts).some(
+        (face) =>
+          face.status === 'loaded' &&
+          face.family.replace(/^["']|["']$/g, '').trim().toLowerCase() === targetFamily,
+      );
+      if (hasLoadedFace) {
         loadedFonts.add(font.family);
         return 'loaded';
       }

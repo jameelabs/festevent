@@ -52,7 +52,24 @@ export const LayerSchema = z.object({
   cornerRadius: z.number().optional(),
   // Image-specific
   src: z.string().optional(),
-  shapeKind: z.enum(['rect', 'circle']).optional(),
+  shapeKind: z
+    .enum([
+      'rect',
+      'rounded-rect',
+      'circle',
+      'ring',
+      'concentric-2',
+      'concentric-3',
+      'line',
+      'star',
+      'triangle',
+      'badge',
+      'fountain-pen',
+      'trophy',
+      'mic',
+      'ribbon',
+    ])
+    .optional(),
   // Variable binding
   variableKey: z.string().optional(),
   dynamicBinding: z.string().optional(),

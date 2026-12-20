@@ -10,7 +10,12 @@ import { useAuthStore } from '../../../../../core/store/authStore';
 import { useFestival } from '../../../../../core/hooks/useFestival';
 import { useLocalSearchParams } from 'expo-router';
 import FontManagerPanel from '../FontManagerPanel';
-import { Search, Check, ChevronDown } from 'lucide-react';
+import {
+  localFontsToDefinitions,
+  readLocalCustomFonts,
+  subscribeCustomFontsChanged,
+} from '../../Utils/localCustomFonts';
+import { Search, Check, ChevronDown, Upload } from 'lucide-react';
 
 interface FontSelectProps {
   label: string;
@@ -39,7 +44,11 @@ export default function FontSelect({ label, value, onChange, script = 'both' }: 
   const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
 
   const fetchFonts = useCallback(async () => {
-    if (!tenant_id) return;
+    const localDefs = localFontsToDefinitions(readLocalCustomFonts());
+    if (!tenant_id) {
+      setCustomFonts(localDefs);
+      return;
+    }
     try {
       const fonts = await fontService.getFonts(tenant_id, festivalId);
       const resolvedList = fonts.flatMap((f: any) => {
@@ -63,14 +72,23 @@ export default function FontSelect({ label, value, onChange, script = 'both' }: 
           isCustom: true,
         }];
       });
-      setCustomFonts(resolvedList);
+      const seen = new Set(resolvedList.map((entry: any) => entry.family.toLowerCase()));
+      const merged = [
+        ...resolvedList,
+        ...localDefs.filter((entry) => !seen.has(entry.family.toLowerCase())),
+      ];
+      setCustomFonts(merged);
     } catch (e) {
       console.error('Failed to fetch/resolve custom fonts:', e);
+      setCustomFonts(localDefs);
     }
   }, [tenant_id, festivalId]);
 
   useEffect(() => {
     fetchFonts();
+    return subscribeCustomFontsChanged(() => {
+      void fetchFonts();
+    });
   }, [fetchFonts]);
 
   useEffect(() => {
@@ -209,6 +227,33 @@ export default function FontSelect({ label, value, onChange, script = 'both' }: 
           ))
         )}
       </div>
+      <div style={{ padding: '8px 10px', borderTop: `1px solid ${coreColor('#1E293B', 'border')}` }}>
+        <button
+          type="button"
+          onClick={() => {
+            setIsOpen(false);
+            setShowManager(true);
+          }}
+          style={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+            padding: '7px 10px',
+            borderRadius: 6,
+            border: `1px solid ${coreColor('#334155', 'border')}`,
+            backgroundColor: 'transparent',
+            color: coreColor('#38BDF8', 'info'),
+            fontSize: 11,
+            fontWeight: 700,
+            cursor: 'pointer',
+          }}
+        >
+          <Upload size={12} />
+          Upload / Manage Custom Fonts
+        </button>
+      </div>
     </div>
   ) : null;
 
@@ -249,7 +294,8 @@ export default function FontSelect({ label, value, onChange, script = 'both' }: 
       {showManager && (
         <FontManagerPanel 
           onClose={() => setShowManager(false)} 
-          onUploadSuccess={fetchFonts} 
+          onUploadSuccess={fetchFonts}
+          onSelectFont={(family) => onChange(family)}
         />
       )}
     </div>
