@@ -51,6 +51,7 @@ import {
   handleSyncFestivalResultsToTally,
   handleTransitionTallyProgramStage,
   handleUnpublishTallyProgram,
+  handleUpdateTallyProgramResult,
 } from '../utils/resultTallyRpcs';
 import {
   handleAdminUpsertMark,
@@ -1076,6 +1077,11 @@ rpcRoutes.post('/:fn', async (c) => {
 
       case 'transition_tally_program_stage': {
         data = await handleTransitionTallyProgramStage(db, authUser, params, now);
+        break;
+      }
+
+      case 'update_tally_program_result': {
+        data = await handleUpdateTallyProgramResult(db, authUser, params, now);
         break;
       }
 

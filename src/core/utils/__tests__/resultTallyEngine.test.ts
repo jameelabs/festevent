@@ -1282,10 +1282,13 @@ test('computePublishedBatchSnapshots builds cumulative After N headings with fin
   const snapshots = computePublishedBatchSnapshots([b1p1, b1p2, b2p1], teams);
   assert.equal(snapshots.length, 2);
 
-  // Newest first: "After 3"
-  assert.equal(snapshots[0].heading, 'After 3');
+  // Newest first: "After 3 Programs" (Program 3)
+  assert.equal(snapshots[0].heading, 'After 3 Programs');
   assert.equal(snapshots[0].cumulative_program_count, 3);
   assert.equal(snapshots[0].batch_program_count, 1);
+  assert.equal(snapshots[0].range_start, 3);
+  assert.equal(snapshots[0].range_end, 3);
+  assert.equal(snapshots[0].range_label, 'Program 3');
   assert.deepEqual(
     snapshots[0].included_programs.map((p) => p.item_name),
     ['Group Song'],
@@ -1299,15 +1302,18 @@ test('computePublishedBatchSnapshots builds cumulative After N headings with fin
     ],
   );
 
-  // Earlier snapshot: "After 2"
-  assert.equal(snapshots[1].heading, 'After 2');
+  // Earlier snapshot: "After 2 Programs" (Programs 1–2)
+  assert.equal(snapshots[1].heading, 'After 2 Programs');
   assert.equal(snapshots[1].cumulative_program_count, 2);
   assert.equal(snapshots[1].batch_program_count, 2);
+  assert.equal(snapshots[1].range_start, 1);
+  assert.equal(snapshots[1].range_end, 2);
+  assert.equal(snapshots[1].range_label, 'Programs 1–2');
   assert.deepEqual(
     snapshots[1].included_programs.map((p) => p.item_name),
     ['Arabic Speech', 'Essay Writing'],
   );
-    assert.deepEqual(
+  assert.deepEqual(
     snapshots[1].scoreboard.map((r) => [r.rank, r.organisation_name, r.total_points]),
     [
       [1, 'Isfahan', 15],
@@ -1317,32 +1323,65 @@ test('computePublishedBatchSnapshots builds cumulative After N headings with fin
   );
 });
 
-test('buildPublishedSnapshotCsv exports ranked published scoreboard and batch competitions cleanly', async () => {
-  const { buildPublishedSnapshotCsv } = await import('../resultTallyEngine');
+test('buildPublishedSnapshotCsv, Excel rows, and Print HTML support default batch scope and manual selection override safely', async () => {
+  const {
+    buildPublishedSnapshotCsv,
+    buildPublishedSnapshotExcelRows,
+    buildPublishedSnapshotPrintHtml,
+  } = await import('../resultTallyEngine');
   const teams = [
     { id: 'org-1', name: 'Isfahan' },
     { id: 'org-2', name: 'Cordoba' },
   ];
-  const prog = makeProgram({
+  const prog1 = makeProgram({
     id: 'pub-snap-1',
     item_code: 'AR-12',
     item_name: 'Arabic Speech',
     workflow_stage: 'published',
-    reconciled_at: '2026-12-20T10:30:00.000Z',
+    reconciled_at: '2026-12-20T10:00:00.000Z',
     entries_json: [
       { id: 'e1', rank: 1, participant_name: '=HACK()', organisation_id: 'org-2', organisation_name: 'Cordoba', grade: 'A+', points: 18 },
       { id: 'e2', rank: 2, participant_name: 'Guest', organisation_id: null, organisation_name: 'Unassigned', grade: 'A', points: 5 },
     ],
   });
-  const [snapshot] = computePublishedBatchSnapshots([prog], teams);
-  const csv = buildPublishedSnapshotCsv(snapshot, 'Fest 2026', '2026-12-20T10:31:00.000Z');
-  assert.ok(csv.startsWith('\uFEFF'));
-  assert.ok(csv.includes('PUBLISHED SCOREBOARD SNAPSHOT - AFTER 1'));
-  assert.ok(csv.includes('1,Cordoba,18,18,1,0,0,1'));
-  assert.ok(csv.includes('AR-12,Arabic Speech'));
-  assert.ok(csv.includes("'=HACK()"));
-  assert.equal(csv.toLowerCase().includes('unassigned'), false);
+  const prog2 = makeProgram({
+    id: 'pub-snap-2',
+    item_code: 'ES-04',
+    item_name: '<script>alert(1)</script>Essay',
+    workflow_stage: 'published',
+    reconciled_at: '2026-12-20T10:30:00.000Z',
+    entries_json: [
+      { id: 'e3', rank: 1, participant_name: 'Ameen', organisation_id: 'org-1', organisation_name: 'Isfahan', grade: 'A+', points: 25 },
+    ],
+  });
+
+  const [latestSnap] = computePublishedBatchSnapshots([prog1, prog2], teams);
+  assert.equal(latestSnap.heading, 'After 2 Programs');
+  // Default export includes only batch-2 program (prog2)
+  const defaultCsv = buildPublishedSnapshotCsv(latestSnap, 'Fest 2026', '2026-12-20T10:31:00.000Z');
+  assert.ok(defaultCsv.startsWith('\uFEFF'));
+  assert.ok(defaultCsv.includes('PUBLISHED SCOREBOARD SNAPSHOT - AFTER 2 PROGRAMS'));
+  assert.ok(defaultCsv.includes('ES-04'));
+  assert.equal(defaultCsv.includes('AR-12'), false);
+
+  // Manual selection override includes both prog1 and prog2
+  const customCsv = buildPublishedSnapshotCsv(latestSnap, 'Fest 2026', '2026-12-20T10:31:00.000Z', [prog1, prog2]);
+  assert.ok(customCsv.includes('AR-12,Arabic Speech'));
+  assert.ok(customCsv.includes("'=HACK()"));
+  assert.equal(customCsv.toLowerCase().includes('unassigned'), false);
+
+  // Excel workbook rows neutralize formula injection
+  const excel = buildPublishedSnapshotExcelRows(latestSnap, 'Fest 2026', '2026-12-20T10:31:00.000Z', [prog1]);
+  assert.equal(excel.scoreboardRows[0][1], 'After 2 Programs');
+  assert.equal(excel.programsRows[1][4], "'=HACK()");
+
+  // Print HTML escapes script tags safely
+  const html = buildPublishedSnapshotPrintHtml(latestSnap, 'Fest 2026', '2026-12-20T10:31:00.000Z', [prog2]);
+  assert.ok(html.includes('After 2 Programs'));
+  assert.equal(html.includes('<script>'), false);
+  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;Essay'));
 });
+
 
 
 

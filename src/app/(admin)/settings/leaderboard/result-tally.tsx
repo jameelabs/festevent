@@ -11,6 +11,9 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import * as XLSX from 'xlsx';
 import {
   AlertTriangle,
   ArrowRight,
@@ -20,11 +23,15 @@ import {
   ChevronUp,
   Download,
   Edit3,
+  FileSpreadsheet,
+  FileText,
   FolderOpen,
   Globe,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
+  SlidersHorizontal,
   Square,
   Trash2,
   Trophy,
@@ -40,6 +47,8 @@ import {
   buildMilestoneCsv,
   buildMilestonePrintHtml,
   buildPublishedSnapshotCsv,
+  buildPublishedSnapshotExcelRows,
+  buildPublishedSnapshotPrintHtml,
   buildPublishedTalliedResultsCsv,
   buildReconciliationCsv,
   computeActiveTally,
@@ -53,8 +62,10 @@ import {
   isPlaceholderTeamName,
   isPublishedStage,
   isWaitingStage,
+  normalizeWinnerEntries,
   resolveStagedProgramsTeamNames,
   selectProgramRangeIds,
+  summarizeProgramEntries,
   type DbTallyTeamStandingRow,
   type MilestoneExportFormat,
   type MilestoneReport,
@@ -74,7 +85,7 @@ import {
 } from '@/components/leaderboard/PreSaveResultsModal';
 import { ActiveTallyPanel, LiveTeamScoreboard } from '@/components/leaderboard/ActiveTallyPanel';
 
-type MobilePane = 'saved' | 'tally';
+type TallySectionTab = 'waiting' | 'team_marks' | 'published';
 
 function getSourceLabel(program: StagedProgramResult): string {
   if (program.source_type === 'festival_results') return 'From Programs';
@@ -94,11 +105,16 @@ export default function ResultTallyAndPublishScreen() {
   const festivalId = activeFestival?.id ?? '';
 
   // UI state
-  const [mobilePane, setMobilePane] = useState<MobilePane>('saved');
+  const [activeTab, setActiveTab] = useState<TallySectionTab>('waiting');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [publishedSearch, setPublishedSearch] = useState('');
   const [publishedCategory, setPublishedCategory] = useState('ALL');
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
+  const [publishedListBatchFilter, setPublishedListBatchFilter] = useState<string>('ALL');
+  const [customExportProgramIds, setCustomExportProgramIds] = useState<string[] | null>(null);
+  const [showExportSelector, setShowExportSelector] = useState(false);
+  const [pendingUnpublishId, setPendingUnpublishId] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [selectedWaitingIds, setSelectedWaitingIds] = useState<string[]>([]);
@@ -452,17 +468,65 @@ export default function ResultTallyAndPublishScreen() {
     [publishedProgramsAll, orgsQuery.data, publishedBatchRecords],
   );
 
+  // Chronological order for milestone selector chips (After 5 -> After 10 -> After 15)
+  const chronologicalBatchSnapshots = useMemo(
+    () => [...publishedBatchSnapshots].reverse(),
+    [publishedBatchSnapshots],
+  );
+
+  // Currently active published milestone/batch in the Published Scoreboard top widget (defaults to latest)
+  const activePublishedSnapshot = useMemo<PublishedBatchSnapshot | null>(() => {
+    if (publishedBatchSnapshots.length === 0) return null;
+    if (selectedBatchId) {
+      const match = publishedBatchSnapshots.find((s) => s.batch_id === selectedBatchId);
+      if (match) return match;
+    }
+    return publishedBatchSnapshots[0];
+  }, [publishedBatchSnapshots, selectedBatchId]);
+
+  // Program IDs to include in PDF/CSV/Excel export: defaults to ONLY the new programs in the selected batch,
+  // or uses the admin's manual checkbox selection override when customized.
+  const effectiveExportProgramIdSet = useMemo(() => {
+    const validIds = new Set(publishedProgramsAll.map((p) => p.id));
+    if (customExportProgramIds !== null) {
+      return new Set(customExportProgramIds.filter((id) => validIds.has(id)));
+    }
+    return new Set(
+      (activePublishedSnapshot?.included_programs ?? [])
+        .map((p) => p.id)
+        .filter((id) => validIds.has(id)),
+    );
+  }, [customExportProgramIds, activePublishedSnapshot, publishedProgramsAll]);
+
+  const effectiveExportPrograms = useMemo(
+    () => publishedProgramsAll.filter((p) => effectiveExportProgramIdSet.has(p.id)),
+    [publishedProgramsAll, effectiveExportProgramIdSet],
+  );
+
+  const isCustomExportOverride = customExportProgramIds !== null;
+
   const filteredPublishedSnapshots = useMemo(() => {
-    const hasFilter = publishedCategory !== 'ALL' || publishedSearch.trim().length > 0;
-    if (!hasFilter) return publishedBatchSnapshots;
     const allowedIds = new Set(filteredPublishedPrograms.map((p) => p.id));
+    const hasTextOrCatFilter = publishedCategory !== 'ALL' || publishedSearch.trim().length > 0;
     return publishedBatchSnapshots
+      .filter(
+        (snap) =>
+          publishedListBatchFilter === 'ALL' || snap.batch_id === publishedListBatchFilter,
+      )
       .map((snap) => ({
         ...snap,
-        included_programs: snap.included_programs.filter((p) => allowedIds.has(p.id)),
+        included_programs: hasTextOrCatFilter
+          ? snap.included_programs.filter((p) => allowedIds.has(p.id))
+          : snap.included_programs,
       }))
       .filter((snap) => snap.included_programs.length > 0);
-  }, [publishedBatchSnapshots, filteredPublishedPrograms, publishedCategory, publishedSearch]);
+  }, [
+    publishedBatchSnapshots,
+    filteredPublishedPrograms,
+    publishedCategory,
+    publishedSearch,
+    publishedListBatchFilter,
+  ]);
 
   const waitingTeamTotals = useMemo(
     () => computeStageTeamTotals(allPrograms, 'waiting_list', orgsQuery.data ?? []),
@@ -473,9 +537,6 @@ export default function ResultTallyAndPublishScreen() {
     () => new Set(allPrograms.map((p) => p.item_name.trim().toLowerCase())),
     [allPrograms],
   );
-
-  const activeStep: 1 | 2 | 3 =
-    stagedProgramIdSet.size > 0 ? 3 : activePrograms.length > 0 ? 2 : 1;
 
   const openModal = (tab: PreSaveModalTab, editTarget: StagedProgramResult | null = null) => {
     setEditingProgram(editTarget);
@@ -537,16 +598,43 @@ export default function ResultTallyAndPublishScreen() {
   };
 
   const handleUpdateProgram = async (id: string, draft: StagedProgramDraft) => {
+    const targetBefore = allPrograms.find((p) => p.id === id) ?? null;
+    const wasPublished = Boolean(targetBefore && isPublishedStage(targetBefore.workflow_stage));
     setSavingModal(true);
     try {
-      await resultTallyService.updateProgramResult(id, draft);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey }),
-        queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey }),
-      ]);
+      const updatedProgram = await resultTallyService.updateProgramResult(
+        id,
+        draft,
+        festivalId || undefined,
+      );
+      const normalizedEntries = normalizeWinnerEntries(draft.entries);
+      const summary = summarizeProgramEntries(normalizedEntries);
+      queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
+        (old ?? []).map((p) =>
+          p.id === id
+            ? {
+                ...p,
+                ...updatedProgram,
+                entries_json: updatedProgram.entries_json.length > 0 ? updatedProgram.entries_json : normalizedEntries,
+                total_points: updatedProgram.total_points ?? summary.total_points,
+                winner_count: updatedProgram.winner_count ?? summary.winner_count,
+              }
+            : p,
+        ),
+      );
+      if (wasPublished) {
+        await invalidateAllResultCaches();
+      } else {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey }),
+          queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey }),
+        ]);
+      }
       setFeedbackBanner({
         tone: 'success',
-        message: `Updated "${draft.item_name}" and refreshed team points.`,
+        message: wasPublished
+          ? `Updated published program "${draft.item_name}" and recalculated all team totals and rankings.`
+          : `Updated "${draft.item_name}" and refreshed team points.`,
       });
     } finally {
       setSavingModal(false);
@@ -616,8 +704,8 @@ export default function ResultTallyAndPublishScreen() {
       setFeedbackBanner({
         tone: 'success',
         message: single
-          ? `Moved "${single.item_name}" into Programs to Tally. Click "Stage" to add its points to the Live Scoreboard.`
-          : `Moved ${programsToMove.length} programs into Programs to Tally. Click "Stage" on each program to count its points.`,
+          ? `Moved "${single.item_name}" into Team Marks. Click "Stage" to add its points to the Live Scoreboard.`
+          : `Moved ${programsToMove.length} programs into Team Marks. Click "Stage" on each program to preview team standings.`,
         undoProgramId: single?.id,
         undoAction: single ? 'return_to_waiting' : undefined,
       });
@@ -625,7 +713,7 @@ export default function ResultTallyAndPublishScreen() {
       if (previous) queryClient.setQueryData(queryKey, previous);
       setFeedbackBanner({
         tone: 'error',
-        message: err?.message || 'Could not move selected programs to Tallying Workspace.',
+        message: err?.message || 'Could not move selected programs to Team Marks.',
       });
     } finally {
       mutationLockRef.current = false;
@@ -642,8 +730,10 @@ export default function ResultTallyAndPublishScreen() {
     if (!festivalId || mutationLockRef.current) return;
     mutationLockRef.current = true;
     const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
-    // Ensure removed from staged count if present and move back to Waiting to Tally
-    if (stagedForCountIds.includes(program.id)) {
+    const wasStaged = stagedForCountIds.includes(program.id);
+    const previousStagedIds = [...stagedForCountIds];
+    // If currently Staged, deduct its points from the Live Scoreboard first before moving back
+    if (wasStaged) {
       persistStagedIds(stagedForCountIds.filter((id) => id !== program.id));
     }
     setIsStageMutating(true);
@@ -678,12 +768,15 @@ export default function ResultTallyAndPublishScreen() {
       await queryClient.invalidateQueries({ queryKey });
       setFeedbackBanner({
         tone: 'success',
-        message: `Moved "${program.item_name}" back to Waiting to Tally.`,
+        message: wasStaged
+          ? `Deducted ${program.total_points} pts from Live Scoreboard and moved "${program.item_name}" back to Waiting to Tally.`
+          : `Moved "${program.item_name}" back to Waiting to Tally.`,
         undoProgramId: program.id,
         undoAction: 'move_to_tally',
       });
     } catch (err: any) {
       if (previous) queryClient.setQueryData(queryKey, previous);
+      if (wasStaged) persistStagedIds(previousStagedIds);
       setFeedbackBanner({
         tone: 'error',
         message: err?.message || 'Could not move program back to Waiting to Tally.',
@@ -797,14 +890,17 @@ export default function ResultTallyAndPublishScreen() {
       }
       await invalidateAllResultCaches();
       const nextCumulativeCount = publishedProgramsAll.length + programs.length;
+      const milestoneHeading = `After ${nextCumulativeCount} ${nextCumulativeCount === 1 ? 'Program' : 'Programs'}`;
+      setSelectedBatchId(newBatchRecord.id);
+      setCustomExportProgramIds(null);
       const label =
         programs.length === 1
           ? `"${programs[0].item_name}"`
           : `${res.published_count} programs`;
       const extraNote =
         res.manual_only_count > 0 && res.published_results_count === 0
-          ? ' (Saved as Published snapshot; enter results in Programs to also display individual certificates.)'
-          : ` Created Published snapshot "After ${nextCumulativeCount}" and updated the Public Leaderboard.`;
+          ? ` Saved to Published Scoreboard ("${milestoneHeading}").`
+          : ` Created Published Scoreboard batch "${milestoneHeading}" and updated the Public Leaderboard.`;
       setFeedbackBanner({
         tone: 'success',
         message: `Published ${label}!${extraNote}`,
@@ -824,6 +920,92 @@ export default function ResultTallyAndPublishScreen() {
       mutationLockRef.current = false;
       setIsStageMutating(false);
       setPublishing(false);
+    }
+  };
+
+  const handleUnpublishProgram = async (
+    program: StagedProgramResult,
+    targetStage: 'tally_staging' | 'waiting_list',
+  ) => {
+    if (!festivalId || mutationLockRef.current) return;
+    mutationLockRef.current = true;
+    const previous = queryClient.getQueryData<StagedProgramResult[]>(queryKey);
+    const previousLiveStandings = queryClient.getQueryData<DbTallyTeamStandingRow[] | null>(
+      liveStandingsQueryKey,
+    );
+    const previousStagedIds = [...stagedForCountIds];
+    const previousBatchRecords = [...publishedBatchRecords];
+    const nowIso = new Date().toISOString();
+
+    setPendingUnpublishId(null);
+    setIsStageMutating(true);
+    setBusyId(program.id);
+
+    // Ensure returned program lands unstaged (never pre-counted in Live Scoreboard)
+    if (stagedForCountIds.includes(program.id)) {
+      persistStagedIds(stagedForCountIds.filter((id) => id !== program.id));
+    }
+    // Remove from local publish batch records so milestone counts stay accurate
+    persistPublishedBatches(
+      publishedBatchRecords
+        .map((rec) => ({
+          ...rec,
+          program_ids: rec.program_ids.filter((id) => id !== program.id),
+        }))
+        .filter((rec) => rec.program_ids.length > 0),
+    );
+    if (customExportProgramIds !== null) {
+      setCustomExportProgramIds(customExportProgramIds.filter((id) => id !== program.id));
+    }
+
+    queryClient.setQueryData<StagedProgramResult[]>(queryKey, (old) =>
+      (old ?? []).map((p) =>
+        p.id === program.id
+          ? {
+              ...p,
+              workflow_stage: targetStage,
+              tally_order: targetStage === 'waiting_list' ? 0 : p.tally_order,
+              moved_to_tally_at: targetStage === 'waiting_list' ? null : nowIso,
+              reconciled_at: null,
+              updated_at: nowIso,
+            }
+          : p,
+      ),
+    );
+
+    try {
+      const res = await resultTallyService.unpublishProgram(festivalId, program.id, targetStage);
+      if (Array.isArray(res.team_standings)) {
+        queryClient.setQueryData<DbTallyTeamStandingRow[]>(
+          liveStandingsQueryKey,
+          res.team_standings,
+        );
+      } else {
+        queryClient.setQueryData(liveStandingsQueryKey, null);
+      }
+      await invalidateAllResultCaches();
+      setFeedbackBanner({
+        tone: 'success',
+        message:
+          targetStage === 'waiting_list'
+            ? `Unpublished "${program.item_name}" (−${program.total_points} pts deducted) and moved it back to Waiting to Tally.`
+            : `Unpublished "${program.item_name}" (−${program.total_points} pts deducted) and moved it to Team Marks (unstaged).`,
+      });
+    } catch (err: any) {
+      if (previous) queryClient.setQueryData(queryKey, previous);
+      if (previousLiveStandings !== undefined) {
+        queryClient.setQueryData(liveStandingsQueryKey, previousLiveStandings);
+      }
+      persistStagedIds(previousStagedIds);
+      persistPublishedBatches(previousBatchRecords);
+      setFeedbackBanner({
+        tone: 'error',
+        message: err?.message || 'Could not unpublish program. Please try again.',
+      });
+    } finally {
+      mutationLockRef.current = false;
+      setIsStageMutating(false);
+      setBusyId(null);
     }
   };
 
@@ -891,7 +1073,7 @@ export default function ResultTallyAndPublishScreen() {
       return;
     }
     const csv = buildPublishedTalliedResultsCsv({
-      festivalName: activeFestival?.name || 'Festival Results',
+      festivalName: activeFestival?.custom_name || 'Festival Results',
       publishedPrograms: publishedProgramsAll,
       teamStandings: publishedTeamStandings,
     });
@@ -912,25 +1094,235 @@ export default function ResultTallyAndPublishScreen() {
     }
   };
 
-  const handleDownloadPublishedSnapshot = (snapshot: PublishedBatchSnapshot) => {
+  const handleSelectPublishedBatch = (batchId: string) => {
+    setSelectedBatchId(batchId);
+    // Reset manual selection override so the default scope becomes ONLY the new programs in the newly selected batch
+    setCustomExportProgramIds(null);
+  };
+
+  const handleToggleExportProgram = (programId: string) => {
+    const baseIds =
+      customExportProgramIds !== null
+        ? customExportProgramIds
+        : (activePublishedSnapshot?.included_programs ?? []).map((p) => p.id);
+    const exists = baseIds.includes(programId);
+    const nextIds = exists ? baseIds.filter((id) => id !== programId) : [...baseIds, programId];
+    setCustomExportProgramIds(nextIds);
+  };
+
+  const handleDownloadPublishedSnapshotCsv = (
+    snapshot: PublishedBatchSnapshot,
+    overridePrograms?: StagedProgramResult[],
+  ) => {
     const csv = buildPublishedSnapshotCsv(
       snapshot,
-      activeFestival?.name || 'Festival Results',
+      activeFestival?.custom_name || 'Festival Results',
+      undefined,
+      overridePrograms,
     );
+    const count = (overridePrograms ?? snapshot.included_programs).length;
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `published-scoreboard-after-${snapshot.cumulative_program_count}.csv`;
+      link.download = `published-scoreboard-after-${snapshot.cumulative_program_count}-programs.csv`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
       setFeedbackBanner({
         tone: 'success',
-        message: `Downloaded Published Scoreboard "${snapshot.heading}" (${snapshot.included_programs.length} ${snapshot.included_programs.length === 1 ? 'competition' : 'competitions'}).`,
+        message: `Downloaded CSV for "${snapshot.heading}" (${count} ${count === 1 ? 'program' : 'programs'}).`,
       });
+    }
+  };
+
+  const handleDownloadPublishedSnapshotExcel = (
+    snapshot: PublishedBatchSnapshot,
+    overridePrograms?: StagedProgramResult[],
+  ) => {
+    const { scoreboardRows, programsRows } = buildPublishedSnapshotExcelRows(
+      snapshot,
+      activeFestival?.custom_name || 'Festival Results',
+      undefined,
+      overridePrograms,
+    );
+    const count = (overridePrograms ?? snapshot.included_programs).length;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const wb = XLSX.utils.book_new();
+      const wsScoreboard = XLSX.utils.aoa_to_sheet(scoreboardRows);
+      const wsPrograms = XLSX.utils.aoa_to_sheet(programsRows);
+      XLSX.utils.book_append_sheet(wb, wsScoreboard, 'Published Scoreboard');
+      XLSX.utils.book_append_sheet(wb, wsPrograms, 'Included Programs');
+      const arrayBuf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+      const blob = new Blob([arrayBuf], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `published-scoreboard-after-${snapshot.cumulative_program_count}-programs.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setFeedbackBanner({
+        tone: 'success',
+        message: `Downloaded Excel (.xlsx) for "${snapshot.heading}" (${count} ${count === 1 ? 'program' : 'programs'}).`,
+      });
+    }
+  };
+
+  const handleDownloadPublishedSnapshotPdf = (
+    snapshot: PublishedBatchSnapshot,
+    overridePrograms?: StagedProgramResult[],
+  ) => {
+    const festivalName = activeFestival?.custom_name || 'Published Scoreboard';
+    const programsToExport = overridePrograms ?? snapshot.included_programs;
+    const isCustom = overridePrograms !== undefined;
+    const scopeLabel = isCustom
+      ? `Custom selection: ${programsToExport.length} ${programsToExport.length === 1 ? 'program' : 'programs'}`
+      : `${snapshot.range_label} (${programsToExport.length} new in this batch)`;
+
+    if (Platform.OS !== 'web') return;
+
+    try {
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(16);
+      doc.setTextColor(6, 95, 70);
+      doc.text(festivalName, 14, 16);
+
+      doc.setFontSize(13);
+      doc.setTextColor(30, 36, 51);
+      doc.text(`Published Scoreboard — ${snapshot.heading}`, 14, 23);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(92, 102, 122);
+      doc.text(
+        `${scopeLabel}  |  Total Published Points: ${snapshot.total_points}  |  Generated: ${new Date().toLocaleString()}`,
+        14,
+        29,
+      );
+
+      autoTable(doc, {
+        startY: 34,
+        head: [['Rank', 'Team / Unit', 'Batch +', '1st / 2nd / 3rd', 'Total Pts']],
+        body: snapshot.scoreboard.map((team) => [
+          `#${team.rank}`,
+          team.organisation_name,
+          team.batch_points_added > 0 ? `+${team.batch_points_added}` : '-',
+          `${team.first_count} / ${team.second_count} / ${team.third_count}`,
+          String(team.total_points),
+        ]),
+        theme: 'grid',
+        styles: { font: 'helvetica', fontSize: 9, cellPadding: 2.5 },
+        headStyles: { fillColor: [0, 133, 77], textColor: [255, 255, 255], fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: [244, 252, 248] },
+        columnStyles: {
+          0: { cellWidth: 16, fontStyle: 'bold' },
+          2: { halign: 'right', cellWidth: 24 },
+          3: { halign: 'center', cellWidth: 32 },
+          4: { halign: 'right', cellWidth: 26, fontStyle: 'bold' },
+        },
+      });
+
+      let cursorY = ((doc as any).lastAutoTable?.finalY ?? 54) + 10;
+
+      if (programsToExport.length > 0) {
+        if (cursorY > 255) {
+          doc.addPage();
+          cursorY = 18;
+        }
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        doc.setTextColor(30, 36, 51);
+        doc.text(
+          `Included Published Programs (${programsToExport.length})`,
+          14,
+          cursorY,
+        );
+        cursorY += 4;
+
+        const programRows: string[][] = [];
+        for (const prog of programsToExport) {
+          const entries = normalizeWinnerEntries(prog.entries_json);
+          const progTitle = prog.item_code ? `${prog.item_code} · ${prog.item_name}` : prog.item_name;
+          if (entries.length === 0) {
+            programRows.push([progTitle, prog.category_name, '-', '-', '-', '-', '0']);
+          } else {
+            for (const entry of entries) {
+              programRows.push([
+                progTitle,
+                prog.category_name,
+                entry.rank > 0 ? `#${entry.rank}` : '-',
+                entry.participant_name || '-',
+                isPlaceholderTeamName(entry.organisation_name) ? '-' : entry.organisation_name,
+                entry.grade || '-',
+                String(entry.points),
+              ]);
+            }
+          }
+        }
+
+        autoTable(doc, {
+          startY: cursorY,
+          head: [['Program', 'Category', 'Rank', 'Participant', 'Team / Unit', 'Grade', 'Pts']],
+          body: programRows,
+          theme: 'grid',
+          styles: { font: 'helvetica', fontSize: 8, cellPadding: 2, overflow: 'linebreak' },
+          headStyles: { fillColor: [30, 41, 59], textColor: [255, 255, 255], fontStyle: 'bold' },
+          alternateRowStyles: { fillColor: [248, 250, 252] },
+          columnStyles: {
+            2: { halign: 'center', cellWidth: 13 },
+            5: { halign: 'center', cellWidth: 14 },
+            6: { halign: 'right', cellWidth: 14, fontStyle: 'bold' },
+          },
+        });
+      }
+
+      doc.save(`published-scoreboard-after-${snapshot.cumulative_program_count}-programs.pdf`);
+      setFeedbackBanner({
+        tone: 'success',
+        message: `Downloaded PDF for "${snapshot.heading}" (${programsToExport.length} ${programsToExport.length === 1 ? 'program' : 'programs'}).`,
+      });
+    } catch {
+      // Fallback to XSS-safe printable HTML if direct PDF generation fails
+      const html = buildPublishedSnapshotPrintHtml(
+        snapshot,
+        festivalName,
+        undefined,
+        overridePrograms,
+      );
+      if (typeof document !== 'undefined') {
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        iframe.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(iframe);
+        const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
+        if (iframeDoc) {
+          iframeDoc.open();
+          iframeDoc.write(html);
+          iframeDoc.close();
+          window.setTimeout(() => {
+            try {
+              iframe.contentWindow?.focus();
+              iframe.contentWindow?.print();
+            } finally {
+              window.setTimeout(() => {
+                if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+              }, 1500);
+            }
+          }, 180);
+        }
+      }
     }
   };
 
@@ -942,7 +1334,7 @@ export default function ResultTallyAndPublishScreen() {
     const csv = buildMilestoneCsv(
       report,
       format,
-      activeFestival?.name || 'Festival Results',
+      activeFestival?.custom_name || 'Festival Results',
     );
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       const slug = format === 'grand_total' ? 'grand-total' : 'detailed';
@@ -970,7 +1362,7 @@ export default function ResultTallyAndPublishScreen() {
     const html = buildMilestonePrintHtml(
       report,
       format,
-      activeFestival?.name || 'Festival Leaderboard',
+      activeFestival?.custom_name || 'Festival Leaderboard',
     );
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       try {
@@ -1029,7 +1421,7 @@ export default function ResultTallyAndPublishScreen() {
         <View style={{ flex: 1, minWidth: 200 }}>
           <Text style={styles.leftTitle}>Waiting to Tally ({waitingProgramsAll.length})</Text>
           <Text style={styles.leftSubtitle}>
-            Holding queue for completed &amp; saved programs before their points are counted.
+            Uploaded program results not yet added to Team Marks. Move programs individually or in batches.
           </Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -1194,7 +1586,7 @@ export default function ResultTallyAndPublishScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 accessibilityRole="button"
-                accessibilityLabel={`Move ${selectedWaitingPrograms.length} selected programs to Tally`}
+                accessibilityLabel={`Move ${selectedWaitingPrograms.length} selected programs to Team Marks`}
                 disabled={isActionInProgress}
                 onPress={() => void handleMoveProgramsToStaging(selectedWaitingPrograms)}
                 style={[styles.batchMoveBtn, isActionInProgress && styles.disabledBtn]}
@@ -1206,7 +1598,7 @@ export default function ResultTallyAndPublishScreen() {
                   <>
                     <ArrowRight size={14} color="#FFFFFF" />
                     <Text style={styles.batchMoveBtnText}>
-                      Move Selected to Tally ({selectedWaitingPrograms.length})
+                      Move Selected to Team Marks ({selectedWaitingPrograms.length})
                     </Text>
                   </>
                 )}
@@ -1344,7 +1736,7 @@ export default function ResultTallyAndPublishScreen() {
 
                   <TouchableOpacity
                     accessibilityRole="button"
-                    accessibilityLabel={`Move ${program.item_name} to Tally`}
+                    accessibilityLabel={`Move ${program.item_name} to Team Marks`}
                     disabled={isActionInProgress}
                     onPress={() => void handleAddToTally(program)}
                     style={[styles.addToTallyBtn, isActionInProgress && styles.disabledBtn]}
@@ -1354,7 +1746,7 @@ export default function ResultTallyAndPublishScreen() {
                       <ActivityIndicator size="small" color="#FFFFFF" />
                     ) : (
                       <>
-                        <Text style={styles.addToTallyText}>Move to Tally</Text>
+                        <Text style={styles.addToTallyText}>Move to Team Marks</Text>
                         <ArrowRight size={14} color="#FFFFFF" />
                       </>
                     )}
@@ -1508,190 +1900,169 @@ export default function ResultTallyAndPublishScreen() {
     </View>
   );
 
-  const renderPublishedArea = () => (
-    <View style={styles.sectionShellPublished} testID="published-area-section">
-      <View style={styles.sectionBanner}>
-        <View style={{ flex: 1, minWidth: 220 }}>
-          <View style={styles.sectionBadgeRow}>
-            <View style={styles.sectionBadgePublished}>
-              <Globe size={12} color="#065F46" />
-              <Text style={styles.sectionBadgePublishedText}>Published Area</Text>
-            </View>
-            <Text style={styles.sectionCountText}>
-              {publishedProgramsAll.length}{' '}
-              {publishedProgramsAll.length === 1 ? 'program' : 'programs'} live on public leaderboard
+  const renderPublishedArea = () => {
+    const activeSnap = activePublishedSnapshot;
+    const exportOverrideArg = isCustomExportOverride ? effectiveExportPrograms : undefined;
+    const exportCount = effectiveExportPrograms.length;
+    const activeBatchTimeLabel = activeSnap?.published_at
+      ? new Date(activeSnap.published_at).toLocaleString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+        })
+      : null;
+
+    // Map program ID -> batch heading for display in manual export selector
+    const batchLabelByProgramId = new Map<string, string>();
+    for (const snap of chronologicalBatchSnapshots) {
+      for (const prog of snap.included_programs) {
+        batchLabelByProgramId.set(prog.id, snap.heading);
+      }
+    }
+
+    return (
+      <View style={styles.sectionShellPublished} testID="published-area-section">
+        {publishedProgramsAll.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Globe size={24} color="#00854D" />
+            <Text style={styles.emptyTitle}>No published scoreboard yet</Text>
+            <Text style={styles.emptySub}>
+              Move programs from Waiting to Tally into Team Marks, toggle &ldquo;Stage&rdquo; to preview live team standings, and click &ldquo;Publish&rdquo; to create your first milestone batch.
             </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => setActiveTab('team_marks')}
+              style={[styles.primaryCtaBtn, { marginTop: 8 }]}
+            >
+              <Text style={styles.primaryCtaText}>Go to Team Marks</Text>
+              <ArrowRight size={14} color="#FFFFFF" />
+            </TouchableOpacity>
           </View>
-          <Text style={styles.sectionSubtitle}>
-            Completed tallies synced to the database and visible to the public. Included first in milestone printouts.
-          </Text>
-        </View>
-
-        {(publishedProgramsAll.length > 0 || baselineTeams.length > 0) && (
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Download Published Tallied Results"
-            onPress={handleDownloadPublishedResults}
-            style={styles.publishedDownloadBtn}
-            testID="download-published-results-btn"
-          >
-            <Download size={14} color="#FFFFFF" />
-            <Text style={styles.publishedDownloadBtnText}>Download Published Results</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {publishedProgramsAll.length > 0 && (
-        <View style={styles.publishedFilterRow}>
-          <View style={[styles.searchBox, { flex: 1, minWidth: 220 }]}>
-            <Search size={15} color="#64748B" />
-            <TextInput
-              accessibilityLabel="Search published programs"
-              value={publishedSearch}
-              onChangeText={setPublishedSearch}
-              placeholder="Search published program, winner, or team..."
-              placeholderTextColor="#94A3B8"
-              style={styles.searchInput}
-            />
-            {!!publishedSearch && (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Clear published search"
-                onPress={() => setPublishedSearch('')}
-              >
-                <X size={14} color="#64748B" />
-              </TouchableOpacity>
-            )}
-          </View>
-
-          {publishedCategories.length > 1 && (
-            <View style={styles.categoryRow}>
-              {publishedCategories.map((cat) => {
-                const active = publishedCategory === cat;
-                return (
-                  <TouchableOpacity
-                    key={cat}
-                    accessibilityRole="button"
-                    onPress={() => setPublishedCategory(cat)}
-                    style={[styles.catChip, active && styles.catChipPublishedActive]}
-                  >
-                    <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
-                      {cat === 'ALL' ? 'All Categories' : cat}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          )}
-        </View>
-      )}
-
-      {publishedProgramsAll.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <Globe size={24} color="#00854D" />
-          <Text style={styles.emptyTitle}>No published scoreboard snapshots yet</Text>
-          <Text style={styles.emptySub}>
-            Move programs from Waiting to Tally into the Tallying Workspace, click &ldquo;Stage&rdquo; to verify live team totals, and click &ldquo;Publish&rdquo; to create your first snapshot here.
-          </Text>
-        </View>
-      ) : filteredPublishedSnapshots.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <Globe size={22} color="#64748B" />
-          <Text style={styles.emptyTitle}>No published programs match your filter</Text>
-          <Text style={styles.emptySub}>
-            Clear your search or choose All Categories to view all published snapshots.
-          </Text>
-        </View>
-      ) : (
-        <View style={styles.publishedSnapshotsList} testID="published-snapshots-list">
-          {filteredPublishedSnapshots.map((snapshot) => {
-            const publishedTimeLabel = snapshot.published_at
-              ? new Date(snapshot.published_at).toLocaleString(undefined, {
-                  month: 'short',
-                  day: 'numeric',
-                  hour: 'numeric',
-                  minute: '2-digit',
-                })
-              : null;
-
-            return (
+        ) : (
+          <>
+            {/* TOP WIDGET: Published Scoreboard + Milestone Batch Selector + Export (PDF / CSV / Excel) */}
+            {activeSnap && (
               <View
-                key={snapshot.batch_id}
                 style={styles.publishedSnapshotCard}
-                testID={`published-snapshot-${snapshot.cumulative_program_count}`}
+                testID={`published-snapshot-${activeSnap.cumulative_program_count}`}
               >
-                {/* Dynamic Cumulative Heading (e.g. "After 20", "After 25") */}
+                {/* Dynamic Milestone Heading */}
                 <View style={styles.snapshotHeader}>
-                  <View style={{ flex: 1, minWidth: 200 }}>
+                  <View style={{ flex: 1, minWidth: 220 }}>
                     <View style={styles.snapshotHeadingRow}>
                       <View style={styles.snapshotHeadingPill}>
                         <Trophy size={14} color="#FFFFFF" />
-                        <Text style={styles.snapshotHeadingText}>{snapshot.heading}</Text>
+                        <Text style={styles.snapshotHeadingText} testID="published-milestone-heading">
+                          {activeSnap.heading}
+                        </Text>
                       </View>
                       <Text style={styles.snapshotMetaText}>
-                        +{snapshot.batch_program_count}{' '}
-                        {snapshot.batch_program_count === 1 ? 'program' : 'programs'} in this batch
-                        {' · '}
-                        {snapshot.total_points} total pts
+                        {activeSnap.range_label} (+{activeSnap.batch_program_count}{' '}
+                        {activeSnap.batch_program_count === 1 ? 'program' : 'programs'} in batch) ·{' '}
+                        {activeSnap.total_points} total pts
                       </Text>
                     </View>
-                    {publishedTimeLabel && (
+                    {activeBatchTimeLabel && (
                       <Text style={styles.snapshotTimestamp}>
-                        Published {publishedTimeLabel}
+                        Published {activeBatchTimeLabel} · {publishedProgramsAll.length} cumulative published{' '}
+                        {publishedProgramsAll.length === 1 ? 'program' : 'programs'}
                       </Text>
                     )}
                   </View>
 
-                  <View style={styles.snapshotHeaderActions}>
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel={`Download ${snapshot.heading} Published Scoreboard CSV`}
-                      onPress={() => handleDownloadPublishedSnapshot(snapshot)}
-                      style={styles.snapshotDownloadBtn}
-                      testID={`download-published-snapshot-${snapshot.cumulative_program_count}`}
-                    >
-                      <Download size={13} color="#065F46" />
-                      <Text style={styles.snapshotDownloadBtnText}>Download</Text>
-                    </TouchableOpacity>
-                    <View style={styles.liveBadge}>
-                      <View style={styles.liveDot} />
-                      <Text style={styles.liveBadgeText}>Finalized Snapshot</Text>
-                    </View>
+                  <View style={styles.liveBadge}>
+                    <View style={styles.liveDot} />
+                    <Text style={styles.liveBadgeText}>Published Scoreboard</Text>
                   </View>
                 </View>
 
-                {/* 1. Complete Team Scoreboard as of this Publish Event */}
+                {/* Milestone / Batch Selector */}
+                <View style={styles.batchSelectorBox} testID="published-batch-selector">
+                  <Text style={styles.batchSelectorLabel}>Select Published Milestone / Batch</Text>
+                  <View style={styles.batchChipsRow}>
+                    {chronologicalBatchSnapshots.map((snap) => {
+                      const isSelectedBatch = snap.batch_id === activeSnap.batch_id;
+                      return (
+                        <TouchableOpacity
+                          key={snap.batch_id}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isSelectedBatch }}
+                          onPress={() => handleSelectPublishedBatch(snap.batch_id)}
+                          style={[
+                            styles.batchSelectorChip,
+                            isSelectedBatch && styles.batchSelectorChipActive,
+                          ]}
+                          testID={`select-batch-${snap.cumulative_program_count}`}
+                        >
+                          <Text
+                            style={[
+                              styles.batchSelectorChipTitle,
+                              isSelectedBatch && styles.batchSelectorChipTitleActive,
+                            ]}
+                          >
+                            {snap.heading}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.batchSelectorChipSub,
+                              isSelectedBatch && styles.batchSelectorChipSubActive,
+                            ]}
+                          >
+                            {snap.range_start === snap.range_end
+                              ? `#${snap.range_start}`
+                              : `#${snap.range_start}–${snap.range_end}`}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {/* Ranked Published Team Scoreboard (Highest -> Lowest) */}
                 <View
                   style={styles.snapshotScoreboardWrap}
-                  testID={`snapshot-scoreboard-${snapshot.cumulative_program_count}`}
+                  testID={`snapshot-scoreboard-${activeSnap.cumulative_program_count}`}
                 >
                   <View style={styles.snapshotSubheaderRow}>
                     <Text style={styles.snapshotSubheading}>
-                      Published Scoreboard ({snapshot.scoreboard.length}{' '}
-                      {snapshot.scoreboard.length === 1 ? 'team' : 'teams'})
+                      Team Standings — {activeSnap.heading} ({activeSnap.scoreboard.length}{' '}
+                      {activeSnap.scoreboard.length === 1 ? 'team' : 'teams'})
                     </Text>
-                    <Text style={styles.snapshotSubhint}>Finalized Rankings · Highest → Lowest</Text>
+                    <Text style={styles.snapshotSubhint}>Highest → Lowest</Text>
                   </View>
 
-                  {snapshot.scoreboard.length === 0 ? (
+                  {activeSnap.scoreboard.length === 0 ? (
                     <Text style={styles.snapshotEmptyText}>
-                      No assigned team scores recorded in this snapshot.
+                      No assigned team scores recorded in this milestone.
                     </Text>
                   ) : (
                     <View style={styles.snapshotTable}>
                       <View style={styles.snapshotTableHead}>
                         <Text style={[styles.snapshotTh, { width: 52 }]}>Rank</Text>
                         <Text style={[styles.snapshotTh, { flex: 1 }]}>Team</Text>
-                        <Text style={[styles.snapshotTh, styles.tabularNum, { width: 84, textAlign: 'right' }]}>
+                        <Text
+                          style={[
+                            styles.snapshotTh,
+                            styles.tabularNum,
+                            { width: 84, textAlign: 'right' },
+                          ]}
+                        >
                           Batch +
                         </Text>
-                        <Text style={[styles.snapshotTh, styles.tabularNum, { width: 92, textAlign: 'right' }]}>
+                        <Text
+                          style={[
+                            styles.snapshotTh,
+                            styles.tabularNum,
+                            { width: 92, textAlign: 'right' },
+                          ]}
+                        >
                           Total Pts
                         </Text>
                       </View>
-                      {snapshot.scoreboard.map((team) => (
+                      {activeSnap.scoreboard.map((team) => (
                         <View
-                          key={`${snapshot.batch_id}-${team.organisation_name}`}
+                          key={`${activeSnap.batch_id}-${team.organisation_name}`}
                           style={[
                             styles.snapshotTableRow,
                             team.rank === 1 && styles.snapshotTableRowFirst,
@@ -1733,228 +2104,757 @@ export default function ResultTallyAndPublishScreen() {
                   )}
                 </View>
 
-                {/* 2. Included Competitions in this Published Batch */}
-                <View
-                  style={styles.snapshotProgramsWrap}
-                  testID={`snapshot-programs-${snapshot.cumulative_program_count}`}
-                >
-                  <Text style={styles.snapshotSubheading}>
-                    Published Competitions ({snapshot.included_programs.length})
-                  </Text>
+                {/* Export Scope + Manual Selection Override + PDF / CSV / Excel Download Controls */}
+                <View style={styles.exportPanel} testID="published-export-panel">
+                  <View style={styles.exportPanelTop}>
+                    <View style={{ flex: 1, minWidth: 220 }}>
+                      <Text style={styles.exportPanelTitle}>
+                        Export {activeSnap.heading} (Scoreboard + Programs)
+                      </Text>
+                      <Text style={styles.exportPanelSub}>
+                        {isCustomExportOverride
+                          ? `Custom selection: ${exportCount} of ${publishedProgramsAll.length} published ${publishedProgramsAll.length === 1 ? 'program' : 'programs'} selected`
+                          : `Default batch scope: ${activeSnap.range_label} (${exportCount} new ${exportCount === 1 ? 'program' : 'programs'} in this batch)`}
+                      </Text>
+                    </View>
 
-                  <View style={styles.publishedGrid}>
-                    {snapshot.included_programs.map((program) => {
-                      const publishOrder =
-                        publishedProgramsAll.findIndex((p) => p.id === program.id) + 1;
-                      const isExpanded = expandedId === program.id;
-
-                      return (
-                        <View
-                          key={program.id}
+                    <View style={styles.exportActionsRow}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Customize exported programs"
+                        onPress={() => setShowExportSelector((prev) => !prev)}
+                        style={[
+                          styles.customizeExportBtn,
+                          (showExportSelector || isCustomExportOverride) &&
+                            styles.customizeExportBtnActive,
+                        ]}
+                        testID="toggle-export-selector-btn"
+                      >
+                        <SlidersHorizontal
+                          size={13}
+                          color={showExportSelector || isCustomExportOverride ? '#0073EA' : '#475569'}
+                        />
+                        <Text
                           style={[
-                            styles.programCard,
-                            styles.programCardPublished,
-                            isSplitDesktop && styles.publishedGridCardDesktop,
+                            styles.customizeExportBtnText,
+                            (showExportSelector || isCustomExportOverride) &&
+                              styles.customizeExportBtnTextActive,
                           ]}
-                          testID={`published-program-${program.id}`}
                         >
-                          <View style={styles.cardTop}>
-                            <View style={{ flex: 1, minWidth: 150 }}>
-                              <Text style={styles.programTitle} numberOfLines={2}>
-                                #{publishOrder} · {program.item_code ? `${program.item_code} · ` : ''}
-                                {program.item_name}
-                              </Text>
-                              <Text style={styles.programMeta}>
-                                {program.category_name} · {program.winner_count}{' '}
-                                {program.winner_count === 1 ? 'winner' : 'winners'} ·{' '}
-                                <Text style={styles.metaPtsStrong}>{program.total_points} pts</Text>
-                              </Text>
-                            </View>
+                          {showExportSelector ? 'Hide Program Picker' : `Customize (${exportCount})`}
+                        </Text>
+                      </TouchableOpacity>
 
-                            <View style={styles.liveBadge}>
-                              <View style={styles.liveDot} />
-                              <Text style={styles.liveBadgeText}>Published</Text>
-                            </View>
-                          </View>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Download ${activeSnap.heading} as PDF`}
+                        onPress={() =>
+                          handleDownloadPublishedSnapshotPdf(activeSnap, exportOverrideArg)
+                        }
+                        style={styles.exportFormatBtnPdf}
+                        testID="export-published-pdf-btn"
+                      >
+                        <FileText size={13} color="#FFFFFF" />
+                        <Text style={styles.exportFormatBtnPrimaryText}>PDF</Text>
+                      </TouchableOpacity>
 
-                          {(() => {
-                            const teamScores = computeProgramTeamScoreSummary(
-                              program,
-                              orgsQuery.data ?? [],
-                            );
-                            if (teamScores.length === 0) return null;
-                            return (
-                              <View
-                                style={styles.cardTeamScoresRow}
-                                testID={`published-team-scores-${program.id}`}
-                              >
-                                {teamScores.map((ts) => (
-                                  <View key={ts.organisation_name} style={styles.cardTeamScorePill}>
-                                    <Text style={styles.cardTeamScoreName} numberOfLines={1}>
-                                      {ts.organisation_name}
-                                    </Text>
-                                    <Text style={[styles.cardTeamScorePtsPublished, styles.tabularNum]}>
-                                      +{ts.points}
-                                    </Text>
-                                  </View>
-                                ))}
-                              </View>
-                            );
-                          })()}
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Download ${activeSnap.heading} as CSV`}
+                        onPress={() =>
+                          handleDownloadPublishedSnapshotCsv(activeSnap, exportOverrideArg)
+                        }
+                        style={styles.exportFormatBtnCsv}
+                        testID="export-published-csv-btn"
+                      >
+                        <Download size={13} color="#065F46" />
+                        <Text style={styles.exportFormatBtnSecondaryText}>CSV</Text>
+                      </TouchableOpacity>
 
-                          <View style={styles.winnerLines}>
-                            {program.entries_json.slice(0, 3).map((e) => {
-                              const hasTeam = Boolean(
-                                e.organisation_name && !isPlaceholderTeamName(e.organisation_name),
-                              );
-                              const displayParticipant =
-                                e.participant_name && !isPlaceholderTeamName(e.participant_name)
-                                  ? e.participant_name
-                                  : hasTeam
-                                  ? e.organisation_name
-                                  : 'Winner';
-                              return (
-                                <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
-                                  <Text style={styles.winnerRank}>
-                                    {e.rank > 0 ? `#${e.rank}` : '•'}
-                                  </Text>{' '}
-                                  {displayParticipant}
-                                  {hasTeam && displayParticipant !== e.organisation_name
-                                    ? ` (${e.organisation_name})`
-                                    : ''}{' '}
-                                  · <Text style={styles.winnerPts}>{e.points} pts</Text>
-                                </Text>
-                              );
-                            })}
-                            {program.entries_json.length > 3 && (
-                              <Text style={styles.moreText}>
-                                +{program.entries_json.length - 3} more winners
-                              </Text>
-                            )}
-                          </View>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Download ${activeSnap.heading} as Excel`}
+                        onPress={() =>
+                          handleDownloadPublishedSnapshotExcel(activeSnap, exportOverrideArg)
+                        }
+                        style={styles.exportFormatBtnExcel}
+                        testID="export-published-excel-btn"
+                      >
+                        <FileSpreadsheet size={13} color="#1E40AF" />
+                        <Text style={styles.exportFormatBtnExcelText}>Excel</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
 
-                          <View style={styles.cardFooter}>
-                            <TouchableOpacity
-                              accessibilityRole="button"
-                              accessibilityLabel={`View winners for ${program.item_name}`}
-                              onPress={() => setExpandedId(isExpanded ? null : program.id)}
-                              style={styles.subtleBtn}
+                  {showExportSelector && (
+                    <View style={styles.exportPickerBox} testID="export-program-picker">
+                      <View style={styles.exportPickerPresetsRow}>
+                        <Text style={styles.exportPickerHint}>
+                          Check/uncheck programs to override the default export scope:
+                        </Text>
+                        <View style={styles.exportPresetChips}>
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            onPress={() => setCustomExportProgramIds(null)}
+                            style={[
+                              styles.rangePresetChip,
+                              !isCustomExportOverride && styles.exportPresetChipActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.rangePresetText,
+                                !isCustomExportOverride && styles.exportPresetTextActive,
+                              ]}
                             >
-                              <Text style={styles.subtleBtnText}>
-                                {isExpanded
-                                  ? 'Hide Winners'
-                                  : `View Winners (${program.winner_count})`}
-                              </Text>
-                              {isExpanded ? (
-                                <ChevronUp size={13} color="#475569" />
+                              Batch Only ({activeSnap.range_label})
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            onPress={() =>
+                              setCustomExportProgramIds([...activeSnap.cumulative_program_ids])
+                            }
+                            style={styles.rangePresetChip}
+                          >
+                            <Text style={styles.rangePresetText}>
+                              All Up To {activeSnap.heading}
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            onPress={() =>
+                              setCustomExportProgramIds(publishedProgramsAll.map((p) => p.id))
+                            }
+                            style={styles.rangePresetChip}
+                          >
+                            <Text style={styles.rangePresetText}>
+                              All Published ({publishedProgramsAll.length})
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            onPress={() => setCustomExportProgramIds([])}
+                            style={styles.rangePresetChip}
+                          >
+                            <Text style={styles.rangePresetText}>Scoreboard Only (0)</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+
+                      <View style={styles.exportPickerGrid}>
+                        {publishedProgramsAll.map((prog, index) => {
+                          const checked = effectiveExportProgramIdSet.has(prog.id);
+                          const batchTag = batchLabelByProgramId.get(prog.id);
+                          return (
+                            <TouchableOpacity
+                              key={`export-opt-${prog.id}`}
+                              accessibilityRole="checkbox"
+                              accessibilityState={{ checked }}
+                              onPress={() => handleToggleExportProgram(prog.id)}
+                              style={[
+                                styles.exportPickerItem,
+                                checked && styles.exportPickerItemChecked,
+                              ]}
+                              testID={`export-select-program-${prog.id}`}
+                            >
+                              {checked ? (
+                                <CheckSquare size={15} color="#00854D" />
                               ) : (
-                                <ChevronDown size={13} color="#475569" />
+                                <Square size={15} color="#94A3B8" />
+                              )}
+                              <Text style={styles.exportPickerItemTitle} numberOfLines={1}>
+                                #{index + 1} · {prog.item_code ? `${prog.item_code} · ` : ''}
+                                {prog.item_name}
+                              </Text>
+                              {batchTag && (
+                                <View style={styles.exportPickerBatchTag}>
+                                  <Text style={styles.exportPickerBatchTagText}>{batchTag}</Text>
+                                </View>
                               )}
                             </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+                </View>
+              </View>
+            )}
 
-                            <View style={styles.lockedFooterBadge}>
-                              <CheckCircle2 size={13} color="#00854D" />
-                              <Text style={styles.lockedFooterText}>Locked</Text>
-                            </View>
-                          </View>
+            {/* BELOW SCOREBOARD: Published Programs List (Grouped & Filterable by Batch, with Undo & Edit) */}
+            <View style={styles.publishedListShell} testID="published-programs-list-section">
+              <View style={styles.publishedListHeader}>
+                <View style={{ flex: 1, minWidth: 200 }}>
+                  <Text style={styles.leftTitle}>
+                    Published Programs ({publishedProgramsAll.length})
+                  </Text>
+                  <Text style={styles.leftSubtitle}>
+                    Grouped by publish batch. Edit any published result to recalculate standings, or Undo to unpublish it back to Team Marks or Waiting to Tally.
+                  </Text>
+                </View>
+              </View>
 
-                          {isExpanded && (
-                            <View style={styles.expandedTable}>
-                              {program.entries_json.map((e) => (
-                                <View key={e.id} style={styles.detailRow}>
-                                  <Text
-                                    style={[styles.vtd, { width: 38, fontFamily: 'Outfit_700Bold' }]}
-                                  >
-                                    {e.rank > 0 ? `#${e.rank}` : '—'}
-                                  </Text>
-                                  <Text style={[styles.vtd, { flex: 1.3 }]}>
-                                    {e.participant_name || '—'}
-                                    {e.chest_number ? ` (#${e.chest_number})` : ''}
-                                  </Text>
-                                  <Text style={[styles.vtd, { flex: 1 }]}>
-                                    {e.organisation_name &&
-                                    !isPlaceholderTeamName(e.organisation_name)
-                                      ? e.organisation_name
-                                      : '—'}
-                                  </Text>
-                                  <Text style={[styles.vtd, { width: 40, textAlign: 'center' }]}>
-                                    {e.grade || '—'}
-                                  </Text>
-                                  <Text
-                                    style={[
-                                      styles.vtd,
-                                      styles.tabularNum,
-                                      { width: 54, textAlign: 'right', fontFamily: 'Outfit_700Bold' },
-                                    ]}
-                                  >
-                                    {e.points} pts
-                                  </Text>
-                                </View>
-                              ))}
-                            </View>
-                          )}
-                        </View>
+              {/* Batch Filter Chips */}
+              <View style={styles.categoryRow} testID="published-list-batch-filter">
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => setPublishedListBatchFilter('ALL')}
+                  style={[
+                    styles.catChip,
+                    publishedListBatchFilter === 'ALL' && styles.catChipPublishedActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.catChipText,
+                      publishedListBatchFilter === 'ALL' && styles.catChipTextActive,
+                    ]}
+                  >
+                    All Batches ({publishedBatchSnapshots.length})
+                  </Text>
+                </TouchableOpacity>
+                {chronologicalBatchSnapshots.map((snap) => {
+                  const active = publishedListBatchFilter === snap.batch_id;
+                  return (
+                    <TouchableOpacity
+                      key={`filter-${snap.batch_id}`}
+                      accessibilityRole="button"
+                      onPress={() => setPublishedListBatchFilter(snap.batch_id)}
+                      style={[styles.catChip, active && styles.catChipPublishedActive]}
+                    >
+                      <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
+                        {snap.heading} ({snap.range_label})
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Search & Category Filters */}
+              <View style={styles.publishedFilterRow}>
+                <View style={[styles.searchBox, { flex: 1, minWidth: 220 }]}>
+                  <Search size={15} color="#64748B" />
+                  <TextInput
+                    accessibilityLabel="Search published programs"
+                    value={publishedSearch}
+                    onChangeText={setPublishedSearch}
+                    placeholder="Search published program, winner, or team..."
+                    placeholderTextColor="#94A3B8"
+                    style={styles.searchInput}
+                  />
+                  {!!publishedSearch && (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear published search"
+                      onPress={() => setPublishedSearch('')}
+                    >
+                      <X size={14} color="#64748B" />
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {publishedCategories.length > 1 && (
+                  <View style={styles.categoryRow}>
+                    {publishedCategories.map((cat) => {
+                      const active = publishedCategory === cat;
+                      return (
+                        <TouchableOpacity
+                          key={cat}
+                          accessibilityRole="button"
+                          onPress={() => setPublishedCategory(cat)}
+                          style={[styles.catChip, active && styles.catChipPublishedActive]}
+                        >
+                          <Text style={[styles.catChipText, active && styles.catChipTextActive]}>
+                            {cat === 'ALL' ? 'All Categories' : cat}
+                          </Text>
+                        </TouchableOpacity>
                       );
                     })}
                   </View>
-                </View>
+                )}
               </View>
-            );
-          })}
-        </View>
-      )}
-    </View>
-  );
+
+              {filteredPublishedSnapshots.length === 0 ? (
+                <View style={styles.emptyCard}>
+                  <Globe size={22} color="#64748B" />
+                  <Text style={styles.emptyTitle}>No published programs match your filter</Text>
+                  <Text style={styles.emptySub}>
+                    Clear your search or choose All Batches / All Categories to view all published programs.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.publishedSnapshotsList} testID="published-snapshots-list">
+                  {filteredPublishedSnapshots.map((snapshot) => {
+                    const publishedTimeLabel = snapshot.published_at
+                      ? new Date(snapshot.published_at).toLocaleString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        })
+                      : null;
+
+                    return (
+                      <View
+                        key={snapshot.batch_id}
+                        style={styles.publishedBatchGroup}
+                        testID={`published-batch-group-${snapshot.cumulative_program_count}`}
+                      >
+                        <View style={styles.publishedBatchGroupHeader}>
+                          <View style={styles.snapshotHeadingRow}>
+                            <View style={styles.batchGroupPill}>
+                              <Text style={styles.batchGroupPillText}>{snapshot.heading}</Text>
+                            </View>
+                            <Text style={styles.snapshotMetaText}>
+                              {snapshot.range_label} · {snapshot.included_programs.length}{' '}
+                              {snapshot.included_programs.length === 1 ? 'program' : 'programs'}
+                              {publishedTimeLabel ? ` · ${publishedTimeLabel}` : ''}
+                            </Text>
+                          </View>
+
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            onPress={() => handleSelectPublishedBatch(snapshot.batch_id)}
+                            style={styles.viewBatchScoreboardBtn}
+                          >
+                            <Text style={styles.viewBatchScoreboardText}>
+                              {activeSnap?.batch_id === snapshot.batch_id
+                                ? 'Viewing Above'
+                                : 'View Scoreboard'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        <View style={styles.publishedGrid}>
+                          {snapshot.included_programs.map((program) => {
+                            const publishOrder =
+                              publishedProgramsAll.findIndex((p) => p.id === program.id) + 1;
+                            const isExpanded = expandedId === program.id;
+                            const isConfirmingUnpublish = pendingUnpublishId === program.id;
+                            const isRowBusy = busyId === program.id;
+
+                            return (
+                              <View
+                                key={program.id}
+                                style={[
+                                  styles.programCard,
+                                  styles.programCardPublished,
+                                  isSplitDesktop && styles.publishedGridCardDesktop,
+                                ]}
+                                testID={`published-program-${program.id}`}
+                              >
+                                <View style={styles.cardTop}>
+                                  <View style={{ flex: 1, minWidth: 150 }}>
+                                    <Text style={styles.programTitle} numberOfLines={2}>
+                                      #{publishOrder} ·{' '}
+                                      {program.item_code ? `${program.item_code} · ` : ''}
+                                      {program.item_name}
+                                    </Text>
+                                    <Text style={styles.programMeta}>
+                                      {program.category_name} · {program.winner_count}{' '}
+                                      {program.winner_count === 1 ? 'winner' : 'winners'} ·{' '}
+                                      <Text style={styles.metaPtsStrong}>
+                                        {program.total_points} pts
+                                      </Text>
+                                    </Text>
+                                  </View>
+
+                                  <View style={styles.liveBadge}>
+                                    <View style={styles.liveDot} />
+                                    <Text style={styles.liveBadgeText}>Published</Text>
+                                  </View>
+                                </View>
+
+                                {(() => {
+                                  const teamScores = computeProgramTeamScoreSummary(
+                                    program,
+                                    orgsQuery.data ?? [],
+                                  );
+                                  if (teamScores.length === 0) return null;
+                                  return (
+                                    <View
+                                      style={styles.cardTeamScoresRow}
+                                      testID={`published-team-scores-${program.id}`}
+                                    >
+                                      {teamScores.map((ts) => (
+                                        <View
+                                          key={ts.organisation_name}
+                                          style={styles.cardTeamScorePill}
+                                        >
+                                          <Text style={styles.cardTeamScoreName} numberOfLines={1}>
+                                            {ts.organisation_name}
+                                          </Text>
+                                          <Text
+                                            style={[
+                                              styles.cardTeamScorePtsPublished,
+                                              styles.tabularNum,
+                                            ]}
+                                          >
+                                            +{ts.points}
+                                          </Text>
+                                        </View>
+                                      ))}
+                                    </View>
+                                  );
+                                })()}
+
+                                <View style={styles.winnerLines}>
+                                  {program.entries_json.slice(0, 3).map((e) => {
+                                    const hasTeam = Boolean(
+                                      e.organisation_name &&
+                                        !isPlaceholderTeamName(e.organisation_name),
+                                    );
+                                    const displayParticipant =
+                                      e.participant_name &&
+                                      !isPlaceholderTeamName(e.participant_name)
+                                        ? e.participant_name
+                                        : hasTeam
+                                        ? e.organisation_name
+                                        : 'Winner';
+                                    return (
+                                      <Text key={e.id} style={styles.winnerLine} numberOfLines={1}>
+                                        <Text style={styles.winnerRank}>
+                                          {e.rank > 0 ? `#${e.rank}` : '•'}
+                                        </Text>{' '}
+                                        {displayParticipant}
+                                        {hasTeam && displayParticipant !== e.organisation_name
+                                          ? ` (${e.organisation_name})`
+                                          : ''}{' '}
+                                        · <Text style={styles.winnerPts}>{e.points} pts</Text>
+                                      </Text>
+                                    );
+                                  })}
+                                  {program.entries_json.length > 3 && (
+                                    <Text style={styles.moreText}>
+                                      +{program.entries_json.length - 3} more winners
+                                    </Text>
+                                  )}
+                                </View>
+
+                                <View style={styles.cardFooter}>
+                                  <TouchableOpacity
+                                    accessibilityRole="button"
+                                    accessibilityLabel={`View winners for ${program.item_name}`}
+                                    onPress={() => setExpandedId(isExpanded ? null : program.id)}
+                                    style={styles.subtleBtn}
+                                  >
+                                    <Text style={styles.subtleBtnText}>
+                                      {isExpanded
+                                        ? 'Hide Winners'
+                                        : `View Winners (${program.winner_count})`}
+                                    </Text>
+                                    {isExpanded ? (
+                                      <ChevronUp size={13} color="#475569" />
+                                    ) : (
+                                      <ChevronDown size={13} color="#475569" />
+                                    )}
+                                  </TouchableOpacity>
+
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                    <TouchableOpacity
+                                      accessibilityRole="button"
+                                      accessibilityLabel={`Edit published program ${program.item_name}`}
+                                      disabled={isActionInProgress}
+                                      onPress={() => openModal('single', program)}
+                                      style={[styles.subtleBtn, isActionInProgress && styles.disabledBtn]}
+                                      testID={`edit-published-${program.id}`}
+                                    >
+                                      <Edit3 size={13} color="#475569" />
+                                      <Text style={styles.subtleBtnText}>Edit</Text>
+                                    </TouchableOpacity>
+
+                                    <TouchableOpacity
+                                      accessibilityRole="button"
+                                      accessibilityLabel={`Undo publish for ${program.item_name}`}
+                                      disabled={isActionInProgress}
+                                      onPress={() =>
+                                        setPendingUnpublishId(
+                                          isConfirmingUnpublish ? null : program.id,
+                                        )
+                                      }
+                                      style={[
+                                        styles.unpublishTriggerBtn,
+                                        isActionInProgress && styles.disabledBtn,
+                                      ]}
+                                      testID={`undo-published-${program.id}`}
+                                    >
+                                      {isRowBusy ? (
+                                        <ActivityIndicator size="small" color="#B45309" />
+                                      ) : (
+                                        <>
+                                          <RotateCcw size={13} color="#B45309" />
+                                          <Text style={styles.unpublishTriggerText}>Undo</Text>
+                                        </>
+                                      )}
+                                    </TouchableOpacity>
+                                  </View>
+                                </View>
+
+                                {isConfirmingUnpublish && (
+                                  <View
+                                    style={styles.unpublishConfirmBox}
+                                    testID={`unpublish-confirm-${program.id}`}
+                                  >
+                                    <Text style={styles.unpublishConfirmTitle}>
+                                      Unpublish &ldquo;{program.item_name}&rdquo; (−{program.total_points}{' '}
+                                      pts)? Choose destination:
+                                    </Text>
+                                    <View style={styles.unpublishConfirmActions}>
+                                      <TouchableOpacity
+                                        accessibilityRole="button"
+                                        disabled={isActionInProgress}
+                                        onPress={() =>
+                                          void handleUnpublishProgram(program, 'tally_staging')
+                                        }
+                                        style={[
+                                          styles.unpublishDestPrimaryBtn,
+                                          isActionInProgress && styles.disabledBtn,
+                                        ]}
+                                        testID={`unpublish-to-team-marks-${program.id}`}
+                                      >
+                                        <Text style={styles.unpublishDestPrimaryText}>
+                                          Team Marks (Unstaged)
+                                        </Text>
+                                      </TouchableOpacity>
+
+                                      <TouchableOpacity
+                                        accessibilityRole="button"
+                                        disabled={isActionInProgress}
+                                        onPress={() =>
+                                          void handleUnpublishProgram(program, 'waiting_list')
+                                        }
+                                        style={[
+                                          styles.unpublishDestSecondaryBtn,
+                                          isActionInProgress && styles.disabledBtn,
+                                        ]}
+                                        testID={`unpublish-to-waiting-${program.id}`}
+                                      >
+                                        <Text style={styles.unpublishDestSecondaryText}>
+                                          Waiting to Tally
+                                        </Text>
+                                      </TouchableOpacity>
+
+                                      <TouchableOpacity
+                                        accessibilityRole="button"
+                                        onPress={() => setPendingUnpublishId(null)}
+                                        style={styles.subtleBtn}
+                                      >
+                                        <Text style={styles.subtleBtnText}>Cancel</Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                  </View>
+                                )}
+
+                                {isExpanded && (
+                                  <View style={styles.expandedTable}>
+                                    {program.entries_json.map((e) => (
+                                      <View key={e.id} style={styles.detailRow}>
+                                        <Text
+                                          style={[
+                                            styles.vtd,
+                                            { width: 38, fontFamily: 'Outfit_700Bold' },
+                                          ]}
+                                        >
+                                          {e.rank > 0 ? `#${e.rank}` : '—'}
+                                        </Text>
+                                        <Text style={[styles.vtd, { flex: 1.3 }]}>
+                                          {e.participant_name || '—'}
+                                          {e.chest_number ? ` (#${e.chest_number})` : ''}
+                                        </Text>
+                                        <Text style={[styles.vtd, { flex: 1 }]}>
+                                          {e.organisation_name &&
+                                          !isPlaceholderTeamName(e.organisation_name)
+                                            ? e.organisation_name
+                                            : '—'}
+                                        </Text>
+                                        <Text style={[styles.vtd, { width: 40, textAlign: 'center' }]}>
+                                          {e.grade || '—'}
+                                        </Text>
+                                        <Text
+                                          style={[
+                                            styles.vtd,
+                                            styles.tabularNum,
+                                            {
+                                              width: 54,
+                                              textAlign: 'right',
+                                              fontFamily: 'Outfit_700Bold',
+                                            },
+                                          ]}
+                                        >
+                                          {e.points} pts
+                                        </Text>
+                                      </View>
+                                    ))}
+                                  </View>
+                                )}
+                              </View>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          </>
+        )}
+      </View>
+    );
+  };
 
   return (
     <View style={styles.page}>
-      {/* Clear 3-Stage Workflow Guide */}
-      <View style={styles.stepsCard} testID="tally-steps-guide">
-        <View style={styles.stepItem}>
-          <View style={[styles.stepNum, activeStep === 1 && styles.stepNumActive]}>
-            <Text style={[styles.stepNumText, activeStep === 1 && styles.stepNumTextActive]}>1</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.stepTitle}>Waiting to Tally</Text>
-            <Text style={styles.stepDesc}>
-              {waitingProgramsAll.length} in holding queue
+      {/* 3-Tab Tally Area Navigation: Waiting to Tally | Team Marks | Published Scoreboard */}
+      <View style={styles.tallyTabBar} testID="tally-section-tabs">
+        <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'waiting' }}
+          onPress={() => setActiveTab('waiting')}
+          style={[styles.tallyTabBtn, activeTab === 'waiting' && styles.tallyTabBtnWaitingActive]}
+          testID="tab-waiting-to-tally"
+        >
+          <View style={styles.tallyTabTopRow}>
+            <FolderOpen
+              size={15}
+              color={activeTab === 'waiting' ? '#FFFFFF' : '#475569'}
+            />
+            <Text
+              style={[
+                styles.tallyTabTitle,
+                activeTab === 'waiting' && styles.tallyTabTitleActive,
+              ]}
+            >
+              Waiting to Tally
             </Text>
+            <View
+              style={[
+                styles.tallyTabCountBadge,
+                activeTab === 'waiting' && styles.tallyTabCountBadgeActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.tallyTabCountText,
+                  activeTab === 'waiting' && styles.tallyTabCountTextActive,
+                ]}
+              >
+                {waitingProgramsAll.length}
+              </Text>
+            </View>
           </View>
-        </View>
+          <Text
+            style={[
+              styles.tallyTabSub,
+              activeTab === 'waiting' && styles.tallyTabSubActive,
+            ]}
+            numberOfLines={1}
+          >
+            Uploaded results not yet in Team Marks
+          </Text>
+        </TouchableOpacity>
 
-        {width >= 760 && <View style={styles.stepDivider} />}
-
-        <View style={styles.stepItem}>
-          <View style={[styles.stepNum, activePrograms.length > 0 && styles.stepNumDone]}>
-            <Text style={[styles.stepNumText, activePrograms.length > 0 && styles.stepNumTextActive]}>
-              2
+        <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'team_marks' }}
+          onPress={() => setActiveTab('team_marks')}
+          style={[styles.tallyTabBtn, activeTab === 'team_marks' && styles.tallyTabBtnMarksActive]}
+          testID="tab-team-marks"
+        >
+          <View style={styles.tallyTabTopRow}>
+            <Trophy
+              size={15}
+              color={activeTab === 'team_marks' ? '#FFFFFF' : '#475569'}
+            />
+            <Text
+              style={[
+                styles.tallyTabTitle,
+                activeTab === 'team_marks' && styles.tallyTabTitleActive,
+              ]}
+            >
+              Team Marks
             </Text>
+            <View
+              style={[
+                styles.tallyTabCountBadge,
+                activeTab === 'team_marks' && styles.tallyTabCountBadgeActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.tallyTabCountText,
+                  activeTab === 'team_marks' && styles.tallyTabCountTextActive,
+                ]}
+              >
+                {activePrograms.length}
+              </Text>
+            </View>
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.stepTitle}>Tallying Workspace</Text>
-            <Text style={styles.stepDesc}>
-              {stagedProgramIdSet.size > 0
-                ? `${stagedProgramIdSet.size} staged (+${projectedScoreboard.total_added_points} pts live)`
-                : `${activePrograms.length} queued · click Stage to count`}
-            </Text>
-          </View>
-        </View>
+          <Text
+            style={[
+              styles.tallyTabSub,
+              activeTab === 'team_marks' && styles.tallyTabSubActive,
+            ]}
+            numberOfLines={1}
+          >
+            {stagedProgramIdSet.size > 0
+              ? `${stagedProgramIdSet.size} staged (+${projectedScoreboard.total_added_points} pts live)`
+              : 'Live scoreboard · Stage & Publish'}
+          </Text>
+        </TouchableOpacity>
 
-        {width >= 760 && <View style={styles.stepDivider} />}
-
-        <View style={styles.stepItem}>
-          <View style={[styles.stepNum, activeStep === 3 && styles.stepNumGreen]}>
-            <Text style={[styles.stepNumText, activeStep === 3 && styles.stepNumTextActive]}>3</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.stepTitle}>Published</Text>
-            <Text style={styles.stepDesc}>
-              {publishedBatchSnapshots.length}{' '}
-              {publishedBatchSnapshots.length === 1 ? 'snapshot' : 'snapshots'} ({publishedProgramsAll.length}{' '}
-              {publishedProgramsAll.length === 1 ? 'program' : 'programs'})
+        <TouchableOpacity
+          accessibilityRole="tab"
+          accessibilityState={{ selected: activeTab === 'published' }}
+          onPress={() => setActiveTab('published')}
+          style={[
+            styles.tallyTabBtn,
+            activeTab === 'published' && styles.tallyTabBtnPublishedActive,
+          ]}
+          testID="tab-published-scoreboard"
+        >
+          <View style={styles.tallyTabTopRow}>
+            <Globe
+              size={15}
+              color={activeTab === 'published' ? '#FFFFFF' : '#475569'}
+            />
+            <Text
+              style={[
+                styles.tallyTabTitle,
+                activeTab === 'published' && styles.tallyTabTitleActive,
+              ]}
+            >
+              Published Scoreboard
             </Text>
+            <View
+              style={[
+                styles.tallyTabCountBadge,
+                activeTab === 'published' && styles.tallyTabCountBadgeActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.tallyTabCountText,
+                  activeTab === 'published' && styles.tallyTabCountTextActive,
+                ]}
+              >
+                {publishedProgramsAll.length}
+              </Text>
+            </View>
           </View>
-        </View>
+          <Text
+            style={[
+              styles.tallyTabSub,
+              activeTab === 'published' && styles.tallyTabSubActive,
+            ]}
+            numberOfLines={1}
+          >
+            {activePublishedSnapshot
+              ? `${activePublishedSnapshot.heading} · ${publishedBatchSnapshots.length} ${publishedBatchSnapshots.length === 1 ? 'batch' : 'batches'}`
+              : 'Milestones, PDF/CSV/Excel & Undo'}
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {/* Inline Feedback Toast Banner */}
@@ -1999,107 +2899,24 @@ export default function ResultTallyAndPublishScreen() {
         </View>
       )}
 
-      {/* TALLYING WORKSPACE — A. LIVE SCOREBOARD (Always Visible at Top) */}
-      <LiveTeamScoreboard
-        activePrograms={activePrograms}
-        stagedPrograms={stagedProgramsList}
-        allPrograms={allPrograms}
-        festivalTeams={orgsQuery.data ?? []}
-        projected={projectedScoreboard}
-        publishedCount={publishedProgramsAll.length}
-        onDownloadPublished={handleDownloadPublishedResults}
-        onPrintMilestone={handlePrintMilestone}
-        onDownloadMilestoneCsv={handleDownloadMilestoneCsv}
-      />
+      {/* TAB 1: Waiting to Tally */}
+      {activeTab === 'waiting' && renderWaitingPane()}
 
-      {/* SECTION 1 (Waiting to Tally) + SECTION 2B/2C (Programs to Tally & Footer Publish) */}
-      <View style={styles.sectionShellStaging} testID="staging-publishing-area">
-        <View style={styles.sectionBanner}>
-          <View style={{ flex: 1, minWidth: 220 }}>
-            <View style={styles.sectionBadgeRow}>
-              <View style={styles.sectionBadgeStaging}>
-                <Trophy size={12} color="#3730A3" />
-                <Text style={styles.sectionBadgeStagingText}>Tallying Workspace</Text>
-              </View>
-              <Text style={styles.sectionCountText}>
-                {waitingProgramsAll.length} waiting · {activePrograms.length} to tally ({stagedProgramIdSet.size} staged)
-              </Text>
-            </View>
-            <Text style={styles.sectionSubtitle}>
-              Move programs from Waiting to Tally into Programs to Tally, toggle &ldquo;Stage&rdquo; to preview live standings above, then click &ldquo;Publish&rdquo; at the bottom.
-            </Text>
-          </View>
-        </View>
+      {/* TAB 2: Team Marks (Live Scoreboard Top Widget + Unpublished Programs Below) */}
+      {activeTab === 'team_marks' && (
+        <View style={{ gap: 14 }} testID="team-marks-section">
+          <LiveTeamScoreboard
+            activePrograms={activePrograms}
+            stagedPrograms={stagedProgramsList}
+            allPrograms={allPrograms}
+            festivalTeams={orgsQuery.data ?? []}
+            projected={projectedScoreboard}
+            publishedCount={publishedProgramsAll.length}
+            onDownloadPublished={handleDownloadPublishedResults}
+            onPrintMilestone={handlePrintMilestone}
+            onDownloadMilestoneCsv={handleDownloadMilestoneCsv}
+          />
 
-        {/* Mobile / Narrow Pane Switcher */}
-        {!isSplitDesktop && (
-          <View style={styles.mobileSwitchRow}>
-            <TouchableOpacity
-              accessibilityRole="tab"
-              accessibilityState={{ selected: mobilePane === 'saved' }}
-              onPress={() => setMobilePane('saved')}
-              style={[styles.mobileSwitchBtn, mobilePane === 'saved' && styles.mobileSwitchBtnActive]}
-            >
-              <FolderOpen size={15} color={mobilePane === 'saved' ? '#FFFFFF' : '#475569'} />
-              <Text
-                style={[
-                  styles.mobileSwitchText,
-                  mobilePane === 'saved' && styles.mobileSwitchTextActive,
-                ]}
-              >
-                Waiting to Tally ({waitingProgramsAll.length})
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              accessibilityRole="tab"
-              accessibilityState={{ selected: mobilePane === 'tally' }}
-              onPress={() => setMobilePane('tally')}
-              style={[
-                styles.mobileSwitchBtn,
-                mobilePane === 'tally' && styles.mobileSwitchBtnActiveGreen,
-              ]}
-            >
-              <Trophy size={15} color={mobilePane === 'tally' ? '#FFFFFF' : '#475569'} />
-              <Text
-                style={[
-                  styles.mobileSwitchText,
-                  mobilePane === 'tally' && styles.mobileSwitchTextActive,
-                ]}
-              >
-                Programs to Tally ({activePrograms.length})
-              </Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Asymmetric Split Workspace (~42% Waiting to Tally / ~58% Programs to Tally) */}
-        {isSplitDesktop ? (
-          <View style={styles.splitWorkspace}>
-            <View style={styles.leftPane}>{renderWaitingPane()}</View>
-            <View style={styles.rightPane}>
-              <ActiveTallyPanel
-                activePrograms={activePrograms}
-                stagedProgramIds={stagedProgramIdSet}
-                festivalTeams={orgsQuery.data ?? []}
-                tally={activeTally}
-                projected={projectedScoreboard}
-                baselineTeams={baselineTeams}
-                busyId={busyId}
-                publishing={publishing}
-                isMutationBusy={isActionInProgress}
-                onToggleStageProgram={handleToggleStageProgram}
-                onReturnToWaiting={(p) => void handleReturnToWaiting(p)}
-                onPublishPrograms={(list) => void handlePublishPrograms(list)}
-                onEditProgram={(p) => openModal('single', p)}
-                onExportCsv={handleExportTallyCsv}
-                onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
-              />
-            </View>
-          </View>
-        ) : mobilePane === 'saved' ? (
-          renderWaitingPane()
-        ) : (
           <ActiveTallyPanel
             activePrograms={activePrograms}
             stagedProgramIds={stagedProgramIdSet}
@@ -2117,11 +2934,11 @@ export default function ResultTallyAndPublishScreen() {
             onExportCsv={handleExportTallyCsv}
             onReturnAllToWaiting={() => void handleReturnAllToWaiting()}
           />
-        )}
-      </View>
+        </View>
+      )}
 
-      {/* AREA 2: Published Area (All Published Programs / Tallies) */}
-      {renderPublishedArea()}
+      {/* TAB 3: Published Scoreboard (Published Scoreboard Top Widget + Published Programs List Below) */}
+      {activeTab === 'published' && renderPublishedArea()}
 
       {/* Optional Manual Entry / Sheet Paste / Edit Modal */}
       <PreSaveResultsModal
@@ -3299,5 +4116,412 @@ const styles = StyleSheet.create({
     fontFamily: 'Outfit_700Bold',
     fontSize: 12,
     color: '#065F46',
+  },
+  tallyTabBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  tallyTabBtn: {
+    flex: 1,
+    minWidth: 200,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 4,
+  },
+  tallyTabBtnWaitingActive: {
+    backgroundColor: '#0073EA',
+    borderColor: '#0073EA',
+  },
+  tallyTabBtnMarksActive: {
+    backgroundColor: '#3730A3',
+    borderColor: '#3730A3',
+  },
+  tallyTabBtnPublishedActive: {
+    backgroundColor: '#00854D',
+    borderColor: '#00854D',
+  },
+  tallyTabTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  tallyTabTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 14,
+    color: '#1E2433',
+    flex: 1,
+  },
+  tallyTabTitleActive: {
+    color: '#FFFFFF',
+  },
+  tallyTabCountBadge: {
+    minWidth: 24,
+    height: 22,
+    paddingHorizontal: 7,
+    borderRadius: 11,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tallyTabCountBadgeActive: {
+    backgroundColor: 'rgba(255,255,255,0.22)',
+  },
+  tallyTabCountText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#334155',
+  },
+  tallyTabCountTextActive: {
+    color: '#FFFFFF',
+  },
+  tallyTabSub: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 11.5,
+    color: '#64748B',
+  },
+  tallyTabSubActive: {
+    color: 'rgba(255,255,255,0.88)',
+  },
+  batchSelectorBox: {
+    gap: 8,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  batchSelectorLabel: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#475569',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  batchChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  batchSelectorChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  batchSelectorChipActive: {
+    backgroundColor: '#00854D',
+    borderColor: '#00854D',
+  },
+  batchSelectorChipTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12.5,
+    color: '#1E2433',
+  },
+  batchSelectorChipTitleActive: {
+    color: '#FFFFFF',
+  },
+  batchSelectorChipSub: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 11,
+    color: '#64748B',
+  },
+  batchSelectorChipSubActive: {
+    color: '#D1FAE5',
+  },
+  exportPanel: {
+    gap: 10,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  exportPanelTop: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  exportPanelTitle: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 13,
+    color: '#1E2433',
+  },
+  exportPanelSub: {
+    fontFamily: 'Outfit_400Regular',
+    fontSize: 12,
+    color: '#5C667A',
+    marginTop: 2,
+  },
+  exportActionsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 7,
+  },
+  customizeExportBtn: {
+    height: 34,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  customizeExportBtnActive: {
+    borderColor: '#0073EA',
+    backgroundColor: '#EFF6FF',
+  },
+  customizeExportBtnText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12,
+    color: '#334155',
+  },
+  customizeExportBtnTextActive: {
+    color: '#0073EA',
+  },
+  exportFormatBtnPdf: {
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    backgroundColor: '#00854D',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  exportFormatBtnPrimaryText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#FFFFFF',
+  },
+  exportFormatBtnCsv: {
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    backgroundColor: '#ECFDF5',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  exportFormatBtnSecondaryText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#065F46',
+  },
+  exportFormatBtnExcel: {
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    backgroundColor: '#EFF6FF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  exportFormatBtnExcelText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12,
+    color: '#1E40AF',
+  },
+  exportPickerBox: {
+    gap: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  exportPickerPresetsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  exportPickerHint: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12,
+    color: '#475569',
+  },
+  exportPresetChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  exportPresetChipActive: {
+    borderColor: '#00854D',
+    backgroundColor: '#ECFDF5',
+  },
+  exportPresetTextActive: {
+    color: '#065F46',
+  },
+  exportPickerGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  exportPickerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+    minWidth: 210,
+    flexGrow: 1,
+  },
+  exportPickerItemChecked: {
+    borderColor: '#86EFAC',
+    backgroundColor: '#F0FDF4',
+  },
+  exportPickerItemTitle: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12,
+    color: '#1E2433',
+    flex: 1,
+  },
+  exportPickerBatchTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+    backgroundColor: '#F1F5F9',
+  },
+  exportPickerBatchTagText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 10.5,
+    color: '#475569',
+  },
+  publishedListShell: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    gap: 12,
+  },
+  publishedListHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  publishedBatchGroup: {
+    gap: 10,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  publishedBatchGroupHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  batchGroupPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 7,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  batchGroupPillText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 12.5,
+    color: '#065F46',
+  },
+  viewBatchScoreboardBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  viewBatchScoreboardText: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 11.5,
+    color: '#334155',
+  },
+  unpublishTriggerBtn: {
+    height: 30,
+    paddingHorizontal: 9,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+    backgroundColor: '#FFFBEB',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  unpublishTriggerText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#B45309',
+  },
+  unpublishConfirmBox: {
+    marginTop: 4,
+    padding: 10,
+    borderRadius: 9,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    gap: 8,
+  },
+  unpublishConfirmTitle: {
+    fontFamily: 'Outfit_600SemiBold',
+    fontSize: 12,
+    color: '#92400E',
+  },
+  unpublishConfirmActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  unpublishDestPrimaryBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 7,
+    backgroundColor: '#D97706',
+  },
+  unpublishDestPrimaryText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#FFFFFF',
+  },
+  unpublishDestSecondaryBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    backgroundColor: '#FFFFFF',
+  },
+  unpublishDestSecondaryText: {
+    fontFamily: 'Outfit_700Bold',
+    fontSize: 11.5,
+    color: '#B45309',
   },
 });

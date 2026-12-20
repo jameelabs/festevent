@@ -132,8 +132,8 @@ export function LiveTeamScoreboard({
           </View>
           <Text style={styles.panelSubtitle}>
             {projected.programs_in_tally > 0
-              ? `Published (${projected.total_current_points} pts) + Staged (+${projected.total_added_points} pts from ${projected.programs_in_tally} ${projected.programs_in_tally === 1 ? 'program' : 'programs'}) = ${projected.total_projected_points} total pts.`
-              : `Published: ${projected.total_current_points} pts. Click "Stage" on any program in Programs to Tally below to add its points and re-sort rankings live.`}
+              ? `Published (${projected.total_current_points} pts) + Staged (+${projected.total_added_points} pts from ${projected.programs_in_tally} ${projected.programs_in_tally === 1 ? 'program' : 'programs'}) = ${projected.total_projected_points} pts post-publish preview.`
+              : `Starts from Published Totals (${projected.total_current_points} pts). Click "Stage" on any program below to preview exact post-publish team standings live.`}
           </Text>
         </View>
 
@@ -382,7 +382,7 @@ export function LiveTeamScoreboard({
             <Trophy size={22} color="#94A3B8" />
             <Text style={styles.emptyBoardTitle}>No assigned team scores yet</Text>
             <Text style={styles.emptyBoardSub}>
-              Click &ldquo;Move to Tally&rdquo; on any program in Waiting to Tally, then click &ldquo;Stage&rdquo; in Programs to Tally to watch assigned team totals calculate and auto-sort live here.
+              Move uploaded programs from Waiting to Tally into Team Marks, then click &ldquo;Stage&rdquo; to preview assigned team standings live here.
             </Text>
           </View>
         ) : (
@@ -668,12 +668,12 @@ export function ActiveTallyPanel({
 
   return (
     <View style={styles.container} testID="active-tally-section">
-      {/* Programs to Tally Header */}
+      {/* Team Marks Programs Header */}
       <View style={styles.panelHeader}>
         <View style={{ flex: 1, minWidth: 200 }}>
           <View style={styles.titleRow}>
             <Trophy size={18} color="#0073EA" />
-            <Text style={styles.panelTitle}>Programs to Tally ({activePrograms.length})</Text>
+            <Text style={styles.panelTitle}>Programs in Team Marks ({activePrograms.length})</Text>
             {stagedPrograms.length > 0 && (
               <View style={styles.stagedCountPill}>
                 <Text style={styles.stagedCountPillText}>
@@ -684,15 +684,15 @@ export function ActiveTallyPanel({
           </View>
           <Text style={styles.panelSubtitle}>
             {activePrograms.length > 0
-              ? `${stagedPrograms.length} of ${activePrograms.length} staged (+${projected.total_added_points} pts in Live Scoreboard). Toggle "Stage" / "Staged" to test standings, or return unstaged programs to Waiting to Tally.`
-              : 'Click "Move to Tally" on programs in Waiting to Tally to queue them here, then click "Stage" to count their points in the Live Scoreboard.'}
+              ? `${stagedPrograms.length} of ${activePrograms.length} staged (+${projected.total_added_points} pts in Live Scoreboard). Toggle "Stage" / "Staged" to preview standings, or move any program back to Waiting to Tally.`
+              : 'Move programs from Waiting to Tally into Team Marks, then toggle "Stage" to add their points to the Live Scoreboard.'}
           </Text>
         </View>
 
-        {activePrograms.length > 0 && unstagedProgramsCount > 0 && !confirmClearAll && (
+        {activePrograms.length > 0 && !confirmClearAll && (
           <TouchableOpacity
             accessibilityRole="button"
-            accessibilityLabel="Move all unstaged programs back to Waiting to Tally"
+            accessibilityLabel="Move all programs back to Waiting to Tally"
             disabled={anyRequestInProgress}
             onPress={() => {
               setConfirmPublishOpen(false);
@@ -741,7 +741,7 @@ export function ActiveTallyPanel({
         {activePrograms.length === 0 ? (
           <View style={styles.emptyTallyHint}>
             <Text style={styles.emptyTallyHintText}>
-              Click <Text style={{ fontFamily: 'Outfit_700Bold', color: '#0073EA' }}>Move to Tally →</Text> on any program in <Text style={{ fontFamily: 'Outfit_700Bold' }}>Waiting to Tally</Text>. Then click <Text style={{ fontFamily: 'Outfit_700Bold', color: '#0073EA' }}>Stage</Text> to add its points to the Live Scoreboard and <Text style={{ fontFamily: 'Outfit_700Bold', color: '#00854D' }}>Publish</Text> at the bottom when ready.
+              Open <Text style={{ fontFamily: 'Outfit_700Bold' }}>Waiting to Tally</Text> and click <Text style={{ fontFamily: 'Outfit_700Bold', color: '#0073EA' }}>Move to Team Marks →</Text> on any program. Then click <Text style={{ fontFamily: 'Outfit_700Bold', color: '#0073EA' }}>Stage</Text> to preview its points in the Live Scoreboard and <Text style={{ fontFamily: 'Outfit_700Bold', color: '#00854D' }}>Publish</Text> when ready.
             </Text>
           </View>
         ) : (
@@ -915,30 +915,32 @@ export function ActiveTallyPanel({
                       </TouchableOpacity>
                     </View>
 
-                    {!isStaged && (
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        accessibilityLabel={`Move ${program.item_name} back to Waiting to Tally`}
-                        accessibilityState={{ disabled: anyRequestInProgress }}
-                        disabled={anyRequestInProgress}
-                        onPress={() => {
-                          if (anyRequestInProgress) return;
-                          setConfirmPublishOpen(false);
-                          onReturnToWaiting(program);
-                        }}
-                        style={[styles.removeBtn, anyRequestInProgress && styles.disabledBtn]}
-                        testID={`return-to-waiting-${program.id}`}
-                      >
-                        {isRowSpinning ? (
-                          <ActivityIndicator size="small" color="#475569" />
-                        ) : (
-                          <>
-                            <ArrowLeft size={13} color="#475569" />
-                            <Text style={styles.removeBtnText}>Move back to Waiting to Tally</Text>
-                          </>
-                        )}
-                      </TouchableOpacity>
-                    )}
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        isStaged
+                          ? `Deduct staged points and move ${program.item_name} back to Waiting to Tally`
+                          : `Move ${program.item_name} back to Waiting to Tally`
+                      }
+                      accessibilityState={{ disabled: anyRequestInProgress }}
+                      disabled={anyRequestInProgress}
+                      onPress={() => {
+                        if (anyRequestInProgress) return;
+                        setConfirmPublishOpen(false);
+                        onReturnToWaiting(program);
+                      }}
+                      style={[styles.removeBtn, anyRequestInProgress && styles.disabledBtn]}
+                      testID={`return-to-waiting-${program.id}`}
+                    >
+                      {isRowSpinning ? (
+                        <ActivityIndicator size="small" color="#475569" />
+                      ) : (
+                        <>
+                          <ArrowLeft size={13} color="#475569" />
+                          <Text style={styles.removeBtnText}>Move back to Waiting to Tally</Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
                   </View>
 
                   {/* Expanded Full Winner Table */}
@@ -1050,8 +1052,8 @@ export function ActiveTallyPanel({
           </Text>
           <Text style={styles.publishFooterSub}>
             {stagedPrograms.length > 0
-              ? `+${projected.total_added_points} pts will be finalized into a new Published scoreboard snapshot.`
-              : 'Click "Stage" on verified programs above to count them and enable Publish.'}
+              ? `+${projected.total_added_points} pts will move to Published Scoreboard as a new batch.${unstagedProgramsCount > 0 ? ` ${unstagedProgramsCount} unstaged ${unstagedProgramsCount === 1 ? 'program remains' : 'programs remain'} in Team Marks.` : ''}`
+              : 'Click "Stage" on verified programs above to preview standings and enable Publish.'}
           </Text>
         </View>
 

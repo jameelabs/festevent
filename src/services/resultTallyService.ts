@@ -222,6 +222,7 @@ export const resultTallyService = {
   async unpublishProgram(
     festivalId: string,
     stagedId: string,
+    targetStage: 'tally_staging' | 'waiting_list' = 'tally_staging',
   ): Promise<{
     program: StagedProgramResult | null;
     team_standings?: DbTallyTeamStandingRow[];
@@ -229,18 +230,32 @@ export const resultTallyService = {
     const { data, error } = await apiClient.rpc('unpublish_tally_program', {
       p_festival_id: festivalId,
       p_staged_id: stagedId,
+      p_target_stage: targetStage,
     });
 
     if (error || !data) {
-      throw new Error(error?.message || 'Could not move program back to the Tally Area.');
+      throw new Error(error?.message || 'Could not unpublish program result.');
     }
 
-    const program = (data as any).program;
-    const standings = Array.isArray((data as any).team_standings)
+    const rawProgram = (data as any).program;
+    let hydrated = rawProgram ? hydrateStagedProgram(rawProgram as Record<string, any>) : null;
+    let standings = Array.isArray((data as any).team_standings)
       ? ((data as any).team_standings as DbTallyTeamStandingRow[])
       : undefined;
+
+    // Backwards-compatible safeguard if an older worker always returns tally_staging
+    if (targetStage === 'waiting_list' && hydrated && hydrated.workflow_stage !== 'waiting_list') {
+      const moved = await resultTallyService.transitionProgramsStage(
+        festivalId,
+        [stagedId],
+        'waiting_list',
+      );
+      if (moved.programs[0]) hydrated = moved.programs[0];
+      if (moved.team_standings) standings = moved.team_standings;
+    }
+
     return {
-      program: program ? hydrateStagedProgram(program as Record<string, any>) : null,
+      program: hydrated,
       team_standings: standings,
     };
   },
@@ -377,10 +392,35 @@ export const resultTallyService = {
   async updateProgramResult(
     id: string,
     draft: StagedProgramDraft,
+    festivalId?: string,
   ): Promise<StagedProgramResult> {
     const now = new Date().toISOString();
     const normalizedEntries = normalizeWinnerEntries(draft.entries);
     const summary = summarizeProgramEntries(normalizedEntries);
+
+    try {
+      const { data: rpcData, error: rpcError } = await apiClient.rpc(
+        'update_tally_program_result',
+        {
+          p_staged_id: id,
+          p_festival_id: festivalId || null,
+          p_item_id: draft.item_id ?? null,
+          p_item_code: (draft.item_code || '').trim(),
+          p_item_name: draft.item_name.trim(),
+          p_item_name_ml: (draft.item_name_ml || '').trim(),
+          p_category_name: (draft.category_name || 'General').trim() || 'General',
+          p_is_group: Boolean(draft.is_group),
+          p_entries_json: normalizedEntries,
+          p_batch_label: (draft.batch_label || '').trim(),
+          p_reconciliation_notes: (draft.reconciliation_notes || '').trim(),
+        },
+      );
+      if (!rpcError && rpcData && (rpcData as any).program) {
+        return hydrateStagedProgram((rpcData as any).program as Record<string, any>);
+      }
+    } catch {
+      // Fall back to direct table update if worker RPC is not yet deployed
+    }
 
     const { data, error } = await apiClient
       .from('staged_program_results')

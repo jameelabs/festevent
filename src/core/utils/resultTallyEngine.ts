@@ -2928,6 +2928,10 @@ export interface PublishedBatchSnapshot {
   heading: string;
   cumulative_program_count: number;
   batch_program_count: number;
+  range_start: number;
+  range_end: number;
+  range_label: string;
+  cumulative_program_ids: string[];
   published_at: string;
   total_points: number;
   batch_points_added: number;
@@ -2943,7 +2947,7 @@ function parseIsoTimestampMs(raw: string | null | undefined): number | null {
 
 /**
  * Groups finalized `published` programs into chronological publish batches and builds
- * cumulative scoreboard snapshots with dynamic headings like "After 20", "After 25".
+ * cumulative scoreboard snapshots with dynamic headings like "After 5 Programs", "After 10 Programs".
  * Returns snapshots ordered newest-first so the latest publish event appears at the top.
  */
 export function computePublishedBatchSnapshots(
@@ -3037,8 +3041,12 @@ export function computePublishedBatchSnapshots(
 
   for (let idx = 0; idx < groups.length; idx++) {
     const group = groups[idx];
+    const rangeStart = cumulativePrograms.length + 1;
     cumulativePrograms.push(...group.programs);
     const cumulativeCount = cumulativePrograms.length;
+    const rangeEnd = cumulativeCount;
+    const rangeLabel =
+      rangeStart === rangeEnd ? `Program ${rangeStart}` : `Programs ${rangeStart}–${rangeEnd}`;
 
     interface WorkingBatchTeam {
       organisation_id: string | null;
@@ -3151,9 +3159,13 @@ export function computePublishedBatchSnapshots(
     snapshots.push({
       batch_id: group.id,
       batch_index: idx + 1,
-      heading: `After ${cumulativeCount}`,
+      heading: `After ${cumulativeCount} ${cumulativeCount === 1 ? 'Program' : 'Programs'}`,
       cumulative_program_count: cumulativeCount,
       batch_program_count: group.programs.length,
+      range_start: rangeStart,
+      range_end: rangeEnd,
+      range_label: rangeLabel,
+      cumulative_program_ids: cumulativePrograms.map((p) => p.id),
       published_at: group.published_at,
       total_points: totalPointsAll,
       batch_points_added: batchPointsAll,
@@ -3165,24 +3177,37 @@ export function computePublishedBatchSnapshots(
   return snapshots.reverse();
 }
 
+function sanitizeExcelCell(value: unknown): string | number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  const str = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
 /**
- * Exports a single finalized Published Snapshot (its cumulative Published Scoreboard
- * + its Published Competitions & winner breakdowns) as an Excel-friendly CSV.
+ * Exports a finalized Published Snapshot (its cumulative Published Scoreboard
+ * + either the default batch-only programs or a manually selected program override)
+ * as an Excel-friendly UTF-8 BOM CSV with formula-injection neutralization.
  */
 export function buildPublishedSnapshotCsv(
   snapshot: PublishedBatchSnapshot,
   festivalName?: string,
   exportedAt?: string,
+  overridePrograms?: StagedProgramResult[],
 ): string {
   const lines: string[] = [];
   const timestamp = exportedAt || snapshot.published_at || new Date().toISOString();
+  const programsToExport = overridePrograms ?? snapshot.included_programs;
+  const isCustomOverride = overridePrograms !== undefined;
 
   lines.push(['REPORT', `PUBLISHED SCOREBOARD SNAPSHOT - ${snapshot.heading.toUpperCase()}`].map(escapeCsvCell).join(','));
   if (festivalName) {
     lines.push(['Festival', festivalName].map(escapeCsvCell).join(','));
   }
-  lines.push(['Snapshot', snapshot.heading].map(escapeCsvCell).join(','));
-  lines.push(['Published Competitions In Batch', snapshot.batch_program_count].map(escapeCsvCell).join(','));
+  lines.push(['Milestone', snapshot.heading].map(escapeCsvCell).join(','));
+  lines.push(['Batch Scope', isCustomOverride ? `Custom Selection (${programsToExport.length} programs)` : `${snapshot.range_label} (${snapshot.batch_program_count} new)`].map(escapeCsvCell).join(','));
   lines.push(['Cumulative Programs Published', snapshot.cumulative_program_count].map(escapeCsvCell).join(','));
   lines.push(['Total Published Points', snapshot.total_points].map(escapeCsvCell).join(','));
   lines.push(['Published At', timestamp].map(escapeCsvCell).join(','));
@@ -3212,13 +3237,22 @@ export function buildPublishedSnapshotCsv(
   }
 
   lines.push('');
-  lines.push(['SECTION', 'PUBLISHED COMPETITIONS IN THIS SNAPSHOT'].map(escapeCsvCell).join(','));
+  lines.push(
+    [
+      'SECTION',
+      isCustomOverride
+        ? `SELECTED PUBLISHED PROGRAMS (${programsToExport.length})`
+        : `NEW PROGRAMS IN THIS BATCH - ${snapshot.range_label.toUpperCase()} (${programsToExport.length})`,
+    ]
+      .map(escapeCsvCell)
+      .join(','),
+  );
   lines.push(
     ['Program Code', 'Competition', 'Category', 'Rank', 'Participant', 'Chest No', 'Team / Unit', 'Grade', 'Points']
       .map(escapeCsvCell)
       .join(','),
   );
-  for (const program of snapshot.included_programs) {
+  for (const program of programsToExport) {
     const sortedEntries = normalizeWinnerEntries(program.entries_json);
     if (sortedEntries.length === 0) {
       lines.push(
@@ -3249,6 +3283,238 @@ export function buildPublishedSnapshotCsv(
 
   return `\uFEFF${lines.join('\r\n')}`;
 }
+
+/**
+ * Builds formula-safe Excel worksheet arrays (Scoreboard sheet + Programs sheet)
+ * for a selected published milestone snapshot and selected programs.
+ */
+export function buildPublishedSnapshotExcelRows(
+  snapshot: PublishedBatchSnapshot,
+  festivalName?: string,
+  exportedAt?: string,
+  overridePrograms?: StagedProgramResult[],
+): {
+  scoreboardRows: (string | number)[][];
+  programsRows: (string | number)[][];
+} {
+  const timestamp = exportedAt || snapshot.published_at || new Date().toISOString();
+  const programsToExport = overridePrograms ?? snapshot.included_programs;
+  const isCustomOverride = overridePrograms !== undefined;
+
+  const scoreboardRows: (string | number)[][] = [
+    [sanitizeExcelCell(festivalName || 'Festival Published Scoreboard'), sanitizeExcelCell(snapshot.heading)],
+    ['Scope', sanitizeExcelCell(isCustomOverride ? `Custom Selection (${programsToExport.length} programs)` : `${snapshot.range_label} (${snapshot.batch_program_count} new)`)],
+    ['Cumulative Published Programs', snapshot.cumulative_program_count],
+    ['Total Published Points', snapshot.total_points],
+    ['Published At', sanitizeExcelCell(timestamp)],
+    [],
+    ['Rank', 'Team / Unit', 'Batch Points Added', 'Total Points', '1st Places', '2nd Places', '3rd Places', 'Programs'],
+    ...snapshot.scoreboard.map((team) => [
+      team.rank,
+      sanitizeExcelCell(team.organisation_name),
+      team.batch_points_added,
+      team.total_points,
+      team.first_count,
+      team.second_count,
+      team.third_count,
+      team.program_count,
+    ]),
+  ];
+
+  const programsRows: (string | number)[][] = [
+    ['Program Code', 'Competition', 'Category', 'Rank', 'Participant', 'Chest No', 'Team / Unit', 'Grade', 'Points'],
+  ];
+
+  for (const program of programsToExport) {
+    const sortedEntries = normalizeWinnerEntries(program.entries_json);
+    if (sortedEntries.length === 0) {
+      programsRows.push([
+        sanitizeExcelCell(program.item_code),
+        sanitizeExcelCell(program.item_name),
+        sanitizeExcelCell(program.category_name),
+        '-',
+        '',
+        '',
+        '',
+        '-',
+        0,
+      ]);
+      continue;
+    }
+    for (const entry of sortedEntries) {
+      programsRows.push([
+        sanitizeExcelCell(program.item_code),
+        sanitizeExcelCell(program.item_name),
+        sanitizeExcelCell(program.category_name),
+        entry.rank > 0 ? entry.rank : '-',
+        sanitizeExcelCell(entry.participant_name),
+        sanitizeExcelCell(entry.chest_number || ''),
+        sanitizeExcelCell(isPlaceholderTeamName(entry.organisation_name) ? '' : entry.organisation_name),
+        sanitizeExcelCell(entry.grade || '-'),
+        entry.points,
+      ]);
+    }
+  }
+
+  return { scoreboardRows, programsRows };
+}
+
+/**
+ * Generates an XSS-safe, print-ready A4 HTML document for a Published Scoreboard
+ * milestone snapshot + either batch-only programs or a manual program selection override.
+ */
+export function buildPublishedSnapshotPrintHtml(
+  snapshot: PublishedBatchSnapshot,
+  festivalName?: string,
+  exportedAt?: string,
+  overridePrograms?: StagedProgramResult[],
+): string {
+  const title = festivalName?.trim() || 'Published Scoreboard';
+  const programsToExport = overridePrograms ?? snapshot.included_programs;
+  const isCustomOverride = overridePrograms !== undefined;
+  const scopeLabel = isCustomOverride
+    ? `Custom Selection (${programsToExport.length} ${programsToExport.length === 1 ? 'program' : 'programs'})`
+    : `${snapshot.range_label} (${programsToExport.length} new in this batch)`;
+  const dateLabel = exportedAt
+    ? new Date(exportedAt).toLocaleString()
+    : snapshot.published_at
+    ? new Date(snapshot.published_at).toLocaleString()
+    : new Date().toLocaleString();
+
+  const teamRowsHtml = snapshot.scoreboard
+    .map(
+      (team) => `
+      <tr>
+        <td class="num rank ${team.rank === 1 ? 'rank-first' : ''}">#${team.rank}</td>
+        <td class="team">${escapeHtml(team.organisation_name)}</td>
+        <td class="num">${team.batch_points_added > 0 ? `+${team.batch_points_added}` : '—'}</td>
+        <td class="num">${team.first_count} / ${team.second_count} / ${team.third_count}</td>
+        <td class="num total">${team.total_points}</td>
+      </tr>`,
+    )
+    .join('');
+
+  const programsHtml =
+    programsToExport.length === 0
+      ? '<p class="empty">No individual programs selected for this export.</p>'
+      : programsToExport
+          .map((prog) => {
+            const entries = normalizeWinnerEntries(prog.entries_json);
+            return `
+        <div class="program-block">
+          <div class="program-head">
+            <div>
+              <strong>${prog.item_code ? `${escapeHtml(prog.item_code)} · ` : ''}${escapeHtml(prog.item_name)}</strong>
+              <span class="meta">${escapeHtml(prog.category_name)} · ${prog.total_points} pts</span>
+            </div>
+            <span class="badge">Published</span>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th style="width:52px;">Rank</th>
+                <th>Participant</th>
+                <th>Team / Unit</th>
+                <th style="width:64px;text-align:center;">Grade</th>
+                <th style="width:72px;text-align:right;">Points</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                entries.length === 0
+                  ? '<tr><td colspan="5" class="empty">No entries recorded.</td></tr>'
+                  : entries
+                      .map(
+                        (e) => `
+                <tr>
+                  <td class="num">${e.rank > 0 ? `#${e.rank}` : '—'}</td>
+                  <td>${escapeHtml(e.participant_name)}${e.chest_number ? ` <span class="muted">(#${escapeHtml(e.chest_number)})</span>` : ''}</td>
+                  <td>${escapeHtml(isPlaceholderTeamName(e.organisation_name) ? '—' : e.organisation_name)}</td>
+                  <td style="text-align:center;">${escapeHtml(e.grade || '—')}</td>
+                  <td class="num bold">${e.points}</td>
+                </tr>`,
+                      )
+                      .join('')
+              }
+            </tbody>
+          </table>
+        </div>`;
+          })
+          .join('');
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(title)} — ${escapeHtml(snapshot.heading)}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1e2433; margin: 0; padding: 20px; background: #fff; }
+    .header { border-bottom: 2px solid #00854d; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+    .kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #00854d; margin-bottom: 4px; }
+    h1 { margin: 0; font-size: 22px; }
+    .subtitle { margin: 4px 0 0; font-size: 12.5px; color: #5c667a; }
+    .header-meta { text-align: right; font-size: 11px; color: #64748b; }
+    .pill { display: inline-block; background: #00854d; color: #fff; border-radius: 6px; padding: 4px 10px; font-weight: 700; font-size: 13px; margin-bottom: 4px; }
+    h2 { font-size: 13.5px; margin: 0 0 8px; color: #1e2433; text-transform: uppercase; letter-spacing: 0.04em; }
+    .section { margin-top: 22px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 7px 9px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; color: #475569; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .rank { text-align: left; font-weight: 700; width: 54px; }
+    .rank-first { color: #b45309; }
+    .team { font-weight: 600; }
+    .total { font-weight: 800; color: #065f46; font-size: 13px; }
+    .bold { font-weight: 700; }
+    .muted { color: #64748b; font-size: 11px; }
+    .empty { color: #64748b; font-style: italic; font-size: 12px; }
+    .program-block { margin-bottom: 14px; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; break-inside: avoid; }
+    .program-head { background: #f8fafc; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; font-size: 12.5px; }
+    .program-head .meta { display: block; font-size: 11px; color: #64748b; margin-top: 2px; }
+    .badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; text-transform: uppercase; background: #dcfce7; color: #166534; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div>
+      <div class="kicker">Published Scoreboard</div>
+      <h1>${escapeHtml(title)}</h1>
+      <p class="subtitle">${escapeHtml(scopeLabel)} · Total Published Points: ${snapshot.total_points}</p>
+    </div>
+    <div class="header-meta">
+      <div class="pill">${escapeHtml(snapshot.heading)}</div>
+      <div>${escapeHtml(dateLabel)}</div>
+    </div>
+  </header>
+
+  <section>
+    <h2>Published Team Standings (Highest to Lowest)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:54px;">Rank</th>
+          <th>Team / Unit</th>
+          <th class="num" style="width:86px;">Batch +</th>
+          <th class="num" style="width:96px;">1st / 2nd / 3rd</th>
+          <th class="num" style="width:100px;">Total Pts</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${teamRowsHtml || '<tr><td colspan="5" class="empty">No assigned team scores in this snapshot.</td></tr>'}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="section">
+    <h2>Included Published Programs (${programsToExport.length})</h2>
+    ${programsHtml}
+  </section>
+</body>
+</html>`;
+}
+
 
 
 

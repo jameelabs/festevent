@@ -975,8 +975,9 @@ export async function handlePublishTallyPrograms(
 }
 
 /**
- * Safely returns a published program back to the private Tally Area (hides it
- * from the public leaderboard & public results feed until published again).
+ * Safely returns a published program back to either Team Marks (`tally_staging`)
+ * or Waiting to Tally (`waiting_list`), hiding it from the public leaderboard &
+ * public results feed until published again.
  */
 export async function handleUnpublishTallyProgram(
   db: D1DatabaseConnection,
@@ -987,6 +988,9 @@ export async function handleUnpublishTallyProgram(
   const actor = assertAdminUser(authUser, 'unpublish a program result');
   const festivalId = asString(params.p_festival_id);
   const stagedId = asString(params.p_staged_id);
+  const rawTarget = String(params.p_target_stage ?? 'tally_staging').trim().toLowerCase();
+  const targetStage: 'tally_staging' | 'waiting_list' =
+    rawTarget === 'waiting_list' || rawTarget === 'vault' ? 'waiting_list' : 'tally_staging';
 
   if (!festivalId || !stagedId) {
     throw new RpcHttpError(400, 'INVALID_INPUT', 'Festival ID and program ID are required.');
@@ -1033,19 +1037,247 @@ export async function handleUnpublishTallyProgram(
       .run();
   }
 
+  let updated: Record<string, unknown> | null = null;
+  if (targetStage === 'waiting_list') {
+    updated = await db
+      .prepare(
+        `UPDATE staged_program_results
+         SET workflow_stage = 'waiting_list',
+             tally_order = 0,
+             moved_to_tally_at = NULL,
+             reconciled_at = NULL,
+             updated_at = ?
+         WHERE id = ?
+         RETURNING *`,
+      )
+      .bind(now, stagedId)
+      .first<Record<string, unknown>>();
+  } else {
+    const orderRow = await db
+      .prepare(
+        `SELECT COALESCE(MAX(tally_order), 0) AS max_order
+         FROM staged_program_results
+         WHERE tenant_id = ? AND festival_id = ? AND workflow_stage IN ('tally_staging', 'active_tally')`,
+      )
+      .bind(tenantId, festivalId)
+      .first<{ max_order: number | null }>();
+    const nextOrder = Math.max(0, Number(orderRow?.max_order ?? 0)) + 1;
+
+    updated = await db
+      .prepare(
+        `UPDATE staged_program_results
+         SET workflow_stage = 'tally_staging',
+             tally_order = ?,
+             moved_to_tally_at = ?,
+             reconciled_at = NULL,
+             updated_at = ?
+         WHERE id = ?
+         RETURNING *`,
+      )
+      .bind(nextOrder, now, now, stagedId)
+      .first<Record<string, unknown>>();
+  }
+
+  await bumpPublicSnapshotRevision(db, tenantId, festivalId, now);
+  const teamStandings = await computeDbTallyTeamStandings(db, tenantId, festivalId);
+
+  return {
+    ok: true,
+    target_stage: targetStage,
+    program: updated ? hydrateRow(updated) : null,
+    team_standings: teamStandings,
+  };
+}
+
+/**
+ * Updates a staged or published program's results and synchronizes matching
+ * `results` table rows (when linked to an `item_id`) so editing a published
+ * program immediately recalculates public and admin team totals without
+ * getting overwritten on the next sync.
+ */
+export async function handleUpdateTallyProgramResult(
+  db: D1DatabaseConnection,
+  authUser: AuthUser | null,
+  params: Record<string, unknown>,
+  now: string,
+): Promise<Record<string, unknown>> {
+  const actor = assertAdminUser(authUser, 'update a tallied program result');
+  const stagedId = asString(params.p_staged_id);
+  const festivalId = asString(params.p_festival_id);
+  if (!stagedId) {
+    throw new RpcHttpError(400, 'INVALID_INPUT', 'Program ID is required.');
+  }
+
+  await ensureTableSchema(db, 'staged_program_results');
+
+  const existing = await db
+    .prepare(
+      `SELECT * FROM staged_program_results
+       WHERE id = ? ${festivalId ? 'AND festival_id = ?' : ''}
+       LIMIT 1`,
+    )
+    .bind(...(festivalId ? [stagedId, festivalId] : [stagedId]))
+    .first<Record<string, unknown>>();
+
+  if (!existing) {
+    throw new RpcHttpError(404, 'NOT_FOUND', 'Program result was not found.');
+  }
+
+  const resolvedFestivalId = String(existing.festival_id || festivalId || '');
+  const tenantId = String(existing.tenant_id || actor.tenant_id || '');
+  assertTenantMatch(actor, tenantId, 'update tally program results for this festival');
+
+  const rawEntries = parseJsonArray<Record<string, unknown>>(params.p_entries_json);
+  const normalizedEntries = rawEntries
+    .filter((entry) => entry && typeof entry === 'object')
+    .map((entry) => {
+      const rankNum = Math.max(0, Math.floor(asNumber(entry.rank, 0)));
+      const pointsNum = roundPts(Math.max(0, asNumber(entry.points, 0)));
+      const scoreVal =
+        entry.score === null || entry.score === undefined || entry.score === ''
+          ? null
+          : asNumber(entry.score, 0);
+      return {
+        id: asString(entry.id) ?? generateUuid(),
+        registration_id: asString(entry.registration_id),
+        rank: rankNum,
+        participant_name: String(entry.participant_name ?? '').trim(),
+        chest_number: String(entry.chest_number ?? '').trim(),
+        organisation_id: asString(entry.organisation_id),
+        organisation_name: String(entry.organisation_name ?? '').trim(),
+        grade: String(entry.grade ?? '').trim().toUpperCase(),
+        points: pointsNum,
+        score: scoreVal,
+      };
+    })
+    .filter((e) => e.participant_name || e.organisation_name || e.chest_number);
+
+  const totalPoints = roundPts(normalizedEntries.reduce((sum, e) => sum + e.points, 0));
+  const winnerCount = normalizedEntries.length;
+
+  const itemId = params.p_item_id !== undefined ? asString(params.p_item_id) : asString(existing.item_id);
+  const itemCode =
+    params.p_item_code !== undefined ? String(params.p_item_code ?? '').trim() : String(existing.item_code ?? '').trim();
+  const itemName =
+    asString(params.p_item_name) ?? String(existing.item_name ?? 'Untitled Program').trim();
+  const itemNameMl =
+    params.p_item_name_ml !== undefined
+      ? String(params.p_item_name_ml ?? '').trim()
+      : String(existing.item_name_ml ?? '').trim();
+  const categoryName =
+    asString(params.p_category_name) ?? (String(existing.category_name ?? 'General').trim() || 'General');
+  const isGroup =
+    params.p_is_group !== undefined ? (params.p_is_group ? 1 : 0) : Number(existing.is_group ?? 0) ? 1 : 0;
+  const batchLabel =
+    params.p_batch_label !== undefined
+      ? String(params.p_batch_label ?? '').trim()
+      : String(existing.batch_label ?? '').trim();
+  const notes =
+    params.p_reconciliation_notes !== undefined
+      ? String(params.p_reconciliation_notes ?? '').trim()
+      : String(existing.reconciliation_notes ?? '').trim();
+
   const updated = await db
     .prepare(
       `UPDATE staged_program_results
-       SET workflow_stage = 'tally_staging',
+       SET item_id = ?,
+           item_code = ?,
+           item_name = ?,
+           item_name_ml = ?,
+           category_name = ?,
+           is_group = ?,
+           entries_json = ?,
+           total_points = ?,
+           winner_count = ?,
+           batch_label = ?,
+           reconciliation_notes = ?,
            updated_at = ?
        WHERE id = ?
        RETURNING *`,
     )
-    .bind(now, stagedId)
+    .bind(
+      itemId,
+      itemCode,
+      itemName,
+      itemNameMl,
+      categoryName,
+      isGroup,
+      JSON.stringify(normalizedEntries),
+      totalPoints,
+      winnerCount,
+      batchLabel,
+      notes,
+      now,
+      stagedId,
+    )
     .first<Record<string, unknown>>();
 
-  await bumpPublicSnapshotRevision(db, tenantId, festivalId, now);
-  const teamStandings = await computeDbTallyTeamStandings(db, tenantId, festivalId);
+  // Keep linked `results` rows synchronized when editing a program tied to a festival item
+  if (itemId && resolvedFestivalId) {
+    const prevEntries = parseJsonArray<Record<string, unknown>>(existing.entries_json);
+    const prevIds = new Set(prevEntries.map((e) => asString(e?.id)).filter(Boolean) as string[]);
+    const nextIds = new Set(normalizedEntries.map((e) => e.id).filter(Boolean));
+
+    for (const entry of normalizedEntries) {
+      const rankValue = entry.rank > 0 ? entry.rank : null;
+      const gradeValue = entry.grade || null;
+      const byIdRes = await db
+        .prepare(
+          `UPDATE results
+           SET rank = ?,
+               grade = ?,
+               points_awarded = ?,
+               total_score = COALESCE(?, total_score),
+               updated_at = ?
+           WHERE id = ? AND festival_id = ? AND item_id = ?`,
+        )
+        .bind(rankValue, gradeValue, entry.points, entry.score, now, entry.id, resolvedFestivalId, itemId)
+        .run();
+
+      const changes = Number((byIdRes as any)?.meta?.changes ?? 0);
+      if (changes === 0 && entry.registration_id) {
+        await db
+          .prepare(
+            `UPDATE results
+             SET rank = ?,
+                 grade = ?,
+                 points_awarded = ?,
+                 total_score = COALESCE(?, total_score),
+                 updated_at = ?
+             WHERE registration_id = ? AND festival_id = ? AND item_id = ?`,
+          )
+          .bind(
+            rankValue,
+            gradeValue,
+            entry.points,
+            entry.score,
+            now,
+            entry.registration_id,
+            resolvedFestivalId,
+            itemId,
+          )
+          .run();
+      }
+    }
+
+    // If any previously-synced result entry was explicitly removed in the edit modal, remove its linked row
+    for (const removedId of prevIds) {
+      if (!nextIds.has(removedId)) {
+        await db
+          .prepare(`DELETE FROM results WHERE id = ? AND festival_id = ? AND item_id = ?`)
+          .bind(removedId, resolvedFestivalId, itemId)
+          .run();
+      }
+    }
+  }
+
+  if (normalizeTallyWorkflowStage(existing.workflow_stage) === 'published' && resolvedFestivalId) {
+    await bumpPublicSnapshotRevision(db, tenantId, resolvedFestivalId, now);
+  }
+
+  const teamStandings = resolvedFestivalId
+    ? await computeDbTallyTeamStandings(db, tenantId, resolvedFestivalId)
+    : [];
 
   return {
     ok: true,
@@ -1053,3 +1285,4 @@ export async function handleUnpublishTallyProgram(
     team_standings: teamStandings,
   };
 }
+
