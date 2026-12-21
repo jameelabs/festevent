@@ -188,3 +188,46 @@ export function normalizePublicCandidateProfile(raw: unknown): PublicCandidatePr
     })),
   };
 }
+
+export function shouldBlockPublicRoute(input: {
+  isPublicPath: boolean;
+  isCandidateProfileRoute: boolean;
+  publicTenantId: string | null;
+  pathname: string;
+  publicFeaturesLoading: boolean;
+  publicFeaturesError: boolean;
+  publicFeaturesResolved: boolean;
+  isAuthenticatedAdminForTenant: boolean;
+  publicPageEnabled: boolean;
+  publicLeaderboardEnabled: boolean;
+  publicBoardRoute: boolean;
+  publicSection: 'schedule' | 'media' | 'participant_results' | 'results' | null;
+  sections: {
+    schedule: boolean;
+    results: boolean;
+    participant_results: boolean;
+    media: boolean;
+  };
+}): boolean {
+  if (!input.isPublicPath || !input.publicTenantId || input.pathname === '/unavailable') {
+    return false;
+  }
+  if (input.isCandidateProfileRoute && input.isAuthenticatedAdminForTenant) {
+    return false;
+  }
+  if (input.publicFeaturesLoading || input.publicFeaturesError || !input.publicFeaturesResolved) {
+    return false;
+  }
+  if (!input.publicPageEnabled) return true;
+  if (input.publicBoardRoute && !input.publicLeaderboardEnabled) return true;
+  if (input.publicSection === 'schedule' && !input.sections.schedule) return true;
+  if (input.publicSection === 'media' && !input.sections.media) return true;
+  if (
+    input.publicSection === 'participant_results' &&
+    (!input.sections.results || !input.sections.participant_results)
+  ) {
+    return true;
+  }
+  if (input.publicSection === 'results' && !input.sections.results) return true;
+  return false;
+}

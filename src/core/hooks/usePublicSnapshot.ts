@@ -191,7 +191,17 @@ export function usePublicSnapshot(tenantId?: string | null, enabled = true) {
       : undefined,
     staleTime: Infinity,
     gcTime: GC_RETENTION_MS,
-    placeholderData: (previous) => previous,
+    placeholderData: (previous) => {
+      if (!previous) return undefined;
+      if (
+        resolvedTenantForFetch &&
+        previous.tenant_id &&
+        previous.tenant_id.toLowerCase() !== resolvedTenantForFetch.toLowerCase()
+      ) {
+        return undefined;
+      }
+      return previous;
+    },
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: shouldRetryPublicRequest,
@@ -222,15 +232,21 @@ export function usePublicSnapshot(tenantId?: string | null, enabled = true) {
   const matching = !version.data || !query.data?.revision || query.data?.revision === version.data?.revision;
   const effectiveConfirmedAt = version.data?.confirmed_at ?? (query.dataUpdatedAt || undefined);
   const hasLiveConfirmation = version.dataUpdatedAt > 0 || query.dataUpdatedAt > 0;
+  const tenantMatchesQueryData = Boolean(
+    query.data &&
+      (!effectiveTenantId || query.data.tenant_id?.toLowerCase() === effectiveTenantId.toLowerCase()),
+  );
   const freshData = readFreshPublicSnapshot(query.data, effectiveTenantId, Date.now(), effectiveConfirmedAt);
-  const data = matching || query.isFetching
-    ? (freshData ?? (hasLiveConfirmation && query.data ? query.data : undefined))
-    : query.data;
-  const hasError = query.isError && !query.data;
+  const data = tenantMatchesQueryData
+    ? (matching || query.isFetching
+        ? (freshData ?? (hasLiveConfirmation && query.data ? query.data : undefined))
+        : query.data)
+    : undefined;
+  const hasError = query.isError && !data;
   return {
     ...query,
     data,
-    isLoading: active && !hasError && (!data && query.isLoading),
+    isLoading: active && !hasError && !data,
     isError: hasError,
     error: query.error ?? version.error,
     isRefetching: version.isFetching || query.isFetching,

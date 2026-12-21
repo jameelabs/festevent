@@ -83,7 +83,7 @@ function normalizeSettings(raw: any, publicOnly = false): TenantFeatureSettings 
 }
 
 export function useTenantFeatures(tenantId?: string | null, publicOnly = false) {
-  const snapshot = usePublicSnapshot(tenantId, publicOnly);
+  const snapshot = usePublicSnapshot(tenantId, publicOnly && !!tenantId);
   const query = useQuery({
     queryKey: ['tenant-features', publicOnly ? 'public' : 'admin', tenantId],
     enabled: !!tenantId && !(publicOnly && Platform.OS === 'web'),
@@ -102,24 +102,34 @@ export function useTenantFeatures(tenantId?: string | null, publicOnly = false) 
   const freshPublicDirect = useFreshPublicQuery(query, publicOnly && !!tenantId);
 
   if (publicOnly && Platform.OS === 'web') {
-    const settings = normalizeSettings(snapshot.data?.features ?? {
-      public_page: false,
-      public_leaderboard: false,
-      sections: { schedule: false, results: false, participant_results: false, media: false },
-    }, true);
-    return { ...snapshot, data: settings, settings };
+    const hasResolved = Boolean(tenantId && snapshot.data?.features);
+    const settings = hasResolved
+      ? normalizeSettings(snapshot.data?.features, true)
+      : DEFAULT_TENANT_FEATURE_SETTINGS;
+    return {
+      ...snapshot,
+      isLoading: Boolean(tenantId) && (snapshot.isLoading || (!hasResolved && !snapshot.isError)),
+      hasResolved,
+      data: settings,
+      settings,
+    };
   }
 
   if (publicOnly) {
-    const settings = freshPublicDirect.data ?? normalizeSettings({
-      public_page: false,
-      public_leaderboard: false,
-      sections: { schedule: false, results: false, participant_results: false, media: false },
-    }, true);
-    return { ...freshPublicDirect, settings };
+    const hasResolved = Boolean(tenantId && freshPublicDirect.data);
+    const settings = freshPublicDirect.data ?? DEFAULT_TENANT_FEATURE_SETTINGS;
+    return {
+      ...freshPublicDirect,
+      hasResolved,
+      settings,
+    };
   }
 
   // Older sessions can briefly encounter a migration rollout window. The
   // server RPC remains authoritative after the migration is applied.
-  return { ...query, settings: query.data ?? DEFAULT_TENANT_FEATURE_SETTINGS };
+  return {
+    ...query,
+    hasResolved: Boolean(query.data),
+    settings: query.data ?? DEFAULT_TENANT_FEATURE_SETTINGS,
+  };
 }

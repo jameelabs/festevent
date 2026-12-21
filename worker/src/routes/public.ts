@@ -326,8 +326,10 @@ publicRoutes.get('/snapshot', async (c) =>
     : [[], []];
   const individualStandings = buildIndividualStandings(results);
 
-  const generatedAt = rev?.updated_at ?? new Date().toISOString();
-  const expiresAt = new Date(Date.now() + 120_000).toISOString();
+  const nowMs = Date.now();
+  const generatedAt = new Date(nowMs).toISOString();
+  const updatedAt = rev?.updated_at ?? generatedAt;
+  const expiresAt = new Date(nowMs + 120_000).toISOString();
   const hydratedSchedules = (schedulesRes.results ?? []).map(hydrateRow);
 
   return c.json({
@@ -337,6 +339,8 @@ publicRoutes.get('/snapshot', async (c) =>
     revision: String(revisionNum),
     generatedAt,
     generated_at: generatedAt,
+    updatedAt,
+    updated_at: updatedAt,
     expires_at: expiresAt,
     features: {
       public_page: true,

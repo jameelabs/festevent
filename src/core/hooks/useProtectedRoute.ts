@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
 import { useAuthStore } from '../store/authStore';
+import { shouldBlockPublicRoute } from '../utils/candidateProfile';
 import { useTenantFeatures } from './useTenantFeatures';
 
 type InstalledPortalMode = 'main' | 'team-management' | 'team-leader';
@@ -39,7 +40,12 @@ export function useProtectedRoute() {
   // team's child tenant ID to this RPC causes a legitimate 42501 denial.
   const needsPrivateFeatures = !!user && (segments[0] === '(admin)' || segments[0] === 'judge' || pathname.startsWith('/team-leaders'));
   const { settings: tenantFeatures, isLoading: tenantFeaturesLoading } = useTenantFeatures(needsPrivateFeatures ? tenant_id : null);
-  const { settings: publicFeatures, isLoading: publicFeaturesLoading, isError: publicFeaturesError } = useTenantFeatures(publicTenantId, true);
+  const {
+    settings: publicFeatures,
+    isLoading: publicFeaturesLoading,
+    isError: publicFeaturesError,
+    hasResolved: publicFeaturesResolved,
+  } = useTenantFeatures(publicTenantId, true);
   const installedPortalMode = getInstalledPortalMode();
   const inTeamGroup = segments[0] === 'team';
   const inJudgeRoute = segments[0] === 'judge';
@@ -95,15 +101,27 @@ export function useProtectedRoute() {
         : pathname.includes('/leaderboard/item-results') || pathname.includes('/leaderboard/individual-rankings')
           || pathname.includes('/leaderboard/unit-rankings') ? 'results' : null;
   const publicBoardRoute = segments[0] === 'unit-profile' || pathname.includes('/leaderboard/unit-rankings') || pathname.includes('/leaderboard/individual-rankings');
-  const blockedPublicModule = Boolean(isPublicPath && publicTenantId && pathname !== '/unavailable'
-    && !publicFeaturesLoading && !publicFeaturesError && (
-      !publicFeatures.modules.public_page
-      || (publicBoardRoute && !publicFeatures.modules.public_leaderboard)
-      || (publicSection === 'schedule' && !publicFeatures.sections.public_page.schedule)
-      || (publicSection === 'media' && !publicFeatures.sections.public_page.media)
-      || (publicSection === 'participant_results' && (!publicFeatures.sections.public_page.results || !publicFeatures.sections.public_page.participant_results))
-      || (publicSection === 'results' && !publicFeatures.sections.public_page.results)
-    ));
+  const isAuthenticatedAdminForTenant = Boolean(
+    user &&
+      (is_superadmin ||
+        (role === 'admin' &&
+          (!publicTenantId || !tenant_id || publicTenantId.toLowerCase() === tenant_id.toLowerCase()))),
+  );
+  const blockedPublicModule = shouldBlockPublicRoute({
+    isPublicPath,
+    isCandidateProfileRoute: segments[0] === 'candidate',
+    publicTenantId,
+    pathname,
+    publicFeaturesLoading,
+    publicFeaturesError,
+    publicFeaturesResolved,
+    isAuthenticatedAdminForTenant,
+    publicPageEnabled: publicFeatures.modules.public_page,
+    publicLeaderboardEnabled: publicFeatures.modules.public_leaderboard,
+    publicBoardRoute,
+    publicSection,
+    sections: publicFeatures.sections.public_page,
+  });
 
   useEffect(() => {
     if (!initialized) return;

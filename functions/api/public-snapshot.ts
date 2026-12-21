@@ -59,13 +59,24 @@ export async function onRequestGet({ request, env }: PagesContext): Promise<Resp
       : Array.isArray(raw.publishedResults)
         ? raw.publishedResults
         : [];
+    const nowMs = Date.now();
+    const rawGeneratedMs = Date.parse(String(raw.generated_at || raw.generatedAt || ''));
+    const rawExpiresMs = Date.parse(String(raw.expires_at || raw.expiresAt || ''));
+    const hasValidWindow =
+      Number.isFinite(rawGeneratedMs) &&
+      Number.isFinite(rawExpiresMs) &&
+      rawExpiresMs >= rawGeneratedMs &&
+      rawExpiresMs <= rawGeneratedMs + 120_000 &&
+      rawExpiresMs > nowMs;
+    const generatedAt = hasValidWindow ? new Date(rawGeneratedMs).toISOString() : new Date(nowMs).toISOString();
+    const expiresAt = hasValidWindow ? new Date(rawExpiresMs).toISOString() : new Date(nowMs + 120_000).toISOString();
     const normalized = {
       ...raw,
       tenant_id: resolvedTenantId,
       festival_id: resolvedFestivalId,
       revision: raw.revision == null ? '1' : String(raw.revision),
-      generated_at: raw.generated_at || raw.generatedAt || new Date().toISOString(),
-      expires_at: raw.expires_at || new Date(Date.now() + 120_000).toISOString(),
+      generated_at: generatedAt,
+      expires_at: expiresAt,
       features: raw.features ?? {
         public_page: true,
         public_leaderboard: true,
