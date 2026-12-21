@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { AppContext, D1DatabaseConnection } from '../types';
 import { hydrateRow } from './db';
 import { ensureTableSchema, withSchemaSyncRetry } from '../utils/schemaSync';
@@ -9,6 +9,51 @@ import {
 } from '../utils/leaderboardRpcs';
 
 export const publicRoutes = new Hono<AppContext>();
+
+const schemaReady = new Map<string, Promise<void>>();
+const scopeCache = new Map<
+  string,
+  { expiresAt: number; result: Promise<Awaited<ReturnType<typeof resolveScopeUncached>>> }
+>();
+
+function ensureSchemaOnce(db: D1DatabaseConnection, table: string): Promise<void> {
+  const cached = schemaReady.get(table);
+  if (cached) return cached;
+
+  const ready = ensureTableSchema(db, table);
+  schemaReady.set(table, ready);
+  void ready.catch(() => {
+    if (schemaReady.get(table) === ready) schemaReady.delete(table);
+  });
+  return ready;
+}
+
+function withRevisionCache(
+  c: Context<AppContext>,
+  etagSeed: string,
+  maxAge: number,
+  staleWhileRevalidate: number,
+): Response | null {
+  const etag = `W/"${etagSeed}"`;
+  const cacheControl = `public, max-age=${maxAge}, stale-while-revalidate=${staleWhileRevalidate}`;
+  c.header('ETag', etag);
+  c.header('Cache-Control', cacheControl);
+
+  const ifNoneMatch = c.req.header('If-None-Match');
+  const matches = ifNoneMatch?.split(',').some((candidate) => {
+    const value = candidate.trim();
+    return value === '*' || value.replace(/^W\//, '') === etag.replace(/^W\//, '');
+  });
+  if (!matches) return null;
+
+  return new Response(null, {
+    status: 304,
+    headers: {
+      ETag: etag,
+      'Cache-Control': cacheControl,
+    },
+  });
+}
 
 const RESERVED_SUBDOMAINS = new Set([
   'www',
@@ -60,7 +105,7 @@ type ScopeOptions = {
   allowDefault?: boolean;
 };
 
-async function resolveScope(db: D1DatabaseConnection, opts: ScopeOptions) {
+async function resolveScopeUncached(db: D1DatabaseConnection, opts: ScopeOptions) {
   let tid = opts.tenantId?.trim() || null;
   let fid = opts.festivalId?.trim() || null;
   const cleanHost = opts.host ? String(opts.host).split(':')[0].trim().toLowerCase() : null;
@@ -72,7 +117,7 @@ async function resolveScope(db: D1DatabaseConnection, opts: ScopeOptions) {
   if (!tid && slugCandidate) {
     const bySlug = await db
       .prepare(
-        `SELECT id FROM tenants WHERE access_disabled = 0 AND (LOWER(subdomain) = ? OR LOWER(public_slug) = ?) LIMIT 1`,
+        `SELECT id FROM tenants WHERE access_disabled = 0 AND (subdomain = ? COLLATE NOCASE OR public_slug = ? COLLATE NOCASE) LIMIT 1`,
       )
       .bind(slugCandidate, slugCandidate)
       .first<{ id: string }>();
@@ -81,7 +126,7 @@ async function resolveScope(db: D1DatabaseConnection, opts: ScopeOptions) {
 
   if (!tid && cleanHost) {
     const byDomain = await db
-      .prepare(`SELECT id FROM tenants WHERE access_disabled = 0 AND LOWER(custom_domain) = ? LIMIT 1`)
+      .prepare(`SELECT id FROM tenants WHERE access_disabled = 0 AND custom_domain = ? COLLATE NOCASE LIMIT 1`)
       .bind(cleanHost)
       .first<{ id: string }>();
     tid = byDomain?.id ?? null;
@@ -112,6 +157,28 @@ async function resolveScope(db: D1DatabaseConnection, opts: ScopeOptions) {
   }
 
   return { tenantId: tid, festivalId: fid, requestedSlug: slugCandidate };
+}
+
+function resolveScope(db: D1DatabaseConnection, opts: ScopeOptions) {
+  const key = JSON.stringify([
+    opts.tenantId ?? null,
+    opts.festivalId ?? null,
+    opts.slug ?? null,
+    opts.host ?? null,
+    opts.baseDomain ?? null,
+    opts.allowDefault ?? null,
+  ]);
+  const now = Date.now();
+  const cached = scopeCache.get(key);
+  if (cached && cached.expiresAt > now) return cached.result;
+
+  if (scopeCache.size >= 500) scopeCache.clear();
+  const result = resolveScopeUncached(db, opts);
+  scopeCache.set(key, { expiresAt: now + 15_000, result });
+  void result.catch(() => {
+    if (scopeCache.get(key)?.result === result) scopeCache.delete(key);
+  });
+  return result;
 }
 
 function buildIndividualStandings(results: Record<string, any>[]) {
@@ -172,6 +239,8 @@ publicRoutes.get('/version', async (c) =>
 
     const revisionStr = String(rev?.revision ?? 1);
     const updatedAt = rev?.updated_at ?? new Date().toISOString();
+    const notModified = withRevisionCache(c, `${tenantId}:${festivalId}:${revisionStr}`, 60, 300);
+    if (notModified) return notModified;
     return c.json({
       ok: true,
       tenantId,
@@ -203,8 +272,8 @@ publicRoutes.get('/snapshot', async (c) =>
   ];
   if (festivalId) {
     await Promise.all([
-      ensureTableSchema(c.env.DB, 'festival_calendar'),
-      ensureTableSchema(c.env.DB, 'festival_leaderboard_settings'),
+      ensureSchemaOnce(c.env.DB, 'festival_calendar'),
+      ensureSchemaOnce(c.env.DB, 'festival_leaderboard_settings'),
     ]);
     statements.push(
       c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId),
@@ -230,6 +299,9 @@ publicRoutes.get('/snapshot', async (c) =>
     liveRes = batch[resultIndex++];
   }
   const rev = batch[resultIndex].results[0] as { revision: number; updated_at: string } | undefined;
+  const revisionNum = Number(rev?.revision ?? 1);
+  const notModified = withRevisionCache(c, `${tenantId}:${festivalId}:${revisionNum}`, 60, 300);
+  if (notModified) return notModified;
 
   const hydratedFestival = festival ? hydrateRow(festival) : null;
   const normalizedSettings = normalizeLeaderboardSettingsRow(
@@ -254,7 +326,6 @@ publicRoutes.get('/snapshot', async (c) =>
     : [[], []];
   const individualStandings = buildIndividualStandings(results);
 
-  const revisionNum = Number(rev?.revision ?? 1);
   const generatedAt = rev?.updated_at ?? new Date().toISOString();
   const expiresAt = new Date(Date.now() + 120_000).toISOString();
   const hydratedSchedules = (schedulesRes.results ?? []).map(hydrateRow);
@@ -315,10 +386,10 @@ publicRoutes.get('/tenants', async (c) =>
        fc.festival_year,
        fc.start_date,
        fc.end_date,
-       (SELECT COUNT(*) FROM results r WHERE r.tenant_id = t.id AND r.published = 1 AND r.public_visible = 1) AS published_results_count,
-       (SELECT COUNT(*) FROM organisations o WHERE o.tenant_id = t.id AND o.archived_at IS NULL) AS teams_count,
-       (SELECT COUNT(*) FROM schedules s WHERE s.tenant_id = t.id) AS schedules_count,
-       (SELECT COUNT(*) FROM participants p WHERE p.tenant_id = t.id) AS participants_count
+       COALESCE(pr.published_results_count, 0) AS published_results_count,
+       COALESCE(org.teams_count, 0) AS teams_count,
+       COALESCE(sch.schedules_count, 0) AS schedules_count,
+       COALESCE(par.participants_count, 0) AS participants_count
      FROM tenants t
      LEFT JOIN festival_calendar fc ON fc.id = (
        SELECT id FROM festival_calendar fc2
@@ -326,6 +397,28 @@ publicRoutes.get('/tenants', async (c) =>
        ORDER BY fc2.is_active DESC, fc2.created_at DESC
        LIMIT 1
      )
+     LEFT JOIN (
+       SELECT tenant_id, COUNT(*) AS published_results_count
+       FROM results
+       WHERE published = 1 AND public_visible = 1
+       GROUP BY tenant_id
+     ) pr ON pr.tenant_id = t.id
+     LEFT JOIN (
+       SELECT tenant_id, COUNT(*) AS teams_count
+       FROM organisations
+       WHERE archived_at IS NULL
+       GROUP BY tenant_id
+     ) org ON org.tenant_id = t.id
+     LEFT JOIN (
+       SELECT tenant_id, COUNT(*) AS schedules_count
+       FROM schedules
+       GROUP BY tenant_id
+     ) sch ON sch.tenant_id = t.id
+     LEFT JOIN (
+       SELECT tenant_id, COUNT(*) AS participants_count
+       FROM participants
+       GROUP BY tenant_id
+     ) par ON par.tenant_id = t.id
      WHERE t.access_disabled = 0
      ORDER BY t.created_at ASC`,
   ).all<Record<string, unknown>>();
@@ -341,6 +434,7 @@ publicRoutes.get('/tenants', async (c) =>
     };
   });
 
+  c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
   return c.json({
     ok: true,
     baseDomain,
@@ -384,11 +478,11 @@ publicRoutes.get('/tenant-site', async (c) =>
     )
       .bind(tenantId),
   ];
-  await ensureTableSchema(c.env.DB, 'generated_assets');
+  await ensureSchemaOnce(c.env.DB, 'generated_assets');
   if (festivalId) {
     await Promise.all([
-      ensureTableSchema(c.env.DB, 'festival_calendar'),
-      ensureTableSchema(c.env.DB, 'festival_leaderboard_settings'),
+      ensureSchemaOnce(c.env.DB, 'festival_calendar'),
+      ensureSchemaOnce(c.env.DB, 'festival_leaderboard_settings'),
     ]);
     statements.push(
       c.env.DB.prepare(`SELECT * FROM festival_calendar WHERE id = ? LIMIT 1`).bind(festivalId),
@@ -437,6 +531,10 @@ publicRoutes.get('/tenant-site', async (c) =>
     );
   }
 
+  const revisionNum = Number(rev?.revision ?? 1);
+  const notModified = withRevisionCache(c, `${tenantId}:${festivalId}:${revisionNum}`, 60, 300);
+  if (notModified) return notModified;
+
   const tenant = hydrateRow(tenantRaw);
   const slug = String(tenant.subdomain || tenant.public_slug || requestedSlug || 'festival').toLowerCase();
   const hydratedFestival = festivalRaw ? hydrateRow(festivalRaw) : null;
@@ -470,7 +568,7 @@ publicRoutes.get('/tenant-site', async (c) =>
     companyName,
     subdomainUrl: `https://${baseDomain}/${encodeURIComponent(slug)}`,
     previewPath: `/${encodeURIComponent(slug)}`,
-    revision: Number(rev?.revision ?? 1),
+    revision: revisionNum,
     generatedAt: rev?.updated_at ?? new Date().toISOString(),
     tenant: {
       ...tenant,
@@ -509,6 +607,7 @@ publicRoutes.get('/media', async (c) =>
     )
       .bind(tenantId, festivalId)
       .all<Record<string, unknown>>();
+    c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     return c.json({
       ok: true,
       items: (res.results ?? []).map(hydrateRow),
@@ -541,6 +640,7 @@ publicRoutes.get('/campus-category-standings', async (c) =>
       .bind(tenantId, festivalId)
       .all<Record<string, unknown>>();
 
+    c.header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     return c.json({
       ok: true,
       tenantId,
