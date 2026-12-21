@@ -537,8 +537,11 @@ export default function ResultTallyAndPublishScreen() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey }),
       queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey }),
+      queryClient.invalidateQueries({ queryKey: ['admin-item-results-filtered'] }),
       queryClient.invalidateQueries({ queryKey: ['admin-leaderboard'] }),
       queryClient.invalidateQueries({ queryKey: ['public-leaderboard'] }),
+      queryClient.invalidateQueries({ queryKey: ['public-published-results'] }),
+      queryClient.invalidateQueries({ queryKey: ['category-trophy-admin-public'] }),
       queryClient.invalidateQueries({ queryKey: ['leaderboard'] }),
       queryClient.invalidateQueries({ queryKey: ['festival-results'] }),
       queryClient.invalidateQueries({ queryKey: ['results'] }),
@@ -617,6 +620,8 @@ export default function ResultTallyAndPublishScreen() {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey }),
           queryClient.invalidateQueries({ queryKey: liveStandingsQueryKey }),
+          queryClient.invalidateQueries({ queryKey: ['admin-item-results-filtered'] }),
+          queryClient.invalidateQueries({ queryKey: ['festival-results'] }),
         ]);
       }
       setFeedbackBanner({
@@ -1003,7 +1008,7 @@ export default function ResultTallyAndPublishScreen() {
     try {
       await resultTallyService.deleteStagedResult(program.id);
       setPendingDeleteId(null);
-      await queryClient.invalidateQueries({ queryKey });
+      await invalidateAllResultCaches();
       setFeedbackBanner({
         tone: 'success',
         message: `Deleted "${program.item_name}" from the Tally Area.`,
@@ -1417,7 +1422,7 @@ export default function ResultTallyAndPublishScreen() {
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Refresh waiting list"
-            onPress={() => void stagedQuery.refetch()}
+            onPress={() => void invalidateAllResultCaches()}
             style={styles.iconActionBtn}
           >
             <RefreshCw size={14} color="#475569" />

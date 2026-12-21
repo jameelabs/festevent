@@ -52,6 +52,7 @@ import {
   handleTransitionTallyProgramStage,
   handleUnpublishTallyProgram,
   handleUpdateTallyProgramResult,
+  syncSingleItemResultsToTally,
 } from '../utils/resultTallyRpcs';
 import {
   handleAdminUpsertMark,
@@ -2072,11 +2073,19 @@ rpcRoutes.post('/:fn', async (c) => {
           await db
             .prepare(
               `UPDATE results
-               SET published = 0, public_visible = 0, result_status = 'draft', updated_at = ?
-               WHERE festival_id = ? AND item_id = ?`,
+               SET published = 0, public_visible = 0, result_status = 'draft', published_at = NULL, updated_at = ?
+               WHERE tenant_id = ? AND festival_id = ? AND item_id = ?`,
             )
-            .bind(now, schedInfo.festival_id, schedInfo.item_id)
+            .bind(now, schedInfo.tenant_id, schedInfo.festival_id, schedInfo.item_id)
             .run();
+          await syncSingleItemResultsToTally(
+            db,
+            schedInfo.tenant_id,
+            schedInfo.festival_id,
+            schedInfo.item_id,
+            authUser.id,
+            now,
+          );
           await bumpPublicSnapshotRevision(db, schedInfo.tenant_id, schedInfo.festival_id, now);
         }
         data = { ok: true };
@@ -2682,9 +2691,9 @@ rpcRoutes.post('/:fn', async (c) => {
           break;
         }
         const bindings: unknown[] = [festivalId];
-        let sql = `SELECT COUNT(DISTINCT item_id) AS cnt FROM results WHERE festival_id = ? AND published = 1`;
+        let sql = `SELECT COUNT(DISTINCT r.item_id) AS cnt FROM results r JOIN items i ON i.id = r.item_id WHERE r.festival_id = ? AND r.published = 1`;
         if (tenantId) {
-          sql += ` AND tenant_id = ?`;
+          sql += ` AND r.tenant_id = ?`;
           bindings.push(tenantId);
         }
         const row = await db.prepare(sql).bind(...bindings).first<{ cnt: number }>();

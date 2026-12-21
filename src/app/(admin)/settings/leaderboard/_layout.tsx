@@ -295,7 +295,13 @@ export default function LeaderboardLayout() {
   const publicItemsCount = useMemo(() => {
     const publicItems = new Set<string>();
     festivalResults.forEach(r => {
-      if (r.public_visible === true && r.item_id) {
+      const status = String(r.result_status ?? 'published').trim().toLowerCase();
+      if (
+        r.item_id &&
+        r.published === true &&
+        r.public_visible === true &&
+        (!status || status === 'published')
+      ) {
         publicItems.add(r.item_id);
       }
     });

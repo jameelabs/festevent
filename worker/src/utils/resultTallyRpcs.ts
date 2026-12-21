@@ -14,6 +14,22 @@ export function normalizeTallyWorkflowStage(raw: unknown): CanonicalTallyStage {
   return 'waiting_list';
 }
 
+/**
+ * Canonical rule matching `leaderboardRpcs.ts` & Item Results:
+ * a `results` row is publicly published iff `published = 1`, `public_visible = 1`,
+ * and `result_status` is null/empty or `'published'`.
+ */
+export function isResultRowPublic(row: {
+  published?: unknown;
+  public_visible?: unknown;
+  result_status?: unknown;
+}): boolean {
+  const isPublished = row.published === true || Number(row.published || 0) === 1;
+  const isVisible = row.public_visible === true || Number(row.public_visible || 0) === 1;
+  const status = String(row.result_status ?? '').trim().toLowerCase();
+  return isPublished && isVisible && (!status || status === 'published');
+}
+
 export interface DbTallyTeamStandingRow {
   rank: number;
   organisation_id: string | null;
@@ -93,6 +109,7 @@ export async function computeDbTallyTeamStandings(
           ELSE 0.0
         END AS pts
       FROM results r
+      JOIN items i ON i.id = r.item_id
       LEFT JOIN registrations reg ON reg.id = r.registration_id
       LEFT JOIN participants p ON p.id = reg.participant_id
       LEFT JOIN participants lp ON lp.id = reg.group_leader_participant_id
@@ -109,9 +126,11 @@ export async function computeDbTallyTeamStandings(
         NULLIF(TRIM(lp.organisation_id), ''),
         NULLIF(TRIM(gmp.organisation_id), '')
       )
-      WHERE r.festival_id = ?
+      WHERE r.tenant_id = ?
+        AND r.festival_id = ?
         AND r.published = 1
         AND r.public_visible = 1
+        AND (r.result_status IS NULL OR r.result_status = 'published')
         AND NOT EXISTS (
           SELECT 1
           FROM staged_program_results spr2
@@ -182,7 +201,7 @@ export async function computeDbTallyTeamStandings(
 
   const res = await db
     .prepare(sql)
-    .bind(tenantId, festivalId, festivalId, tenantId, festivalId, tenantId)
+    .bind(tenantId, festivalId, tenantId, festivalId, tenantId, festivalId, tenantId)
     .all<{
       organisation_id: string | null;
       organisation_name: string | null;
@@ -348,6 +367,7 @@ interface EnrichedResultRow {
   points_awarded: number | null;
   total_score: number | null;
   published: number | null;
+  published_at: string | null;
   public_visible: number | null;
   result_status: string | null;
   participant_name: string | null;
@@ -406,6 +426,7 @@ async function fetchGroupedFestivalResults(
   db: D1DatabaseConnection,
   festivalId: string,
   itemId?: string | null,
+  tenantId?: string | null,
 ): Promise<Map<string, EnrichedResultRow[]>> {
   const resolvedOrgIdExpr = `COALESCE(
     NULLIF(TRIM(reg.organisation_id), ''),
@@ -413,6 +434,17 @@ async function fetchGroupedFestivalResults(
     NULLIF(TRIM(lp.organisation_id), ''),
     NULLIF(TRIM(gmp.organisation_id), '')
   )`;
+  const whereClauses: string[] = ['r.festival_id = ?'];
+  const bindings: unknown[] = [festivalId];
+  if (tenantId) {
+    whereClauses.push('r.tenant_id = ?');
+    bindings.push(tenantId);
+  }
+  if (itemId) {
+    whereClauses.push('r.item_id = ?');
+    bindings.push(itemId);
+  }
+
   const baseSql = `
     SELECT
       r.id AS result_id,
@@ -428,6 +460,7 @@ async function fetchGroupedFestivalResults(
       r.points_awarded,
       r.total_score,
       r.published,
+      r.published_at,
       r.public_visible,
       r.result_status,
       r.updated_at,
@@ -463,15 +496,11 @@ async function fetchGroupedFestivalResults(
       LIMIT 1
     )
     LEFT JOIN organisations o ON o.id = ${resolvedOrgIdExpr}
-    WHERE r.festival_id = ?
-      ${itemId ? 'AND r.item_id = ?' : ''}
+    WHERE ${whereClauses.join(' AND ')}
     ORDER BY i.item_code ASC, COALESCE(r.rank, 999) ASC, r.points_awarded DESC
   `;
 
-  const stmt = itemId
-    ? db.prepare(baseSql).bind(festivalId, itemId)
-    : db.prepare(baseSql).bind(festivalId);
-  const res = await stmt.all<EnrichedResultRow>();
+  const res = await db.prepare(baseSql).bind(...bindings).all<EnrichedResultRow>();
   const grouped = new Map<string, EnrichedResultRow[]>();
 
   for (const row of res.results ?? []) {
@@ -499,9 +528,19 @@ export async function syncSingleItemResultsToTally(
 ): Promise<Record<string, unknown> | null> {
   await ensureTableSchema(db, 'staged_program_results');
 
-  const grouped = await fetchGroupedFestivalResults(db, festivalId, itemId);
+  const grouped = await fetchGroupedFestivalResults(db, festivalId, itemId, tenantId);
   const rows = grouped.get(itemId) ?? [];
-  if (rows.length === 0) return null;
+  if (rows.length === 0) {
+    // Clean up orphaned synced rows when all underlying `results` rows for this item were deleted
+    await db
+      .prepare(
+        `DELETE FROM staged_program_results
+         WHERE tenant_id = ? AND festival_id = ? AND item_id = ? AND source_type = 'festival_results'`,
+      )
+      .bind(tenantId, festivalId, itemId)
+      .run();
+    return null;
+  }
 
   const first = rows[0];
   const entries = buildEntriesFromResultRows(rows);
@@ -510,20 +549,50 @@ export async function syncSingleItemResultsToTally(
   const isGroup =
     String(first.participation_type ?? '').toLowerCase() === 'group' ||
     Boolean(first.is_group_registration);
-  const allPublic = rows.every((r) => Boolean(r.published) && Boolean(r.public_visible));
+  const publicRows = rows.filter((r) => isResultRowPublic(r));
+  const isItemPublic = publicRows.length > 0;
+  const firstPublishedAt =
+    publicRows
+      .map((r) => asString(r.published_at))
+      .filter((v): v is string => Boolean(v))
+      .sort((a, b) => a.localeCompare(b))[0] ?? null;
+
   const itemName = String(first.item_name_en || first.item_name_ml || first.item_code || 'Untitled Program').trim();
   const itemNameMl = String(first.item_name_ml || '').trim();
   const itemCode = String(first.item_code || '').trim();
   const categoryName = firstCategoryCode(first.category_codes);
 
-  const existing = await db
+  const existingAllRes = await db
     .prepare(
       `SELECT * FROM staged_program_results
        WHERE tenant_id = ? AND festival_id = ? AND item_id = ?
-       ORDER BY updated_at DESC LIMIT 1`,
+       ORDER BY
+         CASE workflow_stage
+           WHEN 'published' THEN 0
+           WHEN 'tally_staging' THEN 1
+           WHEN 'active_tally' THEN 1
+           ELSE 2
+         END ASC,
+         updated_at DESC`,
     )
     .bind(tenantId, festivalId, itemId)
-    .first<Record<string, unknown>>();
+    .all<Record<string, unknown>>();
+
+  const existingRows = existingAllRes.results ?? [];
+  const existing = existingRows[0] ?? null;
+
+  // Remove any duplicate rows for the same (tenant_id, festival_id, item_id) so counts never double-count
+  if (existingRows.length > 1) {
+    for (let i = 1; i < existingRows.length; i += 1) {
+      const dupId = asString(existingRows[i]?.id);
+      if (dupId) {
+        await db
+          .prepare(`DELETE FROM staged_program_results WHERE id = ? AND tenant_id = ? AND festival_id = ?`)
+          .bind(dupId, tenantId, festivalId)
+          .run();
+      }
+    }
+  }
 
   const normalizedForced = forcedStage ? normalizeTallyWorkflowStage(forcedStage) : undefined;
 
@@ -532,13 +601,14 @@ export async function syncSingleItemResultsToTally(
     let nextStage: CanonicalTallyStage = existingStage;
     if (normalizedForced) {
       nextStage = normalizedForced;
-    } else if (allPublic) {
+    } else if (isItemPublic) {
       nextStage = 'published';
     } else if (existingStage === 'published') {
       // Underlying results are no longer public; bring back to Waiting List
       nextStage = 'waiting_list';
     }
 
+    const reconciledTimestamp = firstPublishedAt || now;
     const updated = await db
       .prepare(
         `UPDATE staged_program_results
@@ -551,7 +621,8 @@ export async function syncSingleItemResultsToTally(
              total_points = ?,
              winner_count = ?,
              workflow_stage = ?,
-             reconciled_at = CASE WHEN ? = 'published' THEN COALESCE(reconciled_at, ?) ELSE reconciled_at END,
+             reconciliation_status = CASE WHEN ? = 'published' THEN 'verified' ELSE reconciliation_status END,
+             reconciled_at = CASE WHEN ? = 'published' THEN COALESCE(reconciled_at, ?) ELSE NULL END,
              updated_at = ?
          WHERE id = ?
          RETURNING *`,
@@ -567,7 +638,8 @@ export async function syncSingleItemResultsToTally(
         winnerCount,
         nextStage,
         nextStage,
-        now,
+        nextStage,
+        reconciledTimestamp,
         now,
         String(existing.id),
       )
@@ -575,7 +647,7 @@ export async function syncSingleItemResultsToTally(
     return updated ? hydrateRow(updated) : null;
   }
 
-  const initialStage: CanonicalTallyStage = normalizedForced ?? (allPublic ? 'published' : 'waiting_list');
+  const initialStage: CanonicalTallyStage = normalizedForced ?? (isItemPublic ? 'published' : 'waiting_list');
   const inserted = await db
     .prepare(
       `INSERT INTO staged_program_results (
@@ -603,7 +675,7 @@ export async function syncSingleItemResultsToTally(
       initialStage,
       initialStage === 'published' ? 'verified' : 'pending',
       actorId,
-      initialStage === 'published' ? now : null,
+      initialStage === 'published' ? (firstPublishedAt || now) : null,
       now,
       now,
     )
@@ -641,12 +713,54 @@ export async function handleSyncFestivalResultsToTally(
 
   await ensureTableSchema(db, 'staged_program_results');
 
-  const grouped = await fetchGroupedFestivalResults(db, festivalId);
+  const grouped = await fetchGroupedFestivalResults(db, festivalId, null, tenantId);
   let syncedCount = 0;
 
   for (const itemId of grouped.keys()) {
     const row = await syncSingleItemResultsToTally(db, tenantId, festivalId, itemId, actor.id, now);
     if (row) syncedCount += 1;
+  }
+
+  // Reconcile stale/orphaned synced rows whose `results` or `items` were deleted
+  const existingSyncedRes = await db
+    .prepare(
+      `SELECT id, item_id, source_type, workflow_stage, updated_at
+       FROM staged_program_results
+       WHERE tenant_id = ? AND festival_id = ? AND item_id IS NOT NULL
+       ORDER BY
+         CASE workflow_stage
+           WHEN 'published' THEN 0
+           WHEN 'tally_staging' THEN 1
+           WHEN 'active_tally' THEN 1
+           ELSE 2
+         END ASC,
+         updated_at DESC`,
+    )
+    .bind(tenantId, festivalId)
+    .all<{
+      id: string;
+      item_id: string | null;
+      source_type: string | null;
+      workflow_stage: string | null;
+      updated_at: string | null;
+    }>();
+
+  const seenItemIds = new Set<string>();
+  for (const row of existingSyncedRes.results ?? []) {
+    const rowId = asString(row.id);
+    const rowItemId = asString(row.item_id);
+    if (!rowId || !rowItemId) continue;
+    const isOrphanFestivalResult =
+      String(row.source_type ?? '').trim().toLowerCase() === 'festival_results' && !grouped.has(rowItemId);
+    const isDuplicateItemRow = seenItemIds.has(rowItemId);
+    if (isOrphanFestivalResult || isDuplicateItemRow) {
+      await db
+        .prepare(`DELETE FROM staged_program_results WHERE id = ? AND tenant_id = ? AND festival_id = ?`)
+        .bind(rowId, tenantId, festivalId)
+        .run();
+      continue;
+    }
+    seenItemIds.add(rowItemId);
   }
 
   const allRes = await db
@@ -906,8 +1020,8 @@ export async function handlePublishTallyPrograms(
 
     if (itemId) {
       const countRow = await db
-        .prepare(`SELECT COUNT(*) AS cnt FROM results WHERE festival_id = ? AND item_id = ?`)
-        .bind(festivalId, itemId)
+        .prepare(`SELECT COUNT(*) AS cnt FROM results WHERE tenant_id = ? AND festival_id = ? AND item_id = ?`)
+        .bind(tenantId, festivalId, itemId)
         .first<{ cnt: number }>();
       updatedResultRowsForProgram = Number(countRow?.cnt ?? 0);
 
@@ -921,18 +1035,18 @@ export async function handlePublishTallyPrograms(
                  published_at = COALESCE(published_at, ?),
                  published_by = COALESCE(published_by, ?),
                  updated_at = ?
-             WHERE festival_id = ? AND item_id = ?`,
+             WHERE tenant_id = ? AND festival_id = ? AND item_id = ?`,
           )
-          .bind(now, actor.id, now, festivalId, itemId)
+          .bind(now, actor.id, now, tenantId, festivalId, itemId)
           .run();
 
         await db
           .prepare(
             `UPDATE schedules
              SET status = 'completed', updated_at = ?
-             WHERE festival_id = ? AND item_id = ?`,
+             WHERE tenant_id = ? AND festival_id = ? AND item_id = ?`,
           )
-          .bind(now, festivalId, itemId)
+          .bind(now, tenantId, festivalId, itemId)
           .run();
 
         publishedResultsRows += updatedResultRowsForProgram;
@@ -1030,10 +1144,11 @@ export async function handleUnpublishTallyProgram(
          SET published = 0,
              public_visible = 0,
              result_status = 'draft',
+             published_at = NULL,
              updated_at = ?
-         WHERE festival_id = ? AND item_id = ?`,
+         WHERE tenant_id = ? AND festival_id = ? AND item_id = ?`,
       )
-      .bind(now, festivalId, itemId)
+      .bind(now, tenantId, festivalId, itemId)
       .run();
   }
 

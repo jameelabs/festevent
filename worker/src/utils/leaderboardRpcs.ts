@@ -49,9 +49,15 @@ export type NormalizedLeaderboardSettings = {
 export type AdminItemResultGroupMeta = {
   result_ids: string[];
   all_public: boolean;
+  any_public: boolean;
   all_hidden: boolean;
   public_order: number | null;
 };
+
+export function isEnrichedResultPublic(row: Record<string, unknown>): boolean {
+  const status = String(row.result_status ?? 'published').trim().toLowerCase();
+  return row.published === true && row.public_visible === true && (!status || status === 'published');
+}
 
 const GENERAL_CATEGORY_CODES = new Set(['GN', 'GEN', 'GENERAL', 'ALL']);
 
@@ -254,6 +260,7 @@ export async function listOrderedCompletedItemIds(
     .prepare(
       `SELECT r.item_id, MIN(r.published_at) AS first_published_at
        FROM results r
+       JOIN items i ON i.id = r.item_id
        WHERE ${where.join(' AND ')}
        GROUP BY r.item_id
        ORDER BY CASE WHEN MIN(r.published_at) IS NULL THEN 1 ELSE 0 END ASC, MIN(r.published_at) ASC, r.item_id ASC`,
@@ -356,7 +363,8 @@ export async function computeLeaderboardStandings(
       MAX(r.published_at) AS latest_published_at,
       0 AS grace_marks_awarded
     FROM results r
-    JOIN registrations reg ON reg.id = r.registration_id
+    JOIN items i ON i.id = r.item_id
+    LEFT JOIN registrations reg ON reg.id = r.registration_id
     LEFT JOIN participants p ON p.id = reg.participant_id
     LEFT JOIN participants lp ON lp.id = reg.group_leader_participant_id
     LEFT JOIN participants gmp ON gmp.id = (
@@ -471,8 +479,8 @@ export async function fetchEnrichedFestivalResults(
       r.public_result_no,
       fc.level AS festival_level
     FROM results r
-    JOIN registrations reg ON reg.id = r.registration_id
     JOIN items i ON i.id = r.item_id
+    LEFT JOIN registrations reg ON reg.id = r.registration_id
     LEFT JOIN participants p ON p.id = reg.participant_id
     LEFT JOIN participants lp ON lp.id = reg.group_leader_participant_id
     LEFT JOIN participants gmp ON gmp.id = (
@@ -547,15 +555,15 @@ export async function handleAdminItemResultsFiltered(
 
   for (const [itemId, itemRows] of byItem.entries()) {
     const resultIds = itemRows.map((r) => String(r.result_id)).filter(Boolean);
-    const allPublic =
-      itemRows.length > 0 &&
-      itemRows.every((r) => r.published === true && r.public_visible === true && String(r.result_status || 'published') === 'published');
+    const allPublic = itemRows.length > 0 && itemRows.every((r) => isEnrichedResultPublic(r));
+    const anyPublic = itemRows.some((r) => isEnrichedResultPublic(r));
     const allHidden = itemRows.length > 0 && itemRows.every((r) => r.public_visible !== true);
     const publicOrderRaw = itemRows[0]?.public_order;
     const publicOrder = typeof publicOrderRaw === 'number' && Number.isFinite(publicOrderRaw) ? publicOrderRaw : null;
     itemsMeta[itemId] = {
       result_ids: resultIds,
       all_public: allPublic,
+      any_public: anyPublic,
       all_hidden: allHidden,
       public_order: publicOrder,
     };
@@ -582,7 +590,7 @@ export async function handleAdminItemResultsFiltered(
     }
 
     if (statusFilter && statusFilter !== 'all') {
-      const isPublic = row.published === true && row.public_visible === true && String(row.result_status || 'published') === 'published';
+      const isPublic = isEnrichedResultPublic(row);
       const status = String(row.result_status || (row.published === true ? 'published' : 'draft')).toLowerCase();
       if (statusFilter === 'public' || statusFilter === 'published') {
         if (!isPublic) return false;

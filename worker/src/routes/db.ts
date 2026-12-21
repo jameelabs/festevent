@@ -8,6 +8,31 @@ import {
 } from '../utils/organisations';
 import { ensureTableSchema, isMissingSchemaFeatureError } from '../utils/schemaSync';
 import { hydratePointsConfigRow } from '../utils/pointsConfig';
+import { syncSingleItemResultsToTally } from '../utils/resultTallyRpcs';
+
+async function syncTouchedResultItemsToTally(
+  db: D1DatabaseConnection,
+  rows: Record<string, unknown>[],
+  fallbackTenantId: string,
+  actorId: string | null,
+  now: string,
+): Promise<void> {
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const tenantId = String(row.tenant_id || fallbackTenantId || '').trim();
+    const festivalId = String(row.festival_id || '').trim();
+    const itemId = String(row.item_id || '').trim();
+    if (!tenantId || !festivalId || !itemId) continue;
+    const key = `${tenantId}|${festivalId}|${itemId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    try {
+      await syncSingleItemResultsToTally(db, tenantId, festivalId, itemId, actorId, now);
+    } catch {
+      // Best-effort sync so core result writes never fail on pre-migration schemas
+    }
+  }
+}
 
 export const dbRoutes = new Hono<AppContext>();
 
@@ -1070,6 +1095,9 @@ dbRoutes.post('/:table', async (c) => {
       const bumpTenant = String(sample.tenant_id || authUser.tenant_id || '');
       const bumpFestival = sample.festival_id ? String(sample.festival_id) : null;
       await bumpPublicSnapshotRevision(c.env.DB, bumpTenant, bumpFestival, now);
+      if (table === 'results') {
+        await syncTouchedResultItemsToTally(c.env.DB, insertedRows, authUser.tenant_id ?? '', authUser.id, now);
+      }
     }
 
     const parsedSelect = parseSelectSpec(body.select || '*');
@@ -1181,10 +1209,14 @@ async function handleDbUpdate(c: Context<AppContext>) {
     });
 
     if ((table === 'festival_leaderboard_settings' || table === 'results') && rows.length > 0) {
+      const updateNow = new Date().toISOString();
       const sample = rows[0];
       const bumpTenant = String(sample.tenant_id || authUser.tenant_id || '');
       const bumpFestival = sample.festival_id ? String(sample.festival_id) : null;
-      await bumpPublicSnapshotRevision(c.env.DB, bumpTenant, bumpFestival, new Date().toISOString());
+      await bumpPublicSnapshotRevision(c.env.DB, bumpTenant, bumpFestival, updateNow);
+      if (table === 'results') {
+        await syncTouchedResultItemsToTally(c.env.DB, rows, authUser.tenant_id ?? '', authUser.id, updateNow);
+      }
     }
 
     const parsedSelect = parseSelectSpec(body.select || '*');
@@ -1259,6 +1291,16 @@ dbRoutes.delete('/:table', async (c) => {
       res = await c.env.DB.prepare(sql).bind(...bindings).all<Record<string, unknown>>();
     }
     const rows = (res.results ?? []).map(hydrateRow);
+    if ((table === 'festival_leaderboard_settings' || table === 'results') && rows.length > 0) {
+      const deleteNow = new Date().toISOString();
+      const sample = rows[0];
+      const bumpTenant = String(sample.tenant_id || authUser.tenant_id || '');
+      const bumpFestival = sample.festival_id ? String(sample.festival_id) : null;
+      await bumpPublicSnapshotRevision(c.env.DB, bumpTenant, bumpFestival, deleteNow);
+      if (table === 'results') {
+        await syncTouchedResultItemsToTally(c.env.DB, rows, authUser.tenant_id ?? '', authUser.id, deleteNow);
+      }
+    }
     return c.json({ data: rows, error: null });
   } catch (err: any) {
     return c.json({ data: null, error: { code: 'DB_ERROR', message: err?.message || 'Delete failed' } }, 400);

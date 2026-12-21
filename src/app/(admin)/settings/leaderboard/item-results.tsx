@@ -319,7 +319,15 @@ export default function ItemResultsPage() {
           <Text style={styles.cardTitle}>Result Visibility Management</Text>
           <Text style={styles.cardSubTitle}>Results with points above zero are listed. Item actions affect all published results for that item.</Text>
         </View>
-        <TouchableOpacity onPress={() => refetchResults()} style={styles.secondaryAction}>
+        <TouchableOpacity
+          onPress={() => {
+            void refetchResults();
+            void queryClient.invalidateQueries({ queryKey: ['festival-results'] });
+            void queryClient.invalidateQueries({ queryKey: ['staged-program-results'] });
+            void queryClient.invalidateQueries({ queryKey: ['tally-live-team-standings'] });
+          }}
+          style={styles.secondaryAction}
+        >
           <RefreshCw size={16} color={coreColor(colors.teal, 'primaryText')} />
           <Text style={styles.secondaryActionText}>{isResultsRefetching ? 'Refreshing' : 'Refresh'}</Text>
         </TouchableOpacity>

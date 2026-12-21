@@ -65,6 +65,41 @@ function hydrateStagedProgram(raw: Record<string, any>): StagedProgramResult {
   };
 }
 
+function stagePriority(stage: WorkflowStage): number {
+  const normalized = normalizeWorkflowStage(stage);
+  if (normalized === 'published') return 0;
+  if (normalized === 'tally_staging') return 1;
+  return 2;
+}
+
+function deduplicateProgramsByItemId(programs: StagedProgramResult[]): StagedProgramResult[] {
+  const byItemId = new Map<string, StagedProgramResult>();
+  const withoutItemId: StagedProgramResult[] = [];
+
+  for (const prog of programs) {
+    const itemId = prog.item_id ? prog.item_id.trim() : '';
+    if (!itemId) {
+      withoutItemId.push(prog);
+      continue;
+    }
+    const existing = byItemId.get(itemId);
+    if (!existing) {
+      byItemId.set(itemId, prog);
+      continue;
+    }
+    const existingPrio = stagePriority(existing.workflow_stage);
+    const nextPrio = stagePriority(prog.workflow_stage);
+    if (
+      nextPrio < existingPrio ||
+      (nextPrio === existingPrio && (prog.updated_at || '') > (existing.updated_at || ''))
+    ) {
+      byItemId.set(itemId, prog);
+    }
+  }
+
+  return [...byItemId.values(), ...withoutItemId];
+}
+
 export const resultTallyService = {
   async listStagedResults(tenantId: string, festivalId: string): Promise<StagedProgramResult[]> {
     const { data, error } = await apiClient
@@ -79,7 +114,9 @@ export const resultTallyService = {
     }
 
     const rows = Array.isArray(data) ? data : [];
-    return rows.map((row) => hydrateStagedProgram(row as Record<string, any>));
+    return deduplicateProgramsByItemId(
+      rows.map((row) => hydrateStagedProgram(row as Record<string, any>)),
+    );
   },
 
   async syncFestivalResults(
@@ -106,7 +143,9 @@ export const resultTallyService = {
       : undefined;
     return {
       synced_count: Number((data as any).synced_count ?? 0),
-      programs: rows.map((row: Record<string, any>) => hydrateStagedProgram(row)),
+      programs: deduplicateProgramsByItemId(
+        rows.map((row: Record<string, any>) => hydrateStagedProgram(row)),
+      ),
       team_standings: standings,
     };
   },
