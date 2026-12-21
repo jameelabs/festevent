@@ -34,6 +34,8 @@ jobs:
         working-directory: worker
       - run: npx wrangler d1 execute festevent-db-apac --remote --file=./migrations/0003_organisations_nullable_tenant_id.sql
         working-directory: worker
+      - run: npx wrangler d1 execute festevent-db-apac --remote --file=./migrations/0005_public_snapshot_revision_index.sql
+        working-directory: worker
       - name: Ensure Tenant BYOK AI key index exists in D1
         working-directory: worker
         run: >

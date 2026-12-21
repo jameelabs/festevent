@@ -37,6 +37,17 @@ const VERSION_POLL_INTERVAL_MS = 90_000;
 const VERSION_STALE_TIME_MS = 30_000;
 const GC_RETENTION_MS = 10 * 60_000;
 
+class PublicEndpointError extends Error {
+  constructor(readonly status: number) {
+    super(`Public endpoint returned ${status}`);
+    this.name = 'PublicEndpointError';
+  }
+}
+
+function shouldRetryPublicRequest(failureCount: number, error: unknown): boolean {
+  return !(error instanceof PublicEndpointError && error.status === 429) && failureCount < 1;
+}
+
 function readCachedBrowserSnapshot(tenantId?: string | null): PublicSnapshot | undefined {
   if (Platform.OS !== 'web' || typeof window === 'undefined' || !tenantId) return undefined;
   try {
@@ -80,6 +91,9 @@ async function fetchJsonWithFallback(urls: string[], signal?: AbortSignal): Prom
         signal,
       });
       if (!response.ok) {
+        if (response.status === 429) {
+          throw new PublicEndpointError(response.status);
+        }
         lastError = new Error(`Public endpoint returned ${response.status}`);
         continue;
       }
@@ -164,7 +178,7 @@ export function usePublicSnapshot(tenantId?: string | null, enabled = true) {
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    retry: 1,
+    retry: shouldRetryPublicRequest,
   });
   const targetRevision = version.data?.revision;
   const resolvedTenantForFetch = tenantId || version.data?.tenant_id || null;
@@ -180,7 +194,7 @@ export function usePublicSnapshot(tenantId?: string | null, enabled = true) {
     placeholderData: (previous) => previous,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    retry: 1,
+    retry: shouldRetryPublicRequest,
   });
 
   useEffect(() => {

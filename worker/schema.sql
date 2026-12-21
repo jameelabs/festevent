@@ -778,6 +778,9 @@ CREATE TABLE IF NOT EXISTS public_snapshot_revisions (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+CREATE INDEX IF NOT EXISTS idx_psr_tenant_festival_rev
+  ON public_snapshot_revisions(tenant_id, festival_id, revision DESC);
+
 CREATE TABLE IF NOT EXISTS staged_program_results (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
