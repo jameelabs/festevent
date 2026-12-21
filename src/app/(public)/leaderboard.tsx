@@ -41,6 +41,7 @@ import { LeaderboardRow, PublicPublishedResultRow } from '../../services/leaderb
 import { usePublicLeaderboard, usePublicPublishedResults } from '../../core/hooks/useLeaderboard';
 import { useGetPublicLeaderboardSettings } from '../../core/hooks/useLeaderboardSettings';
 import { usePublicSchedule } from '../../core/hooks/useSchedule';
+import { resolveCandidateProfileSlug } from '../../core/utils/candidateProfile';
 import PublicAiChatbot from '../../components/leaderboard/PublicAiChatbot';
 import { useAuthStore } from '../../core/store/authStore';
 import { Bell } from 'lucide-react-native';
@@ -565,8 +566,9 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
     void scheduleQuery.refetch();
   };
 
-  const openCandidateProfile = (profileSlug?: string | null) => {
-    if (profileSlug) router.push(`/candidate/${profileSlug}` as any);
+  const openCandidateProfile = (profileSlug?: string | null, participantId?: string | null) => {
+    const targetSlug = resolveCandidateProfileSlug({ profileSlug, participantId });
+    if (targetSlug) router.push(`/candidate/${encodeURIComponent(targetSlug)}` as any);
   };
 
   const viewMore = () => {
@@ -968,8 +970,8 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
           {activeRows.slice(0, visibleCounts.units).map((row) => (
             <TouchableOpacity
               key={row.id}
-              activeOpacity={activeTab === 'individuals' && row.profileSlug ? 0.82 : 1}
-              onPress={() => activeTab === 'individuals' && openCandidateProfile(row.profileSlug)}
+              activeOpacity={activeTab === 'individuals' && (row.profileSlug || row.id) ? 0.82 : 1}
+              onPress={() => activeTab === 'individuals' && openCandidateProfile(row.profileSlug, row.id)}
               style={styles.rankRow}
             >
               <Text style={styles.rankNumber}>{row.rank}</Text>

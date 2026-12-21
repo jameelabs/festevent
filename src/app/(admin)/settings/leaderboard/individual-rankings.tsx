@@ -25,6 +25,7 @@ import { useFestivalCategories } from '../../../../core/hooks/useFestivalCategor
 import { isLegacyGeneralCategoryCode } from '../../../../core/utils/generalCategory';
 import { useResultVisibility } from '../../../../core/hooks/useResultVisibility';
 import { useAuthStore } from '../../../../core/store/authStore';
+import { buildParticipantProfileSlug, resolveCandidateProfileSlug } from '../../../../core/utils/candidateProfile';
 import { participantService } from '../../../../services/participantService';
 
 const colors = {
@@ -126,6 +127,7 @@ export default function IndividualRankingsPage() {
 
     const groups: Record<string, {
       participant_id: string | null;
+      profile_slug: string | null;
       participant_name: string;
       chest_number: string;
       organisation_name: string;
@@ -162,6 +164,7 @@ export default function IndividualRankingsPage() {
       if (!groups[key]) {
         groups[key] = {
           participant_id: r.participant_id || null,
+          profile_slug: r.participant_profile_slug || null,
           participant_name: r.participant_name || `Chest #${r.chest_number}`,
           chest_number: r.chest_number || '—',
           organisation_name: r.organisation_name || 'Unassigned Unit',
@@ -177,6 +180,9 @@ export default function IndividualRankingsPage() {
       }
 
       const g = groups[key];
+      if (!g.profile_slug && r.participant_profile_slug) {
+        g.profile_slug = r.participant_profile_slug;
+      }
       g.total_points += r.points_awarded || 0;
 
       if (r.grade) {
@@ -211,8 +217,14 @@ export default function IndividualRankingsPage() {
 
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
 
-  const openCandidateProfile = async (participantId: string | null) => {
+  const openCandidateProfile = async (participantId: string | null, existingSlug?: string | null) => {
     setProfileNotice(null);
+    const knownSlug = existingSlug?.trim();
+    if (knownSlug) {
+      router.push(`/candidate/${encodeURIComponent(knownSlug)}` as any);
+      return;
+    }
+
     if (!participantId) {
       setProfileNotice('Profile unavailable: This ranking row is not connected to a participant record.');
       return;
@@ -221,13 +233,43 @@ export default function IndividualRankingsPage() {
     setOpeningProfileKey(participantId);
     try {
       const participant = await participantService.getParticipant<any>(participantId);
-      if (!participant?.profile_slug) {
-        setProfileNotice('Profile unavailable: Save this participant once to generate a public profile slug.');
+      let resolvedSlug = participant?.profile_slug ? String(participant.profile_slug).trim() : '';
+
+      if (!resolvedSlug && participant) {
+        const generatedSlug = buildParticipantProfileSlug({
+          name: participant.name,
+          chestNumber: participant.chest_number,
+          id: participant.id || participantId,
+        });
+        try {
+          const updated = await participantService.updateParticipant<any>(participantId, {
+            profile_slug: generatedSlug,
+          });
+          resolvedSlug = updated?.profile_slug ? String(updated.profile_slug).trim() : generatedSlug;
+        } catch {
+          // If the slug cannot be persisted (e.g. read-only permission or conflict),
+          // fall back to participant ID which the public profile endpoint resolves directly.
+        }
+      }
+
+      const targetSlug = resolveCandidateProfileSlug({
+        profileSlug: resolvedSlug,
+        participantId: participant?.id || participantId,
+      });
+
+      if (!targetSlug) {
+        setProfileNotice('Unable to open candidate profile.');
         return;
       }
-      router.push(`/candidate/${participant.profile_slug}` as any);
-    } catch (error: any) {
-      setProfileNotice(error?.message || 'Unable to open candidate profile.');
+
+      router.push(`/candidate/${encodeURIComponent(targetSlug)}` as any);
+    } catch {
+      const fallbackTarget = resolveCandidateProfileSlug({ participantId });
+      if (fallbackTarget) {
+        router.push(`/candidate/${encodeURIComponent(fallbackTarget)}` as any);
+      } else {
+        setProfileNotice('Unable to open candidate profile.');
+      }
     } finally {
       setOpeningProfileKey(null);
     }
@@ -311,7 +353,7 @@ export default function IndividualRankingsPage() {
                     </View>
                   )}
                   <TouchableOpacity
-                    onPress={() => openCandidateProfile(p.participant_id)}
+                    onPress={() => openCandidateProfile(p.participant_id, p.profile_slug)}
                     disabled={openingProfileKey === p.participant_id}
                     style={styles.profileButton}
                   >
@@ -352,7 +394,7 @@ export default function IndividualRankingsPage() {
                 <Text style={styles.unitName}>{p.participant_name}</Text>
                 <Text style={styles.unitMeta}>Chest #{p.chest_number}</Text>
                 <TouchableOpacity
-                  onPress={() => openCandidateProfile(p.participant_id)}
+                  onPress={() => openCandidateProfile(p.participant_id, p.profile_slug)}
                   disabled={openingProfileKey === p.participant_id}
                   style={styles.inlineProfileButton}
                 >

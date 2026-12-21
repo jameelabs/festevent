@@ -18,6 +18,7 @@ import { useAuthStore } from '../../../core/store/authStore';
 import { useGetPublicLeaderboardSettings } from '../../../core/hooks/useLeaderboardSettings';
 import { usePublicPublishedResults } from '../../../core/hooks/useLeaderboard';
 import { useTenantFeatures } from '../../../core/hooks/useTenantFeatures';
+import { resolveCandidateProfileSlug } from '../../../core/utils/candidateProfile';
 import { PublicUnavailableScreen } from '../../../components/publicLanding/PublicUnavailableScreen';
 
 const P = {
@@ -302,7 +303,11 @@ export default function IndividualRankingsPublicPage() {
   const hasMore = allRows.length > visible;
 
   const openProfile = useCallback((row: IndividualRow) => {
-    if (row.profileSlug) router.push(`/candidate/${row.profileSlug}` as any);
+    const targetSlug = resolveCandidateProfileSlug({
+      profileSlug: row.profileSlug,
+      participantId: row.id,
+    });
+    if (targetSlug) router.push(`/candidate/${encodeURIComponent(targetSlug)}` as any);
   }, [router]);
 
   const isLoading = publicFeaturesLoading || resultsQ.isLoading || settingsQ.isLoading;

@@ -5,6 +5,7 @@ import { stageManagementService } from './stageManagementService';
 import { getCollegeFestChestPrefix, isCollegeFestCategory } from '../core/festival/templatePolicy';
 import { apiClient } from '../core/config/apiClient';
 import { codeLetterAt, codeLetterOrder } from '../core/utils/codeLetters';
+import { normalizePublicCandidateProfile } from '../core/utils/candidateProfile';
 import type { PublicCandidateSearchPage } from '../providers/database/DatabaseProvider';
 
 export type ParticipantStatus = 'pending' | 'approved' | 'rejected';
@@ -113,9 +114,9 @@ export const participantService = {
   },
 
   async getPublicCandidateProfile(slug: string): Promise<PublicCandidateProfile | null> {
-    const { data, error } = await participantRepository.getPublicCandidateProfile<PublicCandidateProfile>(slug);
+    const { data, error } = await participantRepository.getPublicCandidateProfile<unknown>(slug);
     throwIfError(error);
-    return data;
+    return normalizePublicCandidateProfile(data);
   },
 
   async searchPublicCandidateProfiles(input: {

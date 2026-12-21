@@ -8,6 +8,7 @@ import {
 } from '../utils/organisations';
 import { ensureTableSchema, isMissingSchemaFeatureError } from '../utils/schemaSync';
 import { hydratePointsConfigRow } from '../utils/pointsConfig';
+import { buildParticipantProfileSlug, sanitizeParticipantProfileSlug } from '../utils/participantSlug';
 import { syncSingleItemResultsToTally } from '../utils/resultTallyRpcs';
 
 async function syncTouchedResultItemsToTally(
@@ -1014,6 +1015,17 @@ dbRoutes.post('/:table', async (c) => {
             row.org_name = orgRow.name;
           }
         }
+        const providedSlug = sanitizeParticipantProfileSlug(row.profile_slug);
+        row.profile_slug =
+          providedSlug ||
+          buildParticipantProfileSlug({
+            name: row.name,
+            chestNumber: row.chest_number,
+            id: row.id,
+          });
+        if (row.public_profile_enabled === undefined) {
+          row.public_profile_enabled = 1;
+        }
       }
       if (table === 'festival_leaderboard_settings') {
         if (row.is_public_visible !== undefined && row.public_enabled === undefined) {
@@ -1168,6 +1180,14 @@ async function handleDbUpdate(c: Context<AppContext>) {
       } else if (updates.organisation_id === null && updates.org_name === undefined) {
         updates.org_name = null;
       }
+      if (updates.profile_slug !== undefined) {
+        const sanitizedSlug = sanitizeParticipantProfileSlug(updates.profile_slug);
+        if (sanitizedSlug) {
+          updates.profile_slug = sanitizedSlug;
+        } else {
+          delete updates.profile_slug;
+        }
+      }
     }
     const filters = body.filters ?? [];
     const cols = Object.keys(updates).map(assertValidIdentifier);
@@ -1207,6 +1227,47 @@ async function handleDbUpdate(c: Context<AppContext>) {
       const hydratedRow = hydrateRow(raw);
       return table === 'points_config' ? hydratePointsConfigRow(hydratedRow) : hydratedRow;
     });
+
+    if (table === 'participants' && rows.length > 0) {
+      for (const participantRow of rows) {
+        const existingSlug =
+          typeof participantRow.profile_slug === 'string' ? participantRow.profile_slug.trim() : '';
+        const participantId = typeof participantRow.id === 'string' ? participantRow.id.trim() : '';
+        if (!existingSlug && participantId) {
+          const generatedSlug = buildParticipantProfileSlug({
+            name: participantRow.name,
+            chestNumber: participantRow.chest_number,
+            id: participantId,
+          });
+          try {
+            await c.env.DB
+              .prepare(
+                `UPDATE participants SET profile_slug = ? WHERE id = ? AND (profile_slug IS NULL OR TRIM(profile_slug) = '')`,
+              )
+              .bind(generatedSlug, participantId)
+              .run();
+            participantRow.profile_slug = generatedSlug;
+          } catch {
+            const fallbackSlug = buildParticipantProfileSlug({
+              name: participantRow.name,
+              chestNumber: participantRow.chest_number,
+              id: generateUuid(),
+            });
+            try {
+              await c.env.DB
+                .prepare(
+                  `UPDATE participants SET profile_slug = ? WHERE id = ? AND (profile_slug IS NULL OR TRIM(profile_slug) = '')`,
+                )
+                .bind(fallbackSlug, participantId)
+                .run();
+              participantRow.profile_slug = fallbackSlug;
+            } catch {
+              // Keep update successful even if slug backfill collides
+            }
+          }
+        }
+      }
+    }
 
     if ((table === 'festival_leaderboard_settings' || table === 'results') && rows.length > 0) {
       const updateNow = new Date().toISOString();

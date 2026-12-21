@@ -10,6 +10,7 @@ import {
   verifyCredentialQr,
 } from '../utils/appealsAndVerify';
 import { ensureTableSchema, withSchemaSyncRetry } from '../utils/schemaSync';
+import { buildParticipantProfileSlug } from '../utils/participantSlug';
 import {
   buildParticipantScopeSql,
   getNextFestivalChestNumber,
@@ -2346,27 +2347,65 @@ rpcRoutes.post('/:fn', async (c) => {
       }
 
       case 'get_public_candidate_profile': {
-        const slug = asString(params.p_slug);
+        const slug = (asString(params.p_slug) || '').trim();
+        if (!slug) {
+          data = null;
+          break;
+        }
         const part = await db
           .prepare(
             `SELECT p.*, o.name AS organisation_name, o.org_type AS organisation_type
              FROM participants p
              LEFT JOIN organisations o ON o.id = p.organisation_id
-             WHERE (p.profile_slug = ? OR p.chest_number = ? OR p.id = ?) AND p.public_profile_enabled = 1 AND p.is_terminated = 0
+             WHERE (p.profile_slug = ? OR p.id = ? OR p.chest_number = ?)
+               AND COALESCE(p.public_profile_enabled, 1) = 1
+               AND COALESCE(p.is_terminated, 0) = 0
+             ORDER BY CASE
+               WHEN p.profile_slug = ? THEN 0
+               WHEN p.id = ? THEN 1
+               ELSE 2
+             END ASC
              LIMIT 1`,
           )
-          .bind(slug, slug, slug)
+          .bind(slug, slug, slug, slug, slug)
           .first<Record<string, unknown>>();
         if (!part) {
           data = null;
           break;
         }
-        const partId = String(part.id);
-        const [resultsRes, regsRes] = await db.batch<Record<string, unknown>>([
+        const hydratedPart = hydrateRow(part);
+        const partId = String(hydratedPart.id);
+        let resolvedSlug =
+          typeof hydratedPart.profile_slug === 'string' && hydratedPart.profile_slug.trim()
+            ? hydratedPart.profile_slug.trim()
+            : '';
+        if (!resolvedSlug) {
+          const generatedSlug = buildParticipantProfileSlug({
+            name: hydratedPart.name,
+            chestNumber: hydratedPart.chest_number,
+            id: partId,
+          });
+          try {
+            await db
+              .prepare(
+                `UPDATE participants SET profile_slug = ? WHERE id = ? AND (profile_slug IS NULL OR TRIM(profile_slug) = '')`,
+              )
+              .bind(generatedSlug, partId)
+              .run();
+            resolvedSlug = generatedSlug;
+          } catch {
+            resolvedSlug = partId;
+          }
+        }
+
+        const partFestivalId = asString(hydratedPart.festival_id);
+        const [resultsRes, regsRes, settingsRes] = await db.batch<Record<string, unknown>>([
           db
             .prepare(
               `SELECT DISTINCT r.id AS result_id, r.registration_id, r.rank, r.grade, r.points_awarded, r.published_at,
-                      i.id AS item_id, i.item_code, COALESCE(i.item_name_en, i.item_name_ml) AS item_name, i.item_name_ml, i.item_name_en
+                      reg.is_group_registration, reg.entry_kind,
+                      i.id AS item_id, i.item_code, COALESCE(i.item_name_en, i.item_name_ml) AS item_name,
+                      i.item_name_ml, i.item_name_en, i.category_codes, i.participation_type
                FROM results r
                JOIN registrations reg ON reg.id = r.registration_id
                JOIN items i ON i.id = r.item_id
@@ -2378,8 +2417,10 @@ rpcRoutes.post('/:fn', async (c) => {
             .bind(partId, partId, partId),
           db
             .prepare(
-              `SELECT DISTINCT reg.id AS registration_id, reg.item_id, reg.status, reg.is_group_registration, reg.entry_chest_number,
-                      i.item_code, i.item_name_en, i.item_name_ml, i.category_codes, i.participation_type
+              `SELECT DISTINCT reg.id AS registration_id, reg.item_id, reg.status, reg.is_group_registration,
+                      reg.entry_kind, reg.entry_chest_number, reg.checkin_cancelled,
+                      i.item_code, COALESCE(i.item_name_en, i.item_name_ml) AS item_name,
+                      i.item_name_en, i.item_name_ml, i.category_codes, i.participation_type
                FROM registrations reg
                JOIN items i ON i.id = reg.item_id
                LEFT JOIN group_members gm ON gm.registration_id = reg.id
@@ -2388,16 +2429,68 @@ rpcRoutes.post('/:fn', async (c) => {
                ORDER BY i.item_code ASC`,
             )
             .bind(partId, partId, partId),
+          db
+            .prepare(
+              `SELECT show_candidate_points_grades
+               FROM festival_leaderboard_settings
+               WHERE festival_id = ?
+               LIMIT 1`,
+            )
+            .bind(partFestivalId || ''),
         ]);
 
-        const results = (resultsRes.results ?? []).map(hydrateRow);
-        const registrations = (regsRes.results ?? []).map(hydrateRow);
-        const totalPoints = results.reduce((sum, r) => sum + asNumber(r.points_awarded, 0), 0);
+        const rawResults = (resultsRes.results ?? []).map(hydrateRow);
+        const rawRegistrations = (regsRes.results ?? []).map(hydrateRow);
+        const settingsRow = settingsRes.results?.[0] ? hydrateRow(settingsRes.results[0]) : null;
+        const showCandidatePointsGrades =
+          settingsRow?.show_candidate_points_grades === undefined
+            ? true
+            : Boolean(settingsRow.show_candidate_points_grades);
+        const showOrgPublic = hydratedPart.show_organisation_public !== false;
+
         data = {
-          ...hydrateRow(part),
-          total_points: totalPoints,
-          results,
-          registrations,
+          show_candidate_points_grades: showCandidatePointsGrades,
+          profile: {
+            id: partId,
+            slug: resolvedSlug,
+            name: String(hydratedPart.name || 'Candidate'),
+            chest_number: asString(hydratedPart.chest_number),
+            photo_url: asString(hydratedPart.photo_url),
+            category_code: asString(hydratedPart.category_code),
+            bio: String(hydratedPart.profile_bio ?? ''),
+            organisation_name: showOrgPublic
+              ? asString(hydratedPart.organisation_name) ?? asString(hydratedPart.org_name)
+              : null,
+            organisation_type: showOrgPublic ? asString(hydratedPart.organisation_type) : null,
+          },
+          participated_items: rawRegistrations.map((reg) => ({
+            registration_id: String(reg.registration_id ?? ''),
+            entry_kind: reg.entry_kind === 'general_team' ? 'general_team' : 'participant',
+            entry_chest_number: asString(reg.entry_chest_number),
+            item_id: asString(reg.item_id),
+            item_name: String(reg.item_name ?? reg.item_name_en ?? reg.item_name_ml ?? 'Item'),
+            item_name_ml: String(reg.item_name_ml ?? reg.item_name ?? reg.item_name_en ?? 'Item'),
+            category_codes: Array.isArray(reg.category_codes) ? reg.category_codes.map(String) : [],
+            participation_type: String(reg.participation_type ?? 'individual'),
+            status: String(reg.status ?? 'approved'),
+            checkin_cancelled: Boolean(reg.checkin_cancelled),
+          })),
+          published_results: rawResults.map((res) => ({
+            result_id: String(res.result_id ?? ''),
+            item_id: asString(res.item_id),
+            item_name: String(res.item_name ?? res.item_name_en ?? res.item_name_ml ?? 'Item'),
+            item_name_ml: String(res.item_name_ml ?? res.item_name ?? res.item_name_en ?? 'Item'),
+            is_group: Boolean(res.is_group_registration) || String(res.participation_type ?? '') === 'group',
+            entry_kind: res.entry_kind === 'general_team' ? 'general_team' : 'participant',
+            category_codes: Array.isArray(res.category_codes) ? res.category_codes.map(String) : [],
+            rank: res.rank === null || res.rank === undefined ? null : asNumber(res.rank, 0),
+            grade: asString(res.grade),
+            points_awarded:
+              res.points_awarded === null || res.points_awarded === undefined
+                ? null
+                : asNumber(res.points_awarded, 0),
+            published_at: asString(res.published_at),
+          })),
         };
         break;
       }
