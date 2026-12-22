@@ -3378,7 +3378,7 @@ rpcRoutes.post('/:fn', async (c) => {
             .prepare(`SELECT custom_name FROM festival_calendar WHERE id = ? LIMIT 1`)
             .bind(ctx.festival_id)
             .first<{ custom_name?: string }>(),
-          loadFestivalCategoriesForRpc(db, ctx.festival_id),
+          loadFestivalCategoriesForRpc(db, asString(ctx.festival_id)),
           db
             .prepare(
               `SELECT p.id, p.name, p.category_code, p.gender, p.chest_number, p.status, p.profile_slug
