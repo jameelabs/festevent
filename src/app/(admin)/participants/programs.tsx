@@ -42,6 +42,18 @@ function normalizedCategory(code: string) {
 }
 
 
+const PROGRAM_TYPE_FILTER_OPTIONS = [
+  { label: 'All types', value: 'all' },
+  { label: 'Individual', value: 'individual' },
+  { label: 'Group', value: 'group' },
+];
+
+const PROGRAM_STAGE_FILTER_OPTIONS = [
+  { label: 'All stages', value: 'all' },
+  { label: 'Stage', value: 'stage' },
+  { label: 'Off-stage', value: 'offstage' },
+];
+
 export default function ProgramsScreen() {
   const router = useRouter();
   const { edit } = useLocalSearchParams<{ edit?: string }>();
@@ -70,8 +82,8 @@ export default function ProgramsScreen() {
   const [page, setPage] = useState(1);
   const [participantCategoryFilter, setParticipantCategoryFilter] = useState('All categories');
   const [showAllCategoriesInModal, setShowAllCategoriesInModal] = useState(false);
-  const [typeFilter, setTypeFilter] = useState('All types');
-  const [stageFilter, setStageFilter] = useState('All stages');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [stageFilter, setStageFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('All statuses');
   const [categoryFilter, setCategoryFilter] = useState('All categories');
   const [itemToDeactivate, setItemToDeactivate] = useState<ProgramItem | null>(null);
@@ -138,10 +150,16 @@ export default function ProgramsScreen() {
   // Completion flags and filter options are part of the same backend snapshot.
   const statuses = pageQuery;
   const filterOptions = {
-    type: ['All types', ...(pageQuery.data?.options.type ?? [])],
-    stage: ['All stages', ...(pageQuery.data?.options.stage ?? [])],
-    status: ['All statuses', 'Complete', 'Open'],
-    category: ['All categories', ...(pageQuery.data?.options.category ?? [])],
+    type: PROGRAM_TYPE_FILTER_OPTIONS,
+    stage: PROGRAM_STAGE_FILTER_OPTIONS,
+    status: ['All statuses', 'Complete', 'Open'].map(option => ({ label: option, value: option })),
+    category: ['All categories', ...(pageQuery.data?.options.category ?? [])].map(option => {
+      if (option === 'GENERAL') return { label: 'General', value: option };
+      const matchedCat = festivalCategories.find(
+        (c) => c.code.trim().toUpperCase() === option.trim().toUpperCase(),
+      );
+      return { label: matchedCat ? matchedCat.name : option, value: option };
+    }),
   };
   const entryItemId = activeCard?.kind === 'general_team' && cardModalMode === 'details' ? activeCard.item.id : undefined;
   const entries = useQuery({
@@ -526,7 +544,7 @@ export default function ProgramsScreen() {
 
   const sectionLabel = section === 'all' ? 'All' : section === 'individual' ? 'Individual' : 'Group items';
   const isPhone = width < 600;
-  const hasActiveFilters = typeFilter !== 'All types' || stageFilter !== 'All stages' || statusFilter !== 'All statuses' || categoryFilter !== 'All categories';
+  const hasActiveFilters = typeFilter !== 'all' || stageFilter !== 'all' || statusFilter !== 'All statuses' || categoryFilter !== 'All categories';
   const cardsAvailableWidth = cardsWidth || width - 32;
   const cardColumns = getPortalCardColumns(cardsAvailableWidth);
   const cardWidth = getPortalCardWidth(cardsAvailableWidth, cardColumns, Platform.OS === 'web');
@@ -560,7 +578,7 @@ export default function ProgramsScreen() {
                 return (
                   <TouchableOpacity
                     key={value}
-                    onPress={() => { setPage(1); setSection(value); setTypeFilter('All types'); setCategoryFilter('All categories'); }}
+                    onPress={() => { setPage(1); setSection(value); setTypeFilter('all'); setCategoryFilter('All categories'); }}
                     style={{
                       height: 28,
                       paddingHorizontal: 11,
@@ -630,14 +648,8 @@ export default function ProgramsScreen() {
                 if (key === 'type') setTypeFilter(nextValue);
                 if (key === 'category') setCategoryFilter(nextValue);
               };
-              const options = filterOptions[key].map(option => {
-                if (key !== 'category') return { label: option, value: option };
-                if (option === 'GENERAL') return { label: 'General', value: option };
-                const matchedCat = festivalCategories.find(
-                  (c) => c.code.trim().toUpperCase() === option.trim().toUpperCase(),
-                );
-                return { label: matchedCat ? matchedCat.name : option, value: option };
-              });
+              const options = filterOptions[key];
+              const defaultOption = options[0];
               const controlStyle = {
                 minWidth: isPhone ? 0 : 124,
                 width: isPhone ? '48%' as const : undefined,
@@ -656,10 +668,10 @@ export default function ProgramsScreen() {
                   value={value}
                   onValueChange={updateValue}
                   options={options}
-                  placeholder={filterOptions[key][0]}
+                  placeholder={defaultOption.label}
                   accessibilityLabel={`Filter by ${key}`}
                   compact
-                  active={value !== filterOptions[key][0]}
+                  active={value !== defaultOption.value}
                   minMenuWidth={isPhone ? 160 : 190}
                   maxMenuHeight={260}
                   autoFocusSearch={false}
@@ -672,7 +684,7 @@ export default function ProgramsScreen() {
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Clear program filters"
-                onPress={() => { setPage(1); setTypeFilter('All types'); setStageFilter('All stages'); setStatusFilter('All statuses'); setCategoryFilter('All categories'); }}
+                onPress={() => { setPage(1); setTypeFilter('all'); setStageFilter('all'); setStatusFilter('All statuses'); setCategoryFilter('All categories'); }}
                 style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', justifyContent: 'center' }}
               >
                 <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#007AFF' }}>Reset</Text>
@@ -793,7 +805,7 @@ export default function ProgramsScreen() {
       {visibleOrganisations.error && <SsfCard><Text className="font-poppins text-sm text-core-danger-red-700">Could not load the organisations available to this account: {visibleOrganisations.error.message}</Text></SsfCard>}
       {!visibilityTenantId && <SsfCard><Text className="font-poppins text-sm text-core-danger-red-700">Could not determine the organisation scope for participant assignment.</Text></SsfCard>}
       {section === 'group' && <Text className="mb-2 mt-4 font-poppins text-xs text-ui-text-muted">Create one entry per team. Use the selected leader chest number to identify the group.</Text>}
-      {pageQuery.isLoading || programSearch.trim() !== debouncedSearch ? <View className="flex-row items-center gap-2 py-3"><ActivityIndicator size="small" color="#007AFF" /><Text className="font-poppins text-xs text-ui-text-muted">Loading programs…</Text></View> : itemsError ? null : programCards.length === 0 ? <SsfCard className="mt-3"><Text className="font-poppins text-sm text-ui-text-muted">No {programSearch || typeFilter !== 'All types' || stageFilter !== 'All stages' || (!statuses.error && statusFilter !== 'All statuses') || categoryFilter !== 'All categories' ? 'matching' : 'active'} {section === 'all' ? '' : section === 'individual' ? 'individual ' : 'group '}programs found.</Text></SsfCard> : <View onLayout={event => setCardsWidth(event.nativeEvent.layout.width)} style={{ gap: PORTAL_CARD_GAP, alignItems: 'flex-start' }} className="mt-3 flex-row flex-wrap">{programCards.map((card, index) => {
+      {pageQuery.isLoading || programSearch.trim() !== debouncedSearch ? <View className="flex-row items-center gap-2 py-3"><ActivityIndicator size="small" color="#007AFF" /><Text className="font-poppins text-xs text-ui-text-muted">Loading programs…</Text></View> : itemsError ? null : programCards.length === 0 ? <SsfCard className="mt-3"><Text className="font-poppins text-sm text-ui-text-muted">No {programSearch || typeFilter !== 'all' || stageFilter !== 'all' || (!statuses.error && statusFilter !== 'All statuses') || categoryFilter !== 'All categories' ? 'matching' : 'active'} {section === 'all' ? '' : section === 'individual' ? 'individual ' : 'group '}programs found.</Text></SsfCard> : <View onLayout={event => setCardsWidth(event.nativeEvent.layout.width)} style={{ gap: PORTAL_CARD_GAP, alignItems: 'flex-start' }} className="mt-3 flex-row flex-wrap">{programCards.map((card, index) => {
         const complete = cardComplete(card.item.id, card.category, card.kind);
         const overLimitTeams = card.over_limit_teams;
         const accent = getPortalCardAccent(index);
