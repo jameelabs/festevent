@@ -22,7 +22,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useFestival } from '../../../../core/hooks/useFestival';
 import { useFestivalCategories } from '../../../../core/hooks/useFestivalCategories';
-import { isLegacyGeneralCategoryCode } from '../../../../core/utils/generalCategory';
+import { parseCategoryCodes, programCategoryMatchesFilter } from '../../../../core/utils/dataVisibility';
 import { useResultVisibility } from '../../../../core/hooks/useResultVisibility';
 import { useAuthStore } from '../../../../core/store/authStore';
 import { buildParticipantProfileSlug, resolveCandidateProfileSlug } from '../../../../core/utils/candidateProfile';
@@ -97,7 +97,7 @@ export default function IndividualRankingsPage() {
   const itemCategoryCodes = useMemo(() => new Map(
     festivalItems.map((item: any) => [
       item.id,
-      (Array.isArray(item.category_codes) ? item.category_codes : []).map((code: string) => code.toLowerCase()),
+      parseCategoryCodes(item.category_codes),
     ]),
   ), [festivalItems]);
 
@@ -115,13 +115,11 @@ export default function IndividualRankingsPage() {
       // Core-published results count here even before public visibility is enabled.
       if (statusFilter === 'published' && (!r.published || r.result_status !== 'published')) return false;
 
-      // 3. Category match based on item name/ml prefix
+      // 3. Category match strictly isolating General, General A/B, and subcategories
       const itemCodes = itemCategoryCodes.get(r.item_id ?? '') || [];
       const categoryMatch = selectedCategory === 'all'
-        || (isLegacyGeneralCategoryCode(selectedCategory)
-          ? itemCodes.some(isLegacyGeneralCategoryCode)
-          : itemCodes.includes(selectedCategory));
-        
+        || itemCodes.some((code) => programCategoryMatchesFilter(code, selectedCategory));
+
       return categoryMatch;
     });
 

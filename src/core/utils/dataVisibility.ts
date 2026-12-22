@@ -533,6 +533,7 @@ export function buildProgramPageFromRows(input: {
 
   const resultCountByItem = new Map<string, number>();
   const resultCountByItemCat = new Map<string, number>();
+  const itemsWithCatResults = new Set<string>();
   for (const res of input.results ?? []) {
     const itemId = res?.item_id ? String(res.item_id) : '';
     if (!itemId) continue;
@@ -542,6 +543,7 @@ export function buildProgramPageFromRows(input: {
       (res?.category_code ? normalizeCategoryAlias(String(res.category_code)) : '') ||
       (regId ? regCategoryById.get(regId) ?? '' : '');
     if (resCat) {
+      itemsWithCatResults.add(itemId);
       const ck = `${itemId}::${resCat}`;
       resultCountByItemCat.set(ck, (resultCountByItemCat.get(ck) ?? 0) + 1);
     }
@@ -627,9 +629,9 @@ export function buildProgramPageFromRows(input: {
       const itemTotalResults = resultCountByItem.get(normalizedItem.id) ?? 0;
       const catResults = catNorm ? (resultCountByItemCat.get(`${normalizedItem.id}::${catNorm}`) ?? 0) : 0;
       const resultCount =
-        cardCategories.length <= 1 || isGeneralCategoryCode(cat)
+        cardCategories.length <= 1 || group || isGeneralCategoryCode(cat) || !itemsWithCatResults.has(normalizedItem.id)
           ? itemTotalResults
-          : (catResults > 0 ? catResults : itemTotalResults);
+          : catResults;
 
       allSectionCards.push({
         item: normalizedItem,

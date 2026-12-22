@@ -172,15 +172,17 @@ function participantMatchesItemCategories(
   if (itemCatsUpper.length === 0) return true;
   const pAlias = normalizeRpcCat(participantCatRaw);
   for (const itemCat of itemCatsUpper) {
+    const itemNorm = normalizeRpcCat(itemCat);
+    const configured = festivalCategories.find(
+      (c) => c.code === itemCat || normalizeRpcCat(c.code) === itemNorm,
+    );
     if (itemCat === 'GEN' || itemCat === 'ALL' || itemCat === 'GN' || itemCat === 'GENERAL') {
-      const configured = festivalCategories.find((c) => c.code === itemCat);
       if (configured && configured.eligible_category_codes.length > 0) {
         if (configured.eligible_category_codes.includes(pAlias)) return true;
         continue;
       }
       return true;
     }
-    const configured = festivalCategories.find((c) => c.code === itemCat);
     if (configured && (configured.is_general === 1 || isRpcGeneralCode(configured.code))) {
       if (configured.eligible_category_codes.length === 0 || configured.eligible_category_codes.includes(pAlias)) {
         return true;
@@ -188,7 +190,7 @@ function participantMatchesItemCategories(
       continue;
     }
     if (isRpcGeneralCode(itemCat)) return true;
-    if (pAlias && normalizeRpcCat(itemCat) === pAlias) return true;
+    if (pAlias && itemNorm === pAlias) return true;
   }
   return false;
 }

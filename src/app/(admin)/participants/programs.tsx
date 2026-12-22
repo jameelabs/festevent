@@ -30,7 +30,7 @@ import { invalidateCodeLetters } from '../../../core/utils/invalidateCodeLetters
 import { matchesCompetitionCategory } from '../../../core/utils/groupParticipation';
 import { programReadService, programCacheOptions, programDetailCacheOptions, type ProgramItem, type ProgramCard } from '../../../services/programReadService';
 import { isLegacyGeneralCategoryCode } from '../../../core/utils/generalCategory';
-import { computeAdminTeamProgressSummary, gendersMatch } from '../../../core/utils/dataVisibility';
+import { computeAdminTeamProgressSummary, gendersMatch, programCategoryMatchesFilter } from '../../../core/utils/dataVisibility';
 import { invalidateFestivalCaches } from '../../../core/utils/invalidateFestivalCaches';
 import { teamSubstitutionService } from '../../../services/teamSubstitutionService';
 import { exportSubstitutionRequestsPdf } from '../../../services/teamSubstitutionPdfService';
@@ -161,9 +161,10 @@ export default function ProgramsScreen() {
     stage: PROGRAM_STAGE_FILTER_OPTIONS,
     status: PROGRAM_STATUS_FILTER_OPTIONS,
     category: ['All categories', ...(pageQuery.data?.options.category ?? [])].map(option => {
+      if (option === 'All categories') return { label: 'All categories', value: option };
       if (option === 'GENERAL') return { label: 'General', value: option };
       const matchedCat = festivalCategories.find(
-        (c) => c.code.trim().toUpperCase() === option.trim().toUpperCase(),
+        (c) => programCategoryMatchesFilter(c.code, option),
       );
       return { label: matchedCat ? matchedCat.name : option, value: option };
     }),
