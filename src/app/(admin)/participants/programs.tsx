@@ -30,7 +30,7 @@ import { invalidateCodeLetters } from '../../../core/utils/invalidateCodeLetters
 import { matchesCompetitionCategory } from '../../../core/utils/groupParticipation';
 import { programReadService, programCacheOptions, programDetailCacheOptions, type ProgramItem, type ProgramCard } from '../../../services/programReadService';
 import { isLegacyGeneralCategoryCode } from '../../../core/utils/generalCategory';
-import { categoriesMatch, gendersMatch } from '../../../core/utils/dataVisibility';
+import { categoriesMatch, computeAdminTeamProgressSummary, gendersMatch } from '../../../core/utils/dataVisibility';
 import { invalidateFestivalCaches } from '../../../core/utils/invalidateFestivalCaches';
 import { teamSubstitutionService } from '../../../services/teamSubstitutionService';
 import { exportSubstitutionRequestsPdf } from '../../../services/teamSubstitutionPdfService';
@@ -52,6 +52,12 @@ const PROGRAM_STAGE_FILTER_OPTIONS = [
   { label: 'All stages', value: 'all' },
   { label: 'Stage', value: 'stage' },
   { label: 'Off-stage', value: 'offstage' },
+];
+
+const PROGRAM_STATUS_FILTER_OPTIONS = [
+  { label: 'All statuses', value: 'all' },
+  { label: 'Result Uploaded', value: 'result_uploaded' },
+  { label: 'Result Pending', value: 'result_pending' },
 ];
 
 export default function ProgramsScreen() {
@@ -84,7 +90,7 @@ export default function ProgramsScreen() {
   const [showAllCategoriesInModal, setShowAllCategoriesInModal] = useState(false);
   const [typeFilter, setTypeFilter] = useState('all');
   const [stageFilter, setStageFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('All statuses');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('All categories');
   const [itemToDeactivate, setItemToDeactivate] = useState<ProgramItem | null>(null);
   const [paperResultTarget, setPaperResultTarget] = useState<{ item: ProgramItem; category: string } | null>(null);
@@ -136,13 +142,10 @@ export default function ProgramsScreen() {
     ...programCacheOptions,
   });
   const teamProgressQuery = useAdminTeamProgramProgress(festival?.id, visibilityTenantId, user?.id, hasAccess);
-  const teamProgressSummary = useMemo(() => {
-    const assignedPrograms = (teamProgressQuery.data ?? []).filter(row => row.item_id && Number(row.assigned_count) > 0);
-    return {
-      total: assignedPrograms.length,
-      completed: assignedPrograms.reduce((count, row) => count + (row.is_completed ? 1 : 0), 0),
-    };
-  }, [teamProgressQuery.data]);
+  const teamProgressSummary = useMemo(
+    () => computeAdminTeamProgressSummary(teamProgressQuery.data ?? []),
+    [teamProgressQuery.data],
+  );
   const programCards = pageQuery.data?.cards ?? [];
   const sectionCards = { length: pageQuery.data?.section_total ?? 0 };
   const itemsError = pageQuery.error;
@@ -152,7 +155,7 @@ export default function ProgramsScreen() {
   const filterOptions = {
     type: PROGRAM_TYPE_FILTER_OPTIONS,
     stage: PROGRAM_STAGE_FILTER_OPTIONS,
-    status: ['All statuses', 'Complete', 'Open'].map(option => ({ label: option, value: option })),
+    status: PROGRAM_STATUS_FILTER_OPTIONS,
     category: ['All categories', ...(pageQuery.data?.options.category ?? [])].map(option => {
       if (option === 'GENERAL') return { label: 'General', value: option };
       const matchedCat = festivalCategories.find(
@@ -544,7 +547,7 @@ export default function ProgramsScreen() {
 
   const sectionLabel = section === 'all' ? 'All' : section === 'individual' ? 'Individual' : 'Group items';
   const isPhone = width < 600;
-  const hasActiveFilters = typeFilter !== 'all' || stageFilter !== 'all' || statusFilter !== 'All statuses' || categoryFilter !== 'All categories';
+  const hasActiveFilters = typeFilter !== 'all' || stageFilter !== 'all' || statusFilter !== 'all' || categoryFilter !== 'All categories';
   const cardsAvailableWidth = cardsWidth || width - 32;
   const cardColumns = getPortalCardColumns(cardsAvailableWidth);
   const cardWidth = getPortalCardWidth(cardsAvailableWidth, cardColumns, Platform.OS === 'web');
@@ -684,7 +687,7 @@ export default function ProgramsScreen() {
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Clear program filters"
-                onPress={() => { setPage(1); setTypeFilter('all'); setStageFilter('all'); setStatusFilter('All statuses'); setCategoryFilter('All categories'); }}
+                onPress={() => { setPage(1); setTypeFilter('all'); setStageFilter('all'); setStatusFilter('all'); setCategoryFilter('All categories'); }}
                 style={{ height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(0,0,0,0.08)', backgroundColor: '#FFFFFF', justifyContent: 'center' }}
               >
                 <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11.5, color: '#007AFF' }}>Reset</Text>
@@ -805,8 +808,8 @@ export default function ProgramsScreen() {
       {visibleOrganisations.error && <SsfCard><Text className="font-poppins text-sm text-core-danger-red-700">Could not load the organisations available to this account: {visibleOrganisations.error.message}</Text></SsfCard>}
       {!visibilityTenantId && <SsfCard><Text className="font-poppins text-sm text-core-danger-red-700">Could not determine the organisation scope for participant assignment.</Text></SsfCard>}
       {section === 'group' && <Text className="mb-2 mt-4 font-poppins text-xs text-ui-text-muted">Create one entry per team. Use the selected leader chest number to identify the group.</Text>}
-      {pageQuery.isLoading || programSearch.trim() !== debouncedSearch ? <View className="flex-row items-center gap-2 py-3"><ActivityIndicator size="small" color="#007AFF" /><Text className="font-poppins text-xs text-ui-text-muted">Loading programs…</Text></View> : itemsError ? null : programCards.length === 0 ? <SsfCard className="mt-3"><Text className="font-poppins text-sm text-ui-text-muted">No {programSearch || typeFilter !== 'all' || stageFilter !== 'all' || (!statuses.error && statusFilter !== 'All statuses') || categoryFilter !== 'All categories' ? 'matching' : 'active'} {section === 'all' ? '' : section === 'individual' ? 'individual ' : 'group '}programs found.</Text></SsfCard> : <View onLayout={event => setCardsWidth(event.nativeEvent.layout.width)} style={{ gap: PORTAL_CARD_GAP, alignItems: 'flex-start' }} className="mt-3 flex-row flex-wrap">{programCards.map((card, index) => {
-        const complete = cardComplete(card.item.id, card.category, card.kind);
+      {pageQuery.isLoading || programSearch.trim() !== debouncedSearch ? <View className="flex-row items-center gap-2 py-3"><ActivityIndicator size="small" color="#007AFF" /><Text className="font-poppins text-xs text-ui-text-muted">Loading programs…</Text></View> : itemsError ? null : programCards.length === 0 ? <SsfCard className="mt-3"><Text className="font-poppins text-sm text-ui-text-muted">No {programSearch || typeFilter !== 'all' || stageFilter !== 'all' || (!statuses.error && statusFilter !== 'all') || categoryFilter !== 'All categories' ? 'matching' : 'active'} {section === 'all' ? '' : section === 'individual' ? 'individual ' : 'group '}programs found.</Text></SsfCard> : <View onLayout={event => setCardsWidth(event.nativeEvent.layout.width)} style={{ gap: PORTAL_CARD_GAP, alignItems: 'flex-start' }} className="mt-3 flex-row flex-wrap">{programCards.map((card, index) => {
+        const hasResult = Boolean(card.has_result);
         const overLimitTeams = card.over_limit_teams;
         const accent = getPortalCardAccent(index);
         const isZeroBlocked = hasZeroTeamLimit(card.item);
@@ -814,16 +817,16 @@ export default function ProgramsScreen() {
         return <View key={`${card.item.id}:${card.category}`} style={{ width: cardWidth, borderColor: isZeroBlocked ? '#FECACA' : 'rgba(0,0,0,0.06)' }} className="rounded-2xl border bg-core-surface-white p-4 shadow-sm">
           <View className="min-h-[44px] flex-row items-start justify-between gap-2">
             <View className="flex-row items-start gap-2 flex-1">
-              <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: complete && !statuses.error ? '#0C8B69' : accent.icon }} />
+              <View style={{ width: 8, height: 8, borderRadius: 4, marginTop: 5, backgroundColor: hasResult && !statuses.error ? '#0C8B69' : accent.icon }} />
               <View className="flex-1">
                 <Text className="font-poppins-bold text-[13.5px] leading-4 text-ui-text" numberOfLines={2}>{card.item.item_name_en || card.item.item_name_ml || card.item.item_code}</Text>
                 <Text className="mt-0.5 font-poppins text-[10.5px] text-ui-text-muted">{card.category}</Text>
               </View>
             </View>
             <WorkOsStatusCell
-              label={statuses.error ? 'Unavailable' : complete ? 'Complete' : 'Open'}
-              color={statuses.error ? 'slate' : complete ? 'green' : 'amber'}
-              minWidth={78}
+              label={statuses.error ? 'Unavailable' : hasResult ? 'Result Uploaded' : 'Result Pending'}
+              color={statuses.error ? 'slate' : hasResult ? 'green' : 'amber'}
+              minWidth={104}
               style={{ height: 24, paddingHorizontal: 8 }}
             />
           </View>

@@ -14,6 +14,10 @@ import {
   buildProgramPageFromRows,
   mergeProgramPageOptions,
   hydrateProgramParticipants,
+  programCategoryMatchesFilter,
+  isPointsConfigSelectableItem,
+  buildAdminTeamProgramProgressRows,
+  computeAdminTeamProgressSummary,
 } from './dataVisibility';
 
 test('normalizeRpcFilterParam strips sentinel UI labels and empty strings', () => {
@@ -344,4 +348,163 @@ test('normalizePublicUnitProfilePayload hydrates both legacy nested and canonica
   assert.equal(normalizedCanonical.show_competition_points_grades, false);
   assert.equal(normalizedCanonical.stats.secondPlaces, 1);
   assert.equal(normalizedCanonical.stats.totalPoints, 6);
+});
+
+test('programCategoryMatchesFilter isolates General Category strictly and prevents duplication into subcategories', () => {
+  // General matches General aliases only
+  assert.equal(programCategoryMatchesFilter('GEN', 'GENERAL'), true);
+  assert.equal(programCategoryMatchesFilter('GN', 'GEN'), true);
+  assert.equal(programCategoryMatchesFilter('GENERAL', 'GEN'), true);
+  assert.equal(programCategoryMatchesFilter('General Group', 'GEN'), true);
+
+  // General MUST NOT match subcategories in either direction
+  assert.equal(programCategoryMatchesFilter('GEN', 'JUN'), false);
+  assert.equal(programCategoryMatchesFilter('GENERAL', 'JR'), false);
+  assert.equal(programCategoryMatchesFilter('GN', 'SR'), false);
+  assert.equal(programCategoryMatchesFilter('GEN', 'HS'), false);
+  assert.equal(programCategoryMatchesFilter('JUN', 'GEN'), false);
+  assert.equal(programCategoryMatchesFilter('SR', 'GENERAL'), false);
+
+  // Subcategory aliases match each other strictly
+  assert.equal(programCategoryMatchesFilter('JUN', 'JR'), true);
+  assert.equal(programCategoryMatchesFilter('JUNIOR', 'JUN'), true);
+  assert.equal(programCategoryMatchesFilter('SEN', 'SR'), true);
+  assert.equal(programCategoryMatchesFilter('HS', 'HSS'), false);
+});
+
+test('buildProgramPageFromRows filters Result Uploaded vs Result Pending and isolates General Category cards', () => {
+  const items = [
+    {
+      id: 'item-gen',
+      item_code: 'G01',
+      item_name_en: 'General Quiz',
+      category_codes: ['GEN'],
+      participation_type: 'individual',
+      item_type: 'stage',
+      is_active: 1,
+    },
+    {
+      id: 'item-jr',
+      item_code: 'J01',
+      item_name_en: 'Junior Essay',
+      category_codes: ['JR'],
+      participation_type: 'individual',
+      item_type: 'offstage',
+      is_active: 1,
+    },
+    {
+      id: 'item-sr',
+      item_code: 'S01',
+      item_name_en: 'Senior Speech',
+      category_codes: ['SR'],
+      participation_type: 'individual',
+      item_type: 'stage',
+      is_active: 1,
+    },
+  ];
+  const results = [
+    { id: 'res-1', item_id: 'item-jr', registration_id: 'reg-1', published: 0, result_status: 'waiting_list' },
+  ];
+
+  // Filtering by JR must NOT include General Quiz
+  const jrOnly = buildProgramPageFromRows({
+    items,
+    results,
+    section: 'all',
+    search: '',
+    type: 'all',
+    stage: 'all',
+    status: 'all',
+    category: 'JR',
+    page: 1,
+  });
+  assert.deepEqual(jrOnly.cards.map((c) => c.item.id), ['item-jr']);
+  assert.equal(jrOnly.cards[0].has_result, true);
+  assert.equal(jrOnly.cards[0].result_count, 1);
+
+  // Filtering by GEN includes ONLY General Quiz
+  const genOnly = buildProgramPageFromRows({
+    items,
+    results,
+    section: 'all',
+    search: '',
+    type: 'all',
+    stage: 'all',
+    status: 'all',
+    category: 'GENERAL',
+    page: 1,
+  });
+  assert.deepEqual(genOnly.cards.map((c) => c.item.id), ['item-gen']);
+  assert.equal(genOnly.cards[0].has_result, false);
+
+  // Status filter: result_uploaded vs result_pending
+  const uploaded = buildProgramPageFromRows({
+    items,
+    results,
+    section: 'all',
+    search: '',
+    type: 'all',
+    stage: 'all',
+    status: 'result_uploaded',
+    category: 'All categories',
+    page: 1,
+  });
+  assert.deepEqual(uploaded.cards.map((c) => c.item.id), ['item-jr']);
+
+  const pending = buildProgramPageFromRows({
+    items,
+    results,
+    section: 'all',
+    search: '',
+    type: 'all',
+    stage: 'all',
+    status: 'result_pending',
+    category: 'All categories',
+    page: 1,
+  });
+  assert.deepEqual(pending.cards.map((c) => c.item.id).sort(), ['item-gen', 'item-sr']);
+});
+
+test('isPointsConfigSelectableItem includes single-category, multi-category, General, and uncategorized active programs', () => {
+  assert.equal(isPointsConfigSelectableItem({ id: 'i1', category_codes: ['JR'], is_active: true }), true);
+  assert.equal(isPointsConfigSelectableItem({ id: 'i2', category_codes: ['JR', 'SR'], is_active: 1 }), true);
+  assert.equal(isPointsConfigSelectableItem({ id: 'i3', category_codes: ['GEN'], is_active: true }), true);
+  assert.equal(isPointsConfigSelectableItem({ id: 'i4', category_codes: [], is_active: true }), true);
+  assert.equal(isPointsConfigSelectableItem({ id: 'i5', category_codes: '["HS","HSS"]' }), true);
+  assert.equal(isPointsConfigSelectableItem({ id: 'i6', category_codes: ['JR'], is_active: false }), false);
+  assert.equal(isPointsConfigSelectableItem({ id: '', category_codes: ['JR'], is_active: true }), false);
+});
+
+test('buildAdminTeamProgramProgressRows and computeAdminTeamProgressSummary resolve registrations with null organisation_id', () => {
+  const rows = buildAdminTeamProgramProgressRows({
+    festivalTeams: [
+      { id: 'ft-1', organisation_id: 'org-1', organisations: { name: 'Alpha Team' } },
+    ],
+    organisations: [
+      { id: 'org-1', name: 'Alpha Team', org_type: 'unit', parent_id: 'zone-1' },
+      { id: 'org-2', name: 'Beta Team', org_type: 'unit', parent_id: 'zone-1' },
+    ],
+    items: [
+      { id: 'item-1', item_code: 'A01', item_name_en: 'Poem Recitation', participation_type: 'individual', max_participants_per_team: 2, is_active: 1 },
+      { id: 'item-2', item_code: 'A02', item_name_en: 'Essay Writing', participation_type: 'individual', max_participants_per_team: 2, is_active: 1 },
+    ],
+    participants: [
+      { id: 'p-1', organisation_id: 'org-1', org_name: 'Alpha Team', is_terminated: 0 },
+      { id: 'p-2', organisation_id: 'org-1', org_name: 'Alpha Team', is_terminated: 0 },
+      { id: 'p-3', organisation_id: null, org_name: 'Beta Team', is_terminated: 0 },
+    ],
+    // Registrations intentionally omit organisation_id (admin direct assignment)
+    registrations: [
+      { id: 'r-1', item_id: 'item-1', participant_id: 'p-1', organisation_id: null, status: 'approved' },
+      { id: 'r-2', item_id: 'item-1', participant_id: 'p-2', organisation_id: null, status: 'approved' },
+      { id: 'r-3', item_id: 'item-2', participant_id: 'p-3', organisation_id: null, status: 'approved' },
+    ],
+    completions: [],
+  });
+
+  const summary = computeAdminTeamProgressSummary(rows);
+  // Alpha Team has 2/2 on item-1 (complete via max_participants_per_team); Beta Team has 1/2 on item-2 (incomplete)
+  assert.equal(summary.total, 2);
+  assert.equal(summary.completed, 1);
+  assert.equal(summary.percentage, 50);
 });

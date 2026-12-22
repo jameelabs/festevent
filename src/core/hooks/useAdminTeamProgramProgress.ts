@@ -1,24 +1,43 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '@/core/config/apiClient';
+import { buildAdminTeamProgramProgressRows, type TeamProgressRowShape } from '@/core/utils/dataVisibility';
 
-export type AdminTeamProgramProgressRow = {
-  festival_team_id: string;
-  organisation_id: string;
-  team_name: string;
-  participant_count: number | string;
-  assigned_participant_count: number | string;
-  item_id: string | null;
-  item_code: string | null;
-  item_name: string | null;
-  assigned_count: number | string;
-  is_completed: boolean;
-};
+export type AdminTeamProgramProgressRow = TeamProgressRowShape;
 
 export const adminTeamProgramProgressQueryKey = (
   festivalId: string | null | undefined,
   tenantId?: string | null,
   actorId?: string | null,
 ) => ['admin-team-program-progress', festivalId, tenantId, actorId] as const;
+
+async function loadDirectTeamProgramProgress(
+  festivalId: string,
+  tenantId?: string | null,
+): Promise<AdminTeamProgramProgressRow[]> {
+  const [teamsRes, orgsRes, itemsRes, partsRes, regsRes, compRes] = await Promise.all([
+    apiClient.from('festival_teams').select('id, organisation_id, is_active').eq('festival_id', festivalId).then((r) => r, () => ({ data: [], error: null })),
+    tenantId
+      ? apiClient.from('organisations').select('id, name, parent_id, org_type, archived_at').eq('tenant_id', tenantId).then((r) => r, () => ({ data: [], error: null }))
+      : Promise.resolve({ data: [], error: null }),
+    apiClient.from('items').select('id, item_code, item_name_en, item_name_ml, participation_type, max_participants_per_team, is_active').eq('festival_id', festivalId).then((r) => r, () => ({ data: [], error: null })),
+    apiClient.from('participants').select('id, organisation_id, org_name, is_terminated').eq('festival_id', festivalId).then((r) => r, () => ({ data: [], error: null })),
+    apiClient.from('registrations').select('id, item_id, participant_id, group_leader_participant_id, organisation_id, status').eq('festival_id', festivalId).then((r) => r, () => ({ data: [], error: null })),
+    apiClient.from('team_leader_program_completions').select('festival_team_id, item_id, is_completed').eq('festival_id', festivalId).then((r) => r, () => ({ data: [], error: null })),
+  ]);
+
+  const activeTeams = ((teamsRes.data as Record<string, unknown>[]) ?? []).filter(
+    (t) => t.is_active === undefined || t.is_active === null || t.is_active === true || Number(t.is_active) === 1,
+  );
+
+  return buildAdminTeamProgramProgressRows({
+    festivalTeams: activeTeams,
+    organisations: (orgsRes.data as Record<string, unknown>[]) ?? [],
+    items: (itemsRes.data as Record<string, unknown>[]) ?? [],
+    participants: (partsRes.data as Record<string, unknown>[]) ?? [],
+    registrations: (regsRes.data as Record<string, unknown>[]) ?? [],
+    completions: (compRes.data as Record<string, unknown>[]) ?? [],
+  });
+}
 
 export function useAdminTeamProgramProgress(
   festivalId: string | null | undefined,
@@ -30,11 +49,36 @@ export function useAdminTeamProgramProgress(
     queryKey: adminTeamProgramProgressQueryKey(festivalId, tenantId, actorId),
     enabled: enabled && !!festivalId,
     queryFn: async () => {
-      const { data, error } = await apiClient.rpc('get_admin_team_program_progress', {
-        p_festival_id: festivalId!,
-      });
-      if (error) throw new Error(error.message);
-      return (data ?? []) as AdminTeamProgramProgressRow[];
+      let rpcRows: AdminTeamProgramProgressRow[] | null = null;
+      let rpcError: Error | null = null;
+      try {
+        const { data, error } = await apiClient.rpc('get_admin_team_program_progress', {
+          p_festival_id: festivalId!,
+        });
+        if (error) rpcError = new Error(error.message);
+        else if (Array.isArray(data)) rpcRows = data as AdminTeamProgramProgressRow[];
+      } catch (err) {
+        rpcError = err instanceof Error ? err : new Error('Failed to load team progress');
+      }
+
+      const rpcHasAssigned = (rpcRows ?? []).some((row) => row.item_id && Number(row.assigned_count) > 0);
+      if (!rpcError && rpcRows && rpcHasAssigned) {
+        return rpcRows;
+      }
+
+      // Self-heal if RPC returned 0 assigned counts (e.g., registrations with NULL organisation_id
+      // on an older deployed Worker) or encountered an error.
+      try {
+        const directRows = await loadDirectTeamProgramProgress(festivalId!, tenantId);
+        const directHasAssigned = directRows.some((row) => row.item_id && Number(row.assigned_count) > 0);
+        if (directHasAssigned || !rpcRows || rpcRows.length === 0) {
+          return directRows;
+        }
+        return rpcRows;
+      } catch {
+        if (rpcRows) return rpcRows;
+        throw rpcError ?? new Error('Failed to load team progress');
+      }
     },
   });
 }

@@ -109,6 +109,233 @@ export function categoriesMatch(
 }
 
 /**
+ * Strict category filter matcher for programs/items/results.
+ * Unlike participant eligibility matching (`categoriesMatch`), General Category programs
+ * strictly match General Category only and never leak into subcategories (or vice versa).
+ */
+export function programCategoryMatchesFilter(
+  programCategory: string | null | undefined,
+  selectedCategory: string | null | undefined,
+): boolean {
+  const filterClean = normalizeRpcFilterParam(selectedCategory);
+  if (!filterClean) return true;
+  const programClean = String(programCategory ?? '').trim();
+  if (!programClean) return false;
+  if (programClean.toUpperCase() === filterClean.toUpperCase()) return true;
+  const programNorm = normalizeCategoryAlias(programClean);
+  const filterNorm = normalizeCategoryAlias(filterClean);
+  if (!programNorm || !filterNorm) return false;
+  return programNorm === filterNorm;
+}
+
+export function isPointsConfigSelectableItem(item: Record<string, unknown> | null | undefined): boolean {
+  if (!item || typeof item !== 'object') return false;
+  if (!item.id) return false;
+  return isItemActiveFlag(item.is_active);
+}
+
+export interface TeamProgressRowShape {
+  festival_team_id: string;
+  organisation_id: string;
+  team_name: string;
+  participant_count: number | string;
+  assigned_participant_count: number | string;
+  item_id: string | null;
+  item_code: string | null;
+  item_name: string | null;
+  assigned_count: number | string;
+  is_completed: boolean;
+}
+
+export function buildAdminTeamProgramProgressRows(input: {
+  festivalTeams?: Record<string, unknown>[];
+  organisations?: Record<string, unknown>[];
+  items?: Record<string, unknown>[];
+  participants?: Record<string, unknown>[];
+  registrations?: Record<string, unknown>[];
+  completions?: Record<string, unknown>[];
+}): TeamProgressRowShape[] {
+  const str = (v: unknown): string | null => {
+    if (typeof v !== 'string') return null;
+    const trimmed = v.trim();
+    return trimmed ? trimmed : null;
+  };
+
+  const mergedTeams = new Map<string, { festival_team_id: string; organisation_id: string; team_name: string }>();
+  const orgIdByNameLower = new Map<string, string>();
+
+  const registerTeam = (orgId: string, festivalTeamId: string, name: string) => {
+    if (!mergedTeams.has(orgId)) {
+      mergedTeams.set(orgId, {
+        festival_team_id: festivalTeamId || orgId,
+        organisation_id: orgId,
+        team_name: name || 'Team',
+      });
+    }
+    const lower = (name || '').trim().toLowerCase();
+    if (lower && !orgIdByNameLower.has(lower)) {
+      orgIdByNameLower.set(lower, orgId);
+    }
+  };
+
+  for (const t of input.festivalTeams ?? []) {
+    const orgId = str(t.organisation_id);
+    if (!orgId) continue;
+    const teamName = str(t.team_name) || str((t.organisations as any)?.name) || 'Team';
+    registerTeam(orgId, str(t.festival_team_id) || str(t.id) || orgId, teamName);
+  }
+
+  const activeOrgs = (input.organisations ?? []).filter((o) => o && str(o.id) && !o.archived_at);
+  const hasChildOrgs = activeOrgs.some((o) => Boolean(o.parent_id));
+  for (const o of activeOrgs) {
+    const orgId = str(o.id)!;
+    const name = str(o.name) || 'Team';
+    const lower = name.toLowerCase();
+    if (!orgIdByNameLower.has(lower)) orgIdByNameLower.set(lower, orgId);
+    const isTeamLike = !hasChildOrgs || Boolean(o.parent_id) || String(o.org_type || '').toLowerCase() === 'unit';
+    if (isTeamLike) registerTeam(orgId, orgId, name);
+  }
+
+  const partCountByOrg = new Map<string, number>();
+  const participantOrgById = new Map<string, string>();
+
+  const resolveOrgKeyForParticipant = (p: Record<string, unknown>): string | null => {
+    const directOrgId = str(p.organisation_id);
+    if (directOrgId) {
+      const orgName = str(p.org_name) || str((p.organisations as any)?.name) || 'Team';
+      registerTeam(directOrgId, directOrgId, orgName);
+      return directOrgId;
+    }
+    const orgName = str(p.org_name) || str((p.organisations as any)?.name);
+    if (orgName) {
+      const matched = orgIdByNameLower.get(orgName.toLowerCase());
+      if (matched) return matched;
+      const syntheticId = `org_name:${orgName.toLowerCase()}`;
+      registerTeam(syntheticId, syntheticId, orgName);
+      return syntheticId;
+    }
+    return null;
+  };
+
+  for (const p of input.participants ?? []) {
+    if (p.is_terminated === true || Number(p.is_terminated ?? 0) === 1) continue;
+    const pid = str(p.id);
+    const orgKey = resolveOrgKeyForParticipant(p);
+    if (!orgKey) continue;
+    partCountByOrg.set(orgKey, (partCountByOrg.get(orgKey) ?? 0) + 1);
+    if (pid) participantOrgById.set(pid, orgKey);
+  }
+
+  const assignedPartByOrg = new Map<string, Set<string>>();
+  const countByOrgItem = new Map<string, number>();
+
+  for (const r of input.registrations ?? []) {
+    const status = String(r.status ?? '').trim().toLowerCase();
+    if (status === 'rejected' || status === 'cancelled' || status === 'canceled') continue;
+    const itemId = str(r.item_id);
+    const pid = str(r.participant_id) || str(r.group_leader_participant_id);
+    const nestedParticipant = (r.participants && typeof r.participants === 'object' ? r.participants : null) as Record<string, unknown> | null;
+    let orgKey =
+      str(r.organisation_id) ||
+      (pid ? participantOrgById.get(pid) ?? null : null) ||
+      (nestedParticipant ? resolveOrgKeyForParticipant(nestedParticipant) : null);
+
+    if (!orgKey && itemId) {
+      orgKey = '__unassigned_team__';
+      registerTeam(orgKey, orgKey, 'Assigned Participants');
+    }
+    if (!orgKey) continue;
+    if (!mergedTeams.has(orgKey)) {
+      registerTeam(orgKey, orgKey, 'Team');
+    }
+    if (pid) {
+      const set = assignedPartByOrg.get(orgKey) ?? new Set<string>();
+      set.add(pid);
+      assignedPartByOrg.set(orgKey, set);
+    }
+    if (itemId) {
+      const k = `${orgKey}::${itemId}`;
+      countByOrgItem.set(k, (countByOrgItem.get(k) ?? 0) + 1);
+    }
+  }
+
+  const completedMap = new Map<string, boolean>();
+  for (const c of input.completions ?? []) {
+    if (c.is_completed === true || Number(c.is_completed ?? 0) === 1) {
+      const fTeamId = str(c.festival_team_id);
+      const itemId = str(c.item_id);
+      if (fTeamId && itemId) {
+        completedMap.set(`${fTeamId}::${itemId}`, true);
+      }
+    }
+  }
+
+  const activeItems = (input.items ?? []).filter((item) => Boolean(str(item.id)) && isItemActiveFlag(item.is_active));
+  const individualItems = activeItems.filter((item) => !isGroupItem(item));
+  const itemsToReport = individualItems.length > 0 ? individualItems : activeItems;
+
+  const teamList = Array.from(mergedTeams.values()).sort((a, b) => a.team_name.localeCompare(b.team_name));
+  const out: TeamProgressRowShape[] = [];
+
+  for (const t of teamList) {
+    const teamId = t.festival_team_id;
+    const orgId = t.organisation_id;
+    const totalParts = partCountByOrg.get(orgId) ?? 0;
+    const assignedParts = assignedPartByOrg.get(orgId)?.size ?? 0;
+    if (itemsToReport.length === 0) {
+      out.push({
+        festival_team_id: teamId,
+        organisation_id: orgId,
+        team_name: t.team_name,
+        participant_count: totalParts,
+        assigned_participant_count: assignedParts,
+        item_id: null,
+        item_code: null,
+        item_name: null,
+        assigned_count: 0,
+        is_completed: false,
+      });
+    } else {
+      for (const item of itemsToReport) {
+        const itemId = str(item.id)!;
+        const assignedCount = countByOrgItem.get(`${orgId}::${itemId}`) ?? 0;
+        const maxPerTeam = item.max_participants_per_team != null ? Number(item.max_participants_per_team) : null;
+        const reachedLimit = maxPerTeam != null && Number.isFinite(maxPerTeam) && maxPerTeam > 0 && assignedCount >= maxPerTeam;
+        const explicitlyCompleted =
+          completedMap.get(`${teamId}::${itemId}`) === true ||
+          completedMap.get(`${orgId}::${itemId}`) === true;
+
+        out.push({
+          festival_team_id: teamId,
+          organisation_id: orgId,
+          team_name: t.team_name,
+          participant_count: totalParts,
+          assigned_participant_count: assignedParts,
+          item_id: itemId,
+          item_code: str(item.item_code),
+          item_name: str(item.item_name_en) || str(item.item_name_ml) || str(item.item_code) || 'Program',
+          assigned_count: assignedCount,
+          is_completed: explicitlyCompleted || reachedLimit,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+export function computeAdminTeamProgressSummary(rows: readonly TeamProgressRowShape[]): {
+  total: number;
+  completed: number;
+  percentage: number;
+} {
+  const assignedPrograms = rows.filter((row) => row.item_id && Number(row.assigned_count) > 0);
+  const total = assignedPrograms.length;
+  const completed = assignedPrograms.reduce((count, row) => count + (row.is_completed ? 1 : 0), 0);
+  const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
+  return { total, completed, percentage };
+}
+
+/**
  * Parses category_codes reliably whether returned as string[], JSON string ('["JUN","SEN"]'),
  * or comma/semicolon-separated string ('JUN, SEN').
  */
@@ -194,6 +421,8 @@ export interface ProgramPageCardShape {
   category: string;
   kind: 'participant' | 'general_team';
   is_complete: boolean;
+  has_result?: boolean;
+  result_count?: number;
   assigned_count: number;
   over_limit_teams: number;
 }
@@ -239,6 +468,7 @@ export function buildProgramPageFromRows(input: {
   items: Record<string, unknown>[];
   registrations?: Record<string, unknown>[];
   intakeStatuses?: Record<string, unknown>[];
+  results?: Record<string, unknown>[];
   section: string;
   search: string;
   type: string;
@@ -261,6 +491,33 @@ export function buildProgramPageFromRows(input: {
     const s = String(r.status ?? '').trim().toLowerCase();
     return s !== 'rejected' && s !== 'cancelled';
   });
+
+  const regCategoryById = new Map<string, string>();
+  for (const r of activeRegs) {
+    const rid = r.id ? String(r.id) : '';
+    if (!rid) continue;
+    const pCat =
+      (r.participants as { category_code?: string } | null)?.category_code ??
+      (r.participant_category_code as string | undefined) ??
+      '';
+    if (pCat) regCategoryById.set(rid, normalizeCategoryAlias(String(pCat)));
+  }
+
+  const resultCountByItem = new Map<string, number>();
+  const resultCountByItemCat = new Map<string, number>();
+  for (const res of input.results ?? []) {
+    const itemId = res?.item_id ? String(res.item_id) : '';
+    if (!itemId) continue;
+    resultCountByItem.set(itemId, (resultCountByItem.get(itemId) ?? 0) + 1);
+    const regId = res?.registration_id ? String(res.registration_id) : '';
+    const resCat =
+      (res?.category_code ? normalizeCategoryAlias(String(res.category_code)) : '') ||
+      (regId ? regCategoryById.get(regId) ?? '' : '');
+    if (resCat) {
+      const ck = `${itemId}::${resCat}`;
+      resultCountByItemCat.set(ck, (resultCountByItemCat.get(ck) ?? 0) + 1);
+    }
+  }
 
   const completeMap = new Map<string, boolean>();
   for (const row of input.intakeStatuses ?? []) {
@@ -338,12 +595,21 @@ export function buildProgramPageFromRows(input: {
 
       const statusKey = `${normalizedItem.id}::${cat.trim().toUpperCase()}::${kind}`;
       const isComplete = completeMap.get(statusKey) ?? false;
+      const catNorm = normalizeCategoryAlias(cat);
+      const itemTotalResults = resultCountByItem.get(normalizedItem.id) ?? 0;
+      const catResults = catNorm ? (resultCountByItemCat.get(`${normalizedItem.id}::${catNorm}`) ?? 0) : 0;
+      const resultCount =
+        cardCategories.length <= 1 || isGeneralCategoryCode(cat)
+          ? itemTotalResults
+          : (catResults > 0 ? catResults : itemTotalResults);
 
       allSectionCards.push({
         item: normalizedItem,
         category: cat,
         kind,
         is_complete: isComplete,
+        has_result: resultCount > 0,
+        result_count: resultCount,
         assigned_count: assignedCount,
         over_limit_teams: overLimitTeams,
       });
@@ -370,9 +636,16 @@ export function buildProgramPageFromRows(input: {
       if (cardType !== typeFilter) return false;
     }
     if (!matchesStageFilter(card.item.item_type, stageFilter)) return false;
-    if (statusFilter === 'complete' && !card.is_complete) return false;
-    if (statusFilter === 'open' && card.is_complete) return false;
-    if (categoryFilter && !categoriesMatch(card.category, categoryFilter) && card.category.toUpperCase() !== categoryFilter.toUpperCase()) {
+    if (statusFilter === 'result_uploaded' || statusFilter === 'result uploaded' || statusFilter === 'uploaded') {
+      if (!card.has_result) return false;
+    } else if (statusFilter === 'result_pending' || statusFilter === 'result pending' || statusFilter === 'pending') {
+      if (card.has_result) return false;
+    } else if (statusFilter === 'complete' && !card.is_complete) {
+      return false;
+    } else if (statusFilter === 'open' && card.is_complete) {
+      return false;
+    }
+    if (categoryFilter && !programCategoryMatchesFilter(card.category, categoryFilter)) {
       return false;
     }
     return true;

@@ -1123,11 +1123,37 @@ rpcRoutes.post('/:fn', async (c) => {
           .bind(festivalId, effectiveTenantId)
           .all<Record<string, unknown>>();
 
-        const regsRes = await db
-          .prepare(`SELECT item_id, COUNT(*) AS cnt FROM registrations WHERE festival_id = ? AND status != 'rejected' GROUP BY item_id`)
-          .bind(festivalId)
-          .all<{ item_id: string; cnt: number }>();
-        const regCountMap = new Map((regsRes.results ?? []).map((r) => [r.item_id, Number(r.cnt)]));
+        const [regsRes, resultsRes] = await Promise.all([
+          db
+            .prepare(`SELECT item_id, COUNT(*) AS cnt FROM registrations WHERE festival_id = ? AND COALESCE(status, '') NOT IN ('rejected', 'cancelled') GROUP BY item_id`)
+            .bind(festivalId)
+            .all<{ item_id: string; cnt: number }>(),
+          db
+            .prepare(
+              `SELECT res.item_id, p.category_code AS participant_category_code
+               FROM results res
+               LEFT JOIN registrations r ON r.id = res.registration_id
+               LEFT JOIN participants p ON p.id = r.participant_id
+               WHERE res.festival_id = ?`,
+            )
+            .bind(festivalId)
+            .all<{ item_id: string; participant_category_code: string | null }>(),
+        ]);
+        const regCountMap = new Map<string, number>((regsRes.results ?? []).map((r) => [String(r.item_id), Number(r.cnt)]));
+        const resultCountByItem = new Map<string, number>();
+        const resultCountByItemCat = new Map<string, number>();
+        const itemsWithCatResults = new Set<string>();
+        for (const r of resultsRes.results ?? []) {
+          const itemId = String(r.item_id || '');
+          if (!itemId) continue;
+          resultCountByItem.set(itemId, (resultCountByItem.get(itemId) ?? 0) + 1);
+          const pCat = r.participant_category_code ? normalizeRpcCat(r.participant_category_code) : '';
+          if (pCat) {
+            itemsWithCatResults.add(itemId);
+            const ck = `${itemId}::${pCat}`;
+            resultCountByItemCat.set(ck, (resultCountByItemCat.get(ck) ?? 0) + 1);
+          }
+        }
         const intakeMap = await loadProgramIntakeMapForFestival(db, festivalId);
 
         const sectionCards: Record<string, unknown>[] = [];
@@ -1165,15 +1191,25 @@ rpcRoutes.post('/:fn', async (c) => {
 
           for (const cat of effectiveCats) {
             cats.add(cat);
-            const assignedCount = regCountMap.get(String(item.id)) ?? 0;
-            const intakeKey = `${String(item.id)}::${String(cat).toUpperCase()}::${entryKind}`;
+            const itemId = String(item.id);
+            const assignedCount = regCountMap.get(itemId) ?? 0;
+            const intakeKey = `${itemId}::${String(cat).toUpperCase()}::${entryKind}`;
             const intakeOverride = intakeMap[intakeKey];
             const isComplete = intakeOverride !== undefined ? Boolean(intakeOverride) : assignedCount > 0;
+            const itemTotalResults = resultCountByItem.get(itemId) ?? 0;
+            const catNorm = normalizeRpcCat(cat);
+            const resultCount =
+              effectiveCats.length === 1 || entryKind === 'general_team' || !itemsWithCatResults.has(itemId)
+                ? itemTotalResults
+                : (resultCountByItemCat.get(`${itemId}::${catNorm}`) ?? 0);
+            const hasResult = resultCount > 0;
             const cardObj = {
               item,
               category: cat,
               kind: entryKind,
               is_complete: isComplete,
+              has_result: hasResult,
+              result_count: resultCount,
               assigned_count: assignedCount,
               over_limit_teams: 0,
             };
@@ -1181,12 +1217,16 @@ rpcRoutes.post('/:fn', async (c) => {
             if (!matchesSection) continue;
             sectionCards.push(cardObj);
 
-            if (filterCat && cat.toUpperCase() !== filterCat.toUpperCase() && normalizeRpcCat(cat) !== filterCatNorm) continue;
+            if (filterCat && cat.toUpperCase() !== filterCat.toUpperCase() && catNorm !== filterCatNorm) continue;
             if (filterTypeLower && participationType.toLowerCase() !== filterTypeLower) continue;
             if (filterStageNorm && normStageToken(itemStage) !== filterStageNorm) continue;
-            if (filterStatusLower === 'complete' || filterStatusLower === 'completed') {
+            if (filterStatusLower === 'result_uploaded' || filterStatusLower === 'result uploaded' || filterStatusLower === 'uploaded') {
+              if (!hasResult) continue;
+            } else if (filterStatusLower === 'result_pending' || filterStatusLower === 'result pending' || filterStatusLower === 'pending') {
+              if (hasResult) continue;
+            } else if (filterStatusLower === 'complete' || filterStatusLower === 'completed') {
               if (!isComplete) continue;
-            } else if (filterStatusLower === 'open' || filterStatusLower === 'pending' || filterStatusLower === 'incomplete') {
+            } else if (filterStatusLower === 'open' || filterStatusLower === 'incomplete') {
               if (isComplete) continue;
             }
             const label = `${item.item_name_en || ''} ${item.item_name_ml || ''} ${item.item_code || ''} ${cat}`.toLowerCase();
@@ -3002,7 +3042,13 @@ rpcRoutes.post('/:fn', async (c) => {
             if (!hay.includes(searchFilter)) return false;
           }
           if (catFilter) {
-            if (!participantMatchesItemCategories(catFilter, o.category_codes.map((c) => c.toUpperCase()), festCats)) {
+            const filterCatUpper = catFilter.toUpperCase();
+            const filterCatNorm = normalizeRpcCat(catFilter);
+            const matchesSelectedCategory = o.category_codes.some((c) => {
+              const codeUpper = String(c || '').trim().toUpperCase();
+              return codeUpper === filterCatUpper || normalizeRpcCat(codeUpper) === filterCatNorm;
+            });
+            if (!matchesSelectedCategory) {
               return false;
             }
           }

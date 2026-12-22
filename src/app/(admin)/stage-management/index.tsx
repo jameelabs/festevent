@@ -26,7 +26,7 @@ import { stageManagementService } from '../../../services/stageManagementService
 import { ScheduleTopicSetupModal } from '@/components/schedule/ScheduleTopicSetupModal';
 import { scheduleTopicDrawService, type ScheduleTopicDrawState } from '@/services/scheduleTopicDrawService';
 import { useQuery } from '@tanstack/react-query';
-import { categoriesMatch, parseCategoryCodes } from '@/core/utils/dataVisibility';
+import { parseCategoryCodes, programCategoryMatchesFilter } from '@/core/utils/dataVisibility';
 
 const EMPTY_HIDDEN_VENUE_IDS: string[] = [];
 
@@ -381,7 +381,7 @@ function StageManagementDashboardContent({ venueIdOverride, optimizedRead }: { v
       let matchesCategory = true;
       if (selectedCategory !== 'All') {
         const codes = parseCategoryCodes(schedule.items?.category_codes);
-        matchesCategory = codes.some((code) => categoriesMatch(code, selectedCategory) || code.toUpperCase() === selectedCategory.toUpperCase());
+        matchesCategory = codes.some((code) => programCategoryMatchesFilter(code, selectedCategory));
       }
       
       // 3. Venue Filter

@@ -12,7 +12,7 @@ import { ui } from '@/constants/designSystem';
 import { loadAdminExportGroupMembers, loadAdminExportPeople, loadAdminExportRegistrations, loadAdminExportTeams, loadAdminParticipantCategories, loadAdminTeamExportRegistrations } from '@/services/adminParticipantListService';
 import type { ExportAssignment, ExportItem, ExportParticipant } from '@/services/participantExportService';
 import { scheduleService } from '@/services/scheduleService';
-import { categoriesMatch, parseCategoryCodes } from '@/core/utils/dataVisibility';
+import { parseCategoryCodes, programCategoryMatchesFilter } from '@/core/utils/dataVisibility';
 import { PrintStudioHeader } from '@/components/studio/PrintStudioHeader';
 
 type ReportKind = 'program_list' | 'team_items' | 'participant_slips' | 'team_results' | 'podium_winners' | 'festival_schedule' | 'venue_schedule' | 'organisation_schedule' | 'blank_schedule' | 'team_attendance' | 'chance_sheet';
@@ -20,7 +20,7 @@ type ReportGroup = 'All' | 'Participants' | 'Results & Winners' | 'Schedules & J
 
 function itemHasCategory(item: ExportItem, selectedCategory: string) {
   return parseCategoryCodes(item.category_codes).some((code) =>
-    categoriesMatch(code, selectedCategory) || code.trim().toUpperCase() === selectedCategory.trim().toUpperCase()
+    programCategoryMatchesFilter(code, selectedCategory)
   );
 }
 

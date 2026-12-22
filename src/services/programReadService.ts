@@ -9,7 +9,7 @@ import {
 } from '../core/utils/dataVisibility';
 
 export type ProgramItem = { id: string; item_code: string; item_name_en?: string; item_name_ml?: string; category_codes?: string[] | string | null; participation_type?: string; item_type?: string | null; max_participants_per_team?: number | null; gender?: string | null; is_active?: boolean; group_min_members?: number | null; group_max_members?: number | null };
-export type ProgramCard = { item: ProgramItem; category: string; kind: 'participant' | 'general_team'; is_complete: boolean; assigned_count: number; over_limit_teams: number };
+export type ProgramCard = { item: ProgramItem; category: string; kind: 'participant' | 'general_team'; is_complete: boolean; has_result?: boolean; result_count?: number; assigned_count: number; over_limit_teams: number };
 export type ProgramPage = { cards: ProgramCard[]; total: number; section_total: number; completed: number; options: { type: string[]; stage: string[]; category: string[] } };
 export type ProgramComparisonOption = { item_id: string; item_code: string; item_name: string; category: string; kind: 'individual' | 'group' };
 export type ProgramParticipantComparison = {
@@ -44,16 +44,23 @@ async function loadDirectProgramPage(input: {
     .select('item_id, category_code, entry_kind, is_complete')
     .eq('festival_id', input.festivalId);
 
+  let resultsReq = apiClient
+    .from('results')
+    .select('id, item_id, registration_id, published, result_status')
+    .eq('festival_id', input.festivalId);
+
   if (signal) {
     itemsReq = itemsReq.abortSignal(signal);
     regsReq = regsReq.abortSignal(signal);
     intakeReq = intakeReq.abortSignal(signal);
+    resultsReq = resultsReq.abortSignal(signal);
   }
 
-  const [itemsRes, regsRes, intakeRes] = await Promise.all([
+  const [itemsRes, regsRes, intakeRes, resultsRes] = await Promise.all([
     itemsReq,
     regsReq.then((r) => r, () => ({ data: [], error: null })),
     intakeReq.then((r) => r, () => ({ data: [], error: null })),
+    resultsReq.then((r) => r, () => ({ data: [], error: null })),
   ]);
 
   if (itemsRes.error) throw itemsRes.error;
@@ -66,6 +73,7 @@ async function loadDirectProgramPage(input: {
     items: (itemsRes.data as Record<string, unknown>[]) ?? [],
     registrations: fallbackRegs as Record<string, unknown>[],
     intakeStatuses: intakeRes.error ? [] : ((intakeRes.data as Record<string, unknown>[]) ?? []),
+    results: resultsRes.error ? [] : ((resultsRes.data as Record<string, unknown>[]) ?? []),
     section: input.section,
     search: input.search,
     type: input.type,
@@ -145,13 +153,36 @@ export const programReadService = {
     const rpcMissingOptions =
       (rpcPage?.options?.category?.length ?? 0) === 0 ||
       (rpcPage?.options?.stage?.length ?? 0) === 0;
+    const normalizedStatus = normalizeRpcFilterParam(input.status)?.toLowerCase() ?? null;
+    const isResultStatusFilter =
+      normalizedStatus === 'result_uploaded' ||
+      normalizedStatus === 'result_pending' ||
+      normalizedStatus === 'result uploaded' ||
+      normalizedStatus === 'result pending';
+    const rpcMissingResultFlag =
+      rpcHasCards && rpcPage!.cards.some((card) => typeof card.has_result !== 'boolean');
 
     // Self-heal when deployed Worker rejects null/'all' section, drops bulk-imported items,
-    // omits filter dropdown options, or returns an RPC error.
-    if (rpcError || !rpcPage || !rpcHasSectionItems || (!rpcHasCards && !input.search.trim()) || rpcMissingOptions) {
+    // omits filter dropdown options, omits result-upload flags, or returns an RPC error.
+    if (
+      rpcError ||
+      !rpcPage ||
+      !rpcHasSectionItems ||
+      (!rpcHasCards && !input.search.trim() && !isResultStatusFilter) ||
+      rpcMissingOptions ||
+      rpcMissingResultFlag ||
+      (isResultStatusFilter && !rpcHasCards && rpcHasSectionItems)
+    ) {
       try {
         const directPage = await loadDirectProgramPage(input, signal);
-        if (rpcError || !rpcPage || (!rpcHasCards && directPage.cards.length > 0) || (!rpcHasSectionItems && directPage.section_total > 0)) {
+        if (
+          rpcError ||
+          !rpcPage ||
+          rpcMissingResultFlag ||
+          isResultStatusFilter ||
+          (!rpcHasCards && directPage.cards.length > 0) ||
+          (!rpcHasSectionItems && directPage.section_total > 0)
+        ) {
           return directPage;
         }
         // RPC returned cards, but supplement any missing dropdown options from direct rows

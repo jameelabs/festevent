@@ -46,6 +46,7 @@ import PublicAiChatbot from '../../components/leaderboard/PublicAiChatbot';
 import { useAuthStore } from '../../core/store/authStore';
 import { Bell } from 'lucide-react-native';
 import { isLegacyGeneralCategoryCode } from '../../core/utils/generalCategory';
+import { programCategoryMatchesFilter } from '../../core/utils/dataVisibility';
 import { useTenantFeatures } from '../../core/hooks/useTenantFeatures';
 import { PublicUnavailableScreen } from '../../components/publicLanding/PublicUnavailableScreen';
 import { CategoryTrophyBoard } from '../../components/leaderboard/CategoryTrophyBoard';
@@ -445,12 +446,13 @@ export function DefaultPublicLeaderboardExperience({ page = 'landing' }: { page?
 
   const categoryMatches = useCallback((result: PublicPublishedResultRow) => {
     if (categoryFilter === 'All') return true;
-    const itemCodes = Array.isArray(result.item_category_codes) ? result.item_category_codes : [];
-    if (isLegacyGeneralCategoryCode(categoryFilter)) {
-      return isLegacyGeneralCategoryCode(result.participant_category_code)
-        || itemCodes.some(isLegacyGeneralCategoryCode);
+    const itemCodes = Array.isArray(result.item_category_codes)
+      ? result.item_category_codes.filter((c) => Boolean(String(c || '').trim()))
+      : [];
+    if (itemCodes.length > 0) {
+      return itemCodes.some((code) => programCategoryMatchesFilter(code, categoryFilter));
     }
-    return result.participant_category_code === categoryFilter || itemCodes.includes(categoryFilter);
+    return programCategoryMatchesFilter(result.participant_category_code, categoryFilter);
   }, [categoryFilter]);
 
   const categoryFilteredResults = useMemo(() => {

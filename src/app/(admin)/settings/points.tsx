@@ -3,19 +3,13 @@ import { ActivityIndicator, Alert, ScrollView, Switch, Text, TouchableOpacity, V
 import { useRouter } from 'expo-router';
 import { CheckCircle2, Circle, Eye, ListChecks, Plus, Trash2 } from 'lucide-react-native';
 import { ui } from '@/constants/designSystem';
-import {
-  isFestivalGeneralCategory,
-  isGeneralCategoryCode,
-  isGeneralCategoryEnabled,
-  isLegacyGeneralCategoryCode,
-} from '@/core/utils/generalCategory';
 import { SsfButton } from '../../../components/ui/SsfButton';
 import { SsfCard } from '../../../components/ui/SsfCard';
 import { SsfInput } from '../../../components/ui/SsfInput';
 import { SsfSheet } from '../../../components/ui/SsfSheet';
 import { useFestival } from '../../../core/hooks/useFestival';
-import { useFestivalCategories } from '../../../core/hooks/useFestivalCategories';
 import { useAuthStore } from '../../../core/store/authStore';
+import { isPointsConfigSelectableItem, parseCategoryCodes } from '../../../core/utils/dataVisibility';
 import { apiClient } from '../../../core/config/apiClient';
 import { createRequestId } from '../../../core/utils/requestId';
 import {
@@ -48,11 +42,6 @@ export default function PointsSettings() {
   const { data: festival, isLoading: isFestivalLoading } = useActiveFestival();
   const { data: record, isLoading, isFetching, error, refetch } = usePointsConfig(festival?.id);
   const { data: items = [], isLoading: itemsLoading, error: itemsError } = useItems(festival?.id);
-  const isCollegeFest = festival?.festival_template === 'college_fest';
-  const { data: enabledCategories = [], isLoading: categoriesLoading, error: categoriesError } = useFestivalCategories(
-    isCollegeFest ? festival?.id : undefined,
-    true,
-  );
   const update = useUpdatePoints();
   const deletePoints = useDeletePoints();
   const [form, setForm] = useState<FlexiblePointsConfig>(() => normalizePointsConfig());
@@ -119,19 +108,14 @@ export default function PointsSettings() {
     return () => { active = false; };
   }, [festival?.id, record?.config_version, form.version]);
   const errors = useMemo(() => validateFlexiblePointsConfig(form), [form]);
-  const generalEnabled = isGeneralCategoryEnabled(festival);
-  const enabledCategoryCodes = useMemo(() => new Set(enabledCategories
-    .filter(category => !isFestivalGeneralCategory(category) || generalEnabled)
-    .map(category => isLegacyGeneralCategoryCode(category.code) ? 'GN' : category.code.trim().toUpperCase())), [enabledCategories, generalEnabled]);
-  const isEnabledCompetition = (item: any) => {
-    if (!Array.isArray(item.category_codes) || item.category_codes.length !== 1) return false;
-    const itemCategory = String(item.category_codes[0]).trim().toUpperCase();
-    if (isCollegeFest && isGeneralCategoryCode(itemCategory, enabledCategories)) return generalEnabled;
-    return !isCollegeFest || enabledCategoryCodes.has(itemCategory);
-  };
+  const isEnabledCompetition = (item: any) => isPointsConfigSelectableItem(item);
   const selectableItems = (items as any[]).filter(isEnabledCompetition);
-  const visibleItems = selectableItems.filter(item => [item.item_code, item.item_name_en, item.item_name_ml]
-    .join(' ').toLowerCase().includes(search.trim().toLowerCase()));
+  const visibleItems = selectableItems.filter(item => [
+    item.item_code,
+    item.item_name_en,
+    item.item_name_ml,
+    ...parseCategoryCodes(item.category_codes),
+  ].join(' ').toLowerCase().includes(search.trim().toLowerCase()));
   const allGradeBoostIds = form.gradeBoostSections.flatMap(section => section.itemIds);
   const allRankBoostIds = form.rankBoostSections.flatMap(section => section.itemIds);
   const bothBoostIds = [...new Set(allGradeBoostIds.filter(id => allRankBoostIds.includes(id)))];
@@ -195,8 +179,8 @@ export default function PointsSettings() {
         : form.rankBoostSections.find(section => section.id === competitionPanel.sectionId)?.itemIds.includes(item.id))
       : visibleItems.slice().sort((left, right) =>
         (selectionOrder.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (selectionOrder.get(right.id) ?? Number.MAX_SAFE_INTEGER));
-  const competitionOptionsLoading = itemsLoading || (isCollegeFest && categoriesLoading);
-  const competitionOptionsError = itemsError || (isCollegeFest && categoriesError);
+  const competitionOptionsLoading = itemsLoading;
+  const competitionOptionsError = itemsError;
   const panelTitle = competitionPanel?.mode === 'both'
     ? 'Both Boosting Competitions'
     : competitionPanel?.mode === 'preview'
@@ -206,7 +190,7 @@ export default function PointsSettings() {
     ? 'These competitions are selected in both Grade Boost and Rank Boost.'
     : competitionPanel?.mode === 'preview'
       ? `${panelSelectedIds.length} competitions selected for ${competitionPanel.boost === 'gradeBoostItemIds' ? 'Grade Boost' : 'Rank Boost'} · Section ${(assignments(competitionPanel.boost!).findIndex(section => section.id === competitionPanel.sectionId) + 1) || ''}.`
-      : 'Choose enabled, single-category competitions that receive this boost.';
+      : 'Choose competitions that receive this boost.';
   const renderItems = (kind: 'gradeBoostItemIds' | 'rankBoostItemIds', sectionId: string) => <View className="mt-3">
     {competitionOptionsError ? <Text className="font-poppins text-xs text-core-danger-red-700 mb-2">Could not load enabled competitions or categories. Reload before editing assignments.</Text> : <>
       <View className="flex-row flex-wrap items-end gap-2">
@@ -486,22 +470,22 @@ export default function PointsSettings() {
         : <>
           {competitionPanel?.mode === 'select' && <Text className="font-poppins-bold text-xs text-ui-text mb-2">{panelSelectedIds.length} competitions selected</Text>}
           {panelItems.map((item: any) => {
-            const selected = panelSelectedIds.includes(item.id), valid = isEnabledCompetition(item);
+            const selected = panelSelectedIds.includes(item.id);
             const otherSectionIndex = competitionPanel?.mode === 'select' && competitionPanel.boost
               ? assignedInOtherSection(item.id, competitionPanel.boost, competitionPanel.sectionId!) : -1;
-            const unavailableCategory = isCollegeFest && !enabledCategoryCodes.has(String(item.category_codes?.[0] ?? '').trim().toUpperCase());
+            const categoryLabel = parseCategoryCodes(item.category_codes).join(' / ') || 'Uncategorized';
             const row = <>
               {selected || competitionPanel?.mode !== 'select'
                 ? <CheckCircle2 size={18} color={ui.colors.primaryText} />
                 : <Circle size={18} color={ui.colors.textMuted} />}
               <View className="flex-1">
                 <Text className="font-poppins text-sm text-ui-text">{item.item_name_en || item.item_name_ml}</Text>
-                <Text className="font-poppins text-xs text-ui-text-muted">{item.item_code} · {(item.category_codes ?? []).join(' / ')}{!valid ? ` · ${unavailableCategory ? 'category disabled' : 'category review required'}` : ''}{otherSectionIndex >= 0 ? ` · Already in Section ${otherSectionIndex + 1}` : ''}</Text>
+                <Text className="font-poppins text-xs text-ui-text-muted">{item.item_code} · {categoryLabel}{otherSectionIndex >= 0 ? ` · Already in Section ${otherSectionIndex + 1}` : ''}</Text>
               </View>
             </>;
             return competitionPanel?.mode === 'select'
-              ? <TouchableOpacity key={item.id} disabled={(!valid && !selected) || otherSectionIndex >= 0} onPress={() => toggleSectionItem(item.id, competitionPanel.boost!, competitionPanel.sectionId!)}
-                accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: (!valid && !selected) || otherSectionIndex >= 0 }}
+              ? <TouchableOpacity key={item.id} disabled={otherSectionIndex >= 0} onPress={() => toggleSectionItem(item.id, competitionPanel.boost!, competitionPanel.sectionId!)}
+                accessibilityRole="checkbox" accessibilityState={{ checked: selected, disabled: otherSectionIndex >= 0 }}
                 className="flex-row items-center gap-3 py-3 border-b border-ui-border">{row}</TouchableOpacity>
               : <View key={item.id} className="flex-row items-center gap-3 py-3 border-b border-ui-border">{row}</View>;
           })}

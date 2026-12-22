@@ -59,6 +59,19 @@ export function isEnrichedResultPublic(row: Record<string, unknown>): boolean {
   return row.published === true && row.public_visible === true && (!status || status === 'published');
 }
 
+function normalizeLeaderboardCategoryAlias(raw: string): string {
+  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '');
+  if (!cleaned) return '';
+  if (cleaned === 'GEN' || cleaned === 'GN' || cleaned === 'GENERAL' || cleaned === 'GENERALSINGLE' || cleaned === 'GENERALGROUP') {
+    return 'GEN';
+  }
+  if (cleaned === 'JR' || cleaned === 'JUN' || cleaned === 'JUNIOR' || cleaned === 'JNR') return 'JUNIOR';
+  if (cleaned === 'SR' || cleaned === 'SEN' || cleaned === 'SENIOR' || cleaned === 'SNR') return 'SENIOR';
+  if (cleaned === 'SUB' || cleaned === 'SBJ' || cleaned === 'SUBJR' || cleaned === 'SUBJUN' || cleaned === 'SUBJUNIOR') return 'SUB_JUNIOR';
+  if (cleaned === 'KID' || cleaned === 'KIDS') return 'KIDS';
+  return cleaned;
+}
+
 const GENERAL_CATEGORY_CODES = new Set(['GN', 'GEN', 'GENERAL', 'ALL']);
 
 function isGeneralCategoryCode(code: string | null | undefined, isGeneralFlag?: unknown): boolean {
@@ -580,11 +593,17 @@ export async function handleAdminItemResultsFiltered(
     if (typeFilter === 'individual' && row.is_group === true) return false;
 
     if (category && categoryUpper !== 'ALL') {
+      const targetNorm = normalizeLeaderboardCategoryAlias(categoryUpper);
       const partCat = String(row.participant_category_code ?? '').trim().toUpperCase();
       const itemCats = Array.isArray(row.item_category_codes)
-        ? row.item_category_codes.map((c) => String(c).trim().toUpperCase())
+        ? row.item_category_codes.map((c) => String(c).trim().toUpperCase()).filter(Boolean)
         : [];
-      if (partCat !== categoryUpper && !itemCats.includes(categoryUpper)) {
+      const matchesCode = (code: string) =>
+        code === categoryUpper || normalizeLeaderboardCategoryAlias(code) === targetNorm;
+      const matchesCategory = itemCats.length > 0
+        ? itemCats.some(matchesCode)
+        : (partCat !== '' && matchesCode(partCat));
+      if (!matchesCategory) {
         return false;
       }
     }
