@@ -154,24 +154,29 @@ export const programReadService = {
       (rpcPage?.options?.category?.length ?? 0) === 0 ||
       (rpcPage?.options?.stage?.length ?? 0) === 0;
     const normalizedStatus = normalizeRpcFilterParam(input.status)?.toLowerCase() ?? null;
-    const isResultStatusFilter =
+    const isExtendedStatusFilter =
       normalizedStatus === 'result_uploaded' ||
       normalizedStatus === 'result_pending' ||
       normalizedStatus === 'result uploaded' ||
-      normalizedStatus === 'result pending';
+      normalizedStatus === 'result pending' ||
+      normalizedStatus === 'participants_assigned' ||
+      normalizedStatus === 'no_participants_assigned' ||
+      normalizedStatus === 'registration_open' ||
+      normalizedStatus === 'registration_closed';
     const rpcMissingResultFlag =
       rpcHasCards && rpcPage!.cards.some((card) => typeof card.has_result !== 'boolean');
 
     // Self-heal when deployed Worker rejects null/'all' section, drops bulk-imported items,
-    // omits filter dropdown options, omits result-upload flags, or returns an RPC error.
+    // omits filter dropdown options, omits result-upload flags, uses an older status filter
+    // contract, or returns an RPC error.
     if (
       rpcError ||
       !rpcPage ||
       !rpcHasSectionItems ||
-      (!rpcHasCards && !input.search.trim() && !isResultStatusFilter) ||
+      (!rpcHasCards && !input.search.trim() && !isExtendedStatusFilter) ||
       rpcMissingOptions ||
       rpcMissingResultFlag ||
-      (isResultStatusFilter && !rpcHasCards && rpcHasSectionItems)
+      isExtendedStatusFilter
     ) {
       try {
         const directPage = await loadDirectProgramPage(input, signal);
@@ -179,7 +184,7 @@ export const programReadService = {
           rpcError ||
           !rpcPage ||
           rpcMissingResultFlag ||
-          isResultStatusFilter ||
+          isExtendedStatusFilter ||
           (!rpcHasCards && directPage.cards.length > 0) ||
           (!rpcHasSectionItems && directPage.section_total > 0)
         ) {

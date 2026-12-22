@@ -62,9 +62,15 @@ export function isEnrichedResultPublic(row: Record<string, unknown>): boolean {
 function normalizeLeaderboardCategoryAlias(raw: string): string {
   const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '');
   if (!cleaned) return '';
+  if (cleaned === 'GENA' || cleaned === 'GENERALA' || cleaned === 'GENERALCATEGORYA') return 'GEN_A';
+  if (cleaned === 'GENB' || cleaned === 'GENERALB' || cleaned === 'GENERALCATEGORYB') return 'GEN_B';
   if (cleaned === 'GEN' || cleaned === 'GN' || cleaned === 'GENERAL' || cleaned === 'GENERALSINGLE' || cleaned === 'GENERALGROUP') {
     return 'GEN';
   }
+  if (cleaned === 'LP' || cleaned === 'LOWERPRIMARY') return 'LP';
+  if (cleaned === 'UP' || cleaned === 'UPPERPRIMARY') return 'UP';
+  if (cleaned === 'HS' || cleaned === 'HIGHSCHOOL') return 'HS';
+  if (cleaned === 'HSS' || cleaned === 'HIGHERSECONDARY') return 'HSS';
   if (cleaned === 'JR' || cleaned === 'JUN' || cleaned === 'JUNIOR' || cleaned === 'JNR') return 'JUNIOR';
   if (cleaned === 'SR' || cleaned === 'SEN' || cleaned === 'SENIOR' || cleaned === 'SNR') return 'SENIOR';
   if (cleaned === 'SUB' || cleaned === 'SBJ' || cleaned === 'SUBJR' || cleaned === 'SUBJUN' || cleaned === 'SUBJUNIOR') return 'SUB_JUNIOR';
@@ -746,6 +752,10 @@ export async function computeCategoryTrophyStandings(
       const meta = catMetaByCode.get(code);
       return !(meta ? meta.isGeneral : isGeneralCategoryCode(code));
     });
+    // General-only items (GEN, GEN_A, GEN_B, or any is_general=1 category) must not bleed into subcategory trophies
+    if (itemCats.length > 0 && nonGeneralItemCats.length === 0) {
+      continue;
+    }
     const partCat = String(row.participant_category_code || '').trim().toUpperCase();
     const partMeta = partCat ? catMetaByCode.get(partCat) : undefined;
     const partIsNonGeneral = Boolean(partCat) && !(partMeta ? partMeta.isGeneral : isGeneralCategoryCode(partCat));

@@ -41,7 +41,7 @@ export default function PointsSettings() {
   const { useActiveFestival, usePointsConfig, useUpdatePoints, useDeletePoints, useItems } = useFestival();
   const { data: festival, isLoading: isFestivalLoading } = useActiveFestival();
   const { data: record, isLoading, isFetching, error, refetch } = usePointsConfig(festival?.id);
-  const { data: items = [], isLoading: itemsLoading, error: itemsError } = useItems(festival?.id);
+  const { data: items = [], isLoading: itemsLoading, error: itemsError, refetch: refetchItems } = useItems(festival?.id);
   const update = useUpdatePoints();
   const deletePoints = useDeletePoints();
   const [form, setForm] = useState<FlexiblePointsConfig>(() => normalizePointsConfig());
@@ -151,9 +151,14 @@ export default function PointsSettings() {
   };
   const assignments = (kind: 'gradeBoostItemIds' | 'rankBoostItemIds') => kind === 'gradeBoostItemIds' ? form.gradeBoostSections : form.rankBoostSections;
   const openCompetitionSelector = (kind: 'gradeBoostItemIds' | 'rankBoostItemIds', sectionId: string) => {
+    void refetchItems();
     const selectedIds = assignments(kind).find(section => section.id === sectionId)?.itemIds ?? [];
-    const orderedItems = selectableItems.slice().sort((left, right) =>
-      Number(selectedIds.includes(right.id)) - Number(selectedIds.includes(left.id)));
+    const orderedItems = selectableItems.slice().sort((left, right) => {
+      const selectedDiff = Number(selectedIds.includes(right.id)) - Number(selectedIds.includes(left.id));
+      if (selectedDiff !== 0) return selectedDiff;
+      return String(left.item_code ?? '').localeCompare(String(right.item_code ?? ''), undefined, { numeric: true })
+        || String(left.item_name_en ?? left.item_name_ml ?? '').localeCompare(String(right.item_name_en ?? right.item_name_ml ?? ''));
+    });
     setSearch('');
     setSelectionPanelOrderIds(orderedItems.map(item => item.id));
     setCompetitionPanel({ mode: 'select', boost: kind, sectionId });
@@ -468,7 +473,11 @@ export default function PointsSettings() {
       {competitionOptionsLoading ? <ActivityIndicator className="py-5" /> : competitionOptionsError
         ? <Text className="font-poppins text-sm text-core-danger-red-700">Could not load enabled competitions or categories. Close and reload before editing assignments.</Text>
         : <>
-          {competitionPanel?.mode === 'select' && <Text className="font-poppins-bold text-xs text-ui-text mb-2">{panelSelectedIds.length} competitions selected</Text>}
+          {competitionPanel?.mode === 'select' && (
+            <Text className="font-poppins-bold text-xs text-ui-text mb-2">
+              {panelSelectedIds.length} selected · {visibleItems.length} of {selectableItems.length} programs
+            </Text>
+          )}
           {panelItems.map((item: any) => {
             const selected = panelSelectedIds.includes(item.id);
             const otherSectionIndex = competitionPanel?.mode === 'select' && competitionPanel.boost
@@ -479,7 +488,7 @@ export default function PointsSettings() {
                 ? <CheckCircle2 size={18} color={ui.colors.primaryText} />
                 : <Circle size={18} color={ui.colors.textMuted} />}
               <View className="flex-1">
-                <Text className="font-poppins text-sm text-ui-text">{item.item_name_en || item.item_name_ml}</Text>
+                <Text className="font-poppins text-sm text-ui-text">{item.item_name_en || item.item_name_ml || item.item_code}</Text>
                 <Text className="font-poppins text-xs text-ui-text-muted">{item.item_code} · {categoryLabel}{otherSectionIndex >= 0 ? ` · Already in Section ${otherSectionIndex + 1}` : ''}</Text>
               </View>
             </>;

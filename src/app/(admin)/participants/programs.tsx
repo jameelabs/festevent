@@ -30,7 +30,7 @@ import { invalidateCodeLetters } from '../../../core/utils/invalidateCodeLetters
 import { matchesCompetitionCategory } from '../../../core/utils/groupParticipation';
 import { programReadService, programCacheOptions, programDetailCacheOptions, type ProgramItem, type ProgramCard } from '../../../services/programReadService';
 import { isLegacyGeneralCategoryCode } from '../../../core/utils/generalCategory';
-import { categoriesMatch, computeAdminTeamProgressSummary, gendersMatch } from '../../../core/utils/dataVisibility';
+import { computeAdminTeamProgressSummary, gendersMatch } from '../../../core/utils/dataVisibility';
 import { invalidateFestivalCaches } from '../../../core/utils/invalidateFestivalCaches';
 import { teamSubstitutionService } from '../../../services/teamSubstitutionService';
 import { exportSubstitutionRequestsPdf } from '../../../services/teamSubstitutionPdfService';
@@ -58,6 +58,10 @@ const PROGRAM_STATUS_FILTER_OPTIONS = [
   { label: 'All statuses', value: 'all' },
   { label: 'Result Uploaded', value: 'result_uploaded' },
   { label: 'Result Pending', value: 'result_pending' },
+  { label: 'Participants Assigned', value: 'participants_assigned' },
+  { label: 'No Participants Assigned', value: 'no_participants_assigned' },
+  { label: 'Registration Open', value: 'registration_open' },
+  { label: 'Registration Closed', value: 'registration_closed' },
 ];
 
 export default function ProgramsScreen() {
@@ -203,7 +207,10 @@ export default function ProgramsScreen() {
     queryClient.invalidateQueries({ queryKey: ['program-detail', visibilityTenantId, festival?.id] }),
   ]), undefined, true, false);
   const refreshPrograms = async () => {
-    await pageQuery.refetch();
+    await Promise.all([
+      pageQuery.refetch(),
+      teamProgressQuery.refetch(),
+    ]);
     if (detailItemId && shouldLoadProgramDetail) await detailQuery.refetch();
     if (entryItemId) await entries.refetch();
   };
@@ -278,8 +285,7 @@ export default function ProgramsScreen() {
     const targetCat = activeCard?.category || '';
     if (!targetCat) return allFestivalEligibleParticipants;
     return allFestivalEligibleParticipants.filter(person =>
-      matchesCompetitionCategory(String(person.category_code || ''), targetCat, person.is_post_hs_religious === true, festivalCategories) ||
-      categoriesMatch(String(person.category_code || ''), targetCat)
+      matchesCompetitionCategory(String(person.category_code || ''), targetCat, person.is_post_hs_religious === true, festivalCategories)
     );
   }, [allFestivalEligibleParticipants, showAllCategoriesInModal, activeCard?.kind, activeCard?.category, festivalCategories]);
   const currentRegistrations = entries.data ?? [];
@@ -304,10 +310,7 @@ export default function ProgramsScreen() {
     if (!assignedPerson?.category_code) return true;
     const itemCodes = Array.isArray(activeCard.item.category_codes) ? activeCard.item.category_codes : [];
     if (itemCodes.length <= 1) return true;
-    return (
-      matchesCompetitionCategory(String(assignedPerson.category_code || ''), activeCard.category, false, festivalCategories) ||
-      categoriesMatch(String(assignedPerson.category_code || ''), activeCard.category)
-    );
+    return matchesCompetitionCategory(String(assignedPerson.category_code || ''), activeCard.category, false, festivalCategories);
   }), [festivalRegistrations, activeCard, participantById, festivalCategories]);
   const activeItemAssignmentsByTeam = activeCard?.kind === 'participant'
     ? itemAssignmentsByTeam.get(activeCard.item.id) ?? new Map<string, number>()
@@ -404,7 +407,11 @@ export default function ProgramsScreen() {
         let added = 0;
         for (const person of eligibleParticipants.filter(candidate => selectedIds.includes(candidate.id))) {
           attemptedWrite = true;
-          const result = await registerParticipant({ participant: person, item: activeCard.item, festivalConfig: festival });
+          const result = await registerParticipant({
+            participant: person,
+            item: activeCard.item,
+            festivalConfig: { ...festival, festival_categories: festivalCategories },
+          });
           if (result.errors?.length) failures.push(`${person.name}: ${result.errors.map(entry => entry.message).join(', ')}`);
           else added += 1;
         }
@@ -418,9 +425,7 @@ export default function ProgramsScreen() {
       if (attemptedWrite) {
         await Promise.allSettled([
           invalidateProgramReads(),
-          ...(activeCard.kind === 'participant'
-            ? [queryClient.invalidateQueries({ queryKey: adminTeamProgramProgressQueryKey(festival.id) })]
-            : []),
+          queryClient.invalidateQueries({ queryKey: adminTeamProgramProgressQueryKey(festival.id) }),
           queryClient.invalidateQueries({ queryKey: ['program-intake-statuses', festival.id] }),
         ]);
       }
@@ -675,8 +680,8 @@ export default function ProgramsScreen() {
                   accessibilityLabel={`Filter by ${key}`}
                   compact
                   active={value !== defaultOption.value}
-                  minMenuWidth={isPhone ? 160 : 190}
-                  maxMenuHeight={260}
+                  minMenuWidth={key === 'status' ? (isPhone ? 210 : 230) : (isPhone ? 160 : 190)}
+                  maxMenuHeight={320}
                   autoFocusSearch={false}
                   keepInViewport
                   style={controlStyle}
@@ -838,6 +843,11 @@ export default function ProgramsScreen() {
                 <Text className={`font-poppins-bold text-[9.5px] ${isZeroBlocked ? 'text-core-danger-red-700' : 'text-[#6E6E73]'}`}>
                   {limitSummary}
                 </Text>
+              </View>
+            )}
+            {card.is_complete && !statuses.error && (
+              <View className="rounded-full bg-[#EFEFF4] px-2.5 py-0.5">
+                <Text className="font-poppins-bold text-[9.5px] text-[#6E6E73]">Reg. Closed</Text>
               </View>
             )}
           </View>

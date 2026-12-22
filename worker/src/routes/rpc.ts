@@ -100,6 +100,10 @@ function parseJsonArray<T = unknown>(raw: unknown): T[] {
 }
 
 const RPC_CAT_ALIASES: Record<string, string> = {
+  LOWER_PRIMARY: 'LP',
+  UPPER_PRIMARY: 'UP',
+  HIGH_SCHOOL: 'HS',
+  HIGHER_SECONDARY: 'HSS',
   JUNIOR: 'JR',
   JNR: 'JR',
   JUN: 'JR',
@@ -109,13 +113,22 @@ const RPC_CAT_ALIASES: Record<string, string> = {
   SUB_JUNIOR: 'SBJ',
   SUBJUNIOR: 'SBJ',
   SUB: 'SBJ',
+  KID: 'KIDS',
   CAMPUS: 'CA',
   GENERAL: 'GN',
   GEN: 'GN',
+  GENERAL_A: 'GEN_A',
+  GENERAL_CATEGORY_A: 'GEN_A',
+  GENA: 'GEN_A',
+  GEN_A: 'GEN_A',
+  GENERAL_B: 'GEN_B',
+  GENERAL_CATEGORY_B: 'GEN_B',
+  GENB: 'GEN_B',
+  GEN_B: 'GEN_B',
 };
 
 function normalizeRpcCat(value: unknown): string {
-  const upper = String(value ?? '').trim().toUpperCase();
+  const upper = String(value ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_');
   return RPC_CAT_ALIASES[upper] || upper;
 }
 
@@ -1195,7 +1208,7 @@ rpcRoutes.post('/:fn', async (c) => {
             const assignedCount = regCountMap.get(itemId) ?? 0;
             const intakeKey = `${itemId}::${String(cat).toUpperCase()}::${entryKind}`;
             const intakeOverride = intakeMap[intakeKey];
-            const isComplete = intakeOverride !== undefined ? Boolean(intakeOverride) : assignedCount > 0;
+            const isComplete = intakeOverride !== undefined ? Boolean(intakeOverride) : false;
             const itemTotalResults = resultCountByItem.get(itemId) ?? 0;
             const catNorm = normalizeRpcCat(cat);
             const resultCount =
@@ -1224,9 +1237,23 @@ rpcRoutes.post('/:fn', async (c) => {
               if (!hasResult) continue;
             } else if (filterStatusLower === 'result_pending' || filterStatusLower === 'result pending' || filterStatusLower === 'pending') {
               if (hasResult) continue;
-            } else if (filterStatusLower === 'complete' || filterStatusLower === 'completed') {
+            } else if (filterStatusLower === 'participants_assigned' || filterStatusLower === 'participants assigned' || filterStatusLower === 'assigned') {
+              if (assignedCount <= 0) continue;
+            } else if (filterStatusLower === 'no_participants_assigned' || filterStatusLower === 'no participants assigned' || filterStatusLower === 'unassigned') {
+              if (assignedCount > 0) continue;
+            } else if (
+              filterStatusLower === 'registration_closed' ||
+              filterStatusLower === 'registration closed' ||
+              filterStatusLower === 'complete' ||
+              filterStatusLower === 'completed'
+            ) {
               if (!isComplete) continue;
-            } else if (filterStatusLower === 'open' || filterStatusLower === 'incomplete') {
+            } else if (
+              filterStatusLower === 'registration_open' ||
+              filterStatusLower === 'registration open' ||
+              filterStatusLower === 'open' ||
+              filterStatusLower === 'incomplete'
+            ) {
               if (isComplete) continue;
             }
             const label = `${item.item_name_en || ''} ${item.item_name_ml || ''} ${item.item_code || ''} ${cat}`.toLowerCase();
@@ -1423,10 +1450,6 @@ rpcRoutes.post('/:fn', async (c) => {
           where.push('SUBSTR(s.start_time, 1, 10) = ?');
           bindings.push(dateFilter);
         }
-        if (categoryFilter) {
-          where.push('UPPER(COALESCE(i.category_codes, \'\')) LIKE UPPER(?)');
-          bindings.push(`%${categoryFilter}%`);
-        }
         if (search) {
           where.push('(LOWER(COALESCE(i.item_name_en, \'\')) LIKE LOWER(?) OR LOWER(COALESCE(i.item_name_ml, \'\')) LIKE LOWER(?) OR LOWER(COALESCE(i.item_code, \'\')) LIKE LOWER(?) OR LOWER(COALESCE(v.name, \'\')) LIKE LOWER(?))');
           const pat = `%${search}%`;
@@ -1434,30 +1457,65 @@ rpcRoutes.post('/:fn', async (c) => {
         }
 
         const whereSql = `WHERE ${where.join(' AND ')}`;
-        const [totalResult, festTotalResult, rowsRes] = await db.batch<Record<string, unknown>>([
-          db.prepare(`SELECT COUNT(*) AS cnt FROM schedules s LEFT JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id ${whereSql}`).bind(...bindings),
-          db.prepare(`SELECT COUNT(*) AS cnt FROM schedules WHERE festival_id = ? AND (tenant_id = ? OR tenant_id IS NULL)`).bind(festivalId, effectiveTenantId),
-          db
-            .prepare(
-              `SELECT s.*, v.name AS venue_name, i.item_code, i.item_name_en, i.item_name_ml, i.category_codes
-               FROM schedules s
-               LEFT JOIN items i ON i.id = s.item_id
-               LEFT JOIN venues v ON v.id = s.venue_id
-               ${whereSql}
-               ORDER BY s.start_time ASC
-               LIMIT ? OFFSET ?`,
-            )
-            .bind(...bindings, pageSize, (page - 1) * pageSize),
-        ]);
-        const totalRow = totalResult.results[0] as { cnt: number } | undefined;
-        const festTotalRow = festTotalResult.results[0] as { cnt: number } | undefined;
+        if (categoryFilter) {
+          const filterCatUpper = categoryFilter.trim().toUpperCase();
+          const filterCatNorm = normalizeRpcCat(categoryFilter);
+          const [festTotalResult, allRowsRes] = await db.batch<Record<string, unknown>>([
+            db.prepare(`SELECT COUNT(*) AS cnt FROM schedules WHERE festival_id = ? AND (tenant_id = ? OR tenant_id IS NULL)`).bind(festivalId, effectiveTenantId),
+            db
+              .prepare(
+                `SELECT s.*, v.name AS venue_name, i.item_code, i.item_name_en, i.item_name_ml, i.category_codes
+                 FROM schedules s
+                 LEFT JOIN items i ON i.id = s.item_id
+                 LEFT JOIN venues v ON v.id = s.venue_id
+                 ${whereSql}
+                 ORDER BY s.start_time ASC`,
+              )
+              .bind(...bindings),
+          ]);
+          const matchedRows = (allRowsRes.results ?? [])
+            .map(hydrateRow)
+            .filter((row) => {
+              const codes = parseJsonArray<string>(row.category_codes)
+                .map((c) => String(c || '').trim().toUpperCase())
+                .filter(Boolean);
+              const effectiveCodes = codes.length > 0 ? codes : ['GEN'];
+              return effectiveCodes.some((code) => code === filterCatUpper || normalizeRpcCat(code) === filterCatNorm);
+            });
+          const festTotalRow = festTotalResult.results[0] as { cnt: number } | undefined;
+          const start = (page - 1) * pageSize;
+          data = {
+            rows: matchedRows.slice(start, start + pageSize),
+            total_count: matchedRows.length,
+            festival_total_count: Number(festTotalRow?.cnt ?? 0),
+            as_of: now,
+          };
+        } else {
+          const [totalResult, festTotalResult, rowsRes] = await db.batch<Record<string, unknown>>([
+            db.prepare(`SELECT COUNT(*) AS cnt FROM schedules s LEFT JOIN items i ON i.id = s.item_id LEFT JOIN venues v ON v.id = s.venue_id ${whereSql}`).bind(...bindings),
+            db.prepare(`SELECT COUNT(*) AS cnt FROM schedules WHERE festival_id = ? AND (tenant_id = ? OR tenant_id IS NULL)`).bind(festivalId, effectiveTenantId),
+            db
+              .prepare(
+                `SELECT s.*, v.name AS venue_name, i.item_code, i.item_name_en, i.item_name_ml, i.category_codes
+                 FROM schedules s
+                 LEFT JOIN items i ON i.id = s.item_id
+                 LEFT JOIN venues v ON v.id = s.venue_id
+                 ${whereSql}
+                 ORDER BY s.start_time ASC
+                 LIMIT ? OFFSET ?`,
+              )
+              .bind(...bindings, pageSize, (page - 1) * pageSize),
+          ]);
+          const totalRow = totalResult.results[0] as { cnt: number } | undefined;
+          const festTotalRow = festTotalResult.results[0] as { cnt: number } | undefined;
 
-        data = {
-          rows: (rowsRes.results ?? []).map(hydrateRow),
-          total_count: Number(totalRow?.cnt ?? 0),
-          festival_total_count: Number(festTotalRow?.cnt ?? 0),
-          as_of: now,
-        };
+          data = {
+            rows: (rowsRes.results ?? []).map(hydrateRow),
+            total_count: Number(totalRow?.cnt ?? 0),
+            festival_total_count: Number(festTotalRow?.cnt ?? 0),
+            as_of: now,
+          };
+        }
         break;
       }
 
@@ -3313,40 +3371,72 @@ rpcRoutes.post('/:fn', async (c) => {
           data = [];
           break;
         }
-        const fest = await db
-          .prepare(`SELECT custom_name FROM festival_calendar WHERE id = ? LIMIT 1`)
-          .bind(ctx.festival_id)
-          .first<{ custom_name?: string }>();
-        const res = await db
-          .prepare(
-            `SELECT p.id, p.name, p.category_code, p.gender, p.chest_number, p.status, p.profile_slug,
-                    (SELECT COUNT(DISTINCT r.id)
-                     FROM registrations r
-                     JOIN items i ON i.id = r.item_id
-                     WHERE r.festival_id = p.festival_id
-                       AND r.participant_id = p.id
-                       AND i.participation_type != 'group'
-                       AND r.status != 'rejected') AS assigned_item_count
-             FROM participants p
-             WHERE p.organisation_id = ? AND p.festival_id = ? AND p.is_terminated = 0
-             ORDER BY COALESCE(p.chest_number, 'ZZZ') ASC, p.name ASC`,
-          )
-          .bind(ctx.organisation_id, ctx.festival_id)
-          .all<Record<string, unknown>>();
-        data = (res.results ?? []).map((row) => ({
-          id: row.id,
-          name: row.name,
-          category_code: row.category_code || 'GEN',
-          gender: row.gender || null,
-          chest_number: row.chest_number || null,
-          status: row.status || 'active',
-          festival_id: ctx.festival_id,
-          organisation_id: ctx.organisation_id,
-          profile_slug: row.profile_slug || null,
-          assigned_item_count: Number(row.assigned_item_count || 0),
-          max_items_per_participant: 3,
-          festival_name: fest?.custom_name || null,
-        }));
+        const [fest, festivalCategories, res, regRowsRes] = await Promise.all([
+          db
+            .prepare(`SELECT custom_name FROM festival_calendar WHERE id = ? LIMIT 1`)
+            .bind(ctx.festival_id)
+            .first<{ custom_name?: string }>(),
+          loadFestivalCategoriesForRpc(db, ctx.festival_id),
+          db
+            .prepare(
+              `SELECT p.id, p.name, p.category_code, p.gender, p.chest_number, p.status, p.profile_slug
+               FROM participants p
+               WHERE p.organisation_id = ? AND p.festival_id = ? AND p.is_terminated = 0
+               ORDER BY COALESCE(p.chest_number, 'ZZZ') ASC, p.name ASC`,
+            )
+            .bind(ctx.organisation_id, ctx.festival_id)
+            .all<Record<string, unknown>>(),
+          db
+            .prepare(
+              `SELECT r.id, r.participant_id, i.category_codes
+               FROM registrations r
+               JOIN items i ON i.id = r.item_id
+               WHERE r.festival_id = ?
+                 AND r.participant_id IS NOT NULL
+                 AND COALESCE(i.participation_type, 'individual') != 'group'
+                 AND COALESCE(r.status, '') != 'rejected'`,
+            )
+            .bind(ctx.festival_id)
+            .all<{ id: string; participant_id: string; category_codes: unknown }>(),
+        ]);
+        const generalCatCodes = new Set<string>(
+          festivalCategories
+            .filter((fc) => fc.is_general === 1 || isRpcGeneralCode(fc.code))
+            .map((fc) => normalizeRpcCat(fc.code)),
+        );
+        const assignedNonGeneralByParticipant = new Map<string, Set<string>>();
+        for (const reg of regRowsRes.results ?? []) {
+          const pid = String(reg.participant_id || '');
+          const regId = String(reg.id || '');
+          if (!pid || !regId) continue;
+          const itemCats = parseJsonArray<string>(reg.category_codes)
+            .map((c) => String(c || '').trim().toUpperCase())
+            .filter(Boolean);
+          const isGeneralItem =
+            itemCats.length > 0 &&
+            itemCats.every((code) => isRpcGeneralCode(code) || generalCatCodes.has(normalizeRpcCat(code)));
+          if (isGeneralItem) continue;
+          const set = assignedNonGeneralByParticipant.get(pid) ?? new Set<string>();
+          set.add(regId);
+          assignedNonGeneralByParticipant.set(pid, set);
+        }
+        data = (res.results ?? []).map((row) => {
+          const pid = String(row.id || '');
+          return {
+            id: row.id,
+            name: row.name,
+            category_code: row.category_code || 'GEN',
+            gender: row.gender || null,
+            chest_number: row.chest_number || null,
+            status: row.status || 'active',
+            festival_id: ctx.festival_id,
+            organisation_id: ctx.organisation_id,
+            profile_slug: row.profile_slug || null,
+            assigned_item_count: assignedNonGeneralByParticipant.get(pid)?.size ?? 0,
+            max_items_per_participant: 3,
+            festival_name: fest?.custom_name || null,
+          };
+        });
         break;
       }
 

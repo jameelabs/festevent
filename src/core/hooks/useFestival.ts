@@ -169,12 +169,13 @@ export const useFestival = () => {
   // 6. Fetch Items from DB
   const useItems = (festivalId: string | undefined) => {
     return useQuery({
-      queryKey: ['items', festivalId, tenant_id],
+      queryKey: ['items', festivalId, tenant_id ?? 'any'],
       queryFn: async () => {
         if (!festivalId) return [];
         return festivalSettingsService.getItems<any>(festivalId);
       },
-      enabled: !!festivalId && !!tenant_id,
+      enabled: !!festivalId,
+      refetchOnMount: true,
     });
   };
 

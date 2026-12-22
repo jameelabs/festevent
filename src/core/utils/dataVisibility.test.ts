@@ -19,6 +19,7 @@ import {
   buildAdminTeamProgramProgressRows,
   computeAdminTeamProgressSummary,
 } from './dataVisibility';
+import { matchesCompetitionCategory } from './groupParticipation';
 
 test('normalizeRpcFilterParam strips sentinel UI labels and empty strings', () => {
   assert.equal(normalizeRpcFilterParam(null), null);
@@ -507,4 +508,182 @@ test('buildAdminTeamProgramProgressRows and computeAdminTeamProgressSummary reso
   assert.equal(summary.total, 2);
   assert.equal(summary.completed, 1);
   assert.equal(summary.percentage, 50);
+});
+
+test('General Category A and B stay isolated from subcategories and from each other', () => {
+  assert.equal(normalizeCategoryAlias('General Category A'), 'GEN_A');
+  assert.equal(normalizeCategoryAlias('GEN_A'), 'GEN_A');
+  assert.equal(normalizeCategoryAlias('General Category B'), 'GEN_B');
+  assert.equal(normalizeCategoryAlias('GEN_B'), 'GEN_B');
+  assert.equal(isGeneralCategoryCode('GEN_A'), true);
+  assert.equal(isGeneralCategoryCode('GEN_B'), true);
+  assert.equal(isGeneralCategoryCode('HSS'), false);
+
+  // GEN_A matches only GEN_A aliases, never GEN, GEN_B, HS, or HSS
+  assert.equal(programCategoryMatchesFilter('GEN_A', 'GEN_A'), true);
+  assert.equal(programCategoryMatchesFilter('General Category A', 'GEN_A'), true);
+  assert.equal(programCategoryMatchesFilter('GEN_A', 'GEN_B'), false);
+  assert.equal(programCategoryMatchesFilter('GEN_A', 'GEN'), false);
+  assert.equal(programCategoryMatchesFilter('GEN_A', 'HSS'), false);
+  assert.equal(programCategoryMatchesFilter('GEN_A', 'HS'), false);
+  assert.equal(programCategoryMatchesFilter('HSS', 'GEN_A'), false);
+
+  // GEN_B matches only GEN_B aliases, never GEN, GEN_A, LP, or UP
+  assert.equal(programCategoryMatchesFilter('GEN_B', 'GEN_B'), true);
+  assert.equal(programCategoryMatchesFilter('GEN_B', 'GEN_A'), false);
+  assert.equal(programCategoryMatchesFilter('GEN_B', 'GEN'), false);
+  assert.equal(programCategoryMatchesFilter('GEN_B', 'UP'), false);
+  assert.equal(programCategoryMatchesFilter('LP', 'GEN_B'), false);
+
+  // Participant eligibility respects GEN_A / GEN_B eligible_category_codes without bleeding into subcategories
+  const festivalCategories = [
+    { code: 'LP', is_general: false, eligible_category_codes: [] },
+    { code: 'UP', is_general: false, eligible_category_codes: [] },
+    { code: 'HS', is_general: false, eligible_category_codes: [] },
+    { code: 'HSS', is_general: false, eligible_category_codes: [] },
+    { code: 'GEN_A', is_general: true, eligible_category_codes: ['HS', 'HSS'] },
+    { code: 'GEN_B', is_general: true, eligible_category_codes: ['LP', 'UP'] },
+  ];
+  assert.equal(matchesCompetitionCategory('HSS', 'GEN_A', false, festivalCategories), true);
+  assert.equal(matchesCompetitionCategory('HS', 'GEN_A', false, festivalCategories), true);
+  assert.equal(matchesCompetitionCategory('LP', 'GEN_A', false, festivalCategories), false);
+  assert.equal(matchesCompetitionCategory('LP', 'General Category A', false, festivalCategories), false);
+  assert.equal(matchesCompetitionCategory('LP', 'GEN_B', false, festivalCategories), true);
+  assert.equal(matchesCompetitionCategory('HSS', 'GEN_B', false, festivalCategories), false);
+  // Subcategory program accepts ONLY that subcategory
+  assert.equal(matchesCompetitionCategory('HSS', 'HSS', false, festivalCategories), true);
+  assert.equal(matchesCompetitionCategory('HS', 'HSS', false, festivalCategories), false);
+});
+
+test('buildProgramPageFromRows supports all 6 status filters and isolates GEN_A/GEN_B cards', () => {
+  const items = [
+    {
+      id: 'item-hss',
+      item_code: 'H01',
+      item_name_en: 'HSS Debate',
+      category_codes: ['HSS'],
+      participation_type: 'individual',
+      item_type: 'stage',
+      is_active: 1,
+    },
+    {
+      id: 'item-gen-a',
+      item_code: 'GA01',
+      item_name_en: 'General A Quiz',
+      category_codes: ['GEN_A'],
+      participation_type: 'individual',
+      item_type: 'stage',
+      is_active: 1,
+    },
+    {
+      id: 'item-gen-b',
+      item_code: 'GB01',
+      item_name_en: 'General B Song',
+      category_codes: ['GEN_B'],
+      participation_type: 'group',
+      item_type: 'offstage',
+      is_active: 1,
+    },
+  ];
+  const registrations = [
+    { id: 'reg-1', item_id: 'item-hss', participant_id: 'p-1', status: 'approved' },
+    { id: 'reg-2', item_id: 'item-gen-a', participant_id: 'p-2', status: 'approved' },
+  ];
+  const results = [
+    { id: 'res-1', item_id: 'item-hss', registration_id: 'reg-1', published: 1, result_status: 'published' },
+  ];
+  const intakeStatuses = [
+    { item_id: 'item-gen-a', category_code: 'GEN_A', entry_kind: 'participant', is_complete: true },
+  ];
+
+  // Filtering by HSS must exclude GEN_A and GEN_B
+  const hssPage = buildProgramPageFromRows({
+    items,
+    registrations,
+    results,
+    intakeStatuses,
+    section: 'all',
+    search: '',
+    type: 'all',
+    stage: 'all',
+    status: 'all',
+    category: 'HSS',
+    page: 1,
+  });
+  assert.deepEqual(hssPage.cards.map((c) => c.item.id), ['item-hss']);
+
+  // Filtering by GEN_A must include only GEN_A
+  const genAPage = buildProgramPageFromRows({
+    items,
+    registrations,
+    results,
+    intakeStatuses,
+    section: 'all',
+    search: '',
+    type: 'all',
+    stage: 'all',
+    status: 'all',
+    category: 'GEN_A',
+    page: 1,
+  });
+  assert.deepEqual(genAPage.cards.map((c) => c.item.id), ['item-gen-a']);
+
+  // All 6 status filters
+  const baseArgs = {
+    items,
+    registrations,
+    results,
+    intakeStatuses,
+    section: 'all',
+    search: '',
+    type: 'all',
+    stage: 'all',
+    category: 'all',
+    page: 1,
+  };
+  assert.deepEqual(
+    buildProgramPageFromRows({ ...baseArgs, status: 'result_uploaded' }).cards.map((c) => c.item.id),
+    ['item-hss'],
+  );
+  assert.deepEqual(
+    buildProgramPageFromRows({ ...baseArgs, status: 'result_pending' }).cards.map((c) => c.item.id).sort(),
+    ['item-gen-a', 'item-gen-b'],
+  );
+  assert.deepEqual(
+    buildProgramPageFromRows({ ...baseArgs, status: 'participants_assigned' }).cards.map((c) => c.item.id).sort(),
+    ['item-gen-a', 'item-hss'],
+  );
+  assert.deepEqual(
+    buildProgramPageFromRows({ ...baseArgs, status: 'no_participants_assigned' }).cards.map((c) => c.item.id),
+    ['item-gen-b'],
+  );
+  assert.deepEqual(
+    buildProgramPageFromRows({ ...baseArgs, status: 'registration_closed' }).cards.map((c) => c.item.id),
+    ['item-gen-a'],
+  );
+  assert.deepEqual(
+    buildProgramPageFromRows({ ...baseArgs, status: 'registration_open' }).cards.map((c) => c.item.id).sort(),
+    ['item-gen-b', 'item-hss'],
+  );
+});
+
+test('buildAdminTeamProgramProgressRows falls back to group assignments and honors intakeStatuses', () => {
+  const rows = buildAdminTeamProgramProgressRows({
+    festivalTeams: [{ id: 'ft-1', organisation_id: 'org-1', organisations: { name: 'Alpha Team' } }],
+    organisations: [{ id: 'org-1', name: 'Alpha Team', org_type: 'unit', parent_id: 'zone-1' }],
+    items: [
+      { id: 'ind-1', item_code: 'I01', item_name_en: 'Solo Song', participation_type: 'individual', max_participants_per_team: 2, is_active: 1 },
+      { id: 'grp-1', item_code: 'G01', item_name_en: 'Group Dance', participation_type: 'group', max_participants_per_team: 1, is_active: 1 },
+    ],
+    participants: [{ id: 'p-1', organisation_id: 'org-1', org_name: 'Alpha Team', is_terminated: 0 }],
+    // Only the group item has a registration so far; individual items have 0 assignments
+    registrations: [{ id: 'r-1', item_id: 'grp-1', participant_id: null, group_leader_participant_id: 'p-1', organisation_id: 'org-1', status: 'approved' }],
+    completions: [],
+    intakeStatuses: [{ item_id: 'grp-1', is_complete: true }],
+  });
+
+  const summary = computeAdminTeamProgressSummary(rows);
+  assert.equal(summary.total, 1);
+  assert.equal(summary.completed, 1);
+  assert.equal(summary.percentage, 100);
 });

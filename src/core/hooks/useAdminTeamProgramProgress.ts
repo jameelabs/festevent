@@ -14,15 +14,16 @@ async function loadDirectTeamProgramProgress(
   festivalId: string,
   tenantId?: string | null,
 ): Promise<AdminTeamProgramProgressRow[]> {
-  const [teamsRes, orgsRes, itemsRes, partsRes, regsRes, compRes] = await Promise.all([
-    apiClient.from('festival_teams').select('id, organisation_id, is_active').eq('festival_id', festivalId).then((r) => r, () => ({ data: [], error: null })),
+  const [teamsRes, orgsRes, itemsRes, partsRes, regsRes, compRes, intakeRes] = await Promise.all([
+    apiClient.from('festival_teams').select('*').eq('festival_id', festivalId).then((r) => (r.error ? { data: [], error: r.error } : r), () => ({ data: [], error: null })),
     tenantId
-      ? apiClient.from('organisations').select('id, name, parent_id, org_type, archived_at').eq('tenant_id', tenantId).then((r) => r, () => ({ data: [], error: null }))
+      ? apiClient.from('organisations').select('*').eq('tenant_id', tenantId).then((r) => (r.error ? { data: [], error: r.error } : r), () => ({ data: [], error: null }))
       : Promise.resolve({ data: [], error: null }),
-    apiClient.from('items').select('id, item_code, item_name_en, item_name_ml, participation_type, max_participants_per_team, is_active').eq('festival_id', festivalId).then((r) => r, () => ({ data: [], error: null })),
-    apiClient.from('participants').select('id, organisation_id, org_name, is_terminated').eq('festival_id', festivalId).then((r) => r, () => ({ data: [], error: null })),
-    apiClient.from('registrations').select('id, item_id, participant_id, group_leader_participant_id, organisation_id, status').eq('festival_id', festivalId).then((r) => r, () => ({ data: [], error: null })),
-    apiClient.from('team_leader_program_completions').select('festival_team_id, item_id, is_completed').eq('festival_id', festivalId).then((r) => r, () => ({ data: [], error: null })),
+    apiClient.from('items').select('*').eq('festival_id', festivalId).then((r) => (r.error ? { data: [], error: r.error } : r), () => ({ data: [], error: null })),
+    apiClient.from('participants').select('*').eq('festival_id', festivalId).then((r) => (r.error ? { data: [], error: r.error } : r), () => ({ data: [], error: null })),
+    apiClient.from('registrations').select('*').eq('festival_id', festivalId).then((r) => (r.error ? { data: [], error: r.error } : r), () => ({ data: [], error: null })),
+    apiClient.from('team_leader_program_completions').select('*').eq('festival_id', festivalId).then((r) => (r.error ? { data: [], error: r.error } : r), () => ({ data: [], error: null })),
+    apiClient.from('program_intake_status').select('*').eq('festival_id', festivalId).then((r) => (r.error ? { data: [], error: r.error } : r), () => ({ data: [], error: null })),
   ]);
 
   const activeTeams = ((teamsRes.data as Record<string, unknown>[]) ?? []).filter(
@@ -36,6 +37,7 @@ async function loadDirectTeamProgramProgress(
     participants: (partsRes.data as Record<string, unknown>[]) ?? [],
     registrations: (regsRes.data as Record<string, unknown>[]) ?? [],
     completions: (compRes.data as Record<string, unknown>[]) ?? [],
+    intakeStatuses: (intakeRes.data as Record<string, unknown>[]) ?? [],
   });
 }
 
@@ -48,6 +50,8 @@ export function useAdminTeamProgramProgress(
   return useQuery({
     queryKey: adminTeamProgramProgressQueryKey(festivalId, tenantId, actorId),
     enabled: enabled && !!festivalId,
+    staleTime: 0,
+    refetchOnMount: true,
     queryFn: async () => {
       let rpcRows: AdminTeamProgramProgressRow[] | null = null;
       let rpcError: Error | null = null;
@@ -67,7 +71,7 @@ export function useAdminTeamProgramProgress(
       }
 
       // Self-heal if RPC returned 0 assigned counts (e.g., registrations with NULL organisation_id
-      // on an older deployed Worker) or encountered an error.
+      // or group-only assignments on an older deployed Worker) or encountered an error.
       try {
         const directRows = await loadDirectTeamProgramProgress(festivalId!, tenantId);
         const directHasAssigned = directRows.some((row) => row.item_id && Number(row.assigned_count) > 0);

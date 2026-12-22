@@ -71,18 +71,37 @@ export function isFestivalGeneralCategory(
 }
 
 const CATEGORY_ALIASES: Record<string, string> = {
+  LOWER_PRIMARY: 'LP',
+  LOWERPRIMARY: 'LP',
+  UPPER_PRIMARY: 'UP',
+  UPPERPRIMARY: 'UP',
+  HIGH_SCHOOL: 'HS',
+  HIGHSCHOOL: 'HS',
+  HIGHER_SECONDARY: 'HSS',
+  HIGHERSECONDARY: 'HSS',
   JUNIOR: 'JR',
+  JUN: 'JR',
   JNR: 'JR',
   SENIOR: 'SR',
+  SEN: 'SR',
   SNR: 'SR',
+  SUB: 'SBJ',
   SUB_JUNIOR: 'SBJ',
   SUBJUNIOR: 'SBJ',
+  KID: 'KIDS',
   CAMPUS: 'CA',
   GENERAL: 'GN',
+  GEN: 'GN',
+  GENERAL_A: 'GEN_A',
+  GENERAL_CATEGORY_A: 'GEN_A',
+  GENA: 'GEN_A',
+  GENERAL_B: 'GEN_B',
+  GENERAL_CATEGORY_B: 'GEN_B',
+  GENB: 'GEN_B',
 };
 
 export function normalizeCategoryCodeAlias(value?: string | null): string {
-  const upper = String(value ?? '').trim().toUpperCase();
+  const upper = String(value ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_');
   if (!upper) return '';
   return CATEGORY_ALIASES[upper] || upper;
 }
@@ -105,9 +124,10 @@ export function matchesGeneralCategoryEligibility(params: {
   if (!itemUpper) return false;
 
   const matchedCategory = Array.isArray(params.festivalCategories)
-    ? params.festivalCategories.find(
-        (cat) => String(cat?.code ?? '').trim().toUpperCase() === itemUpper,
-      )
+    ? params.festivalCategories.find((cat) => {
+        const catUpper = String(cat?.code ?? '').trim().toUpperCase();
+        return catUpper === itemUpper || (Boolean(itemAlias) && normalizeCategoryCodeAlias(catUpper) === itemAlias);
+      })
     : undefined;
 
   if (matchedCategory && isFestivalGeneralCategory(matchedCategory)) {

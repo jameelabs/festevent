@@ -64,6 +64,14 @@ const CATEGORY_ALIAS_MAP: Record<string, string> = {
   GG: 'GEN',
   OPEN: 'GEN',
   ALL: 'GEN',
+  GEN_A: 'GEN_A',
+  GENA: 'GEN_A',
+  GENERAL_A: 'GEN_A',
+  GENERAL_CATEGORY_A: 'GEN_A',
+  GEN_B: 'GEN_B',
+  GENB: 'GEN_B',
+  GENERAL_B: 'GEN_B',
+  GENERAL_CATEGORY_B: 'GEN_B',
 };
 
 /**
@@ -94,7 +102,9 @@ export function normalizeCategoryAlias(code: string | null | undefined): string 
 }
 
 export function isGeneralCategoryCode(code: string | null | undefined): boolean {
-  return normalizeCategoryAlias(code) === 'GEN';
+  const norm = normalizeCategoryAlias(code);
+  if (!norm) return false;
+  return norm === 'GEN' || /^GEN(ERAL)?_[A-Z0-9_]+$/.test(norm);
 }
 
 export function categoriesMatch(
@@ -154,6 +164,7 @@ export function buildAdminTeamProgramProgressRows(input: {
   participants?: Record<string, unknown>[];
   registrations?: Record<string, unknown>[];
   completions?: Record<string, unknown>[];
+  intakeStatuses?: Record<string, unknown>[];
 }): TeamProgressRowShape[] {
   const str = (v: unknown): string | null => {
     if (typeof v !== 'string') return null;
@@ -270,9 +281,25 @@ export function buildAdminTeamProgramProgressRows(input: {
     }
   }
 
+  const intakeCompletedItems = new Set<string>();
+  for (const row of input.intakeStatuses ?? []) {
+    if (row.is_complete === true || Number(row.is_complete ?? 0) === 1) {
+      const itemId = str(row.item_id);
+      if (itemId) intakeCompletedItems.add(itemId);
+    }
+  }
+
   const activeItems = (input.items ?? []).filter((item) => Boolean(str(item.id)) && isItemActiveFlag(item.is_active));
   const individualItems = activeItems.filter((item) => !isGroupItem(item));
-  const itemsToReport = individualItems.length > 0 ? individualItems : activeItems;
+  const individualItemIds = new Set(individualItems.map((item) => str(item.id)!));
+  const individualHasAnyAssignments = Array.from(countByOrgItem.entries()).some(([key, count]) => {
+    if (count <= 0) return false;
+    const itemId = key.split('::')[1] ?? '';
+    return individualItemIds.has(itemId);
+  });
+  const itemsToReport = individualItems.length > 0 && individualHasAnyAssignments
+    ? individualItems
+    : activeItems;
 
   const teamList = Array.from(mergedTeams.values()).sort((a, b) => a.team_name.localeCompare(b.team_name));
   const out: TeamProgressRowShape[] = [];
@@ -303,7 +330,8 @@ export function buildAdminTeamProgramProgressRows(input: {
         const reachedLimit = maxPerTeam != null && Number.isFinite(maxPerTeam) && maxPerTeam > 0 && assignedCount >= maxPerTeam;
         const explicitlyCompleted =
           completedMap.get(`${teamId}::${itemId}`) === true ||
-          completedMap.get(`${orgId}::${itemId}`) === true;
+          completedMap.get(`${orgId}::${itemId}`) === true ||
+          (assignedCount > 0 && intakeCompletedItems.has(itemId));
 
         out.push({
           festival_team_id: teamId,
@@ -640,10 +668,25 @@ export function buildProgramPageFromRows(input: {
       if (!card.has_result) return false;
     } else if (statusFilter === 'result_pending' || statusFilter === 'result pending' || statusFilter === 'pending') {
       if (card.has_result) return false;
-    } else if (statusFilter === 'complete' && !card.is_complete) {
-      return false;
-    } else if (statusFilter === 'open' && card.is_complete) {
-      return false;
+    } else if (statusFilter === 'participants_assigned' || statusFilter === 'participants assigned' || statusFilter === 'assigned') {
+      if (card.assigned_count <= 0) return false;
+    } else if (statusFilter === 'no_participants_assigned' || statusFilter === 'no participants assigned' || statusFilter === 'unassigned') {
+      if (card.assigned_count > 0) return false;
+    } else if (
+      statusFilter === 'registration_closed' ||
+      statusFilter === 'registration closed' ||
+      statusFilter === 'complete' ||
+      statusFilter === 'completed' ||
+      statusFilter === 'closed'
+    ) {
+      if (!card.is_complete) return false;
+    } else if (
+      statusFilter === 'registration_open' ||
+      statusFilter === 'registration open' ||
+      statusFilter === 'open' ||
+      statusFilter === 'incomplete'
+    ) {
+      if (card.is_complete) return false;
     }
     if (categoryFilter && !programCategoryMatchesFilter(card.category, categoryFilter)) {
       return false;

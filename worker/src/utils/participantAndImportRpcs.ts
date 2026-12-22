@@ -716,7 +716,7 @@ export async function handleAdminTeamProgramProgress(
     .first<{ tenant_id: string | null }>();
   const tenantId = fest?.tenant_id || null;
 
-  const [teamsRes, itemsRes, partsRes, regsRes, compRes, visibleOrgs] = await Promise.all([
+  const [teamsRes, itemsRes, partsRes, regsRes, compRes, intakeRes, visibleOrgs] = await Promise.all([
     db
       .prepare(
         `SELECT ft.id AS festival_team_id, ft.organisation_id, COALESCE(o.name, 'Team') AS team_name
@@ -752,6 +752,11 @@ export async function handleAdminTeamProgramProgress(
       .prepare(`SELECT festival_team_id, item_id, is_completed FROM team_leader_program_completions WHERE festival_id = ?`)
       .bind(festivalId)
       .all<Record<string, unknown>>(),
+    db
+      .prepare(`SELECT item_id, is_complete FROM program_intake_status WHERE festival_id = ?`)
+      .bind(festivalId)
+      .all<Record<string, unknown>>()
+      .catch(() => ({ results: [] as Record<string, unknown>[] })),
     tenantId ? getVisibleOrganisations(db, tenantId) : Promise.resolve([]),
   ]);
 
@@ -820,6 +825,13 @@ export async function handleAdminTeamProgramProgress(
       completedMap.set(`${c.festival_team_id}::${c.item_id}`, true);
     }
   }
+  const intakeCompletedItems = new Set<string>();
+  for (const row of intakeRes.results ?? []) {
+    const itemId = asStr(row.item_id);
+    if (itemId && Number(row.is_complete || 0) === 1) {
+      intakeCompletedItems.add(itemId);
+    }
+  }
 
   // Merge explicit festival_teams with visible team/child organisations and any org that has festival participants or registrations
   const mergedTeams = new Map<string, { festival_team_id: string; organisation_id: string; team_name: string }>();
@@ -882,7 +894,14 @@ export async function handleAdminTeamProgramProgress(
     const ptype = String(item.participation_type ?? 'individual').trim().toLowerCase();
     return ptype !== 'group' && ptype !== 'general_team' && ptype !== 'team';
   });
-  const items = individualItems.length > 0 ? individualItems : allItems;
+  const individualHasAssignments = individualItems.some((item) => {
+    const itemId = String(item.id);
+    return teamList.some((t) => (countByOrgItem.get(`${t.organisation_id}::${itemId}`) || 0) > 0);
+  });
+  const items =
+    individualItems.length > 0 && (individualHasAssignments || allItems.length === individualItems.length)
+      ? individualItems
+      : allItems;
   const out: Record<string, unknown>[] = [];
   for (const t of teamList) {
     const teamId = t.festival_team_id;
@@ -911,6 +930,7 @@ export async function handleAdminTeamProgramProgress(
           completedMap.get(`${teamId}::${itemId}`) === true ||
           completedMap.get(`${orgId}::${itemId}`) === true;
         const limitReached = maxPerTeam > 0 && assignedCount >= maxPerTeam;
+        const intakeCompleted = assignedCount > 0 && intakeCompletedItems.has(itemId);
         out.push({
           festival_team_id: teamId,
           organisation_id: orgId,
@@ -921,7 +941,7 @@ export async function handleAdminTeamProgramProgress(
           item_code: item.item_code,
           item_name: item.item_name,
           assigned_count: assignedCount,
-          is_completed: explicitlyCompleted || limitReached,
+          is_completed: explicitlyCompleted || limitReached || intakeCompleted,
         });
       }
     }
